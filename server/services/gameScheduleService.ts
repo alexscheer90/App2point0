@@ -1,103 +1,67 @@
 import { Game } from '@shared/schema';
-import { log } from '../vite';
-import axios from 'axios';
 
+/**
+ * In-memory store of the games we have seen, keyed by game id.
+ *
+ * This used to fetch `/api/games/:id` over HTTP from the server's own API, which can
+ * never work in Node (a relative URL has no base) and would recurse if it ever did.
+ * The calendar importer now hands its results to `cacheGames`, and the game-detail
+ * route reads them back from here.
+ */
 class GameScheduleService {
   private games: Map<string, Game> = new Map();
-  
+
   /**
-   * Initialize the service and load available game data
+   * Store games that have just been imported. Called by the calendar route.
    */
-  async initialize(): Promise<void> {
-    try {
-      // Load game data from the MAC calendar API
-      await this.loadMacCalendarGames();
-      
-      log(`GameScheduleService initialized with ${this.games.size} games`, 'gameSchedule');
-    } catch (error) {
-      log(`Error initializing game schedule service: ${error}`, 'gameSchedule');
-    }
-  }
-  
-  /**
-   * Load MAC calendar games into memory
-   */
-  private async loadMacCalendarGames(): Promise<void> {
-    try {
-      // In a real implementation, we'd fetch this from our MAC calendar API
-      // For now, we'll initialize with an empty set to be populated later
-    } catch (error) {
-      log(`Error loading MAC calendar games: ${error}`, 'gameSchedule');
-    }
-  }
-  
-  /**
-   * Get a game by ID
-   */
-  async getGameById(gameId: string): Promise<Game | null> {
-    // Check if we have it in memory
-    if (this.games.has(gameId)) {
-      return this.games.get(gameId) || null;
-    }
-    
-    try {
-      // If not in memory, try to fetch it from API
-      const response = await axios.get(`/api/games/${gameId}`);
-      
-      if (response.data) {
-        const game = response.data;
-        this.games.set(gameId, game);
-        return game;
+  cacheGames(games: Array<Partial<Game>>): void {
+    for (const game of games) {
+      if (game.id) {
+        this.games.set(game.id, game as Game);
       }
-    } catch (error) {
-      log(`Error fetching game ${gameId}: ${error}`, 'gameSchedule');
     }
-    
-    return null;
   }
-  
+
   /**
-   * Get games for today
+   * Get a game by ID from the cache.
    */
-  async getTodaysGames(): Promise<Game[]> {
-    try {
-      // Get today's date in YYYY-MM-DD format
-      const today = new Date();
-      const year = today.getFullYear();
-      const month = String(today.getMonth() + 1).padStart(2, '0');
-      const day = String(today.getDate()).padStart(2, '0');
-      const dateString = `${year}-${month}-${day}`;
-      
-      // Fetch games for today
-      const response = await axios.get(`/api/games?date=${dateString}`);
-      
-      if (response.data && Array.isArray(response.data)) {
-        // Store games in memory for faster access
-        response.data.forEach((game: Game) => {
-          this.games.set(game.id, game);
-        });
-        
-        return response.data;
-      }
-    } catch (error) {
-      log(`Error fetching today's games: ${error}`, 'gameSchedule');
-    }
-    
-    return [];
+  getGameById(gameId: string): Game | null {
+    return this.games.get(gameId) ?? null;
   }
-  
+
   /**
-   * Update a game in memory (e.g., after receiving score updates)
+   * Get games scheduled for today (local server date).
+   */
+  getTodaysGames(): Game[] {
+    const today = new Date();
+    const isToday = (value: string | undefined): boolean => {
+      if (!value) return false;
+      const date = new Date(value);
+      return (
+        date.getFullYear() === today.getFullYear() &&
+        date.getMonth() === today.getMonth() &&
+        date.getDate() === today.getDate()
+      );
+    };
+
+    return Array.from(this.games.values()).filter((game) =>
+      isToday(game.startTime ?? game.scheduledTime),
+    );
+  }
+
+  /**
+   * Update a game in memory (e.g. after receiving score updates).
    */
   updateGame(gameId: string, gameData: Partial<Game>): void {
-    // Get existing game
     const existingGame = this.games.get(gameId);
-    
+
     if (existingGame) {
-      // Merge the updates into the existing game
-      const updatedGame = { ...existingGame, ...gameData };
-      this.games.set(gameId, updatedGame as Game);
+      this.games.set(gameId, { ...existingGame, ...gameData });
     }
+  }
+
+  get size(): number {
+    return this.games.size;
   }
 }
 

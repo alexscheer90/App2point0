@@ -15,6 +15,26 @@ function isGameToday(gameDate: string): boolean {
   );
 }
 
+// The calendar feed mixes id styles ("tennis" and "mtennis", "swimming" and "mswim"),
+// so match on a shared base word rather than comparing ids exactly.
+const SPORT_MATCH_BASES: Record<string, string[]> = {
+  tennis: ["tennis"],
+  golf: ["golf"],
+  swimming: ["swim"],
+  soccer: ["soccer"],
+  basketball: ["bball"],
+  "cross-country": ["cross", "country"],
+  track: ["track"],
+};
+
+function matchesSport(game: Game, sportId: string): boolean {
+  if (!sportId || sportId === "all") return true;
+  const gameSport = (game.sportId || "").toLowerCase();
+  const requested = sportId.toLowerCase();
+  const bases = SPORT_MATCH_BASES[requested] ?? [requested];
+  return bases.some((base) => gameSport.includes(base));
+}
+
 export function useScores(sportId: string = "all") {
   // Use our MAC calendar API for real event data
   const { 
@@ -28,10 +48,10 @@ export function useScores(sportId: string = "all") {
   // Filter games to only show those for today and completed games from today
   const games = macCalendarGames || [];
   
-  // Get today's games, including completed ones
-  const todaysGames = games.filter(game => {
-    return isGameToday(game.scheduledTime || game.startTime);
-  });
+  // Get today's games for the selected sport, including completed ones
+  const todaysGames = games
+    .filter((game) => isGameToday(game.scheduledTime || game.startTime))
+    .filter((game) => matchesSport(game, sportId));
   
   const isLoading = macLoading;
   
@@ -39,9 +59,6 @@ export function useScores(sportId: string = "all") {
   const liveGames = todaysGames.filter(game => game.status === "live") || [];
   const upcomingGames = todaysGames.filter(game => game.status === "scheduled") || [];
   const recentGames = todaysGames.filter(game => game.status === "final") || [];
-  
-  // Log for debugging
-  console.log(`Found ${todaysGames.length} games today (${liveGames.length} live, ${upcomingGames.length} upcoming, ${recentGames.length} completed)`);
   
   return {
     liveGames,

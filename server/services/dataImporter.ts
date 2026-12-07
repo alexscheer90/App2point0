@@ -697,8 +697,8 @@ export class DataImporter {
         try {
           // Parse the title to extract date, time, sport, and teams
           // Format: "4/17 3:00 PM Baseball Bowling Green vs Ball State"
-          const title = item.title || '';
-          const titleParts = title.split(' ');
+          const title: string = item.title || '';
+          const titleParts: string[] = title.split(' ');
           
           // Find the sport (usually after date/time)
           let sportId = '';
@@ -706,37 +706,44 @@ export class DataImporter {
           
           // Check for women's/men's identifier in the title as a whole
           const titleLower = title.toLowerCase();
-          let isMensSport = titleLower.includes(" men") || titleLower.includes("men's");
-          let isWomensSport = titleLower.includes(" women") || titleLower.includes("women's");
+          // "women's" contains the substring "men's", so test the women's form first and
+          // require a word boundary — otherwise every women's sport is read as men's.
+          const isWomensSport = /\bwomen'?s\b/.test(titleLower);
+          const isMensSport = !isWomensSport && /\bmen'?s\b/.test(titleLower);
+          // Strip the gender words before scanning for the sport, so that
+          // "Women's Swimming & Diving Miami at Akron" leaves a clean team list.
+          const sportParts = titleParts.filter(
+            (part) => !/\b(?:women'?s|men'?s)\b/i.test(part)
+          );
+          const sportTokens = new Set([
+            'baseball', 'basketball', 'football', 'soccer', 'volleyball', 'cross',
+            'track', 'swimming', 'softball', 'wrestling', 'lacrosse', 'gymnastics',
+            'hockey',
+          ]);
           
-          for (let i = 0; i < titleParts.length; i++) {
+          for (let i = 0; i < sportParts.length; i++) {
             // Check for common sports names
-            const part = titleParts[i].toLowerCase();
+            const part = sportParts[i].toLowerCase();
             
             // Special handling for golf to add gender prefixes
             if (part === 'golf') {
               // Add gender prefix based on title analysis
               if (isMensSport) {
                 sportId = 'mgolf';
-                console.log(`Detected Men's Golf from title: ${title}`);
               } else if (isWomensSport) {
                 sportId = 'wgolf';
-                console.log(`Detected Women's Golf from title: ${title}`);
               } else {
                 // Check surrounding context for gender clues
-                const prevPart = i > 0 ? titleParts[i-1].toLowerCase() : '';
-                const nextPart = i < titleParts.length - 1 ? titleParts[i+1].toLowerCase() : '';
+                const prevPart = i > 0 ? sportParts[i-1].toLowerCase() : '';
+                const nextPart = i < sportParts.length - 1 ? sportParts[i+1].toLowerCase() : '';
                 
                 if (prevPart.includes('men') || nextPart.includes('men')) {
                   sportId = 'mgolf';
-                  console.log(`Detected Men's Golf from context: ${prevPart} ${part} ${nextPart}`);
                 } else if (prevPart.includes('women') || nextPart.includes('women')) {
                   sportId = 'wgolf';
-                  console.log(`Detected Women's Golf from context: ${prevPart} ${part} ${nextPart}`);
                 } else {
                   // Default to regular golf ID, gender will be determined later
                   sportId = 'golf';
-                  console.log(`Unable to determine golf gender from title: ${title}`);
                 }
               }
               sportIndex = i;
@@ -751,8 +758,8 @@ export class DataImporter {
                 sportId = 'wtennis';
               } else {
                 // Check surrounding context for gender clues
-                const prevPart = i > 0 ? titleParts[i-1].toLowerCase() : '';
-                const nextPart = i < titleParts.length - 1 ? titleParts[i+1].toLowerCase() : '';
+                const prevPart = i > 0 ? sportParts[i-1].toLowerCase() : '';
+                const nextPart = i < sportParts.length - 1 ? sportParts[i+1].toLowerCase() : '';
                 
                 if (prevPart.includes('men') || nextPart.includes('men')) {
                   sportId = 'mtennis';
@@ -767,30 +774,55 @@ export class DataImporter {
               break;
             }
             // For all other sports
-            else if (['baseball', 'basketball', 'football', 'soccer', 'volleyball', 'track', 
-                     'swimming', 'softball', 'wrestling'].includes(part)) {
+            else if (sportTokens.has(part)) {
               sportId = part;
               sportIndex = i;
               break;
             }
           }
+
+          if (sportId === 'cross') sportId = 'crosscountry';
+
+          // The MAC sponsors some sports for both genders only. Give those a gender-
+          // qualified id so men's and women's fixtures don't collapse into one bucket.
+          if (isWomensSport) {
+            if (sportId === 'basketball') sportId = 'wbball';
+            else if (sportId === 'soccer') sportId = 'wsoccer';
+            else if (sportId === 'swimming') sportId = 'wswim';
+          } else if (isMensSport) {
+            if (sportId === 'basketball') sportId = 'mbball';
+            else if (sportId === 'soccer') sportId = 'msoccer';
+            else if (sportId === 'swimming') sportId = 'mswim';
+          }
           
-          // If a specific sport filter was set and this doesn't match, skip
-          if (filterSportId && sportId !== filterSportId) {
+          // If a specific sport filter was set and this doesn't match, skip.
+          // Compare sport families: the title yields "wgolf" while callers ask for "golf".
+          if (filterSportId && this.sportFamily(sportId) !== this.sportFamily(filterSportId)) {
             continue;
           }
           
           // Parse the teams - they come after the sport
-          const teamsText = titleParts.slice(sportIndex + 1).join(' ');
-          const teamMatch = teamsText.match(/(.+?)\s+(?:vs\.?|at|@)\s+(.+)/i);
-          
+          // Team text starts after the sport name, minus any trailing sport descriptor
+          // ("Swimming & Diving" would otherwise leave "& Diving" in front of the team).
+          const teamsText = sportParts
+            .slice(sportIndex + 1)
+            .filter((part) => !/^(&|and|diving|country|field|hockey)$/i.test(part))
+            .join(' ');
+
+          // "Away at Home" and "Away @ Home" list the away team first; "A vs B" lists
+          // the home team first. The old code always treated the first name as home.
+          const teamMatch = teamsText.match(/^(.+?)\s+(vs\.?|at|@)\s+(.+)$/i);
+
           if (!teamMatch) {
             console.warn(`Could not parse teams from: ${teamsText}`);
             continue;
           }
-          
-          const homeTeamName = teamMatch[1].trim();
-          const awayTeamName = teamMatch[2].trim();
+
+          const firstTeam = teamMatch[1].trim();
+          const secondTeam = teamMatch[3].trim();
+          const listedHomeFirst = /^vs/i.test(teamMatch[2]);
+          const homeTeamName = listedHomeFirst ? firstTeam : secondTeam;
+          const awayTeamName = listedHomeFirst ? secondTeam : firstTeam;
           
           // Convert team names to IDs based on our known schools
           // This is simplified and might need more sophisticated matching
@@ -804,7 +836,6 @@ export class DataImporter {
           
           // Parse the start time
           const startTime = item.evStartDate || item.localStartDate || new Date().toISOString();
-          console.log(`Raw startTime from MAC feed: ${startTime}`);
           
           // Parse date and handle timezone properly
           let gameDate;
@@ -819,8 +850,6 @@ export class DataImporter {
             gameDate = new Date(`${startTime}T12:00:00Z`);
           }
           
-          console.log(`Parsed gameDate: ${gameDate.toISOString()}, Day: ${gameDate.toLocaleDateString(undefined, { weekday: 'long' })}, Local Time: ${gameDate.toLocaleTimeString()}`);
-          
           // Check for live stats URL
           let liveStatsUrl = '';
           if (item.links && item.links.s_livestats) {
@@ -829,26 +858,23 @@ export class DataImporter {
           
           // Determine game status based on date
           const now = new Date();
-          let status: 'scheduled' | 'live' | 'final' = 'scheduled';
-          
-          if (gameDate < now) {
-            // Game date is in the past
-            status = 'final';
-          } else if (Math.abs(gameDate.getTime() - now.getTime()) < 4 * 60 * 60 * 1000) {
-            // Game is within a 4-hour window of current time (potentially live)
-            status = 'live';
-          }
-          
-          // Try to extract scores from the description for final games
+          // This feed carries no scores and no live state, so the only honest thing we can
+          // report is whether the scheduled start has passed. Never report "live".
+          const status: 'scheduled' | 'final' = gameDate < now ? 'final' : 'scheduled';
+
+          // Try to extract scores from the description for final games.
+          // Leave them unset rather than inventing 0-0 for every game.
           const description = item.description || '';
-          let homeTeamScore = 0;
-          let awayTeamScore = 0;
+          let homeTeamScore: number | undefined;
+          let awayTeamScore: number | undefined;
           let boxScoreUrl = '';
           
           // For final games, try to extract scores and box score link
           if (status === 'final' && description) {
             // Extract scores - look for the format "Home Team X, Away Team Y" or similar
-            const scoreRegex = /(\d+)[-,]?\s*(\d+)/;
+            // Require a real separator: without it, the URL's numeric id ("?id=136700")
+            // was being read as a two-part score.
+            const scoreRegex = /\b(\d{1,3})\s*[-–]\s*(\d{1,3})\b/;
             const scoreMatch = description.match(scoreRegex);
             
             if (scoreMatch && scoreMatch.length >= 3) {
@@ -866,7 +892,7 @@ export class DataImporter {
                 awayTeamScore = firstScore;
               }
               
-              console.log(`Extracted scores for ${homeTeamName} vs ${awayTeamName}: ${homeTeamScore}-${awayTeamScore}`);
+
             }
             
             // Check if there's a Box Score link in the description
@@ -878,8 +904,11 @@ export class DataImporter {
           }
           
           // Create the game object with all collected information
+          // Stable id: the feed's own game id, or a deterministic fallback. A Date.now()
+          // suffix made ids unique per request, which broke links and React keys.
+          const fallbackId = `${gameDate.toISOString().slice(0, 10)}-${homeTeamId}-${awayTeamId}`;
           games.push({
-            id: `mac-${item.gameId || games.length + 1}-${Date.now()}`,
+            id: `mac-${item.gameId || fallbackId}`,
             sportId: this.normalizeSportId(sportId),
             homeTeamId,
             awayTeamId,
@@ -1000,6 +1029,27 @@ export class DataImporter {
   }
   
   /**
+   * Gender-insensitive sport family, used when comparing a requested sport filter
+   * against a game's sport id ("tennis" should match both "mtennis" and "wtennis").
+   */
+  private sportFamily(sportId: string): string {
+    const families: Record<string, string> = {
+      mgolf: 'golf',
+      wgolf: 'golf',
+      mtennis: 'tennis',
+      wtennis: 'tennis',
+      msoccer: 'soccer',
+      wsoccer: 'soccer',
+      mswim: 'swimming',
+      wswim: 'swimming',
+      mbball: 'basketball',
+      wbball: 'basketball',
+    };
+    const normalized = this.normalizeSportId(sportId);
+    return families[normalized] ?? normalized;
+  }
+
+  /**
    * Helper method to normalize sport IDs
    * 
    * @param sportName The sport name from the calendar
@@ -1040,6 +1090,10 @@ export class DataImporter {
       'w tennis': 'wtennis',
       'wtennis': 'wtennis',
       'golf': 'golf',
+      'mbball': 'mbball',
+      'wbball': 'wbball',
+      'msoccer': 'msoccer',
+      'wsoccer': 'wsoccer',
       'mens golf': 'mgolf',
       'men golf': 'mgolf',
       'm golf': 'mgolf',
@@ -1059,8 +1113,15 @@ export class DataImporter {
       'w swimming': 'wswim',
       'wswim': 'wswim',
       'womens swimming & diving': 'wswim',
-      'cross country': 'crosscountry'
+      'cross country': 'crosscountry',
+      'crosscountry': 'crosscountry'
     };
+
+    // Exact matches first. The substring pass below would otherwise turn "wgolf" into
+    // "golf" (and "wtennis" into "tennis"), merging the men's and women's fixtures.
+    if (sportIdMap[normalizedName]) {
+      return sportIdMap[normalizedName];
+    }
     
     // Try to find a match in our map
     for (const [key, value] of Object.entries(sportIdMap)) {

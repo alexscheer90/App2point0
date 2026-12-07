@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { dataImporter } from '../services/dataImporter';
+import { gameScheduleService } from '../services/gameScheduleService';
 import { z } from 'zod';
 
 const router = Router();
@@ -346,7 +347,11 @@ router.get('/mac-calendar', async (req: Request, res: Response) => {
     console.log(`Importing MAC calendar${sportId ? ` for sport ${sportId}` : ''}${schoolId ? ` and school ${schoolId}` : ''}`);
     
     const result = await dataImporter.importMacCalendar(calendarUrl, sportId, schoolId);
-    
+
+    // Keep the imported games so /api/games/:gameId can serve them without looping
+    // back through the server's own HTTP API.
+    gameScheduleService.cacheGames(result);
+
     return res.json({ 
       success: true, 
       data: result,

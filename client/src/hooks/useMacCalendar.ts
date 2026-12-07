@@ -3,46 +3,52 @@ import { Game } from "@shared/schema";
 
 /**
  * Custom hook to fetch MAC calendar data from the official MAC website
- * 
+ *
  * @param sportId Optional sport ID to filter events by sport
  * @param schoolId Optional school ID to filter events by school
  * @returns Query object with calendar data and refresh function
  */
 export const useMacCalendar = (sportId?: string, schoolId?: string) => {
   const queryClient = useQueryClient();
+
+  // Only the school filter is sent to the server, because it is an exact id match.
+  // The sport filter is applied in the components, which already know the id aliases
+  // the feed mixes together ("tennis" vs "mtennis", "swimming" vs "mswim", …).
   const queryParams = new URLSearchParams();
-  
-  if (sportId) {
-    queryParams.append('sportId', sportId);
+  if (schoolId && schoolId !== "all") {
+    queryParams.append("schoolId", schoolId);
   }
-  
-  if (schoolId) {
-    queryParams.append('schoolId', schoolId);
-  }
-  
-  const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
-  const queryKey = ['/api/import/mac-calendar', sportId, schoolId];
-  
+  const url = `/api/import/mac-calendar${
+    queryParams.toString() ? `?${queryParams.toString()}` : ""
+  }`;
+
+  // Key on the school only: the sport filter is applied locally, so every sport shares
+  // one cached response instead of refetching the whole calendar on each selection.
+  // Keep the array prefix so SchedulePage's `queryKey: ['/api/import/mac-calendar']`
+  // invalidation still matches.
+  const queryKey = ["/api/import/mac-calendar", schoolId ?? "all"];
+
   const query = useQuery<Game[]>({
     queryKey,
-    select: (data: any) => {
-      if (data && data.success && Array.isArray(data.data)) {
-        return data.data;
+    queryFn: async ({ signal }) => {
+      const response = await fetch(url, { credentials: "include", signal });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
       }
-      return [];
+      const payload = await response.json();
+      return Array.isArray(payload?.data) ? payload.data : [];
     },
     // Don't refresh too frequently since this is external data
-    staleTime: 1000 * 60 * 5 // 5 minutes
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
-  
+
   // Function to manually refresh the data
   const refreshCalendar = () => {
-    console.log("Manually refreshing MAC calendar data");
     return queryClient.invalidateQueries({ queryKey });
   };
-  
+
   return {
     ...query,
-    refreshCalendar
+    refreshCalendar,
   };
 };

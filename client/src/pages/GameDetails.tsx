@@ -46,6 +46,23 @@ const GameDetails: React.FC = () => {
     );
   }
   
+  // Check the failure first: when the request errors there is no game either, so a
+  // later `if (error)` would never be reached.
+  if (error) {
+    return (
+      <Alert variant="default" className="mx-4 my-8">
+        <AlertTitle>Temporarily Unavailable</AlertTitle>
+        <AlertDescription>
+          We couldn't load this game from the data feed. This is usually temporary —
+          try again in a moment.
+          <div className="mt-4 text-center text-sm text-gray-500">
+            -- Mobile #MACtion --
+          </div>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
   if (!game) {
     // If we have gameId but no game data yet
     return (
@@ -76,21 +93,6 @@ const GameDetails: React.FC = () => {
           </div>
         </div>
       </div>
-    );
-  }
-  
-  // Show a different message specifically for API errors
-  if (error) {
-    return (
-      <Alert variant="default" className="mx-4 my-8">
-        <AlertTitle>Temporarily Unavailable</AlertTitle>
-        <AlertDescription>
-          We're having trouble connecting to the data feed for this game. Stats will be available shortly.
-          <div className="mt-4 text-center text-sm text-gray-500">
-            -- Mobile #MACtion --
-          </div>
-        </AlertDescription>
-      </Alert>
     );
   }
   
@@ -217,7 +219,9 @@ const GameDetails: React.FC = () => {
                     </span>
                   </div>
                 )}
-                <div className="text-3xl font-bold mt-2">{game.awayTeamScore || 0}</div>
+                <div className="text-3xl font-bold mt-2">
+                  {game.awayTeamScore ?? game.awayScore ?? "–"}
+                </div>
               </div>
               
               <div className="text-xl font-semibold">
@@ -268,7 +272,9 @@ const GameDetails: React.FC = () => {
                     </span>
                   </div>
                 )}
-                <div className="text-3xl font-bold mt-2">{game.homeTeamScore || 0}</div>
+                <div className="text-3xl font-bold mt-2">
+                  {game.homeTeamScore ?? game.homeScore ?? "–"}
+                </div>
               </div>
             </div>
           </div>
@@ -346,52 +352,13 @@ const GameDetails: React.FC = () => {
             
             {game.status === 'live' ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
-                  <div className="bg-gray-50 p-4 rounded-lg">
-                    <h4 className="font-medium text-lg mb-3">{homeName}</h4>
-                    <div className="space-y-2">
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Batting Average</span>
-                        <span className="font-medium">.287</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Hits</span>
-                        <span className="font-medium">3</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Runs</span>
-                        <span className="font-medium">2</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Errors</span>
-                        <span className="font-medium">0</span>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="bg-gray-50 p-4 rounded-lg">
-                    <h4 className="font-medium text-lg mb-3">{awayName}</h4>
-                    <div className="space-y-2">
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Batting Average</span>
-                        <span className="font-medium">.265</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Hits</span>
-                        <span className="font-medium">4</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Runs</span>
-                        <span className="font-medium">2</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1">
-                        <span className="text-gray-600">Errors</span>
-                        <span className="font-medium">1</span>
-                      </div>
-                    </div>
-                  </div>
+                <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                  <p className="text-sm text-gray-700">
+                    Live statistics aren't connected to a data source yet. When they are,
+                    they'll appear here automatically.
+                  </p>
                 </div>
-                
+
                 <div className="mt-6 bg-gray-50 p-4 rounded-lg">
                   <h4 className="font-medium text-lg mb-3">Game Summary</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -72,9 +72,6 @@ interface CompletedGameCardProps {
 }
 
 export default function CompletedGameCard({ game, showType = "card" }: CompletedGameCardProps) {
-  // Debug game data
-  console.log(`Game ID: ${game.id}, HomeID: "${game.homeTeamId}", AwayID: "${game.awayTeamId}"`);
-  
   // Get team names from IDs
   const homeTeamInfo = getTeamNameFromId(game.homeTeamId);
   const awayTeamInfo = getTeamNameFromId(game.awayTeamId);
@@ -96,10 +93,6 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
   const homeTeam = findSchoolByName(adjustedHomeName);
   const awayTeam = findSchoolByName(adjustedAwayName);
   
-  // Debug team resolution
-  console.log(`Team resolution - Home: ${homeTeam?.name || homeTeamInfo.name}, Logo: ${homeTeam?.logoUrl || 'Using default'}`);
-  console.log(`Team resolution - Away: ${awayTeam?.name || awayTeamInfo.name}, Logo: ${awayTeam?.logoUrl || 'Using default'}`);
-  
   // Determine if the game is a rivalry
   const isRivalry = game.isRivalry;
   
@@ -116,11 +109,13 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
   let homeWinner = false;
   let awayWinner = false;
   
+  // Scores can be genuinely unknown (the schedule feed has none), so accept either
+  // field name and never invent a 0.
+  const homeScore = game.homeScore ?? game.homeTeamScore;
+  const awayScore = game.awayScore ?? game.awayTeamScore;
+
   // Only determine winner/loser if we have scores
-  if (game.homeScore !== undefined && game.awayScore !== undefined) {
-    const homeScore = parseInt(game.homeScore.toString());
-    const awayScore = parseInt(game.awayScore.toString());
-    
+  if (homeScore !== undefined && awayScore !== undefined) {
     if (homeScore > awayScore) {
       winnerTeam = homeTeam;
       loserTeam = awayTeam;
@@ -504,7 +499,7 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
                 </div>
               </div>
               <div className={`text-3xl font-bold mr-2 ${awayWinner ? 'text-yellow-400' : ''}`}>
-                {game.awayScore || "0"}
+                {awayScore ?? "–"}
               </div>
             </div>
             
@@ -529,7 +524,7 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
                 </div>
               </div>
               <div className={`text-3xl font-bold mr-2 ${homeWinner ? 'text-yellow-400' : ''}`}>
-                {game.homeScore || "0"}
+                {homeScore ?? "–"}
               </div>
             </div>
           </div>

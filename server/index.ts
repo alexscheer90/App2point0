@@ -43,8 +43,11 @@ app.use((req, res, next) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
 
+    // Log it, and stop there. Re-throwing after the response is sent only hands the
+    // error to Express's default handler, which logs the same stack a second time and
+    // can tear down a response that is still streaming.
+    console.error("[express] unhandled route error:", err);
     res.status(status).json({ message });
-    throw err;
   });
 
   // importantly only setup vite in development and after

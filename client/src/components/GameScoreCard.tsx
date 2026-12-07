@@ -13,9 +13,14 @@ interface GameScoreCardProps {
 }
 
 export default function GameScoreCard({ game, isLive = false, showType = "card" }: GameScoreCardProps) {
+  // The calendar importer sets homeTeamName/awayTeamName; the ESPN path sets
+  // homeTeam/awayTeam. Accept either so score cards stop rendering blank sides.
+  const awayTeamLabel = game.awayTeamName ?? game.awayTeam;
+  const homeTeamLabel = game.homeTeamName ?? game.homeTeam;
+
   // Handle special cases before calling findSchoolByName
-  let adjustedHomeName = game.homeTeam;
-  let adjustedAwayName = game.awayTeam;
+  let adjustedHomeName = homeTeamLabel;
+  let adjustedAwayName = awayTeamLabel;
   
   // Special case handling for known problematic schools
   if (game.awayTeam && (
@@ -70,17 +75,18 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
     background: `linear-gradient(125deg, ${homePrimaryColor} 0%, ${awayPrimaryColor} 100%)`,
   };
   
-  // Determine badge color based on data source
-  let sourceColor = "bg-blue-500"; // Default blue badge for normal data
-  let sourceLabel = "Smart Data Sourcing";
-  
-  if (game.dataSource === "sidearm") {
-    sourceColor = "bg-green-500";
-    sourceLabel = "Official School Stats";
-  } else if (game.dataSource === "espn") {
-    sourceColor = "bg-purple-500";
-    sourceLabel = "ESPN Data";
-  }
+  // Badge styling by data source. The old code did `sourceColor.replace('bg-', '')`
+  // and put "blue-500" into a style attribute, which is not a colour, so the badge
+  // rendered with no background at all.
+  const sourceStyles: Record<string, { className: string; label: string }> = {
+    sidearm: { className: "bg-green-500", label: "Official School Stats" },
+    espn: { className: "bg-purple-500", label: "ESPN Data" },
+  };
+  const sourceBadge =
+    sourceStyles[game.dataSource ?? ""] ?? {
+      className: "bg-blue-500",
+      label: "Smart Data Sourcing",
+    };
   
   // Format date and time safely
   let formattedDate = "TBD";
@@ -133,9 +139,8 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
         )}
         
         {/* Data source badge */}
-        <div className="absolute top-0 right-0 z-10 px-2 py-1 text-xs font-medium text-white rounded-bl-md"
-             style={{ backgroundColor: sourceColor.replace('bg-', '') }}>
-          {sourceLabel}
+        <div className={`absolute top-0 right-0 z-10 px-2 py-1 text-xs font-medium text-white rounded-bl-md ${sourceBadge.className}`}>
+          {sourceBadge.label}
         </div>
         
         {/* Content container */}
@@ -173,21 +178,21 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
                   <img 
                     src={
                       awayTeam?.logoUrl || 
-                      getOptimizedImagePath(game.awayTeam || "", false)
+                      getOptimizedImagePath(awayTeamLabel || "", false)
                     } 
-                    alt={game.awayTeam} 
+                    alt={awayTeamLabel ?? "Away team"} 
                     className="object-contain w-full h-full p-1"
                     onError={handleImageError}
                     loading="lazy"
                   />
                 </div>
                 <div>
-                  <div className="text-sm font-medium">{awayTeam?.shortName || game.awayTeam}</div>
-                  <div className="text-xl font-bold">{game.awayTeam}</div>
+                  <div className="text-sm font-medium">{awayTeam?.shortName || awayTeamLabel}</div>
+                  <div className="text-xl font-bold">{awayTeamLabel}</div>
                 </div>
               </div>
               <div className="text-3xl font-bold mr-2">
-                {game.awayScore || "0"}
+                {game.awayScore ?? game.awayTeamScore ?? "–"}
               </div>
             </div>
             
@@ -198,21 +203,21 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
                   <img 
                     src={
                       homeTeam?.logoUrl || 
-                      getOptimizedImagePath(game.homeTeam || "", false)
+                      getOptimizedImagePath(homeTeamLabel || "", false)
                     } 
-                    alt={game.homeTeam} 
+                    alt={homeTeamLabel ?? "Home team"} 
                     className="object-contain w-full h-full p-1"
                     onError={handleImageError}
                     loading="lazy"
                   />
                 </div>
                 <div>
-                  <div className="text-sm font-medium">{homeTeam?.shortName || game.homeTeam}</div>
-                  <div className="text-xl font-bold">{game.homeTeam}</div>
+                  <div className="text-sm font-medium">{homeTeam?.shortName || homeTeamLabel}</div>
+                  <div className="text-xl font-bold">{homeTeamLabel}</div>
                 </div>
               </div>
               <div className="text-3xl font-bold mr-2">
-                {game.homeScore || "0"}
+                {game.homeScore ?? game.homeTeamScore ?? "–"}
               </div>
             </div>
           </div>

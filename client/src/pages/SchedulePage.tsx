@@ -1737,6 +1737,9 @@ const SchedulePage = () => {
 
     const gameDate = parseISO(game.scheduledTime);
     const isPastGame = gameDate < new Date();
+    // Show FINAL/VS from the game's own status rather than the clock: the two can
+    // disagree for a game that is in progress or has been rescheduled.
+    const isFinal = game.status === "final";
     const isFavoriteTeamGame = favoriteSchoolData?.favoriteSchool && 
       (game.homeTeamId === favoriteSchoolData.favoriteSchool || 
        game.awayTeamId === favoriteSchoolData.favoriteSchool);
@@ -1795,22 +1798,26 @@ const SchedulePage = () => {
             </div>
             <div>
               <p className="font-medium">{defaultAwayTeam.name}</p>
-              {isPastGame && game.status === "final" && (
-                <p className="text-sm font-bold">{game.awayScore}</p>
+              {isFinal && (
+                <p className="text-sm font-bold">
+                  {game.awayScore ?? game.awayTeamScore ?? "–"}
+                </p>
               )}
             </div>
           </div>
           
           <div className="text-xs text-gray-500 font-medium">
-            {isPastGame ? 'FINAL' : 'VS'}
+            {isFinal ? 'FINAL' : 'VS'}
           </div>
           
           {/* Home Team */}
           <div className="flex items-center justify-end">
             <div>
               <p className="font-medium text-right">{defaultHomeTeam.name}</p>
-              {isPastGame && game.status === "final" && (
-                <p className="text-sm font-bold text-right">{game.homeScore}</p>
+              {isFinal && (
+                <p className="text-sm font-bold text-right">
+                  {game.homeScore ?? game.homeTeamScore ?? "–"}
+                </p>
               )}
             </div>
             <div className="w-8 h-8 flex-shrink-0 ml-2">
