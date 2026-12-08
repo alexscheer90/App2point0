@@ -28,7 +28,8 @@ const getSchoolUrl = (school: School): string => {
     "bloomsburg": "https://buhuskies.com/",
     "robertmorris": "https://rmucolonials.com/",
     "detroitmercy": "https://detroittitans.com/",
-    "youngstownstate": "https://ysusports.com/"
+    "youngstownstate": "https://ysusports.com/",
+    "sacramentostate": "https://hornetsports.com/"
   };
   return urls[school.id] || "#";
 };

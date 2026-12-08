@@ -280,7 +280,6 @@ export const schoolFeedUrls: Record<string, string> = {
   'kentstate': 'http://kentstatesports.com/rss.aspx?path=general',
   'massachusetts': 'https://umassathletics.com/rss?path=general',
   'miamioh': 'https://miamiredhawks.com/rss?path=general',
-  'northernillinois': 'https://niuhuskies.com/rss?path=general',
   'ohio': 'https://ohiobobcats.com/rss?path=general',
   'toledo': 'https://utrockets.com/rss?path=general',
   'westernmichigan': 'https://wmubroncos.com/rss?path=general'

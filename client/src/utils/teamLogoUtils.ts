@@ -14,9 +14,6 @@ const SCHOOL_NAME_MAPPINGS: Record<string, string> = {
   // -------------------------
   // MAC school variants
   // -------------------------
-  "NIU": "Northern Illinois",
-  "Northern Illinois": "Northern Illinois",
-  "Northern Illinois Huskies": "Northern Illinois",
   // Removed: "Huskies": "...", because it’s ambiguous (also Washington)
 
   "CMU": "Central Michigan",

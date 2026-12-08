@@ -66,7 +66,6 @@ export const espnApiService = {
     'kentstate': '2309', // Kent State Golden Flashes
     'massachusetts': '113', // UMass Minutemen
     'miamioh': '193', // Miami (OH) RedHawks
-    'northernillinois': '2459', // Northern Illinois Huskies
     'ohio': '195', // Ohio Bobcats
     'toledo': '2649', // Toledo Rockets
     'westernmichigan': '2711', // Western Michigan Broncos

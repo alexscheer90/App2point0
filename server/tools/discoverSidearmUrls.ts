@@ -17,7 +17,6 @@ const MAC_SCHOOL_DOMAINS = [
   'emueagles.com',             // Eastern Michigan
   'kentstatesports.com',       // Kent State
   'miamiredhawks.com',         // Miami (OH)
-  'niuhuskies.com',            // Northern Illinois
   'ohiobobcats.com',           // Ohio
   'utrockets.com',             // Toledo
   'wmubroncos.com',            // Western Michigan

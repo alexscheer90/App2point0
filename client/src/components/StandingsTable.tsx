@@ -55,11 +55,11 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
     if (sport === 'wrestling') {
       // Wrestling division schools
       eastSchools = ['lockhaven', 'georgemason', 'rider', 'edinboro', 'clevelandstate', 'clarion', 'bloomsburg'];
-      westSchools = ['northernillinois', 'centralmichigan', 'ohio', 'siuedwardsville', 'buffalo', 'kentstate'];
+      westSchools = ['centralmichigan', 'ohio', 'siuedwardsville', 'buffalo', 'kentstate'];
     } else if (sport === 'wten') {
       // Women's Tennis division schools
       eastSchools = ['buffalo', 'ballstate', 'toledo', 'miamioh'];
-      westSchools = ['northernillinois', 'westernmichigan', 'bowlinggreen', 'easternmichigan'];
+      westSchools = ['westernmichigan', 'bowlinggreen', 'easternmichigan'];
     }
     
     // First check if division information is already in the entries

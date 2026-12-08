@@ -15,7 +15,6 @@ import cmuLogo from "@assets/CMU.png";
 import emuLogo from "@assets/EMU.png";
 import kentStateLogo from "@assets/Kent State.png";
 import miamiLogo from "@assets/Miami.png";
-import niuLogo from "@assets/NIU.png";
 import ohioLogo from "@assets/Ohio.png";
 import toledoLogo from "@assets/Toledo.png";
 import wmuLogo from "@assets/WMU.png";
@@ -209,8 +208,8 @@ const SchoolProfile = () => {
         return kentStateLogo;
       case "miamioh": // Fixed Miami school ID
         return miamiLogo;
-      case "northernillinois":
-        return niuLogo;
+      case "sacramentostate":
+        return "/school-logos/sacramentostate.png";
       case "ohio":
         return ohioLogo;
       case "toledo":
@@ -241,8 +240,8 @@ const SchoolProfile = () => {
         return "https://kentstatesports.com/sports/2018/7/24/tickets-kenst-tickets-html.aspx";
       case "miamioh":
         return "https://miamiredhawks.com/sports/2018/7/24/tickets-miami-tickets-html.aspx";
-      case "northernillinois":
-        return "https://niuhuskies.com/sports/2018/7/25/tickets.aspx";
+      case "sacramentostate":
+        return "https://hornetsports.com/";
       case "ohio":
         return "https://ohiobobcats.com/sports/2018/7/25/tickets.aspx";
       case "toledo":

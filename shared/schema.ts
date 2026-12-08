@@ -194,6 +194,15 @@ export const playerSchema = z.object({
   imageUrl: z.string().optional(),
   sportId: z.string(),
   stats: z.record(z.string(), z.number()).optional(),
+  // One entry per season the player appears in the NCAA leaderboards, newest first.
+  seasonStats: z
+    .array(
+      z.object({
+        season: z.string(),
+        stats: z.record(z.string(), z.number()),
+      })
+    )
+    .optional(),
 });
 
 export const teamStatSchema = z.object({

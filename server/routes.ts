@@ -16,7 +16,6 @@ import { fetchNcaaBoxscore, fetchNcaaScoreboard } from "./services/ncaaService";
 function normalizeSchoolId(name: string): string {
   if (name.includes("toledo")) return "toledo";
   if (name.includes("buffalo")) return "buffalo";
-  if (name.includes("northern illinois") || name.includes("niu")) return "northernillinois";
   if (name.includes("kent state")) return "kentstate";
   if (name.includes("ball state")) return "ballstate";
   if (name.includes("ohio")) return "ohio";
@@ -26,6 +25,7 @@ function normalizeSchoolId(name: string): string {
   if (name.includes("eastern michigan")) return "easternmichigan";
   if (name.includes("western michigan")) return "westernmichigan";
   if (name.includes("miami")) return "miamioh";
+  if (name.includes("sacramento")) return "sacramentostate";
 
   // fallback — keeps app from crashing
   return name.replace(/\s+/g, "");
@@ -260,7 +260,6 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
         'ballstatesports.com', // Ball State (new URL)
         'ohiobobcats.com', // Ohio
         'kentstatesports.com', // Kent State
-        'niuhuskies.com', // Northern Illinois
         'miamiredhawks.com', // Miami
         'wmubroncos.com', // Western Michigan
         'ubbulls.com', // Buffalo
@@ -657,10 +656,10 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
             'golden flashes': 'kentstate',
             'miami (oh)': 'miamioh',
             'redhawks': 'miamioh',
-            'northern illinois': 'northernillinois',
-            'huskies': 'northernillinois',
             'ohio': 'ohio',
             'bobcats': 'ohio',
+            'sacramento state': 'sacramentostate',
+            'sacramento st': 'sacramentostate',
             'ohio state': 'ohiostate',
             'buckeyes': 'ohiostate',
             'toledo': 'toledo',

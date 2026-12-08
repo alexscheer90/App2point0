@@ -56,10 +56,6 @@ export const SCHOOL_NAME_MAPPINGS: Record<string, string> = {
   "Miami University": "Miami (OH)",
   "MU (Miami)": "Miami (OH)",
   
-  "Northern Illinois": "Northern Illinois",
-  "Huskies (NIU)": "Northern Illinois",
-  "NIU": "Northern Illinois",
-  
   "Ohio": "Ohio",
   "Bobcats": "Ohio",
   "OU (Ohio)": "Ohio",
@@ -409,9 +405,6 @@ export function getTeamColors(schoolName: string): {primary: string, secondary: 
   if (nameLower.includes("miami") && (nameLower.includes("oh") || nameLower.includes("ohio"))) {
     return { primary: "#B61E2E", secondary: "#000000" };
   }
-  if (nameLower.includes("northern illinois")) {
-    return { primary: "#CC0000", secondary: "#000000" };
-  }
   if (nameLower === "ohio" || nameLower.includes("ohio university")) {
     return { primary: "#00694E", secondary: "#CDA077" };
   }
@@ -512,8 +505,8 @@ export function isMacSchool(name: string): boolean {
   const macSchoolNames = [
     "Akron", "Ball State", "Bowling Green", "Buffalo", 
     "Central Michigan", "Eastern Michigan", "Kent State", 
-    "Miami (OH)", "Northern Illinois", "Ohio", "Toledo", 
-    "Western Michigan"
+    "Miami (OH)", "Ohio", "Toledo", "Western Michigan",
+    "Massachusetts"
   ];
   
   // Check both the name and any possible mappings

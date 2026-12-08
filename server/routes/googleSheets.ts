@@ -127,21 +127,6 @@ const baseballStandings: StandingsEntry[] = [
     }
   },
   {
-    id: `baseball-northernillinois-${Date.now()}-9`,
-    schoolId: 'northernillinois',
-    sportId: 'baseball',
-    conference: {
-      wins: 8,
-      losses: 16,
-      winningPercentage: 0.333
-    },
-    overall: {
-      wins: 15,
-      losses: 39,
-      winningPercentage: 0.278
-    }
-  },
-  {
     id: `baseball-massachusetts-${Date.now()}-10`,
     schoolId: 'massachusetts',
     sportId: 'baseball',
@@ -248,21 +233,6 @@ const footballStandings: StandingsEntry[] = [
       wins: 7,
       losses: 5,
       winningPercentage: 0.583
-    }
-  },
-  {
-    id: `football-northernillinois-${Date.now()}-5`,
-    schoolId: 'northernillinois',
-    sportId: 'football',
-    conference: {
-      wins: 5,
-      losses: 3,
-      winningPercentage: 0.625
-    },
-    overall: {
-      wins: 7,
-      losses: 6,
-      winningPercentage: 0.538
     }
   },
   {

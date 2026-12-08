@@ -99,14 +99,6 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
       }
     }
   },
-  'northern-illinois': {
-    schoolId: 'northern-illinois',
-    name: 'Northern Illinois',
-    sidearmBaseUrl: 'https://niuhuskies.com/services/stats',
-    espnTeamId: '2459',
-    primaryColor: '#CC0000',
-    secondaryColor: '#000000'
-  },
   'ohio': {
     schoolId: 'ohio',
     name: 'Ohio',
@@ -238,8 +230,6 @@ export function mapSchoolNameToId(name: string): string | null {
     'miami (oh)': 'miami-oh',
     'miami (ohio)': 'miami-oh',
     'redhawks': 'miami-oh',
-    'northern illinois': 'northern-illinois',
-    'niu': 'northern-illinois',
     'huskies': 'northern-illinois',
     'ohio': 'ohio',
     'bobcats': 'ohio',
@@ -250,7 +240,9 @@ export function mapSchoolNameToId(name: string): string | null {
     'broncos': 'western-michigan',
     'massachusetts': 'massachusetts',
     'umass': 'massachusetts',
-    'minutemen': 'massachusetts'
+    'minutemen': 'massachusetts',
+    'sacramento state': 'sacramentostate',
+    'sacramento st': 'sacramentostate'
   };
   
   // Try direct lookup

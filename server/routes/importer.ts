@@ -251,21 +251,6 @@ router.get('/baseball-standings', async (req: Request, res: Response) => {
         }
       },
       {
-        id: `baseball-${Date.now()}-9`,
-        schoolId: 'northernillinois',
-        sportId: 'baseball',
-        conference: {
-          wins: 8,
-          losses: 16,
-          winningPercentage: 0.333
-        },
-        overall: {
-          wins: 15,
-          losses: 39,
-          winningPercentage: 0.278
-        }
-      },
-      {
         id: `baseball-${Date.now()}-10`,
         schoolId: 'massachusetts',
         sportId: 'baseball',

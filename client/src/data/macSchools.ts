@@ -7,7 +7,6 @@ import cmuLogo from "@assets/CMU.png";
 import emuLogo from "@assets/EMU.png";
 import kentStateLogo from "@assets/Kent State.png";
 import miamiLogo from "@assets/Miami.png";
-import niuLogo from "@assets/NIU.png";
 import ohioLogo from "@assets/Ohio.png";
 import toledoLogo from "@assets/Toledo.png";
 import wmuLogo from "@assets/WMU.png";
@@ -223,19 +222,6 @@ export const macSchools: School[] = [
     sidearmScoresApi: "https://miamiredhawks.com/services/scores_live_sports.aspx",
   },
   {
-    id: "northernillinois",
-    name: "Northern Illinois",
-    shortName: "NIU",
-    mascot: "Huskies",
-    primaryColor: "#BA0C2F",
-    secondaryColor: "#000000",
-    logoUrl: niuLogo,
-    city: "DeKalb",
-    state: "IL",
-    sidearmUrl: "https://niuhuskies.com",
-    sidearmScoresApi: "https://niuhuskies.com/services/scores_live_sports.aspx",
-  },
-  {
     id: "ohio",
     name: "Ohio",
     shortName: "Ohio",
@@ -273,6 +259,21 @@ export const macSchools: School[] = [
     state: "MI",
     sidearmUrl: "https://wmubroncos.com",
     sidearmScoresApi: "https://wmubroncos.com/services/scores_live_sports.aspx",
+  },
+  // Football-only affiliate member
+  {
+    id: "sacramentostate",
+    name: "Sacramento State",
+    shortName: "Sac State",
+    mascot: "Hornets",
+    primaryColor: "#043927",
+    secondaryColor: "#C4A052",
+    logoUrl: "/school-logos/sacramentostate.png",
+    city: "Sacramento",
+    state: "CA",
+    sidearmUrl: "https://hornetsports.com",
+    sidearmScoresApi: "https://hornetsports.com/services/scores_live_sports.aspx",
+    affiliate: true,
   },
   // Affiliate schools - Field Hockey (MAC affiliate members)
   {

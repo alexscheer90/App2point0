@@ -233,7 +233,7 @@ export async function getGames(sportId?: string): Promise<Game[]> {
       id: "game4",
       sportId: "softball",
       homeTeamId: "akron",
-      awayTeamId: "northernillinois",
+      awayTeamId: "massachusetts",
       startTime: tomorrow.toISOString(),
       scheduledTime: tomorrow.toISOString(),
       status: "scheduled" as const,

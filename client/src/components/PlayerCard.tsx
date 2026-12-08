@@ -6,13 +6,80 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { ChevronRight, User, MapPin, School, BarChart, Info } from 'lucide-react';
+import { ChevronRight, User, MapPin, School, BarChart, Info, History } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
 
 interface PlayerCardProps {
   player: Player;
   compact?: boolean;
 }
+
+// Format stat key for display
+const formatStatKey = (key: string) => {
+  // Convert camelCase to separate words
+  const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
+  // Capitalize first letter of each word
+  return words
+    .split(' ')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+};
+
+// Format the stat value based on its type
+const formatStatValue = (key: string, value: number) => {
+  if (key.toLowerCase().includes('percentage')) {
+    return `${value.toFixed(1)}%`;
+  }
+  if (key.toLowerCase().includes('per')) {
+    return value.toFixed(1);
+  }
+  return value.toLocaleString();
+};
+
+/**
+ * Season-by-season numbers. The first entry is the current season; earlier ones
+ * come from the NCAA leaderboards and only exist for seasons the player made
+ * one of them.
+ */
+const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
+  const seasons = player.seasonStats || [];
+  const historical = seasons.filter(season => season.season !== seasons[0]?.season);
+  if (seasons.length === 0) return null;
+
+  return (
+    <div className="mt-4">
+      <h4 className="mb-2 flex items-center gap-1 text-sm font-medium">
+        <History className="h-4 w-4" />
+        Season by Season
+      </h4>
+      <div className="space-y-2">
+        {seasons.map(season => (
+          <div key={season.season} className="rounded-md border p-2">
+            <div className="mb-1 flex items-center justify-between text-xs font-semibold">
+              <span>{season.season} season</span>
+              {season.season === seasons[0]?.season && (
+                <Badge variant="outline" className="text-[10px]">Current</Badge>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+              {Object.entries(season.stats).map(([key, value]) => (
+                <div key={key} className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{formatStatKey(key)}</span>
+                  <span className="font-medium">{formatStatValue(key, value)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {historical.length === 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Earlier seasons are not published on the NCAA leaderboards for this player.
+        </p>
+      )}
+    </div>
+  );
+};
 
 const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
   const [showDetails, setShowDetails] = useState(false);
@@ -38,30 +105,11 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
       .slice(0, 2);
   };
   
-  // Format stat key for display
-  const formatStatKey = (key: string) => {
-    // Convert camelCase to separate words
-    const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
-    // Capitalize first letter of each word
-    return words
-      .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-  };
-  
-  // Format the stat value based on its type
-  const formatStatValue = (key: string, value: number) => {
-    if (key.toLowerCase().includes('percentage')) {
-      return `${value.toFixed(1)}%`;
-    }
-    if (key.toLowerCase().includes('per')) {
-      return value.toFixed(1);
-    }
-    return value.toLocaleString();
-  };
-
   const primaryColor = school?.primaryColor || '#0B213E';
   const secondaryColor = school?.secondaryColor || '#ddd';
+  const measurables = [player.height, player.weight ? `${player.weight} lbs` : null]
+    .filter(Boolean)
+    .join(' · ');
   
   // Compact version (for list views)
   if (compact) {
@@ -92,6 +140,9 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                   {player.position && <span className="mr-2">{player.position}</span>}
                   {player.year && <span>{player.year}</span>}
                 </div>
+                {measurables && (
+                  <div className="text-xs text-muted-foreground">{measurables}</div>
+                )}
               </div>
             </div>
             <Dialog>
@@ -122,7 +173,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                     )}
                     {player.weight && (
                       <div className="text-sm">
-                        <span className="text-muted-foreground">Weight:</span> {player.weight}
+                        <span className="text-muted-foreground">Weight:</span> {player.weight} lbs
                       </div>
                     )}
                   </div>
@@ -163,6 +214,8 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                       </div>
                     </div>
                   )}
+
+                  <SeasonBreakdown player={player} />
                 </div>
               </DialogContent>
             </Dialog>
@@ -275,6 +328,8 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
             </div>
           </div>
         )}
+
+        <SeasonBreakdown player={player} />
       </CardContent>
     </Card>
   );

@@ -130,9 +130,6 @@ export function generateLiveStatsUrl(school: School, sport: Sport): string {
     case "miamioh":
       domain = "miamiredhawks.com";
       break;
-    case "northernillinois":
-      domain = "niuhuskies.com";
-      break;
     case "ohio":
       domain = "ohiobobcats.com";
       break;
@@ -144,6 +141,9 @@ export function generateLiveStatsUrl(school: School, sport: Sport): string {
       break;
     case "massachusetts":
       domain = "umassathletics.com";
+      break;
+    case "sacramentostate":
+      domain = "hornetsports.com";
       break;
     // Add any affiliate schools as needed
     default:

@@ -46,7 +46,6 @@ function generateMockStandings(sportId: string): StandingsEntry[] {
     'easternmichigan',
     'kentstate',
     'miamioh',
-    'northernillinois',
     'ohio',
     'toledo',
     'westernmichigan',
@@ -75,13 +74,6 @@ function generateMockStandings(sportId: string): StandingsEntry[] {
           sportId: 'football',
           conference: { wins: 6, losses: 2, winningPercentage: 0.75 },
           overall: { wins: 8, losses: 4, winningPercentage: 0.667 },
-        },
-        {
-          id: makeStandingsId('football', 'northernillinois'),
-          schoolId: 'northernillinois',
-          sportId: 'football',
-          conference: { wins: 5, losses: 3, winningPercentage: 0.625 },
-          overall: { wins: 7, losses: 5, winningPercentage: 0.583 },
         },
         {
           id: makeStandingsId('football', 'ohio'),

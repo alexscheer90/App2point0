@@ -59,20 +59,6 @@ export const macRivalries: Rivalry[] = [
     description: "The Battle of the Bricks is contested between Miami University and Ohio University, two of the oldest universities in Ohio. The name references the brick architecture that both historic campuses share. The rivalry began in 1908 and is one of the oldest in the MAC."
   },
   {
-    id: "bronze-stalk",
-    name: "Battle for the Bronze Stalk",
-    team1Id: "ballstate",
-    team2Id: "northernillinois",
-    series: {
-      team1Wins: 22,
-      team2Wins: 24,
-      ties: 2
-    },
-    trophyName: "Bronze Stalk",
-    firstGame: "1941-09-27",
-    description: "The Bronze Stalk trophy represents the importance of corn to the local economies of Illinois and Indiana. The trophy was introduced in 2008, though the rivalry between Northern Illinois and Ball State dates back to 1941."
-  },
-  {
     id: "wagon-wheel",
     name: "Battle for the Wagon Wheel",
     team1Id: "akron",
@@ -85,20 +71,6 @@ export const macRivalries: Rivalry[] = [
     trophyName: "Wagon Wheel",
     firstGame: "1923-11-09",
     description: "The Battle for the Wagon Wheel is contested between Kent State and Akron. The trophy originated when Dr. Kenneth Clement found a small wooden wagon wheel in an Akron barn that is believed to have been part of the carriage that carried John R. Buchtel, the founder of what became the University of Akron."
-  },
-  {
-    id: "mallory-cup",
-    name: "Mallory Cup",
-    team1Id: "northernillinois",
-    team2Id: "miamioh",
-    series: {
-      team1Wins: 10,
-      team2Wins: 8,
-      ties: 0
-    },
-    trophyName: "Mallory Cup",
-    firstGame: "1969-11-01",
-    description: "The Mallory Cup honors Bill Mallory, who coached both Northern Illinois and Miami to MAC championships. The trophy was established in 2008 and is awarded to the winner of the NIU-Miami football game."
   },
   {
     id: "michigan-mac",

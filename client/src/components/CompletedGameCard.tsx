@@ -31,10 +31,10 @@ function getTeamNameFromId(teamId: string | undefined): TeamInfo {
     "kentstate": { name: "Kent State", mascot: "Golden Flashes" },
     "miami": { name: "Miami", mascot: "RedHawks" },
     "miamioh": { name: "Miami", mascot: "RedHawks" },
-    "northernillinois": { name: "Northern Illinois", mascot: "Huskies" },
     "ohio": { name: "Ohio", mascot: "Bobcats" },
     "toledo": { name: "Toledo", mascot: "Rockets" },
     "westernmichigan": { name: "Western Michigan", mascot: "Broncos" },
+    "sacramentostate": { name: "Sacramento State", mascot: "Hornets" },
     
     // Non-MAC schools
     "umass": { name: "Massachusetts", mascot: "Minutemen" },

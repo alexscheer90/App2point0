@@ -606,65 +606,6 @@ export const macLocalEats: LocalEats[] = [
     priceRange: "$$"
   },
   
-  // Northern Illinois
-  {
-    id: "villaggio-niu",
-    schoolId: "northernillinois",
-    name: "Villaggio Ristorante",
-    cuisine: "Italian",
-    description: "Upscale Italian dining with homemade pasta and classic dishes. Their intimate setting and quality food make it a favorite for special occasions.",
-    address: "1215 Blackhawk Rd, DeKalb, IL 60115",
-    websiteUrl: "https://www.villaggiodekalb.com/",
-    rating: 4.7,
-    distanceFromCampus: "1.1 miles",
-    priceRange: "$$$"
-  },
-  {
-    id: "fattys-niu",
-    schoolId: "northernillinois",
-    name: "Fatty's Pub & Grille",
-    cuisine: "American Pub",
-    description: "Popular sports bar with an extensive menu and large beer selection. Their gameday specials and multiple TVs make it a top spot for NIU sports viewing.",
-    address: "1312 W Lincoln Hwy, DeKalb, IL 60115",
-    websiteUrl: "https://www.fattypub.com/",
-    rating: 4.3,
-    distanceFromCampus: "0.5 miles",
-    priceRange: "$$"
-  },
-  {
-    id: "fargo-niu",
-    schoolId: "northernillinois",
-    name: "The Forge of Sycamore",
-    cuisine: "American",
-    description: "Gastropub featuring craft beer and elevated pub fare. Their unique appetizers and rotating taps make each visit a new experience.",
-    address: "1145 W Lincoln Hwy, DeKalb, IL 60115",
-    rating: 4.6,
-    distanceFromCampus: "0.6 miles",
-    priceRange: "$$"
-  },
-  {
-    id: "tapa-la-luna-niu",
-    schoolId: "northernillinois",
-    name: "Tapa La Luna",
-    cuisine: "Spanish/Tapas",
-    description: "Intimate tapas restaurant offering small plates and sangria. Perfect for group gatherings where everyone can share and try different dishes.",
-    address: "226 E Lincoln Hwy, DeKalb, IL 60115",
-    rating: 4.5,
-    distanceFromCampus: "0.8 miles",
-    priceRange: "$$"
-  },
-  {
-    id: "barbs-little-bit-of-havana-niu",
-    schoolId: "northernillinois",
-    name: "Barb's Little Bit of Havana",
-    cuisine: "Cuban",
-    description: "Family-owned Cuban restaurant serving authentic dishes in a cozy setting. Their Cuban sandwiches and empanadas are local favorites.",
-    address: "901 Lucinda Ave, DeKalb, IL 60115",
-    rating: 4.8,
-    distanceFromCampus: "0.1 miles",
-    priceRange: "$$"
-  },
-  
   // Ohio
   {
     id: "casa-nueva-ohio",

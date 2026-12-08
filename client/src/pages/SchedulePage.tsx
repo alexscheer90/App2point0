@@ -842,13 +842,8 @@ const SchedulePage = () => {
     const isWomensLacrosseGame = homeTeamName.includes("Women's Lacrosse") || 
                                 awayTeamName.includes("Women's Lacrosse");
     
-    // For the tennis match on April 18th between Northern Illinois and Miami
-    const isApril18TennisMatch = 
-      (game.homeTeamId === 'miami' && game.awayTeamId === 'northern-illinois' &&
-       game.scheduledTime && game.scheduledTime.includes('2025-04-18'));
-       
     // Process known tennis matches
-    if (isApril18TennisMatch || game.id?.includes('tennis') || 
+    if (game.id?.includes('tennis') || 
         (game.location && game.location.toLowerCase().includes('tennis'))) {
       // Check if it's men's or women's tennis based on various signals
       if (homeTeamName.includes("Women's") || awayTeamName.includes("Women's") ||
@@ -946,11 +941,11 @@ const SchedulePage = () => {
       'easternmichigan': '/school-logos/easternmichigan.png',
       'kentstate': '/school-logos/kentstate.png',
       'miamioh': '/school-logos/miamioh.png',
-      'northernillinois': '/school-logos/northernillinois.png',
       'ohio': '/school-logos/ohio.png',
       'toledo': '/school-logos/toledo.png',
       'westernmichigan': '/school-logos/westernmichigan.png',
       'massachusetts': '/school-logos/massachusetts.png',
+      'sacramentostate': '/school-logos/sacramentostate.png',
       
       // Big Ten
       'illinois': '/school-logos/non-mac/illinois.png',
@@ -1363,9 +1358,6 @@ const SchedulePage = () => {
         'miami ohio': 'miamioh',
         'miami redhawks': 'miamioh',
         'redhawks': 'miamioh',
-        'northern illinois': 'northernillinois',
-        'niu': 'northernillinois',
-        'huskies': 'northernillinois',
         'ohio': 'ohio',
         'bobcats': 'ohio',
         'toledo': 'toledo',
@@ -1376,6 +1368,9 @@ const SchedulePage = () => {
         'massachusetts': 'massachusetts',
         'umass': 'massachusetts',
         'minutemen': 'massachusetts',
+        'sacramento state': 'sacramentostate',
+        'sacramento st': 'sacramentostate',
+        'sac state': 'sacramentostate',
         
         // Big Ten schools
         'illinois': 'illinois',

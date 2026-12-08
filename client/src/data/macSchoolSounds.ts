@@ -163,26 +163,6 @@ export const macSchoolSounds: SchoolSound[] = [
     audioUrl: "/audio/miami-alma.mp3"
   },
   
-  // Northern Illinois
-  {
-    id: "niu-fight",
-    schoolId: "northernillinois",
-    type: "fight_song",
-    title: "Huskie Fight Song",
-    lyrics: "Huskies, come on you Huskies\nAnd make a score or two (Or three!)\nHuskies, you're Northern Huskies\nThe team to pull us through\nForward, together forward\nThere's victory in view\nCome on you Huskies\nFight on you Huskies\nAnd win for NIU!",
-    description: "The Huskie Fight Song is performed by the NIU Huskie Marching Band.",
-    audioUrl: "/audio/niu-fight.mp3"
-  },
-  {
-    id: "niu-alma",
-    schoolId: "northernillinois",
-    type: "alma_mater",
-    title: "NIU Alma Mater",
-    lyrics: "Hail to Thee, our Alma Mater\nEver shall we praise your name\nHere, we proudly lift our voices\nThousands strong we sing your fame;​\nFree, steadfast, devoted, true\nWe will always stand by you\nLet our cheers resound for Northern\nHail, NIU!",
-    description: "Northern Illinois University's Alma Mater celebrates the tight-knit community of the school.",
-    audioUrl: "/audio/niu-alma.mp3"
-  },
-  
   // Ohio
   {
     id: "ohio-fight",
