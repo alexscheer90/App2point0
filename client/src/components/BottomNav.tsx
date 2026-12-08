@@ -47,23 +47,23 @@ const BottomNav = ({activeTab}: BottomNavProps) => {
 					label="Podcast"
 					active={activeTab === "podcast"}
 				/>
-				{/*<NavItem
-          to="/schools"
-          icon={<School className="h-5 w-5" />}
-          label="Schools"
-          active={activeTab === "schools"}
-        />
-        <button
-          onClick={() => setMoreMenuOpen(true)}
-          className={`flex flex-col items-center justify-center w-14 ${
-            ['schedule', 'rivalries', 'sounds', 'eats', 'podcast'].includes(activeTab)
-              ? 'text-green-600'
-              : 'text-gray-600'
-          }`}
-        >
-          <MoreHorizontal className="h-5 w-5" />
-          <span className="text-[10px] mt-1">More</span>
-        </button>*/}
+				<NavItem
+					to="/schools"
+					icon={<School className="h-5 w-5" />}
+					label="Schools"
+					active={activeTab === "schools"}
+				/>
+				<button
+					onClick={() => setMoreMenuOpen(true)}
+					className={`flex flex-col items-center justify-center w-14 ${
+						["rivalries", "sounds", "eats"].includes(activeTab)
+							? "text-green-600"
+							: "text-gray-600"
+					}`}
+				>
+					<MoreHorizontal className="h-5 w-5" />
+					<span className="text-[10px] mt-1">More</span>
+				</button>
 			</nav>
 
 			<MoreMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen} />

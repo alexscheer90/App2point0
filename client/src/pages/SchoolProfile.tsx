@@ -20,7 +20,7 @@ import ohioLogo from "@assets/Ohio.png";
 import toledoLogo from "@assets/Toledo.png";
 import wmuLogo from "@assets/WMU.png";
 import { useSchool } from "../hooks/useSchool";
-import { useSchoolGames } from "../hooks/useScores";
+import { useSchoolGames, matchesSport } from "../hooks/useScores";
 import { useSchoolNews } from "../hooks/useNews";
 import { useSchoolStandings } from "../hooks/useStandings";
 import { useSchoolRivalries } from "../hooks/useRivalries";
@@ -29,8 +29,6 @@ import { useLocalEats } from "../hooks/useLocalEats";
 import { useTeamStats } from "../hooks/useTeamStats";
 import { usePlayers } from "../hooks/usePlayers";
 import GameScoreCard from "../components/GameScoreCard";
-import UpcomingGameCard from "../components/UpcomingGameCard";
-import CompletedGameCard from "../components/CompletedGameCard";
 import NewsItem from "../components/NewsItem";
 import StandingsTable from "../components/StandingsTable";
 import RivalryCard from "../components/RivalryCard";
@@ -42,9 +40,94 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { setFavoriteSchool } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { NewsItem as NewsItemType } from "@shared/schema";
+import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { useState } from "react";
+import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+
+const SPORT_LABELS: Record<string, string> = {
+  mbball: "Men's Basketball",
+  wbball: "Women's Basketball",
+  football: "Football",
+  baseball: "Baseball",
+  softball: "Softball",
+  volleyball: "Volleyball",
+  msoccer: "Men's Soccer",
+  wsoccer: "Women's Soccer",
+  soccer: "Soccer",
+  wrestling: "Wrestling",
+  gymnastics: "Gymnastics",
+  mswim: "Men's Swimming & Diving",
+  wswim: "Women's Swimming & Diving",
+  swimming: "Swimming & Diving",
+  mgolf: "Men's Golf",
+  wgolf: "Women's Golf",
+  golf: "Golf",
+  mtennis: "Men's Tennis",
+  wtennis: "Women's Tennis",
+  tennis: "Tennis",
+  crosscountry: "Cross Country",
+  xc: "Cross Country",
+  track: "Track & Field",
+  fhockey: "Field Hockey",
+  wlax: "Women's Lacrosse",
+};
+
+function sportLabel(sportId: string): string {
+  if (SPORT_LABELS[sportId]) return SPORT_LABELS[sportId];
+  const cleaned = sportId.replace(/^[mw](?=[a-z])/, "");
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+/** One line of a school's season schedule. */
+function ScheduleGameRow({ game, schoolId }: { game: Game; schoolId: string }) {
+  const isHome = game.homeTeamId === schoolId;
+  const opponent =
+    (isHome ? game.awayTeamName : game.homeTeamName) ||
+    (isHome ? game.awayTeamId : game.homeTeamId);
+
+  const teamScore = isHome
+    ? game.homeScore ?? game.homeTeamScore
+    : game.awayScore ?? game.awayTeamScore;
+  const opponentScore = isHome
+    ? game.awayScore ?? game.awayTeamScore
+    : game.homeScore ?? game.homeTeamScore;
+
+  // The MAC calendar feed carries no scores, so never invent a 0-0.
+  const hasScore = teamScore !== undefined && opponentScore !== undefined;
+  const won = hasScore && (teamScore as number) > (opponentScore as number);
+  const lost = hasScore && (teamScore as number) < (opponentScore as number);
+  const start = new Date(game.startTime);
+
+  return (
+    <Link href={`/games/${game.id}`} className="mb-2 block rounded-lg border border-gray-200 bg-white p-3 hover:shadow-sm">
+      <div className="mb-1 flex items-center justify-between text-xs text-gray-500">
+        <span>{format(start, "EEE, MMM d")} · {format(start, "h:mm a")}</span>
+        <span className="font-medium">{sportLabel(game.sportId)}</span>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <span className="mr-2 text-sm text-gray-500">{isHome ? "vs" : "at"}</span>
+          <span className="font-semibold">{opponent}</span>
+          {game.venue && <div className="truncate text-xs text-gray-400">{game.venue}</div>}
+        </div>
+        <div className="shrink-0 text-right">
+          {hasScore ? (
+            <span className={`font-bold ${won ? "text-green-600" : lost ? "text-red-600" : "text-gray-700"}`}>
+              {won ? "W" : lost ? "L" : "T"} {teamScore}–{opponentScore}
+            </span>
+          ) : game.status === "final" ? (
+            <span className="text-xs font-medium text-gray-500">Final · score N/A</span>
+          ) : game.status === "live" ? (
+            <span className="text-xs font-medium text-red-600">Live</span>
+          ) : (
+            <span className="text-xs font-medium text-gray-500">Scheduled</span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 const SchoolProfile = () => {
   const { toast } = useToast();
@@ -54,9 +137,10 @@ const SchoolProfile = () => {
   const [showNewsDialog, setShowNewsDialog] = useState(false);
   const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(null);
   const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(null);
+  const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>("all");
   
   const { data: school, isLoading: isSchoolLoading } = useSchool(schoolId);
-  const { liveGames, upcomingGames, recentGames, isLoading: isGamesLoading } = useSchoolGames(schoolId);
+  const { allGames, liveGames, isLoading: isGamesLoading } = useSchoolGames(schoolId);
   const { featuredNews, regularNews, isLoading: isNewsLoading } = useSchoolNews(schoolId);
   // Combine featured and regular news for display
   const news = [...(featuredNews || []), ...(regularNews || [])];
@@ -197,6 +281,27 @@ const SchoolProfile = () => {
       </div>
     );
   }
+
+  // Season schedule: every game the feed lists for this school, filterable by sport.
+  const scheduleSportIds = Array.from(
+    new Set((allGames || []).map(game => game.sportId).filter(Boolean))
+  ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
+
+  const scheduleGames = (allGames || []).filter(game =>
+    selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule)
+  );
+
+  const scheduleGroups: { key: string; label: string; games: Game[] }[] = [];
+  scheduleGames.forEach(game => {
+    const start = new Date(game.startTime);
+    const key = `${start.getFullYear()}-${start.getMonth()}`;
+    const existing = scheduleGroups.find(group => group.key === key);
+    if (existing) {
+      existing.games.push(game);
+    } else {
+      scheduleGroups.push({ key, label: format(start, "MMMM yyyy"), games: [game] });
+    }
+  });
   
   return (
     <div className="p-4">
@@ -310,48 +415,23 @@ const SchoolProfile = () => {
         </CardHeader>
       </Card>
       
-      <Tabs defaultValue="stats" className="w-full">
-        <div className="mb-4">
-          <Select
-            onValueChange={(value) => {
-              // Find the tab element and activate it
-              const tabElement = document.querySelector(`[data-value="${value}"]`) as HTMLElement;
-              if (tabElement) {
-                tabElement.click();
-              }
-            }}
-            defaultValue="stats"
-          >
-            <SelectTrigger 
-              className="w-full bg-white border border-gray-300 text-gray-700 rounded leading-tight focus:outline-none focus:bg-white focus:border-[#019E4F]"
-              style={{ backgroundColor: "#0B213E", color: "white", borderColor: "#0B213E" }}
-            >
-              <SelectValue placeholder="Select a category" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="stats">
-                <div className="flex items-center gap-1">
-                  <BarChart className="h-3 w-3" />
-                  <span>Team Stats</span>
-                </div>
-              </SelectItem>
-              <SelectItem value="players">
-                <div className="flex items-center gap-1">
-                  <Users className="h-3 w-3" />
-                  <span>Players</span>
-                </div>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        
-        {/* Hidden TabsList for Tabs functionality to work properly */}
-        <TabsList className="hidden">
-          <TabsTrigger value="stats" data-value="stats">Team Stats</TabsTrigger>
-          <TabsTrigger value="players" data-value="players">Players</TabsTrigger>
+      <Tabs defaultValue="schedule" className="w-full">
+        {/* Every section below had a TabsContent but no visible trigger, so the
+            Schedule, Standings, News, Rivalries, Sounds, Eats and Podcast tabs
+            could never be opened from the UI. Scrollable bar instead. */}
+        <TabsList className="mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1">
+          <TabsTrigger value="schedule" className="shrink-0 px-3 text-xs">Schedule</TabsTrigger>
+          <TabsTrigger value="stats" className="shrink-0 px-3 text-xs">Team Stats</TabsTrigger>
+          <TabsTrigger value="standings" className="shrink-0 px-3 text-xs">Standings</TabsTrigger>
+          <TabsTrigger value="players" className="shrink-0 px-3 text-xs">Players</TabsTrigger>
+          <TabsTrigger value="news" className="shrink-0 px-3 text-xs">News</TabsTrigger>
+          <TabsTrigger value="rivalries" className="shrink-0 px-3 text-xs">Rivalries</TabsTrigger>
+          <TabsTrigger value="sounds" className="shrink-0 px-3 text-xs">Sounds</TabsTrigger>
+          <TabsTrigger value="eats" className="shrink-0 px-3 text-xs">Eats</TabsTrigger>
+          <TabsTrigger value="podcast" className="shrink-0 px-3 text-xs">Podcast</TabsTrigger>
         </TabsList>
         
-        <TabsContent value="games">
+        <TabsContent value="schedule">
           {isGamesLoading ? (
             <>
               <Skeleton className="h-32 w-full mb-3" />
@@ -366,35 +446,41 @@ const SchoolProfile = () => {
                     <div className="w-2 h-2 rounded-full bg-[#28A745] mr-2 animate-pulse"></div>
                     <h2 className="font-bold text-lg">Live Games</h2>
                   </div>
-                  
+
                   {liveGames.map(game => (
                     <GameScoreCard key={game.id} game={game} />
                   ))}
                 </div>
               )}
-              
-              {upcomingGames.length > 0 && (
-                <div className="mb-6">
-                  <h2 className="font-bold text-lg mb-3">Upcoming Games</h2>
-                  
-                  {upcomingGames.map(game => (
-                    <UpcomingGameCard key={game.id} game={game} />
-                  ))}
-                </div>
-              )}
-              
-              {recentGames.length > 0 && (
-                <div className="mb-6">
-                  <h2 className="font-bold text-lg mb-3">Recent Results</h2>
-                  
-                  {recentGames.map(game => (
-                    <CompletedGameCard key={game.id} game={game} />
-                  ))}
-                </div>
-              )}
-              
-              {liveGames.length === 0 && upcomingGames.length === 0 && recentGames.length === 0 && (
-                <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="font-bold text-lg">Season Schedule</h2>
+                <Select value={selectedSportForSchedule} onValueChange={setSelectedSportForSchedule}>
+                  <SelectTrigger className="w-[170px]">
+                    <SelectValue placeholder="All sports" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sports</SelectItem>
+                    {scheduleSportIds.map(sportId => (
+                      <SelectItem key={sportId} value={sportId}>
+                        {sportLabel(sportId)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {scheduleGroups.length > 0 ? (
+                scheduleGroups.map(group => (
+                  <div key={group.key} className="mb-5">
+                    <h3 className="mb-2 text-sm font-semibold text-gray-600">{group.label}</h3>
+                    {group.games.map(game => (
+                      <ScheduleGameRow key={game.id} game={game} schoolId={schoolId} />
+                    ))}
+                  </div>
+                ))
+              ) : (
+                <div className=" bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
                   <p className="text-gray-500">No games found for {school.name}.</p>
                 </div>
               )}

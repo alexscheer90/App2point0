@@ -14,6 +14,7 @@ import {
   Music, 
   Utensils, 
   Headphones,
+  School,
   Settings
 } from "lucide-react";
 
@@ -28,6 +29,11 @@ interface MoreMenuProps {
 
 const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
   const menuItems = [
+    {
+      icon: <School className="h-5 w-5" />,
+      label: "Schools",
+      path: "/schools",
+    },
     {
       icon: <Calendar className="h-5 w-5" />,
       label: "Schedule",

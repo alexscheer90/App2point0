@@ -27,7 +27,7 @@ const SPORT_MATCH_BASES: Record<string, string[]> = {
   track: ["track"],
 };
 
-function matchesSport(game: Game, sportId: string): boolean {
+export function matchesSport(game: Game, sportId: string): boolean {
   if (!sportId || sportId === "all") return true;
   const gameSport = (game.sportId || "").toLowerCase();
   const requested = sportId.toLowerCase();
@@ -155,11 +155,18 @@ export function useSchoolGames(schoolId: string) {
     schoolId   // for specific school
   );
   
-  const liveGames = macCalendarGames?.filter((game: Game) => game.status === "live") || [];
-  const upcomingGames = macCalendarGames?.filter((game: Game) => game.status === "scheduled") || [];
-  const recentGames = macCalendarGames?.filter((game: Game) => game.status === "final") || [];
+  // Full season, oldest first, so a school page can show every game on the calendar
+  // rather than only what happens to be today.
+  const allGames = [...(macCalendarGames || [])].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+  
+  const liveGames = allGames.filter((game: Game) => game.status === "live");
+  const upcomingGames = allGames.filter((game: Game) => game.status === "scheduled");
+  const recentGames = allGames.filter((game: Game) => game.status === "final");
   
   return {
+    allGames,
     liveGames,
     upcomingGames,
     recentGames,
