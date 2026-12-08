@@ -11,12 +11,20 @@
  *     where jersey numbers, heights, weights, academic year, hometown, last school
  *     and headshots come from. Those fields are not published by the NCAA feeds.
  *
+ *   - getsomemaction.com: the conference's own standings page for every sport it
+ *     sponsors, which is where win-loss records come from for the sports ncaa.com
+ *     does not publish standings for (baseball, softball, soccer, volleyball,
+ *     field hockey, lacrosse, wrestling, gymnastics, tennis, swimming).
+ *
  * Career stats come from the previous seasons' NCAA individual leaderboards, so a
  * player only has a season listed when they appeared on that season's national
  * leaderboard. Nothing is estimated: a season with no data is simply absent.
  *
  * MAC membership for 2026: Northern Illinois has left and Sacramento State is a
  * football-only affiliate, so Sacramento State is only looked up for football.
+ *
+ * Golf, cross country and track & field are scored by meet rather than by
+ * dual-meet record, so the conference publishes no standings or stats for them.
  */
 
 import { writeFile } from "node:fs/promises";
@@ -56,12 +64,29 @@ const ROSTER_PATHS = {
   football: "football",
   mbball: "mens-basketball",
   wbball: "womens-basketball",
+  baseball: "baseball",
+  softball: "softball",
+  wsoc: "womens-soccer",
+  wvball: "womens-volleyball",
+  fhockey: "field-hockey",
+  wlax: "womens-lacrosse",
 };
+
+// Sports the conference sponsors that ncaa.com has no team/individual stats feed
+// for. The MAC standings page still ranks them, so they get a record block.
+const STANDINGS_ONLY_SPORTS = [
+  { sportId: "wrestling", path: "wrestling" },
+  { sportId: "gym", path: "gym" },
+  { sportId: "mten", path: "mten" },
+  { sportId: "wten", path: "wten" },
+  { sportId: "wswim", path: "wswim" },
+];
 
 const SPORTS = [
   {
     api: "football/fbs",
     sportId: "football",
+    macPath: "football",
     season: "2026",
     // Earlier seasons are looked up for career stats; the archive uses the season year.
     pastSeasons: ["2025", "2024", "2023"],
@@ -95,6 +120,7 @@ const SPORTS = [
   {
     api: "basketball-men/d1",
     sportId: "mbball",
+    macPath: "mbball",
     season: "2026-27",
     pastSeasons: ["2025", "2024", "2023"],
     teamStats: [
@@ -125,6 +151,7 @@ const SPORTS = [
   {
     api: "basketball-women/d1",
     sportId: "wbball",
+    macPath: "wbball",
     season: "2026-27",
     pastSeasons: ["2025", "2024", "2023"],
     teamStats: [
@@ -150,6 +177,179 @@ const SPORTS = [
       { id: "106", key: "assistsPerGame" },
       { id: "105", key: "stealsPerGame" },
       { id: "104", key: "blocksPerGame" },
+    ],
+  },
+  // From here on ncaa.com is addressed by category name, because the stat ids
+  // differ per sport and are resolved from the sport's own category list.
+  {
+    api: "baseball/d1",
+    sportId: "baseball",
+    macPath: "baseball",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Batting Average", key: "battingAverage" },
+      { name: "Earned Run Average", key: "earnedRunAverage" },
+      { name: "Fielding Percentage", key: "fieldingPercentage", scale: 100 },
+      { name: "Scoring", key: "runsPerGame" },
+      { name: "Home Runs", key: "homeRuns" },
+      { name: "Hits", key: "hits" },
+      { name: "Stolen Bases", key: "stolenBases" },
+      { name: "On Base Percentage", key: "onBasePercentage", scale: 100 },
+      { name: "Slugging Percentage", key: "sluggingPercentage", scale: 100 },
+      { name: "Strikeouts Per Nine Innings", key: "strikeoutsPerNine" },
+      { name: "WHIP", key: "whip" },
+    ],
+    players: [
+      { name: "Batting Average", key: "battingAverage" },
+      { name: "Home Runs", key: "homeRuns" },
+      { name: "Runs Batted In", key: "runsBattedIn" },
+      { name: "Hits", key: "hits" },
+      { name: "Stolen Bases", key: "stolenBases" },
+      { name: "Earned Run Average", key: "earnedRunAverage" },
+      { name: "Strikeouts", key: "strikeouts" },
+    ],
+  },
+  {
+    api: "softball/d1",
+    sportId: "softball",
+    macPath: "softball",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Batting Average", key: "battingAverage" },
+      { name: "Earned Run Average", key: "earnedRunAverage" },
+      { name: "Fielding Percentage", key: "fieldingPercentage", scale: 100 },
+      { name: "Scoring", key: "runsPerGame" },
+      { name: "Home Runs", key: "homeRuns" },
+      { name: "Runs Batted In", key: "runsBattedIn" },
+      { name: "On Base Percentage", key: "onBasePercentage", scale: 100 },
+      { name: "Slugging Percentage", key: "sluggingPercentage", scale: 100 },
+      { name: "WHIP", key: "whip" },
+    ],
+    players: [
+      { name: "Batting Average", key: "battingAverage" },
+      { name: "Home Runs", key: "homeRuns" },
+      { names: ["Runs Batted In", "RBIs"], key: "runsBattedIn" },
+      { name: "Hits", key: "hits" },
+      { name: "Earned Run Average", key: "earnedRunAverage" },
+      { name: "Strikeouts", key: "strikeouts" },
+    ],
+  },
+  {
+    api: "soccer-women/d1",
+    sportId: "wsoc",
+    macPath: "wsoc",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Scoring Offense", key: "goalsPerGame" },
+      { name: "Goals-Against Average", key: "goalsAgainstAverage" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Shots Per Game", key: "shotsPerGame" },
+      { name: "Shots on Goal Per Game", key: "shotsOnGoalPerGame" },
+      { name: "Goal Differential", key: "goalDifferential" },
+      { name: "Corner Kicks Per Game", key: "cornerKicksPerGame" },
+      { name: "Fouls Per Game", key: "foulsPerGame" },
+      { name: "Save Pct", key: "savePercentage", scale: 100 },
+      { name: "Shutout Percentage", key: "shutoutPercentage", scale: 100 },
+    ],
+    players: [
+      { name: "Goals Per Game", key: "goalsPerGame" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Saves Per Game", key: "savesPerGame" },
+      { name: "Goals Against Average", key: "goalsAgainstAverage" },
+      { name: "Game-Winning Goals", key: "gameWinningGoals" },
+    ],
+  },
+  {
+    api: "volleyball-women/d1",
+    sportId: "wvball",
+    macPath: "wvball",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Hitting Percentage", key: "hittingPercentage", scale: 100 },
+      { name: "Kills Per Set", key: "killsPerSet" },
+      { name: "Assists Per Set", key: "assistsPerSet" },
+      { name: "Aces Per Set", key: "acesPerSet" },
+      { name: "Blocks Per Set", key: "blocksPerSet" },
+      { name: "Digs Per Set", key: "digsPerSet" },
+      { name: "Opp Hitting Percentage", key: "opponentHittingPercentage", scale: 100 },
+
+    ],
+    players: [
+      { name: "Kills Per Set", key: "killsPerSet" },
+      { name: "Hitting Percentage", key: "hittingPercentage", scale: 100 },
+      { name: "Assists Per Set", key: "assistsPerSet" },
+      { name: "Digs Per Set", key: "digsPerSet" },
+      { name: "Blocks Per Set", key: "blocksPerSet" },
+      { name: "Aces Per Set", key: "acesPerSet" },
+      { name: "Points Per Set", key: "pointsPerSet" },
+    ],
+  },
+  {
+    api: "fieldhockey/d1",
+    sportId: "fhockey",
+    macPath: "fhockey",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Goals Per Game", key: "goalsPerGame" },
+      { name: "Goals Against Average", key: "goalsAgainstAverage" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Saves Per Game", key: "savesPerGame" },
+      { name: "Save Percentage", key: "savePercentage", scale: 100 },
+      { name: "Penalty Corners Per Game", key: "penaltyCornersPerGame" },
+      { name: "Scoring Margin", key: "scoringMargin" },
+      { name: "Shutouts Per Game", key: "shutoutsPerGame" },
+    ],
+    players: [
+      { name: "Goals Per Game", key: "goalsPerGame" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Saves Per Game", key: "savesPerGame" },
+      { name: "Save Percentage", key: "savePercentage", scale: 100 },
+      { name: "Defensive Saves", key: "defensiveSaves" },
+    ],
+  },
+  {
+    api: "lacrosse-women/d1",
+    sportId: "wlax",
+    macPath: "wlax",
+    season: "2026",
+    pastSeasons: ["2025", "2024", "2023"],
+    calendarSeasons: true,
+    teamStats: [
+      { name: "Scoring Offense", key: "goalsPerGame" },
+      { name: "Scoring Defense", key: "goalsAgainstPerGame" },
+      { name: "Scoring Margin", key: "scoringMargin" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Shots Per Game", key: "shotsPerGame" },
+      { name: "Draw Controls Per Game", key: "drawControlsPerGame" },
+      { name: "Caused Turnovers Per Game", key: "causedTurnoversPerGame" },
+      { name: "Ground Balls Per Game", key: "groundBallsPerGame" },
+      { name: "Saves Percentage", key: "savePercentage", scale: 100 },
+      { name: "Clearing Percentage", key: "clearingPercentage", scale: 100 },
+      { name: "Free Position Percentage", key: "freePositionPercentage", scale: 100 },
+    ],
+    players: [
+      { name: "Goals Per Game", key: "goalsPerGame" },
+      { name: "Assists Per Game", key: "assistsPerGame" },
+      { name: "Points Per Game", key: "pointsPerGame" },
+      { name: "Draw Controls Per Game", key: "drawControlsPerGame" },
+      { name: "Caused Turnovers Per Game", key: "causedTurnoversPerGame" },
+      { name: "Ground Balls Per Game", key: "groundBallsPerGame" },
+      { name: "Free Position Goals Per Game", key: "freePositionGoalsPerGame" },
     ],
   },
 ];
@@ -280,9 +480,9 @@ function toClass(raw) {
  * national individual lists can run 20+ pages, so cap them and treat a failed
  * page as the end of the list rather than losing the whole run.
  */
-async function fetchEveryPage(route, maxPages = 10) {
+async function fetchStatList(route, maxPages = 10) {
   const first = await getJson(route);
-  if (!first?.data) return [];
+  if (!first?.data) return { rows: [], updated: first?.updated };
   const rows = [...first.data];
   const pages = Math.min(first.pages || 1, maxPages);
   for (let page = 2; page <= pages; page += 1) {
@@ -294,7 +494,56 @@ async function fetchEveryPage(route, maxPages = 10) {
       break;
     }
   }
+  return { rows, updated: first.updated };
+}
+
+async function fetchEveryPage(route, maxPages = 10) {
+  const { rows } = await fetchStatList(route, maxPages);
   return rows;
+}
+
+/**
+ * ncaa.com lists the stat categories for a sport; neighbouring seasons keep the
+ * same ids, so the list is only needed once per sport.
+ */
+function categoryMap(categories) {
+  const map = new Map();
+  for (const category of categories || []) {
+    const name = String(category.name || "").toLowerCase().trim();
+    if (name && !map.has(name)) map.set(name, category.id);
+  }
+  return map;
+}
+
+async function fetchCategories(api) {
+  try {
+    const json = await getJson(`/stats/${api}`);
+    return { team: categoryMap(json?.team), individual: categoryMap(json?.individual) };
+  } catch (error) {
+    console.warn(`   ! stat categories ${api}: ${error.message}`);
+    return { team: new Map(), individual: new Map() };
+  }
+}
+
+/**
+ * Football and basketball pin their stat ids; every other sport resolves by
+ * name, and some categories are spelled differently between sports (softball
+ * calls runs batted in "RBIs"), so a category may list alternates.
+ */
+function resolveCategories(categories, lookup) {
+  const resolved = [];
+  for (const category of categories || []) {
+    const candidates = category.names || [category.name || category.key];
+    const id =
+      category.id ||
+      candidates.map((name) => lookup.get(String(name).toLowerCase().trim())).find(Boolean);
+    if (!id) {
+      console.warn(`   ! no stat category for ${candidates[0]}`);
+      continue;
+    }
+    resolved.push({ ...category, id });
+  }
+  return resolved;
 }
 
 async function fetchStandings(api) {
@@ -320,6 +569,106 @@ async function fetchStandings(api) {
     records.set(schoolId, record);
   }
   return records;
+}
+
+/* ----------------------------------------------------------------- standings */
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * ncaa.com stamps each leaderboard with the date it was published. Seasons that
+ * end in the winter are published in January or February of the following year,
+ * so that year is rolled back to label the season correctly.
+ */
+function seasonLabelFromUpdated(updated, fallback) {
+  const match = String(updated || "").match(/([A-Z][a-z]+)\s+\d{1,2},\s+(\d{4})/);
+  if (!match) return fallback;
+  const month = MONTHS.indexOf(match[1]);
+  let year = Number(match[2]);
+  if (month === 0 || month === 1) year -= 1;
+  return String(year);
+}
+
+/** "2026-27 Wrestling Standings" -> "2026-27" */
+function seasonFromTitle(title, fallback) {
+  const match = String(title || "").match(/(\d{4})(?:-(\d{2}))?/);
+  if (!match) return fallback;
+  return match[2] ? `${match[1]}-${match[2]}` : match[1];
+}
+
+function parseRecord(raw) {
+  const [wins, losses, ties] = String(raw).split("-").map(Number);
+  const record = {};
+  if (Number.isFinite(wins)) record.wins = wins;
+  if (Number.isFinite(losses)) record.losses = losses;
+  if (Number.isFinite(ties)) record.ties = ties;
+  return record;
+}
+
+/**
+ * The conference site publishes one standings table per sport. The responsive
+ * markup repeats each record in two adjacent columns, so repeated values are
+ * collapsed and the first two remaining records are conference and overall.
+ */
+function parseMacStandings(html) {
+  const title = (html.match(/<title>([^<]*)</) || [])[1] || "";
+  const tableStart = html.indexOf("sidearm-standings-table");
+  if (tableStart === -1) return { records: new Map(), title };
+  const tableEnd = html.indexOf("</table>", tableStart);
+  const table = html.slice(tableStart, tableEnd === -1 ? undefined : tableEnd);
+
+  const records = new Map();
+  for (const chunk of table.split(/<tr[^>]*>/).slice(1)) {
+    const row = chunk.split("</tr>")[0];
+    const names = [...row.matchAll(/<a[^>]*>([\s\S]*?)<\/a>/g)]
+      .map((match) => stripTags(match[1]).replace(/\|/g, "").trim())
+      .filter(Boolean);
+    if (!names.length) continue;
+    const schoolId = schoolIdFor(names[0]);
+    if (!schoolId) continue;
+
+    const found = stripTags(row).match(/\b\d+-\d+(?:-\d+)?\b/g) || [];
+    const unique = found.filter((value, index) => index === 0 || value !== found[index - 1]);
+    if (!unique.length) continue;
+
+    const conference = parseRecord(unique[0]);
+    const overall = parseRecord(unique[1] || unique[0]);
+    const record = {
+      conferenceWins: conference.wins,
+      conferenceLosses: conference.losses,
+      wins: overall.wins,
+      losses: overall.losses,
+    };
+    if (conference.ties) record.conferenceTies = conference.ties;
+    if (overall.ties) record.ties = overall.ties;
+    records.set(schoolId, record);
+  }
+  return { records, title };
+}
+
+async function fetchMacStandings(path) {
+  if (!path) return { records: new Map(), title: "" };
+  try {
+    const html = await getText(`https://getsomemaction.com/standings.aspx?path=${path}`);
+    if (!html) return { records: new Map(), title: "" };
+    return parseMacStandings(html);
+  } catch (error) {
+    console.warn(`   ! MAC standings ${path}: ${error.message}`);
+    return { records: new Map(), title: "" };
+  }
 }
 
 /* ------------------------------------------------------------------ rosters */
@@ -519,20 +868,52 @@ async function main() {
   for (const sport of SPORTS) {
     console.log(`\n== ${sport.sportId} (${sport.api})`);
 
-    const records = await fetchStandings(sport.api);
+    // Conference records come from the MAC's own standings page, which covers
+    // every sport the conference sponsors. ncaa.com only publishes standings for
+    // football and basketball, so it is used as the fallback.
+    const mac = await fetchMacStandings(sport.macPath);
+    let records = mac.records;
+    let ncaaRecords = new Map();
+    if (records.size === 0) {
+      try {
+        records = await fetchStandings(sport.api);
+      } catch (error) {
+        console.warn(`   ! standings ${sport.api}: ${error.message}`);
+        records = new Map();
+      }
+    } else if (sport.sportId === "football") {
+      // ncaa.com also carries season points for and against.
+      try {
+        ncaaRecords = await fetchStandings(sport.api);
+      } catch {
+        ncaaRecords = new Map();
+      }
+    }
     console.log(`   standings rows for MAC schools: ${records.size}`);
+
+    // Football and basketball pin their stat ids; the other sports are resolved
+    // by name from ncaa.com's own category list.
+    const categories = await fetchCategories(sport.api);
+    const teamCategories = resolveCategories(sport.teamStats, categories.team);
+    const playerCategories = resolveCategories(sport.players, categories.individual);
 
     // team stats, one leaderboard per category
     const bySchool = new Map();
-    for (const category of sport.teamStats) {
-      const rows = await fetchEveryPage(`/stats/${sport.api}/current/team/${category.id}`, 10);
+    for (const category of teamCategories) {
+      let rows = [];
+      try {
+        rows = await fetchEveryPage(`/stats/${sport.api}/current/team/${category.id}`, 12);
+      } catch (error) {
+        console.warn(`   ! team ${category.key}: ${error.message}`);
+        continue;
+      }
       let matched = 0;
       for (const row of rows) {
         const schoolId = schoolIdFor(row.Team || row.School);
         if (!schoolId || !schoolPlaysSport(schoolId, sport.sportId)) continue;
         let value = headlineValue(row);
         if (value === undefined) continue;
-        if (category.scale && value <= 1) value = Number((value * category.scale).toFixed(1));
+        if (category.scale && Math.abs(value) <= 1) value = Number((value * category.scale).toFixed(1));
         matched += 1;
         if (!bySchool.has(schoolId)) bySchool.set(schoolId, {});
         bySchool.get(schoolId)[category.key] = value;
@@ -542,11 +923,19 @@ async function main() {
 
     for (const school of SCHOOLS) {
       if (!schoolPlaysSport(school.id, sport.sportId)) continue;
-      const stats = { ...(records.get(school.id) || {}), ...(bySchool.get(school.id) || {}) };
+      const stats = {
+        ...(ncaaRecords.get(school.id) || {}),
+        ...(records.get(school.id) || {}),
+        ...(bySchool.get(school.id) || {}),
+      };
       const wins = stats.wins;
       const losses = stats.losses;
-      if (wins !== undefined && losses !== undefined && wins + losses > 0) {
-        stats.winPercentage = Number(((wins / (wins + losses)) * 100).toFixed(1));
+      const ties = stats.ties || 0;
+      if (wins !== undefined && losses !== undefined && wins + losses + ties > 0) {
+        // Ties count as half a win, the way every NCAA sport scores them.
+        stats.winPercentage = Number(
+          (((wins + ties / 2) / (wins + losses + ties)) * 100).toFixed(1)
+        );
       }
       const numericKeys = Object.keys(stats).filter((key) => Number.isFinite(stats[key]));
       if (numericKeys.length === 0) continue;
@@ -561,17 +950,22 @@ async function main() {
     }
 
     // players, from the current individual leaderboards
-    const currentRows = new Map(); // category id -> rows
     const playerMap = new Map(); // `${schoolId}:${name}` -> player
-    for (const category of sport.players) {
-      const rows = await fetchEveryPage(`/stats/${sport.api}/current/individual/${category.id}`, 12);
-      currentRows.set(category.id, rows);
+    for (const category of playerCategories) {
+      let rows = [];
+      try {
+        rows = await fetchEveryPage(`/stats/${sport.api}/current/individual/${category.id}`, 12);
+      } catch (error) {
+        console.warn(`   ! players ${category.key}: ${error.message}`);
+        continue;
+      }
       let matched = 0;
       for (const row of rows) {
         const schoolId = schoolIdFor(row.Team);
         if (!schoolId || !row.Name || !schoolPlaysSport(schoolId, sport.sportId)) continue;
-        const value = headlineValue(row);
+        let value = headlineValue(row);
         if (value === undefined) continue;
+        if (category.scale && Math.abs(value) <= 1) value = Number((value * category.scale).toFixed(1));
         matched += 1;
         const key = `${schoolId}:${row.Name}`;
         const player =
@@ -597,32 +991,53 @@ async function main() {
 
     // career numbers: the same leaderboards for earlier seasons
     const seasonHistory = new Map(); // `${schoolId}:${name}` -> { season: {key: value} }
-    for (const season of sport.pastSeasons || []) {
-      for (const category of sport.players) {
-        let rows;
+    const labelByPastSeason = new Map();
+    const usedSeasonLabels = new Set([sport.season]);
+    for (const pastSeason of sport.pastSeasons || []) {
+      for (const category of playerCategories) {
+        let list;
         try {
           // Earlier seasons are only used for the players we already track, so read
           // deeper into each national list to find them.
-          rows = await fetchEveryPage(`/stats/${sport.api}/${season}/individual/${category.id}`, 12);
+          list = await fetchStatList(`/stats/${sport.api}/${pastSeason}/individual/${category.id}`, 12);
         } catch (error) {
-          console.warn(`   ! ${season} ${category.key}: ${error.message}`);
+          console.warn(`   ! ${pastSeason} ${category.key}: ${error.message}`);
           continue;
         }
+
+        // Archived years are not available for every season. When a year resolves
+        // to the page already loaded, skip it instead of filing the same numbers
+        // under a second season.
+        const label = sport.calendarSeasons
+          ? seasonLabelFromUpdated(list.updated, pastSeason)
+          : pastSeason;
+        if (!labelByPastSeason.has(pastSeason)) {
+          if (usedSeasonLabels.has(label)) {
+            labelByPastSeason.set(pastSeason, null);
+            continue;
+          }
+          labelByPastSeason.set(pastSeason, label);
+          usedSeasonLabels.add(label);
+        } else if (labelByPastSeason.get(pastSeason) !== label) {
+          continue;
+        }
+
         let matched = 0;
-        for (const row of rows) {
+        for (const row of list.rows) {
           const schoolId = schoolIdFor(row.Team);
           if (!schoolId || !row.Name || !schoolPlaysSport(schoolId, sport.sportId)) continue;
           const key = `${schoolId}:${row.Name}`;
           if (!playerMap.has(key)) continue; // only current players get a career view
-          const value = headlineValue(row);
+          let value = headlineValue(row);
           if (value === undefined) continue;
+          if (category.scale && Math.abs(value) <= 1) value = Number((value * category.scale).toFixed(1));
           matched += 1;
           if (!seasonHistory.has(key)) seasonHistory.set(key, {});
           const seasons = seasonHistory.get(key);
-          if (!seasons[season]) seasons[season] = {};
-          seasons[season][category.key] = value;
+          if (!seasons[label]) seasons[label] = {};
+          seasons[label][category.key] = value;
         }
-        console.log(`   ${season} ${category.key.padEnd(25)} rows=${String(rows.length).padStart(4)} MAC=${matched}`);
+        console.log(`   ${label.padEnd(8)} ${category.key.padEnd(25)} rows=${String(list.rows.length).padStart(4)} MAC=${matched}`);
       }
     }
 
@@ -657,6 +1072,35 @@ async function main() {
     console.log(`   roster details for ${rosterHits}/${playerMap.size} players`);
 
     players.push(...playerMap.values());
+  }
+
+  // Sports ncaa.com has no stats feed for still publish a MAC standings table,
+  // so they get a conference record block rather than being left out.
+  for (const sport of STANDINGS_ONLY_SPORTS) {
+    console.log(`\n== ${sport.sportId} (MAC standings)`);
+    const mac = await fetchMacStandings(sport.path);
+    const season = seasonFromTitle(mac.title, "2026");
+    console.log(`   standings rows for MAC schools: ${mac.records.size} (season ${season})`);
+    for (const school of SCHOOLS) {
+      if (!schoolPlaysSport(school.id, sport.sportId)) continue;
+      const record = mac.records.get(school.id);
+      if (!record) continue;
+      const stats = { ...record };
+      const wins = stats.wins || 0;
+      const losses = stats.losses || 0;
+      const ties = stats.ties || 0;
+      if (wins + losses + ties > 0) {
+        stats.winPercentage = Number((((wins + ties / 2) / (wins + losses + ties)) * 100).toFixed(1));
+      }
+      teamStats.push({
+        id: `${school.id}-${sport.sportId}-${season}`,
+        schoolId: school.id,
+        sportId: sport.sportId,
+        season,
+        stats,
+        lastUpdated: updated,
+      });
+    }
   }
 
   teamStats.sort((a, b) => a.schoolId.localeCompare(b.schoolId) || a.sportId.localeCompare(b.sportId));

@@ -95,7 +95,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
   const getSportName = (sportId: string) => {
     if (!sports) return sportId;
     const sport = sports.find(s => s.id === sportId);
-    return sport ? sport.name : sportId.charAt(0).toUpperCase() + sportId.slice(1);
+    return sport ? sport.displayName || sport.name : sportId.charAt(0).toUpperCase() + sportId.slice(1);
   };
   
   const primaryColor = school?.primaryColor || '#0B213E';

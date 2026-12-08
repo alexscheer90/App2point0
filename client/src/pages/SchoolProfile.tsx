@@ -64,7 +64,12 @@ const SPORT_LABELS: Record<string, string> = {
   golf: "Golf",
   mtennis: "Men's Tennis",
   wtennis: "Women's Tennis",
+  mten: "Men's Tennis",
+  wten: "Women's Tennis",
   tennis: "Tennis",
+  wvball: "Volleyball",
+  wsoc: "Women's Soccer",
+  gym: "Gymnastics",
   crosscountry: "Cross Country",
   xc: "Cross Country",
   track: "Track & Field",
@@ -554,7 +559,7 @@ const SchoolProfile = () => {
                     <SelectContent>
                       {teamStats.map(stat => (
                         <SelectItem key={stat.id} value={stat.sportId}>
-                          {stat.sportId.charAt(0).toUpperCase() + stat.sportId.slice(1)}
+                          {sportLabel(stat.sportId)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -603,7 +608,7 @@ const SchoolProfile = () => {
                       <SelectItem value="all">All Sports</SelectItem>
                       {Array.from(new Set(players.map(player => player.sportId))).map(sportId => (
                         <SelectItem key={sportId} value={sportId}>
-                          {sportId.charAt(0).toUpperCase() + sportId.slice(1)}
+                          {sportLabel(sportId)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -617,7 +622,7 @@ const SchoolProfile = () => {
                     ? players.filter(player => player.sportId === selectedSportForPlayers)
                     : players
                 } 
-                title={`${school.name} ${selectedSportForPlayers && selectedSportForPlayers !== "all" ? selectedSportForPlayers.charAt(0).toUpperCase() + selectedSportForPlayers.slice(1) : ""} Players`}
+                title={`${school.name} ${selectedSportForPlayers && selectedSportForPlayers !== "all" ? sportLabel(selectedSportForPlayers) : ""} Players`}
               />
             </>
           ) : (
