@@ -89,6 +89,8 @@ export const gameSchema = z.object({
   awayScore: z.number().optional(), // Alias for awayTeamScore for consistency
   homeTeamName: z.string().optional(), // For teams not in our database
   awayTeamName: z.string().optional(), // For teams not in our database
+  homeTeamLogo: z.string().optional(), // Remote logo for teams not in our logo library
+  awayTeamLogo: z.string().optional(),
   dataSource: z.enum(["espn", "sidearm", "mac", "ncaa"]).optional(), // Source of game data
   links: z.object({
     s_livestats: z.string().optional(), // Sidearm live stats URL
@@ -128,6 +130,10 @@ export const newsItemSchema = z.object({
   imageUrl: z.string().optional(),
   publishedAt: z.string(),
   url: z.string().optional(),
+  /** Sport or category the school filed the article under, e.g. "Football". */
+  sport: z.string().optional(),
+  /** Set when a site other than a MAC school wrote the article, e.g. "By The Belt". */
+  source: z.string().optional(),
 });
 
 export const rivalrySchema = z.object({
@@ -194,7 +200,8 @@ export const playerSchema = z.object({
   imageUrl: z.string().optional(),
   sportId: z.string(),
   stats: z.record(z.string(), z.number()).optional(),
-  // One entry per season the player appears in the NCAA leaderboards, newest first.
+  // One entry per season, newest first: the current season from the national
+  // leaderboards, earlier ones from the school's own stats archive.
   seasonStats: z
     .array(
       z.object({

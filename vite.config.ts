@@ -1,29 +1,32 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import themePlugin from "@replit/vite-plugin-shadcn-theme-json";
 import path from "path";
-import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
+import { readFileSync } from "fs";
+
+// The About card shows this, so it matches the build that a tester installed.
+// The server bundle also contains this file, and in a production run the bundle
+// sits in dist/ with no package.json beside it, so a missing file must not throw.
+const pkg = (() => {
+  try {
+    return JSON.parse(
+      readFileSync(path.resolve(import.meta.dirname, "package.json"), "utf-8"),
+    ) as { version?: string };
+  } catch {
+    return { version: "0.0.0" };
+  }
+})();
 
 export default defineConfig({
-  plugins: [
-    react(),
-    runtimeErrorOverlay(),
-    themePlugin(),
-    ...(process.env.NODE_ENV !== "production" &&
-    process.env.REPL_ID !== undefined
-      ? [
-          await import("@replit/vite-plugin-cartographer").then((m) =>
-            m.cartographer(),
-          ),
-        ]
-      : []),
-  ],
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),
       "@shared": path.resolve(import.meta.dirname, "shared"),
       "@assets": path.resolve(import.meta.dirname, "attached_assets"),
     },
+  },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version ?? "0.0.0"),
   },
   root: path.resolve(import.meta.dirname, "client"),
   build: {

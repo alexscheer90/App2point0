@@ -23,7 +23,15 @@ export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
     middlewareMode: true,
     hmr: { server },
-    allowedHosts: ["localhost"],
+    // Preview hosts are added through the environment so no hostname ends up in
+    // the repository: VITE_ALLOWED_HOSTS=a.example.com,b.example.com
+    allowedHosts: [
+      "localhost",
+      ...(process.env.VITE_ALLOWED_HOSTS || "")
+        .split(",")
+        .map((host) => host.trim())
+        .filter(Boolean),
+    ],
   };
 
   const vite = await createViteServer({

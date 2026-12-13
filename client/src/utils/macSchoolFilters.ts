@@ -1,13 +1,6 @@
 import { Game, School } from '@shared/schema';
 import { macSchools } from '../data/macSchools';
-import { MAC_AFFILIATE_SCHOOLS_BY_SPORT } from '../data/macAffiliatesBySport';
-
-const affiliateSportsLookup = new Map(
-  Object.entries(MAC_AFFILIATE_SCHOOLS_BY_SPORT).map(([sportId, schoolIds]) => [
-    sportId,
-    new Set(schoolIds),
-  ])
-);
+import { getAffiliateSchoolIdsForSport } from '../data/macAffiliatesBySport';
 
 export function isMacSchoolForSport(schoolId: string, sportId: string): boolean {
   const school = macSchools.find((entry) => entry.id === schoolId);
@@ -19,8 +12,7 @@ export function isMacSchoolForSport(schoolId: string, sportId: string): boolean 
     return true;
   }
 
-  const affiliatesForSport = affiliateSportsLookup.get(sportId);
-  return affiliatesForSport?.has(schoolId) ?? false;
+  return getAffiliateSchoolIdsForSport(sportId).includes(schoolId);
 }
 
 export function getMacSchoolsForSport(sportId: string): School[] {

@@ -1,3 +1,4 @@
+import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
 import React, { useState, useRef, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,9 +19,6 @@ import { useToast } from '@/hooks/use-toast';
 import podcastLogoImg from '../assets/podcast-logo.jpeg';
 
 // MAC colors for consistent theme
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
-const MAC_GRAY = "#9DA5A8";
 
 const PodcastPage = () => {
   const { toast } = useToast();
@@ -148,8 +146,8 @@ const PodcastPage = () => {
   if (isLoading) {
     return (
       <div className="p-4">
-        <h1 className="text-2xl font-bold mb-4 style={{ color: MAC_NAVY }}">
-          <span className="style={{ color: MAC_GREEN }}">MAC</span> Sports Connection
+        <h1 className="text-2xl font-bold mb-4" style={{ color: MAC_NAVY }}>
+          <span style={{ color: MAC_GREEN }}>MAC</span> Sports Connection
         </h1>
         
         <div className="space-y-4">
@@ -167,14 +165,14 @@ const PodcastPage = () => {
   if (error) {
     return (
       <div className="p-4">
-        <h1 className="text-2xl font-bold mb-4 style={{ color: MAC_NAVY }}">
-          <span className="style={{ color: MAC_GREEN }}">MAC</span> Sports Connection
+        <h1 className="text-2xl font-bold mb-4" style={{ color: MAC_NAVY }}>
+          <span style={{ color: MAC_GREEN }}>MAC</span> Sports Connection
         </h1>
         
         <Card className="p-6 text-center">
           <Info className="h-12 w-12 text-red-500 mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Unable to Load Podcast</h2>
-          <p className="text-gray-600 mb-4">We couldn't load the podcast episodes. Please try again later.</p>
+          <p className="text-muted-foreground mb-4">We couldn't load the podcast episodes. Please try again later.</p>
           <Button onClick={() => window.location.reload()}>
             <RefreshCw className="h-4 w-4 mr-2" /> Retry
           </Button>
@@ -317,7 +315,7 @@ const PodcastPage = () => {
                     <div className="flex justify-between">
                       <div className="flex-1">
                         <h3 className="font-semibold" style={{ color: MAC_NAVY }}>{episode.title}</h3>
-                        <p className="text-xs text-gray-500 flex items-center mt-1">
+                        <p className="text-xs text-muted-foreground flex items-center mt-1">
                           <Calendar className="h-3 w-3 mr-1" />
                           {episode.date}
                           <span className="mx-2">•</span>
@@ -355,14 +353,14 @@ const PodcastPage = () => {
                     
                     {expandedEpisode === episode.id && (
                       <div className="mt-3 pt-3 border-t border-gray-100">
-                        <p className="text-sm text-gray-600 mb-3">
+                        <p className="text-sm text-muted-foreground mb-3">
                           {episode.description}
                         </p>
                         
                         {playingEpisode === episode.id && (
                           <div className="mb-3">
                             <Progress value={progress} className="h-2" />
-                            <div className="flex justify-between mt-1 text-xs text-gray-500">
+                            <div className="flex justify-between mt-1 text-xs text-muted-foreground">
                               <span>{formatTime(currentTime)}</span>
                               <span>{formatTime(audioDuration)}</span>
                             </div>
@@ -394,7 +392,7 @@ const PodcastPage = () => {
               ))
             ) : (
               <Card className="p-6 text-center">
-                <p className="text-gray-500">No episodes available.</p>
+                <p className="text-muted-foreground">No episodes available.</p>
               </Card>
             )}
           </div>
@@ -412,7 +410,7 @@ const PodcastPage = () => {
               </div>
               <div>
                 <h2 className="text-xl font-bold">MAC Sports Connection</h2>
-                <p className="text-sm text-gray-500">ALL #MACTION, ALL THE TIME</p>
+                <p className="text-sm text-muted-foreground">ALL #MACTION, ALL THE TIME</p>
               </div>
             </div>
             

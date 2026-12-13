@@ -1,3 +1,4 @@
+import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import { useState } from "react";
 import { useMacSchools } from "../hooks/useSchool";
 import SchoolCard from "../components/SchoolCard";
@@ -7,8 +8,6 @@ import { School } from "@shared/schema";
 import { ExternalLink } from "lucide-react";
 
 // MAC colors
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
 
 // External URLs for affiliate schools
 const getSchoolUrl = (school: School): string => {
@@ -29,7 +28,12 @@ const getSchoolUrl = (school: School): string => {
     "robertmorris": "https://rmucolonials.com/",
     "detroitmercy": "https://detroittitans.com/",
     "youngstownstate": "https://ysusports.com/",
-    "sacramentostate": "https://hornetsports.com/"
+    "sacramentostate": "https://hornetsports.com/",
+    "delaware": "https://bluehens.com/",
+    "highpoint": "https://highpointpanthers.com/",
+    "temple": "https://owlsports.com/",
+    "drake": "https://godrakebulldogs.com/",
+    "omaha": "https://omavs.com/"
   };
   return urls[school.id] || "#";
 };
@@ -39,6 +43,8 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
   const handleClick = () => {
     window.open(getSchoolUrl(school), '_blank');
   };
+  // The link icon is white, so it needs a dark colour on a white card.
+  const isLightCard = ["highpoint", "temple", "drake", "omaha", "buffalo", "easternmichigan", "lockhaven"].includes(school.id);
   
   return (
     <div 
@@ -53,6 +59,10 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
             school.id === "centralmichigan" ? school.secondaryColor :
             school.id === "georgemason" ? school.primaryColor :
             school.id === "lockhaven" ? "#f5f3f0" :  // Slightly off-white for Lock Haven
+            school.id === "drake" ? school.secondaryColor :  // Gray from the Drake mark
+            school.id === "highpoint" ||
+            school.id === "temple" ||
+            school.id === "omaha" ? "white" :
             school.id === "buffalo" || 
             school.id === "easternmichigan" ? 
               "white" : school.primaryColor
@@ -83,14 +93,14 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
         )}
         
         <div className="absolute top-1 right-1">
-          <ExternalLink size={16} className="text-white drop-shadow-sm" />
+          <ExternalLink size={16} className={isLightCard ? "text-gray-700" : "text-white drop-shadow-sm"} />
         </div>
       </div>
       
       <div className="p-3 text-center">
         <h3 className="font-bold italic">{school.name}</h3>
-        <p className="text-xs text-gray-600">{school.mascot}</p>
-        <p className="text-xs text-gray-500 mt-1">{school.city}, {school.state}</p>
+        <p className="text-xs text-muted-foreground">{school.mascot}</p>
+        <p className="text-xs text-muted-foreground mt-1">{school.city}, {school.state}</p>
       </div>
     </div>
   );
@@ -100,9 +110,11 @@ const SchoolsPage = () => {
   const { data: schools, isLoading } = useMacSchools();
   const [activeTab, setActiveTab] = useState("mac");
   
-  // Separate schools into MAC and Affiliate categories
+  // Separate schools into MAC and Affiliate categories. The affiliate card grid
+  // is sorted by full school name so it stays alphabetical as members change.
   const macSchools = schools?.filter(school => !school.affiliate) || [];
-  const affiliateSchools = schools?.filter(school => school.affiliate) || [];
+  const affiliateSchools = (schools?.filter(school => school.affiliate) || [])
+    .sort((a, b) => a.name.localeCompare(b.name));
   
   return (
     <div className="p-4">
@@ -131,7 +143,7 @@ const SchoolsPage = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No MAC schools found.</p>
+              <p className="text-muted-foreground">No MAC schools found.</p>
             </div>
           )}
         </TabsContent>
@@ -147,7 +159,7 @@ const SchoolsPage = () => {
             <>
               <div className="bg-white rounded-lg shadow-md p-4 mb-4 border border-gray-200">
                 <h3 className="font-medium text-gray-700 mb-1">About Affiliate Members</h3>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted-foreground">
                   MAC affiliate members participate in specific sports but are not full conference members. 
                   Click on a school card to visit their official athletics website.
                 </p>
@@ -160,7 +172,7 @@ const SchoolsPage = () => {
             </>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No affiliate schools found.</p>
+              <p className="text-muted-foreground">No affiliate schools found.</p>
             </div>
           )}
         </TabsContent>

@@ -3,6 +3,8 @@
  * This maps each MAC school to their official SIDEARM stats feed URL
  */
 
+import { fetchWithTimeout } from "../lib/fetchWithTimeout";
+
 interface SportFeedConfig {
   baseUrl?: string;
   gameStats?: string;
@@ -267,12 +269,12 @@ export function mapSchoolNameToId(name: string): string | null {
  */
 export async function checkSidearmUrlExists(url: string): Promise<boolean> {
   try {
-    const response = await fetch(url, { 
+    const response = await fetchWithTimeout(url, {
       method: 'HEAD',
       headers: {
         'Accept': 'text/html'
       }
-    });
+    }, 10_000);
     return response.status === 200;
   } catch (error) {
     console.error(`Error checking URL ${url}:`, error);

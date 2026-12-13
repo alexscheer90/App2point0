@@ -1,3 +1,4 @@
+import { MAC_NAVY } from "../theme/brand";
 import React, { useState } from 'react';
 import { Player } from '@shared/schema';
 import PlayerCard from './PlayerCard';
@@ -98,7 +99,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
     return sport ? sport.displayName || sport.name : sportId.charAt(0).toUpperCase() + sportId.slice(1);
   };
   
-  const primaryColor = school?.primaryColor || '#0B213E';
+  const primaryColor = school?.primaryColor || MAC_NAVY;
   
   return (
     <Card className="mb-6 overflow-hidden">

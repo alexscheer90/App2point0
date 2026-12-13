@@ -11,6 +11,12 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
+        // MAC brand colours. `macgreenDark` is for small green text on white.
+        macnavy: "#0B213E",
+        macgreen: "#019E4F",
+        macgreenDark: "#01753C",
+        macgold: "#FFD100",
+        macgray: "#9DA5A8",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

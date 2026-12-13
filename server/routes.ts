@@ -1,92 +1,258 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { readFileSync } from "fs";
 import { storage } from "./storage";
 import { z } from "zod";
-import { insertUserPreferencesSchema, Game, NewsItem } from "@shared/schema";
+import { insertUserPreferencesSchema, Game, NewsItem, Player } from "@shared/schema";
+import { macPlayers } from "./data/macPlayers";
 import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
 import importerRoutes from "./routes/importer";
-import googleSheetsRoutes from "./routes/googleSheets";
+import googleSheetsRoutes, { warmStandingsCache } from "./routes/googleSheets";
 import liveStatsRoutes from "./routes/livestats";
 import express from "express";
 import path from "path";
 import { gameScheduleService } from "./services/gameScheduleService";
-import { fetchNcaaBoxscore, fetchNcaaScoreboard } from "./services/ncaaService";
+import { fetchNcaaBoxscore } from "./services/ncaaService";
+import { fetchEspnScores, espnSportPath } from "./services/espnScoreboardService";
+import { fetchNcaaScores, needsNcaaFallback } from "./services/ncaaScoreboardService";
+import {
+  followGame,
+  unfollowGame,
+  onLiveScoreUpdate,
+  onBoardUpdate,
+  watchScoreboards,
+  refreshGame,
+  enrichGameFromEspn,
+  findEspnTwin,
+  toLockScreenScore,
+} from "./services/liveScoreService";
+import { fetchEspnGameStats } from "./services/espnGameStatsService";
+import { dataImporter } from "./services/dataImporter";
+import { fetchNews, clearNewsCache } from "./services/newsService";
+import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
+import { fetchArticle } from "./services/articleService";
+import { fetchHighlights } from "./services/highlightsService";
 
-function normalizeSchoolId(name: string): string {
-  if (name.includes("toledo")) return "toledo";
-  if (name.includes("buffalo")) return "buffalo";
-  if (name.includes("kent state")) return "kentstate";
-  if (name.includes("ball state")) return "ballstate";
-  if (name.includes("ohio")) return "ohio";
-  if (name.includes("akron")) return "akron";
-  if (name.includes("bowling green")) return "bowlinggreen";
-  if (name.includes("central michigan")) return "centralmichigan";
-  if (name.includes("eastern michigan")) return "easternmichigan";
-  if (name.includes("western michigan")) return "westernmichigan";
-  if (name.includes("miami")) return "miamioh";
-  if (name.includes("sacramento")) return "sacramentostate";
-
-  // fallback — keeps app from crashing
-  return name.replace(/\s+/g, "");
+function readVersion(): string {
+  try {
+    const file = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+    return String(JSON.parse(file).version ?? "0.0.0");
+  } catch {
+    return process.env.npm_package_version ?? "0.0.0";
+  }
 }
 
+const APP_VERSION = readVersion();
+
 export async function registerRoutes(app: Express): Promise<Server> {
+  // A fast answer for hosts and uptime checks. It touches no cache and no
+  // outside site, so it stays up when a school site is slow.
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, uptime: Math.round(process.uptime()), version: APP_VERSION });
+  });
+
   // Serve static files from the public directory
   app.use(express.static(path.join(process.cwd(), 'public')));
   
   // Register data importer routes
   app.use('/api/import', importerRoutes);
+
+  // Rosters are large (about 4,600 players), so they stay on the server. The
+  // school page asks only for the school it shows, which keeps the app bundle
+  // small.
+  const playersBySchool = new Map<string, Player[]>();
+  for (const player of macPlayers as Player[]) {
+    const list = playersBySchool.get(player.schoolId) ?? [];
+    list.push(player);
+    playersBySchool.set(player.schoolId, list);
+  }
+
+  app.get("/api/schools/:schoolId/players", (req, res) => {
+    const { schoolId } = req.params;
+    const sportId = typeof req.query.sportId === "string" ? req.query.sportId : undefined;
+    let players = playersBySchool.get(schoolId) ?? [];
+    if (sportId && sportId !== "all") {
+      players = players.filter((player) => player.sportId === sportId);
+    }
+    res.json(players);
+  });
+
+  // Keep the calendar cache warm. The MAC feed drops games when the day changes,
+  // so we remember today's games even if no client opens the app during them.
+  const warmCalendar = async () => {
+    try {
+      const games = await dataImporter.importMacCalendar();
+      gameScheduleService.cacheGames(games);
+    } catch (error) {
+      console.error("Calendar warm cache failed:", error);
+    }
+  };
+  setTimeout(warmCalendar, 8000);
+  const warmCalendarTimer = setInterval(warmCalendar, 10 * 60 * 1000);
+  warmCalendarTimer.unref?.();
   
   // Register Google Sheets routes
   app.use('/api/sheets', googleSheetsRoutes);
+
+  // Fill the standings cache in the background so the first visit does not wait.
+  void warmStandingsCache();
   
   // Register live stats routes
   app.use('/api/live-stats', liveStatsRoutes);
 
-  // NCAA API proxy endpoints
-app.get("/api/ncaa/scoreboard", async (req, res) => {
-  try {
-    const sportId = String(req.query.sportId || "");
-    const date =
-      typeof req.query.date === "string" ? req.query.date : undefined;
-
+  // Scores for the user's own calendar day. When the MAC feed has already
+  // moved on to tomorrow, this still returns the day they are still in.
+  // ESPN answers for the sports it still publishes; the NCAA scoreboard answers
+  // for the rest (softball, for example, is no longer in the ESPN API).
+  // Season schedule for one sport from the school's own athletics site. The MAC
+  // calendar drops games once they are a few days old, so this fills the gap.
+  app.get("/api/schools/:schoolId/site-schedule", async (req, res) => {
+    const { schoolId } = req.params;
+    const sportId = typeof req.query.sportId === "string" ? req.query.sportId : "";
     if (!sportId) {
-      return res.status(400).json({ error: "sportId is required" });
+      res.status(400).json({ error: "sportId is required" });
+      return;
     }
-
-    const rawData = await fetchNcaaScoreboard(sportId, date);
-
-    /**
-     * STEP 2.5:
-     * Normalize NCAA games into our internal Game shape
-     */
-    const games = rawData.games.map((game: any) => {
-      const homeName = game.home?.team?.shortName?.toLowerCase() || "";
-      const awayName = game.away?.team?.shortName?.toLowerCase() || "";
-
-      return {
-        id: `ncaa-${game.gameId}`,
+    try {
+      const season = await fetchSchoolSiteSchedule(schoolId, sportId);
+      res.json({
+        schoolId,
         sportId,
-        startTime: game.startTime,
-        status: game.status,
-        homeTeamId: normalizeSchoolId(homeName),
-        awayTeamId: normalizeSchoolId(awayName),
-        homeTeamScore: game.home?.score ?? null,
-        awayTeamScore: game.away?.score ?? null,
-        dataSource: "ncaa",
-        links: {
-          ncaa: game.gameUrl
-        }
-      };
-    });
+        season: season.season,
+        seasonStart: season.seasonStart,
+        games: season.games,
+      });
+    } catch (error) {
+      console.log(`Site schedule failed for ${schoolId}/${sportId}:`, error);
+      res.status(502).json({ error: "Could not read the school schedule" });
+    }
+  });
 
-    return res.json({ games });
-  } catch (error) {
-    console.error("Error fetching NCAA scoreboard:", error);
-    return res.status(500).json({ error: "Failed to fetch NCAA scoreboard" });
-  }
-});
+  // The MAC's newest highlight videos, read from the conference's YouTube
+  // channel feed. See highlightsService for how the feed works.
+  app.get("/api/highlights", async (req, res) => {
+    try {
+      const videos = await fetchHighlights();
+      res.json({ videos });
+    } catch (error) {
+      console.log("Highlights feed failed:", error);
+      res.status(502).json({ error: "Could not read the MAC highlights feed" });
+    }
+  });
+
+  app.get("/api/espn/scores", async (req, res) => {
+    try {
+      const sportId = String(req.query.sportId || "all");
+      const date = typeof req.query.date === "string" ? req.query.date : undefined;
+
+      // For "all", only ask about sports that have a game near this date. This
+      // keeps a normal page load to a couple of calls, not every sport.
+      let sports: string[];
+      if (sportId === "all") {
+        const active = date ? gameScheduleService.getSportsNearDate(date) : [];
+        sports = (active.length > 0 ? active : ["football", "mbball", "wbball"]).slice(0, 6);
+      } else {
+        sports = [sportId];
+      }
+
+      const espnSports = sports.filter((sport) => espnSportPath(sport));
+      const ncaaSports = sports.filter((sport) => needsNcaaFallback(sport));
+
+      const [espnGames, ncaaGames] = await Promise.all([
+        espnSports.length ? fetchEspnScores(espnSports, date) : Promise.resolve([]),
+        ncaaSports.length ? fetchNcaaScores(ncaaSports, date) : Promise.resolve([]),
+      ]);
+
+      const games = [...espnGames, ...ncaaGames];
+      // Keep watching the boards that hold a live game, so the Scores list can
+      // refresh itself without the page asking again every few seconds.
+      watchScoreboards(games, date);
+      // Cache them so /api/games/:id can open the game details page. A missing
+      // score is undefined in a Game, not null.
+      gameScheduleService.cacheGames(
+        games.map((game) => ({
+          ...game,
+          homeTeamScore: game.homeTeamScore ?? undefined,
+          awayTeamScore: game.awayTeamScore ?? undefined,
+        })),
+      );
+      return res.json({ games });
+    } catch (error) {
+      console.error("Error fetching daily scores:", error);
+      return res.status(500).json({ error: "Failed to fetch scores" });
+    }
+  });
+
+  // Follow one game so the live poller watches it and pushes changes over the
+  // WebSocket. The reply is the small payload a phone lock screen needs.
+  app.post("/api/live/follow", async (req, res) => {
+    try {
+      const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
+      if (!gameId) {
+        return res.status(400).json({ error: "gameId is required" });
+      }
+
+      const game = gameScheduleService.getGameById(gameId);
+      if (!game) {
+        return res.status(404).json({ error: "Game not found" });
+      }
+
+      if (!followGame(gameId)) {
+        return res.status(429).json({ error: "Too many games followed" });
+      }
+
+      return res.json({ score: toLockScreenScore(game) });
+    } catch (error) {
+      console.error("Error following game:", error);
+      return res.status(500).json({ error: "Failed to follow game" });
+    }
+  });
+
+  app.post("/api/live/unfollow", (req, res) => {
+    const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
+    if (gameId) unfollowGame(gameId);
+    return res.json({ ok: true });
+  });
+
+  // Current score in the compact shape a lock screen widget can render.
+  app.get("/api/live/score/:gameId", (req, res) => {
+    const game = gameScheduleService.getGameById(req.params.gameId);
+    if (!game) {
+      return res.status(404).json({ error: "Game not found" });
+    }
+    return res.json({ score: toLockScreenScore(game) });
+  });
+
+  // Team stats for one game. The client knows the ESPN id for ESPN games; for
+  // MAC games it sends the teams and date so we can find the ESPN twin.
+  app.get("/api/espn/game-stats", async (req, res) => {
+    try {
+      const sportId = String(req.query.sportId || "");
+      const date = typeof req.query.date === "string" ? req.query.date : undefined;
+      const homeTeamName = typeof req.query.homeTeamName === "string" ? req.query.homeTeamName : "";
+      const awayTeamName = typeof req.query.awayTeamName === "string" ? req.query.awayTeamName : "";
+      let eventId = typeof req.query.eventId === "string" ? req.query.eventId.replace(/^espn-/, "") : "";
+
+      if (!eventId && sportId && date && homeTeamName && awayTeamName) {
+        const games = await fetchEspnScores([sportId], date);
+        // Same matching the live score uses, so a MAC game finds its ESPN twin
+        // even when the feeds spell an opponent name differently.
+        const twin = findEspnTwin({ homeTeamName, awayTeamName }, games);
+        eventId = twin ? twin.game.id.replace(/^espn-/, "") : "";
+      }
+
+      if (!eventId || !sportId) {
+        return res.json({ teams: null, players: [] });
+      }
+
+      const { teams, players } = await fetchEspnGameStats(sportId, eventId);
+      return res.json({ teams, players });
+    } catch (error) {
+      console.error("Error fetching ESPN game stats:", error);
+      return res.status(500).json({ error: "Failed to fetch game stats" });
+    }
+  });
 
   app.get("/api/ncaa/game/:gameId/boxscore", async (req, res) => {
     try {
@@ -105,9 +271,20 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
       const { gameId } = req.params;
       
       // For other games, check if we have it in the game schedule service
-      const game = await gameScheduleService.getGameById(gameId);
-      
+      let game = await gameScheduleService.getGameById(gameId);
+
       if (game) {
+        // The cached copy is from the moment the list loaded. A game near this
+        // time can start, change score or finish since then, so ask the provider
+        // again before the details page shows a status.
+        const start = new Date(game.startTime || game.scheduledTime || "").getTime();
+        const nearNow = Number.isFinite(start) && Math.abs(Date.now() - start) < 12 * 60 * 60 * 1000;
+        if (game.status === "live" || nearNow) {
+          game = (await refreshGame(gameId)) ?? game;
+        }
+        // The calendar feed has no team logos and no watch link, so take them
+        // from the ESPN copy of the game.
+        game = (await enrichGameFromEspn(gameId)) ?? game;
         return res.json(game);
       }
       
@@ -312,6 +489,38 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
     }
   });
 
+  // Every article from every MAC athletics site, newest first.
+  // The client asks for this once per school filter instead of parsing 12 feeds.
+  app.get("/api/news", async (req, res) => {
+    try {
+      const schoolId = typeof req.query.schoolId === "string" ? req.query.schoolId : undefined;
+      if (req.query.refresh === "1") clearNewsCache();
+
+      const items = await fetchNews(schoolId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching news:", error);
+      res.status(500).json({ message: "Failed to fetch news" });
+    }
+  });
+
+  // The full text of one story, read from the site that published it. A null
+  // answer means the real text was not on the page, so the app says so.
+  app.get("/api/news/article", async (req, res) => {
+    try {
+      const url = typeof req.query.url === "string" ? req.query.url : "";
+      const article = await fetchArticle(url);
+      if (!article) {
+        res.status(422).json({ message: "The full story is not available from this site." });
+        return;
+      }
+      res.json(article);
+    } catch (error) {
+      console.error("Error fetching article:", error);
+      res.status(502).json({ message: "The full story did not load." });
+    }
+  });
+
   // API endpoint for fetching the podcast RSS feed
   app.get("/api/fetch-podcast-rss", async (req, res) => {
     try {
@@ -367,7 +576,7 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
   };
 
   // Broadcast game update to subscribers of a specific game
-  const broadcastGameUpdate = (gameId: string, game: Game, dataSource: 'espn' | 'sidearm' | 'mac') => {
+  const broadcastGameUpdate = (gameId: string, game: Game, dataSource: 'espn' | 'sidearm' | 'mac' | 'ncaa') => {
     if (!gameSubscriptions.has(gameId)) return;
     
     const subscribers = gameSubscriptions.get(gameId);
@@ -500,234 +709,18 @@ app.get("/api/ncaa/scoreboard", async (req, res) => {
     }));
   });
 
-  const scoreProvider = process.env.SCOREBOARD_PROVIDER ?? "ncaa";
+  // A pinned game is polled by the live score service. Send every change to
+  // the pages that subscribed to that game over the WebSocket.
+  onLiveScoreUpdate((gameId, game) => {
+    broadcastGameUpdate(gameId, game, game.dataSource ?? 'espn');
+  });
 
-  // Setup polling for real ESPN data for active sports (only when enabled)
-  // For now, we're just including a few sample sports
-  const activeSports = ['baseball', 'softball', 'basketball', 'football'];
-  
-  // This would normally come from a proper ESPN API service
-  // For demonstration, we're importing the axios module directly here
-  const ESPN_API_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
-  
-  // MAC conference ID in ESPN API
-  const MAC_ESPN_ID = '14';
-  
-  // Sport path mapping
-  const SPORT_ESPN_PATHS: Record<string, string> = {
-    'football': 'football/college-football',
-    'basketball': 'basketball/mens-college-basketball',
-    'baseball': 'baseball/college-baseball',
-    'softball': 'softball/college-softball'
-  };
-  
-  // Cache the last known state for each game to avoid unnecessary broadcasts
-  const gameStateCache = new Map<string, any>();
-  
-  // Setup poll interval for each sport
-  if (scoreProvider === "espn") {
-    for (const sport of activeSports) {
-      // Skip sports without ESPN paths
-      if (!SPORT_ESPN_PATHS[sport]) continue;
+  // A game on a watched scoreboard changed. Every open page gets it, so its
+  // Scores list shows the new score without a request to a provider.
+  onBoardUpdate((game) => {
+    broadcast({ type: 'scoresUpdate', game, timestamp: new Date().toISOString() });
+  });
 
-      // Use a shorter initial delay for immediate feedback
-      setTimeout(() => {
-        // Set up polling for the specific sport
-        pollESPNScores(sport);
-
-        // Poll regularly every minute for live game updates
-        setInterval(() => {
-          pollESPNScores(sport);
-        }, 60000); // Poll every minute
-      }, 10000 + activeSports.indexOf(sport) * 5000); // Stagger initial polls
-    }
-  }
-  
-  async function pollESPNScores(sportId: string) {
-    try {
-      // Get the ESPN API path for this sport
-      const sportPath = SPORT_ESPN_PATHS[sportId];
-      if (!sportPath) return;
-      
-      // Today's date in YYYYMMDD format
-      const today = new Date();
-      const formattedDate = `${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}`;
-      
-      // For demo purposes, we're using the current date for most sports
-      // but you could use specific dates for testing specific games
-      const dateToUse = sportId === 'football' ? '20250419' : formattedDate; 
-      
-      // Construct URL with groups & dates parameters
-      // Note: The correct format may vary by sport and API version
-      // We'll try various formats if one fails
-      const urlFormats = [
-        // Try standard format
-        `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=${dateToUse}`,
-        // Try with conference filter
-        `${ESPN_API_BASE}/${sportPath}/scoreboard?groups=${MAC_ESPN_ID}&dates=${dateToUse}`,
-        // Try with different conference parameter
-        `${ESPN_API_BASE}/${sportPath}/scoreboard?group=${MAC_ESPN_ID}&dates=${dateToUse}`,
-        // Try without date to let ESPN pick the default window
-        `${ESPN_API_BASE}/${sportPath}/scoreboard`,
-        // Try without date but with conference filter
-        `${ESPN_API_BASE}/${sportPath}/scoreboard?groups=${MAC_ESPN_ID}`,
-        // Try different date format (year only) for testing
-        `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=2025`
-      ];
-        
-      const url = urlFormats[0]; // Start with first format
-      
-      // Try each URL format until one works
-      let data = null;
-      let urlUsed = '';
-      let error = null;
-      
-      for (const currentUrl of urlFormats) {
-        try {
-          console.log(`Trying ESPN API for ${sportId}: ${currentUrl}`);
-          const response = await axios.get(currentUrl);
-          data = response.data;
-          urlUsed = currentUrl;
-          console.log(`Successfully connected to ESPN API for ${sportId}`);
-          break; // Exit loop if successful
-        } catch (err: unknown) {
-          const errorMessage = err instanceof Error ? err.message : String(err);
-          console.error(`Error with URL format ${currentUrl}:`, errorMessage);
-          if (error === null) {
-            error = err; // Only assign if error is null (first error encountered)
-          }
-          // Continue to next URL format
-        }
-      }
-      
-      // If all formats failed
-      if (!data) {
-        console.error(`All ESPN API URL formats failed for ${sportId}`);
-        throw error || new Error('Failed to connect to ESPN API');
-      }
-      
-      // Check if we have events to process
-      if (!data.events || !Array.isArray(data.events)) {
-        console.log(`No ${sportId} events found`);
-        return;
-      }
-      
-      console.log(`Found ${data.events.length} ${sportId} events from ESPN API`);
-      
-      // Process each event
-      for (const event of data.events) {
-        if (!event.competitions || !event.competitions.length) continue;
-        
-        const competition = event.competitions[0];
-        const homeTeam = competition.competitors.find((c: any) => c.homeAway === 'home');
-        const awayTeam = competition.competitors.find((c: any) => c.homeAway === 'away');
-        
-        if (!homeTeam || !awayTeam) continue;
-        
-        // Map ESPN status to our game status
-        const statusMap: Record<string, any> = {
-          'pre': 'scheduled',
-          'in': 'live',
-          'post': 'final'
-        };
-        
-        const status = statusMap[event.status.type.state] || 'scheduled';
-        const gameId = `espn-${event.id}`;
-        
-        // Map ESPN team names to our team IDs
-        const getTeamId = (teamName: string): string => {
-          const normalizedName = teamName.toLowerCase().trim();
-          
-          // Map of ESPN team names to our team IDs
-          const teamNameMap: Record<string, string> = {
-            'akron': 'akron',
-            'zips': 'akron',
-            'ball state': 'ballstate',
-            'cardinals': 'ballstate',
-            'bowling green': 'bowlinggreen',
-            'falcons': 'bowlinggreen',
-            'buffalo': 'buffalo',
-            'bulls': 'buffalo',
-            'central michigan': 'centralmichigan',
-            'chippewas': 'centralmichigan',
-            'eastern michigan': 'easternmichigan',
-            'eagles': 'easternmichigan',
-            'kent state': 'kentstate',
-            'golden flashes': 'kentstate',
-            'miami (oh)': 'miamioh',
-            'redhawks': 'miamioh',
-            'ohio': 'ohio',
-            'bobcats': 'ohio',
-            'sacramento state': 'sacramentostate',
-            'sacramento st': 'sacramentostate',
-            'ohio state': 'ohiostate',
-            'buckeyes': 'ohiostate',
-            'toledo': 'toledo',
-            'rockets': 'toledo',
-            'western michigan': 'westernmichigan',
-            'broncos': 'westernmichigan'
-          };
-          
-          // Try to find the team in our map
-          for (const [key, value] of Object.entries(teamNameMap)) {
-            if (normalizedName.includes(key)) {
-              return value;
-            }
-          }
-          
-          // Handle special cases
-          if (normalizedName.includes('miami') && !normalizedName.includes('florida')) {
-            return 'miamioh'; // Assume it's Miami (OH) if not specified as Miami (FL)
-          }
-          
-          // Return unknown with the name for debugging
-          return `unknown-${normalizedName.replace(/\s+/g, '-')}`;
-        };
-
-        // Create game object from ESPN data
-        const game: Game = {
-          id: gameId,
-          sportId,
-          homeTeamId: getTeamId(homeTeam.team.displayName),
-          awayTeamId: getTeamId(awayTeam.team.displayName),
-          homeTeamName: homeTeam.team.displayName,
-          awayTeamName: awayTeam.team.displayName,
-          homeTeamScore: parseInt(homeTeam.score) || 0,
-          awayTeamScore: parseInt(awayTeam.score) || 0,
-          startTime: new Date(event.date).toISOString(),
-          scheduledTime: new Date(event.date).toISOString(),
-          status,
-          venue: competition.venue?.fullName || '',
-          location: competition.venue?.address?.city || '',
-          period: competition.status?.period,
-          clock: competition.status?.displayClock,
-          situation: competition.situation?.lastPlay?.text || '',
-          dataSource: 'espn', // Mark as coming from ESPN
-        };
-        
-        // Check if game state has changed since last update
-        const cachedGameJson = gameStateCache.get(gameId);
-        const currentGameJson = JSON.stringify(game);
-        
-        if (cachedGameJson !== currentGameJson) {
-          // State has changed, broadcast update
-          broadcast({
-            type: 'game_update',
-            payload: game
-          });
-          
-          console.log(`Broadcast update for ${sportId} game ${game.homeTeamName} vs ${game.awayTeamName}`);
-          
-          // Update cache
-          gameStateCache.set(gameId, currentGameJson);
-        }
-      }
-    } catch (error) {
-      console.error(`Error polling ESPN scores for ${sportId}:`, error);
-    }
-  }
-  
-  // We're removing all test data sending
 
   return httpServer;
 }

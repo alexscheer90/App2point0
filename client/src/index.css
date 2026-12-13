@@ -3,13 +3,222 @@
 @tailwind utilities;
 
 @layer base {
+  /*
+   * Neutral interaction colours.
+   *
+   * The base theme tinted accent, secondary, muted and border blue, so every
+   * hovered, focused or selected option got a light blue wash that clashed with
+   * the navy and white UI. These token values use neutrals derived from the same
+   * navy, and the dark set is what the UI uses when the .dark class is present,
+   * so the states follow the surrounding theme instead of a hardcoded colour.
+   */
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --muted: 210 20% 96%;
+    --muted-foreground: 215 16% 45%;
+    --secondary: 210 20% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --accent: 210 20% 94%;
+    --accent-foreground: 222 47% 11%;
+    --border: 214 15% 89%;
+    --input: 214 15% 89%;
+    --ring: 215 20% 40%;
+
+    /*
+     * MAC brand colours as tokens, so shared components (buttons, links, focus
+     * rings) use the conference navy and green instead of an empty value.
+     * Navy is #0B213E and green is #019E4F.
+     */
+    --primary: 218 70% 14%;
+    --primary-foreground: 0 0% 100%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --radius: 0.5rem;
+    --chart-1: 218 70% 14%;
+    --chart-2: 150 99% 31%;
+    --chart-3: 196 6% 64%;
+    --chart-4: 44 100% 59%;
+    --chart-5: 351 85% 43%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-primary: 218 70% 14%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 210 20% 96%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 214 15% 89%;
+    --sidebar-ring: 215 20% 40%;
+  }
+
+  .dark {
+    --background: 222 47% 9%;
+    --foreground: 210 20% 96%;
+    --card: 222 44% 12%;
+    --card-foreground: 210 20% 96%;
+    --popover: 222 44% 12%;
+    --popover-foreground: 210 20% 96%;
+    --muted: 217 33% 20%;
+    --muted-foreground: 215 20% 70%;
+    --secondary: 217 33% 20%;
+    --secondary-foreground: 210 20% 96%;
+    --accent: 217 33% 26%;
+    --accent-foreground: 210 20% 96%;
+    --border: 217 33% 24%;
+    --input: 217 33% 24%;
+    --ring: 213 27% 65%;
+
+    /* Keep the conference navy and green in dark mode too. */
+    --primary: 218 70% 14%;
+    --primary-foreground: 0 0% 100%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --radius: 0.5rem;
+    --chart-1: 218 70% 30%;
+    --chart-2: 150 70% 45%;
+    --chart-3: 196 6% 64%;
+    --chart-4: 44 100% 59%;
+    --chart-5: 351 75% 60%;
+    --sidebar-background: 222 44% 12%;
+    --sidebar-foreground: 210 20% 96%;
+    --sidebar-primary: 218 70% 30%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 217 33% 26%;
+    --sidebar-accent-foreground: 210 20% 96%;
+    --sidebar-border: 217 33% 24%;
+    --sidebar-ring: 213 27% 65%;
+  }
+
   * {
     @apply border-border;
+  }
+
+  /*
+   * Phone safe areas.
+   *
+   * On an iPhone or an Android phone the notch, the rounded corners and the home
+   * bar cover part of the screen. env() gives their sizes in pixels, and 0 on a
+   * desk browser. The shell pads itself with these values.
+   */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    /* Narrow phones get a slightly smaller base size, so long team names and
+       scores keep their space. A wide screen stays at 16px. */
+    font-size: clamp(13.5px, 4.1vw, 16px);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Nothing may grow past its box and cover a neighbour. */
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* The app shell fills the screen, but never the space of the notch or the
+     home bar. 100dvh follows the browser bar as it hides and shows. */
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app-main {
+    min-height: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pad-safe-top {
+    padding-top: var(--safe-top);
+  }
+
+  .pad-safe-bottom {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .pad-safe-sides {
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
   }
 
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+
+  /* Smooth, consistent motion for interactive elements */
+  button,
+  a,
+  [role="button"],
+  .card {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 200ms ease, transform 160ms ease;
+  }
+
+  /* Scrollable rows (for example a long tab bar) should not show a scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Reusable hover lift for cards and rows */
+  .hover-lift {
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px -8px rgba(11, 33, 62, 0.25);
+  }
+
+  /* Haptic-style press feedback */
+  button:active,
+  a:active,
+  [role="button"]:active {
+    transform: scale(0.97);
+  }
+
+  /* Page enter animation */
+  @keyframes pageEnter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .page-enter {
+    animation: pageEnter 220ms ease-out both;
+  }
+
+  /* Winner glow */
+  .winner-glow {
+    box-shadow: 0 0 0 2px rgba(1, 158, 79, 0.35), 0 6px 16px -6px rgba(1, 158, 79, 0.4);
+  }
+
+  /* Count-up animation for numbers */
+  @keyframes countUp {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .count-up { animation: countUp 400ms ease-out both; }
+
+  /* First-place pulse */
+  @keyframes firstPulse {
+    0% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.5); }
+    70% { box-shadow: 0 0 0 8px rgba(234, 179, 8, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0); }
+  }
+  .first-pulse { animation: firstPulse 1.6s ease-out 1; }
 
   /* Make input fields white */
   .input,
@@ -38,5 +247,63 @@
   [role="combobox"],
   [data-state="open"] {
     @apply bg-white text-black;
+  }
+
+  /*
+   * Rivalry grid: cards take a comfortable minimum width and the track count
+   * grows or shrinks with the space actually available, so the page reflows
+   * by content width instead of jumping at Tailwind's fixed breakpoints.
+   */
+  .rivalries-grid {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    align-items: stretch;
+  }
+
+  /*
+   * Each rivalry card is its own size container, so its typography and logos
+   * scale from the card's width (cqi) rather than the viewport. That keeps a
+   * half-width card on a tablet and a full-width card on a phone looking
+   * right without breakpoint-specific overrides.
+   */
+  .rivalry-card {
+    container-type: inline-size;
+  }
+
+  .rivalry-card-title {
+    font-size: clamp(0.95rem, 5cqi, 1.125rem);
+    line-height: 1.25;
+  }
+
+  .rivalry-card-logo {
+    width: clamp(40px, 21cqi, 64px);
+    height: clamp(40px, 21cqi, 64px);
+  }
+
+  .rivalry-card-vs {
+    font-size: clamp(0.875rem, 4.2cqi, 1.25rem);
+  }
+
+  .rivalry-card-team-name {
+    font-size: clamp(0.6875rem, 3.5cqi, 0.875rem);
+    line-height: 1.2;
+  }
+
+  .rivalry-card-team-mascot {
+    font-size: clamp(0.625rem, 3.1cqi, 0.75rem);
+    line-height: 1.2;
+  }
+
+  .rivalry-card-series {
+    font-size: clamp(0.75rem, 3.4cqi, 0.875rem);
+  }
+
+  .rivalry-card-meta {
+    font-size: clamp(0.625rem, 3cqi, 0.75rem);
+  }
+
+  .rivalry-card-cta {
+    font-size: clamp(0.75rem, 3.4cqi, 0.875rem);
   }
 }

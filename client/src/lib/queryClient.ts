@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { apiUrl } from "./apiBase";
 
 // Cache constants
 const CACHE_TIME = 1000 * 60 * 30; // 30 minutes
@@ -21,7 +22,7 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     method,
     headers: data ? { "Content-Type": "application/json" } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -67,7 +68,7 @@ export const getQueryFn: <T>(options: {
     
     // Fetch fresh data
     try {
-      const res = await fetch(url, {
+      const res = await fetch(apiUrl(url), {
         credentials: "include",
         signal,
         // Helps the browser know this resource can be cached

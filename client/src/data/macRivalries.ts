@@ -9,8 +9,8 @@ export const macRivalries: Rivalry[] = [
     team1Id: "bowlinggreen",
     team2Id: "kentstate",
     series: {
-      team1Wins: 60,
-      team2Wins: 23,
+      team1Wins: 63,
+      team2Wins: 25,
       ties: 6
     },
     trophyName: "Anniversary Award",
@@ -36,12 +36,12 @@ export const macRivalries: Rivalry[] = [
     team1Id: "toledo",
     team2Id: "bowlinggreen",
     series: {
-      team1Wins: 42,
-      team2Wins: 40,
+      team1Wins: 44,
+      team2Wins: 43,
       ties: 4
     },
     trophyName: "I-75 Trophy",
-    firstGame: "1919-11-06",
+    firstGame: "1919-10-03",
     description: "The Battle of I-75 is played between the Toledo Rockets and the Bowling Green Falcons, named after Interstate 75 which connects the two schools, separating them by just 25 miles. The rivalry dates back to 1919 and is one of the most heated in the MAC.",
     lastGameId: "game1"
   },
@@ -51,8 +51,8 @@ export const macRivalries: Rivalry[] = [
     team1Id: "miamioh",
     team2Id: "ohio",
     series: {
-      team1Wins: 54,
-      team2Wins: 40,
+      team1Wins: 55,
+      team2Wins: 41,
       ties: 2
     },
     firstGame: "1908-11-28",
@@ -64,13 +64,26 @@ export const macRivalries: Rivalry[] = [
     team1Id: "akron",
     team2Id: "kentstate",
     series: {
-      team1Wins: 14,
-      team2Wins: 25,
-      ties: 1
+      team1Wins: 15,
+      team2Wins: 12,
+      ties: 0
     },
     trophyName: "Wagon Wheel",
     firstGame: "1923-11-09",
     description: "The Battle for the Wagon Wheel is contested between Kent State and Akron. The trophy originated when Dr. Kenneth Clement found a small wooden wagon wheel in an Akron barn that is believed to have been part of the carriage that carried John R. Buchtel, the founder of what became the University of Akron."
+  },
+  {
+    id: "red-bird-rivalry",
+    name: "Red Bird Rivalry",
+    team1Id: "ballstate",
+    team2Id: "miamioh",
+    series: {
+      team1Wins: 13,
+      team2Wins: 25,
+      ties: 1
+    },
+    firstGame: "1931-10-03",
+    description: "The Red Bird Rivalry is the annual football game between Ball State and Miami, named for the schools' mascots, the Cardinals and the RedHawks. The two have met since 1931, and in 2017 the MAC made it a protected cross-division series, one of only two in the conference alongside Toledo-Bowling Green."
   },
   {
     id: "michigan-mac",
@@ -79,9 +92,9 @@ export const macRivalries: Rivalry[] = [
     team2Id: "westernmichigan",
     team3Id: "easternmichigan",
     series: {
-      team1Wins: 9,  // CMU trophy wins since 2005
-      team2Wins: 8,  // WMU trophy wins since 2005
-      team3Wins: 5,  // EMU trophy wins since 2005
+      team1Wins: 23, // CMU head-to-head wins since 2005
+      team2Wins: 26, // WMU head-to-head wins since 2005
+      team3Wins: 16, // EMU head-to-head wins since 2005
       ties: 0
     },
     trophyName: "Michigan MAC Trophy",
@@ -122,8 +135,8 @@ export const macRivalries: Rivalry[] = [
     team1Id: "centralmichigan",
     team2Id: "westernmichigan",
     series: {
-      team1Wins: 21,
-      team2Wins: 51,
+      team1Wins: 40,
+      team2Wins: 55,
       ties: 2
     },
     trophyName: "Victory Cannon",

@@ -9,6 +9,8 @@
  * - Dynamic image path resolution
  */
 
+import { resolveTeamLogo } from './teamLogo';
+
 // Cache for preloaded images
 const preloadCache = new Set<string>();
 
@@ -86,20 +88,12 @@ export function getOptimizedImagePath(schoolName: string, isMacSchool: boolean =
     imagePath = `/school-logos/non-mac/${normalizedName}.png`;
   }
   
-  // Fallback paths
-  const fallbackPaths = [
-    // Original location in public folder (without /public/ prefix)
-    isMacSchool ? 
-      `/school-logos/mac/${normalizedName}.png` : 
-      `/school-logos/non-mac/${normalizedName}.png`,
-    // Direct import from attached assets using asset import syntax
-    isMacSchool ?
-      `/@fs/home/runner/workspace/attached_assets/${schoolName}.png` :
-      `/@fs/home/runner/workspace/attached_assets/${schoolName}.png`,
-    // Generic fallback (without /public/ prefix)
-    '/school-logos/generic-logo.png'
-  ];
-  
+  // Prefer a logo the library actually has on disk.
+  const libraryLogo = resolveTeamLogo(schoolName);
+  if (libraryLogo) {
+    imagePath = libraryLogo;
+  }
+
   // Cache the path for future use
   imagePathCache.set(cacheKey, imagePath);
   
@@ -137,6 +131,6 @@ export function handleImageError(event: React.SyntheticEvent<HTMLImageElement>):
     return;
   }
   
-  // Try general fallback
-  img.src = '/school-logos/generic-logo.png';
+  // Try general fallback (a file that exists in public/)
+  img.src = '/ncaa-logo.png';
 }

@@ -1,0 +1,515 @@
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+
+/**
+ * Season schedules from each school's own athletics site.
+ *
+ * The MAC calendar only lists the games it is currently promoting, so a school
+ * page can be empty for a sport that has a full season on the school site. Every
+ * MAC school runs SIDEARM, and its schedule page lists the whole season, so we
+ * read that page and take the real dates, opponents, venues and results from it.
+ *
+ * SIDEARM names a season by the year it starts. A season that runs over New Year
+ * (basketball, for example) is listed as "2026-27". The NCAA year turns over on
+ * July 1, so from July 1 2026 to June 30 2027 we ask for the 2026 season and the
+ * finished results stay visible. On July 1 2027 the request moves to 2027.
+ */
+
+/** Athletics site for each school. The keys are the school ids the app uses. */
+export const SCHOOL_SCHEDULE_SITES: Record<string, string> = {
+  akron: 'https://gozips.com',
+  ballstate: 'https://ballstatesports.com',
+  bowlinggreen: 'https://bgsufalcons.com',
+  buffalo: 'https://ubbulls.com',
+  centralmichigan: 'https://cmuchippewas.com',
+  easternmichigan: 'https://emueagles.com',
+  kentstate: 'https://kentstatesports.com',
+  massachusetts: 'https://umassathletics.com',
+  miamioh: 'https://miamiredhawks.com',
+  ohio: 'https://ohiobobcats.com',
+  toledo: 'https://utrockets.com',
+  westernmichigan: 'https://wmubroncos.com',
+};
+
+/**
+ * SIDEARM sport names are not the same everywhere: Toledo lists volleyball as
+ * "womens-volleyball" and Ohio lists it as "wvball". We try these in order and
+ * keep the first one that has a real season page.
+ */
+const SPORT_SLUGS: Record<string, string[]> = {
+  baseball: ['baseball'],
+  mbball: ['mens-basketball', 'mbball', 'mbkb'],
+  wbball: ['womens-basketball', 'wbball', 'wbkb'],
+  xc: ['cross-country', 'xc', 'mens-cross-country', 'womens-cross-country'],
+  fhockey: ['field-hockey', 'fhockey'],
+  football: ['football'],
+  mgolf: ['mens-golf', 'mgolf', 'golf'],
+  wgolf: ['womens-golf', 'wgolf', 'golf'],
+  gym: ['gymnastics', 'gym'],
+  wlax: ['womens-lacrosse', 'wlax', 'lacrosse'],
+  wsoc: ['womens-soccer', 'wsoc', 'soccer'],
+  softball: ['softball'],
+  mswim: ['mens-swimming-and-diving', 'mswim', 'swimming-and-diving'],
+  wswim: ['womens-swimming-and-diving', 'wswim', 'swimming-and-diving'],
+  mten: ['mens-tennis', 'mten', 'tennis'],
+  wten: ['womens-tennis', 'wten', 'tennis'],
+  track: ['track-and-field', 'track', 'mens-track-and-field', 'womens-track-and-field'],
+  wvball: ['womens-volleyball', 'wvball', 'volleyball'],
+  wrestling: ['wrestling'],
+};
+
+/** Words that name the school itself, used to split a page's two teams. */
+const SELF_NAME_HINTS: Record<string, string[]> = {
+  akron: ['akron'],
+  ballstate: ['ball state'],
+  bowlinggreen: ['bowling green'],
+  buffalo: ['buffalo'],
+  centralmichigan: ['central michigan'],
+  easternmichigan: ['eastern michigan'],
+  kentstate: ['kent state'],
+  massachusetts: ['massachusetts', 'umass'],
+  miamioh: ['miami'],
+  ohio: ['ohio'],
+  toledo: ['toledo'],
+  westernmichigan: ['western michigan'],
+};
+
+/** One game from a school site. No field is filled in by guesswork. */
+export interface SchoolSiteGame {
+  date: string; // ISO date and time
+  sportId: string;
+  opponent: string;
+  home: boolean;
+  venue: string | null;
+  result: string | null; // "W, 3-0", "L, 1-3", or null when not played yet
+}
+
+export interface SchoolSiteSeason {
+  games: SchoolSiteGame[];
+  season: string; // "2026" or "2026-27"
+  seasonStart: number; // the year the season starts, e.g. 2026
+}
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+
+const MONTHS = [
+  'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+];
+
+interface CacheEntry {
+  season: SchoolSiteSeason;
+  fetchedAt: number;
+}
+
+const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<SchoolSiteSeason>>();
+/** The sport name that worked last time, so a page is not probed again. */
+const resolvedSlugs = new Map<string, string>();
+
+/**
+ * The season the NCAA calendar is in. A season starts in the fall, so from
+ * July 1 we count the new year; before July 1 we are still in the old one.
+ */
+export function activeSeasonStart(now: Date = new Date()): number {
+  const year = now.getFullYear();
+  return now.getMonth() >= 6 ? year : year - 1;
+}
+
+function seasonLabel(start: number, end: number): string {
+  return end > start ? `${start}-${String(end).slice(-2)}` : String(start);
+}
+
+/** "Aug 15(Sat)" -> month 8, day 15. Returns null when the text is not a date. */
+function parseMonthDay(text: string): { month: number; day: number } | null {
+  const match = /([A-Za-z]{3,})\.?\s+(\d{1,2})/.exec(text);
+  if (!match) return null;
+  const month = MONTHS.indexOf(match[1].slice(0, 3).toLowerCase());
+  const day = Number(match[2]);
+  if (month < 0 || !Number.isFinite(day)) return null;
+  return { month, day };
+}
+
+/** "6 p.m." -> 18:00. Returns null when the text has no time. */
+function parseClock(text: string): { hour: number; minute: number } | null {
+  const match = /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m/i.exec(text);
+  if (!match) return null;
+  let hour = Number(match[1]) % 12;
+  if (match[3].toLowerCase() === 'p') hour += 12;
+  return { hour, minute: match[2] ? Number(match[2]) : 0 };
+}
+
+/**
+ * The page title holds the season year: "2026 Women's Volleyball Schedule" or
+ * "2026-27 Men's Basketball Schedule". A sport that the school does not play
+ * gives the template text instead, which marks the page as empty.
+ */
+function seasonYears(title: string): { start: number; end: number } | null {
+  if (title.includes('@season') || title.includes('@sport')) return null;
+  const match = /(\d{4})(?:-(\d{2,4}))?/.exec(title);
+  if (!match) return null;
+  const start = Number(match[1]);
+  let end = start;
+  if (match[2]) {
+    const raw = match[2];
+    end = raw.length === 2 ? Math.floor(start / 100) * 100 + Number(raw) : Number(raw);
+  }
+  return { start, end };
+}
+
+function parseGameCards($: cheerio.CheerioAPI, sportId: string, years: { start: number; end: number }) {
+  const games: SchoolSiteGame[] = [];
+
+  $('[data-test-id="s-game-card-standard__root"]').each((_index, element) => {
+    const card = $(element);
+    const dateText = card
+      .find('[data-test-id="s-game-card-standard__header-game-date-details"]')
+      .text()
+      .trim();
+    const opponent = card
+      .find('[data-test-id="s-game-card-standard__header-team-opponent-link"]')
+      .first()
+      .text()
+      .trim();
+    const monthDay = parseMonthDay(dateText);
+    if (!opponent || !monthDay) return;
+
+    // A season that runs over New Year keeps July to December in its first year.
+    const year = monthDay.month >= 6 ? years.start : years.end;
+
+    // Some pages print a start time and some do not. Only use a time the page shows.
+    const dateOnly = `${year}-${String(monthDay.month + 1).padStart(2, '0')}-${String(
+      monthDay.day,
+    ).padStart(2, '0')}`;
+    const timeText = card
+      .find('[data-test-id="s-game-card-standard__header-game-time"], [data-test-id="s-game-card-standard__header-game-time-link"]')
+      .first()
+      .text()
+      .trim();
+    const hasTime = /[ap]\.?m/i.test(timeText);
+    const clock = parseClock(timeText);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const date = hasTime && clock
+      ? `${dateOnly}T${pad(clock.hour)}:${pad(clock.minute)}:00`
+      : `${dateOnly}T00:00:00`;
+
+    const stamp = card.find('[data-test-id="s-stamp__root"]').text().trim().toLowerCase();
+    const venue =
+      card
+        .find('[data-test-id="s-game-card-facility-and-location__standard-facility-title"]')
+        .text()
+        .trim() ||
+      card
+        .find('[data-test-id="s-game-card-facility-and-location__details-standard"] a')
+        .first()
+        .text()
+        .trim();
+    const result = card
+      .find('[data-test-id="s-game-card-standard__header-game-team-score"]')
+      .text()
+      .trim();
+
+    games.push({
+      date,
+      sportId,
+      opponent: opponent.replace(/\s+/g, ' '),
+      home: stamp !== 'at',
+      venue: venue || null,
+      result: result || null,
+    });
+  });
+
+  return games;
+}
+
+/**
+ * Some schools draw the schedule list in the browser, but still publish the
+ * whole season as schema.org data in the page. That copy has the dates, the
+ * teams and the venue, but no score, so the result stays empty.
+ */
+function parseLdJson($: cheerio.CheerioAPI, sportId: string, schoolId: string) {
+  const hints = SELF_NAME_HINTS[schoolId] ?? [schoolId];
+  const games: SchoolSiteGame[] = [];
+
+  $('script[type="application/ld+json"]').each((_index, element) => {
+    const text = $(element).text().trim();
+    if (!text.startsWith('[') && !text.startsWith('{')) return;
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const events = Array.isArray(data) ? data : [data];
+
+    for (const event of events) {
+      if (!event || typeof event !== 'object') continue;
+      const row = event as Record<string, any>;
+      if (row['@type'] !== 'SportsEvent') continue;
+
+      const startDate = typeof row.startDate === 'string' ? row.startDate : '';
+      if (!startDate) continue;
+
+      const homeName = String(row.homeTeam?.name ?? '').trim();
+      const awayName = String(row.awayTeam?.name ?? '').trim();
+      if (!homeName || !awayName) continue;
+
+      const score = (name: string) =>
+        hints.reduce(
+          (best, hint) => (name.toLowerCase().includes(hint) ? Math.max(best, hint.length) : best),
+          0,
+        );
+      const homeIsSelf = score(homeName) > score(awayName);
+      const opponent = homeIsSelf ? awayName : homeName;
+      if (!opponent) continue;
+
+      games.push({
+        date: startDate.length >= 19 ? startDate.slice(0, 19) : `${startDate.slice(0, 10)}T00:00:00`,
+        sportId,
+        opponent,
+        home: homeIsSelf,
+        venue: String(row.location?.name ?? '').trim() || null,
+        result: null,
+      });
+    }
+  });
+
+  return games;
+}
+
+const FULL_MONTHS = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+
+/**
+ * The print view of a SIDEARM schedule is a plain table that works without
+ * JavaScript. Rows look like "September 3, 2026 (Thursday)" with the time, the
+ * home or away mark, the opponent, the site and a result such as "W, 3-2".
+ */
+function parsePrintTable($: cheerio.CheerioAPI, sportId: string) {
+  const games: SchoolSiteGame[] = [];
+  let firstMonth: number | null = null;
+
+  $('tr.sidearm-schedule-game').each((_index, element) => {
+    const row = $(element);
+    const cells = row.find('td');
+    const dateText = cells.eq(0).text().replace(/\s+/g, ' ').trim();
+
+    const timeText = cells.eq(1).text().trim();
+    const dateMatch = /([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/.exec(dateText);
+    const monthName = dateMatch?.[1].toLowerCase() ?? '';
+    const month = FULL_MONTHS.indexOf(monthName);
+    const day = Number(dateMatch?.[2]);
+    const year = Number(dateMatch?.[3]);
+    if (month < 0 || !Number.isFinite(day) || !Number.isFinite(year)) return;
+
+    // The opponent cell also holds the conference tag, so read the name only.
+    const opponentCell = cells.eq(3).clone();
+    opponentCell.find('.sidearm-schedule-game-conference').remove();
+    const opponent = opponentCell.text().replace(/\s+/g, ' ').trim();
+    if (!opponent) return;
+
+    // The time can sit in a different column on each page, so find it by shape.
+    const clock = parseClock(
+      cells
+        .filter((_cellIndex, cell) => /\d{1,2}(:\d{2})?\s*[ap]\.?m/i.test($(cell).text()))
+        .first()
+        .text()
+        .trim() || timeText,
+    );
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const date = clock
+      ? `${year}-${pad(month + 1)}-${pad(day)}T${pad(clock.hour)}:${pad(clock.minute)}:00`
+      : `${year}-${pad(month + 1)}-${pad(day)}T00:00:00`;
+
+    const away =
+      row.hasClass('sidearm-schedule-away-game') ||
+      /\baway\b/i.test(cells.eq(2).text());
+
+    const resultText = row
+      .find('td')
+      .filter((_cellIndex, cell) => /^[WL]\s*,?\s*\d+\s*-\s*\d+/.test($(cell).text().trim()))
+      .first()
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const resultMatch = /^([WL])\s*,?\s*(\d+)\s*-\s*(\d+)/.exec(resultText);
+    const result = resultMatch
+      ? `${resultMatch[1]}, ${resultMatch[2]}-${resultMatch[3]}`
+      : resultText || null;
+
+    games.push({
+      date,
+      sportId,
+      opponent,
+      home: !away,
+      venue: cells.eq(4).text().replace(/\s+/g, ' ').trim() || null,
+      result,
+    });
+
+    if (firstMonth === null) firstMonth = month;
+  });
+
+  if (firstMonth === null) return null;
+
+  // A spring game listed before the first fall game (a spring showcase, for
+  // example) belongs to the season before, so leave it out.
+  let kept = games;
+  const firstFall = games.find((game) => Number(game.date.slice(5, 7)) >= 7);
+  if (firstFall) {
+    const withoutSpring = games.filter(
+      (game) =>
+        Number(game.date.slice(5, 7)) >= 7 || game.date.slice(0, 10) > firstFall.date.slice(0, 10),
+    );
+    if (withoutSpring.length > 0) kept = withoutSpring;
+  }
+
+  // A season starts in the fall year, so a January date belongs to the year before.
+  let start: number | null = null;
+  let hasSpring = false;
+  for (const game of kept) {
+    const month = Number(game.date.slice(5, 7));
+    const year = Number(game.date.slice(0, 4));
+    if (month < 7) hasSpring = true;
+    const seasonOfGame = month >= 7 ? year : year - 1;
+    if (start === null || seasonOfGame < start) start = seasonOfGame;
+  }
+  if (start === null) return null;
+  return { games: kept, years: { start, end: hasSpring ? start + 1 : start } };
+}
+
+function parsePage(html: string, sportId: string, schoolId: string) {
+  const $ = cheerio.load(html);
+  const years = seasonYears($('title').text());
+
+  if (years) {
+    const cards = parseGameCards($, sportId, years);
+    if (cards.length > 0) return { years, games: cards };
+  }
+
+  // Older pages and the print view keep the whole season in a plain table.
+  const table = parsePrintTable($, sportId);
+  if (table && table.games.length > 0) {
+    // The title says how the school names the season, so prefer it when the
+    // season is the same one the table shows.
+    return { games: table.games, years: years?.start === table.years.start ? years : table.years };
+  }
+
+  if (!years) return null;
+
+  // A page drawn in the browser still carries the season as schema.org data.
+  return {
+    years,
+    games: parseLdJson($, sportId, schoolId).filter((game) =>
+      Number.isFinite(new Date(game.date).getTime()),
+    ),
+  };
+}
+
+async function fetchHtml(url: string): Promise<string | null> {
+  try {
+    const response = await axios.get<string>(url, {
+      timeout: REQUEST_TIMEOUT_MS,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+      responseType: 'text',
+    });
+    if (response.status !== 200 || typeof response.data !== 'string') return null;
+    return response.data;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFromSite(
+  schoolId: string,
+  sportId: string,
+  seasonStart: number,
+): Promise<SchoolSiteSeason> {
+  const baseUrl = SCHOOL_SCHEDULE_SITES[schoolId];
+  const empty: SchoolSiteSeason = {
+    games: [],
+    season: String(seasonStart),
+    seasonStart,
+  };
+  if (!baseUrl) return empty;
+
+  const candidates = SPORT_SLUGS[sportId] ?? [sportId];
+  const known = resolvedSlugs.get(`${schoolId}:${sportId}`);
+  const slugs = known ? [known, ...candidates.filter((slug) => slug !== known)] : candidates;
+
+  for (const slug of slugs) {
+    // Ask for the season by name so finished results stay until July 1.
+    for (const url of [
+      `${baseUrl}/sports/${slug}/schedule/${seasonStart}`,
+      `${baseUrl}/sports/${slug}/schedule`,
+    ]) {
+      // The print view holds the season table even when the normal page needs
+      // JavaScript, and it keeps the scores that the data copy leaves out.
+      let best: { years: { start: number; end: number }; games: SchoolSiteGame[] } | null = null;
+      for (const candidate of [url, `${url}?print=true`]) {
+        const html = await fetchHtml(candidate);
+        if (!html) continue;
+        const page = parsePage(html, sportId, schoolId);
+        if (!page || page.years.start !== seasonStart) continue;
+        if (!best) {
+          best = page;
+          continue;
+        }
+        const scored = (games: SchoolSiteGame[]) =>
+          games.filter((game) => game.result).length * 1000 + games.length;
+        if (scored(page.games) > scored(best.games)) best = page;
+      }
+
+      if (best) {
+        resolvedSlugs.set(`${schoolId}:${sportId}`, slug);
+        return {
+          games: best.games,
+          season: seasonLabel(best.years.start, best.years.end),
+          seasonStart,
+        };
+      }
+    }
+  }
+
+  return empty;
+}
+
+/**
+ * Season schedule for one school and one sport, from the school's own site.
+ * A result is cached for half an hour, and identical requests share one fetch.
+ */
+export async function fetchSchoolSiteSchedule(
+  schoolId: string,
+  sportId: string,
+  now: Date = new Date(),
+): Promise<SchoolSiteSeason> {
+  const seasonStart = activeSeasonStart(now);
+  const key = `${schoolId}:${sportId}:${seasonStart}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.season;
+
+  const running = inFlight.get(key);
+  if (running) return running;
+
+  const request = fetchFromSite(schoolId, sportId, seasonStart)
+    .then((season) => {
+      cache.set(key, { season, fetchedAt: Date.now() });
+      return season;
+    })
+    .catch((error) => {
+      console.log(`School schedule fetch failed for ${key}:`, error?.message ?? error);
+      // An empty answer is better than a stale one, but keep a copy for retries.
+      return cache.get(key)?.season ?? { games: [], season: String(seasonStart), seasonStart };
+    })
+    .finally(() => {
+      inFlight.delete(key);
+    });
+
+  inFlight.set(key, request);
+  return request;
+}

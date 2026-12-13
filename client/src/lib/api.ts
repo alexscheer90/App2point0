@@ -1,24 +1,27 @@
 import { apiRequest } from "./queryClient";
-import { Game, NewsItem, School, Sport, StandingsEntry, Rivalry, SchoolSound, LocalEats } from "@shared/schema";
+import { Game, School, Sport, StandingsEntry, Rivalry, SchoolSound, LocalEats } from "@shared/schema";
 import { macSchools } from "../data/macSchools";
 import { macSports } from "../data/macSports";
 import { macRivalries } from "../data/macRivalries";
 import { macSchoolSounds } from "../data/macSchoolSounds";
 import { macLocalEats } from "../data/macLocalEats";
-import { scrapeStandingsForSport } from "../services/standingsScraper";
-import { fetchSchoolNewsFeed, fetchAllSchoolsNews, schoolFeedUrls } from "../services/newsFeedParser";
+import {
+  getFavoriteSchoolId,
+  setFavoriteSchool as saveFavoriteSchool,
+} from "./favoriteSchool";
 
-// User preferences
-export async function getFavoriteSchool() {
-  const res = await apiRequest("GET", "/api/preferences/favorite-school");
-  return res.json();
+
+// User preferences. The favourite school belongs to the reader, so it is kept
+// on the device instead of on the shared server.
+export async function getFavoriteSchool(): Promise<{ favoriteSchool: string | null }> {
+  return { favoriteSchool: getFavoriteSchoolId() };
 }
 
-export async function setFavoriteSchool(schoolId: string | null) {
-  const res = await apiRequest("POST", "/api/preferences/favorite-school", {
-    favoriteSchool: schoolId,
-  });
-  return res.json();
+export async function setFavoriteSchool(
+  schoolId: string | null,
+): Promise<{ favoriteSchool: string | null }> {
+  saveFavoriteSchool(schoolId);
+  return { favoriteSchool: schoolId };
 }
 
 // Mock API functions - In a real app, these would call real endpoints
@@ -301,104 +304,30 @@ export async function getGame(gameId: string): Promise<Game | null> {
   }
 }
 
-// News API - Real RSS Feed Implementation
-export async function getNews(schoolId?: string): Promise<NewsItem[]> {
+// Standings API - one request for every sport, cached on the server
+export async function getAllStandings(): Promise<Record<string, StandingsEntry[]>> {
   try {
-    console.log(`Fetching news for school: ${schoolId || 'all'}`);
-    
-    // Attempt to fetch real news from RSS feeds
-    if (schoolId && schoolId !== "all" && schoolFeedUrls[schoolId]) {
-      // Get news from a specific school's RSS feed
-      return await fetchSchoolNewsFeed(schoolId, schoolFeedUrls[schoolId]);
-    } else if (schoolId === "all" || !schoolId) {
-      // Get news from all schools with configured RSS feeds
-      return await fetchAllSchoolsNews();
-    }
-    
-    // If we reach here, no RSS feed is configured for this school
-    console.warn(`No RSS feed configured for school: ${schoolId}`);
-    
-    // Fallback to mock data for schools without RSS feeds
-    // This ensures we have something to display even if RSS isn't available
-    const now = new Date();
-    
-    // For Toledo, we should never reach here as we've configured its RSS feed
-    if (schoolId === "toledo") {
-      return [];
-    }
-    
-    // Return an empty array for now - in production we'd have mock data for all schools
-    return [];
+    const response = await apiRequest("GET", "/api/sheets/standings");
+    const result = await response.json();
+    return result?.success && result.data ? result.data : {};
   } catch (error) {
-    console.error("Error fetching news:", error);
-    return [];
+    console.error("Error fetching standings:", error);
+    return {};
   }
 }
 
-// Standings API - Implementation using real data from Google Sheets
+// Standings for one sport, from the same bulk response
 export async function getStandings(sportId: string): Promise<StandingsEntry[]> {
-  try {
-    console.log(`Fetching standings for: ${sportId}`);
-    
-    // Try to get standings from our Google Sheets API endpoint
-    const response = await apiRequest("GET", `/api/sheets/standings/${sportId}`);
-    const result = await response.json();
-    
-    if (result.success && result.data && Array.isArray(result.data)) {
-      console.log(`Successfully fetched ${result.data.length} standings entries from Google Sheets`);
-      return result.data;
-    }
-    
-    // If Google Sheets fetch failed, fall back to scraper
-    console.log("Google Sheets data not available, falling back to scraper");
-    const sport = macSports.find(s => s.id === sportId);
-    
-    if (!sport) {
-      console.error(`Sport with ID ${sportId} not found`);
-      return [];
-    }
-    
-    if (!sport.officialUrl) {
-      console.error(`No official URL found for sport ${sportId}`);
-      return [];
-    }
-    
-    // Use the scraper to get real-time data as a backup
-    const standings = await scrapeStandingsForSport(sport);
-    
-    // If we got real data, return it
-    if (standings.length > 0) {
-      return standings;
-    }
-    
-    // If all methods failed, return empty array
-    console.error(`Failed to fetch standings for ${sportId} from all sources`);
-    return [];
-  } catch (error) {
-    console.error(`Error fetching standings for ${sportId}:`, error);
-    return [];
-  }
+  const allStandings = await getAllStandings();
+  return allStandings[sportId] ?? [];
 }
 
 // Get all standings for a specific school
-export async function getSchoolStandings(schoolId: string): Promise<{ sportId: string, entries: StandingsEntry[] }[]> {
+export async function getSchoolStandings(_schoolId: string): Promise<{ sportId: string, entries: StandingsEntry[] }[]> {
+  const allStandings = await getAllStandings();
   const sports = ["football", "mbball", "baseball"];
-  const results = [];
-  
-  for (const sport of sports) {
-    const allStandings = await getStandings(sport);
-    
-    // Since MAC no longer has divisions, we include all standings when viewing a school
-    // Just return all standings - the filter is a no-op since `|| true` will always be true
-    const filteredStandings = allStandings;
-    
-    if (filteredStandings.length > 0) {
-      results.push({
-        sportId: sport,
-        entries: filteredStandings
-      });
-    }
-  }
-  
-  return results;
+
+  return sports
+    .map((sport) => ({ sportId: sport, entries: allStandings[sport] ?? [] }))
+    .filter((item) => item.entries.length > 0);
 }

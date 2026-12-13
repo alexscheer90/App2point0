@@ -1,6 +1,7 @@
 import { Game } from "@shared/schema";
 import { Link } from "wouter";
 import { findSchoolByName } from "../utils/findSchoolByName";
+import { MAC_NAVY } from "../theme/brand";
 import { Badge } from "./ui/badge";
 import { format } from "date-fns";
 import { CalendarIcon, ChevronRight, Clock, Trophy, Headphones, Tv2 } from "lucide-react";
@@ -13,8 +14,8 @@ interface TeamInfo {
 }
 
 // Helper function to convert team IDs to proper display names with mascots
-function getTeamNameFromId(teamId: string | undefined): TeamInfo {
-  if (!teamId) return { name: "Unknown Team" };
+function getTeamNameFromId(teamId: string | undefined, fallbackName?: string): TeamInfo {
+  if (!teamId) return { name: fallbackName || "Unknown Team" };
   
   // Remove the "unknown-" prefix if it exists
   const cleanedTeamId = teamId.replace(/^unknown-/, '');
@@ -58,6 +59,12 @@ function getTeamNameFromId(teamId: string | undefined): TeamInfo {
     return teamMap[cleanedTeamId.toLowerCase()];
   }
   
+  // ESPN games can carry a made-up id for a non-MAC opponent. Use the name we
+  // already have instead of rebuilding it from the id ("evansvillepurpleaces").
+  if (fallbackName) {
+    return { name: fallbackName };
+  }
+
   // If not found, create a proper name from the ID
   const formattedName = cleanedTeamId
     .replace(/-/g, ' ')
@@ -73,8 +80,8 @@ interface CompletedGameCardProps {
 
 export default function CompletedGameCard({ game, showType = "card" }: CompletedGameCardProps) {
   // Get team names from IDs
-  const homeTeamInfo = getTeamNameFromId(game.homeTeamId);
-  const awayTeamInfo = getTeamNameFromId(game.awayTeamId);
+  const homeTeamInfo = getTeamNameFromId(game.homeTeamId, game.homeTeamName ?? game.homeTeam);
+  const awayTeamInfo = getTeamNameFromId(game.awayTeamId, game.awayTeamName ?? game.awayTeam);
   
   // Handle special cases before calling findSchoolByName
   let adjustedHomeName = homeTeamInfo.name;
@@ -97,7 +104,7 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
   const isRivalry = game.isRivalry;
   
   // Set default background color to MAC Navy
-  const defaultBgColor = "#0B213E";
+  const defaultBgColor = MAC_NAVY;
   
   // Determine background gradient based on team primary colors
   const homePrimaryColor = homeTeam?.primaryColor || defaultBgColor;
@@ -308,14 +315,14 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
       return "Women's Basketball";
     }
     
-    // Men's Soccer
+    // Soccer (only women's soccer in the MAC, so no gender label)
     if (normalizedId === 'msoccer' || (normalizedId.includes('soccer') && normalizedId.includes('men'))) {
-      return "Men's Soccer";
+      return "Soccer";
     }
     
-    // Women's Soccer (usually just "Soccer" in MAC)
+    // Soccer (only women's soccer in the MAC, so no gender label)
     if (normalizedId === 'wsoccer' || (normalizedId.includes('soccer') && normalizedId.includes('women')) || normalizedId === 'soccer') {
-      return "Women's Soccer";
+      return "Soccer";
     }
     
     // Men's Swimming
@@ -396,9 +403,9 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
       return "Golf";
     }
     
-    // Women's Lacrosse (only women's in MAC)
+    // Lacrosse (only women's in MAC)
     if (normalizedId === 'wlacrosse' || normalizedId === 'lacrosse' || normalizedId.includes('lacrosse')) {
-      return "Women's Lacrosse";
+      return "Lacrosse";
     }
     
     // Field Hockey (only women's in MAC)
@@ -406,15 +413,24 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
       return "Field Hockey";
     }
     
+    // Wrestling has one version in the MAC, so its id must stay whole.
+    // Stripping the leading "w" turned it into "Restling".
+    if (normalizedId === 'wrestling') {
+      return "Wrestling";
+    }
+
     // For other sports, capitalize the name
     if (game.sport) {
       return game.sport.charAt(0).toUpperCase() + game.sport.slice(1).toLowerCase();
     }
     
-    // If we have a sportId but no mapping, try to format it nicely
+    // If we have a sportId but no mapping, try to format it nicely. Only a real
+    // gender prefix is removed, so a word that starts with m or w keeps it.
     if (game.sportId) {
-      // Remove prefixes like 'm' or 'w'
-      const cleanedId = game.sportId.replace(/^[mw]-?/, '');
+      const cleanedId = game.sportId.replace(
+        /^[mw]-?(?=(basketball|bball|soccer|soc|tennis|ten|golf|swim|swimming|track|cc|xc|volleyball|vball|lacrosse|lax))/i,
+        '',
+      );
       return cleanedId.charAt(0).toUpperCase() + cleanedId.slice(1).toLowerCase();
     }
     
@@ -428,7 +444,7 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
     <Link href={`/games/${game.id}`}>
       <div className={`relative mb-4 overflow-hidden text-white rounded-xl cursor-pointer transition-transform duration-200 hover:scale-102 ${
         isRivalry ? "ring-2 ring-yellow-400" : ""
-      } ${showType === "card" ? "h-48" : "h-28"}`}>
+      } ${showType === "card" ? "min-h-48" : "min-h-28"}`}>
         {/* Background gradient */}
         <div className="absolute inset-0" style={gradientStyle}></div>
         
@@ -449,16 +465,16 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
         </div>
         
         {/* Sport badge - positioned in top right */}
-        <div className="absolute top-2 right-2 z-20 flex items-center px-2 py-1 rounded-full shadow-sm"
+        <div className="absolute top-2 right-2 z-20 flex items-center max-w-[60%] px-2 py-1 rounded-full shadow-sm"
              style={{ backgroundColor: sportStyle.backgroundColor, color: sportStyle.textColor }}>
-          <Trophy size={12} className="mr-1" />
-          <span className="text-xs font-medium">{sportName}</span>
+          <Trophy size={12} className="mr-1 shrink-0" />
+          <span className="text-xs font-medium truncate">{sportName}</span>
         </div>
             
         {/* Content container */}
         <div className="relative z-10 flex flex-col h-full p-3">
           {/* Game header */}
-          <div className="flex items-center mb-2 space-x-2 text-xs text-white/80">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2 text-xs text-white/80">
             <Badge variant="outline" className="border-white/30 text-white">
               {resultText}
             </Badge>
@@ -480,10 +496,11 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
           <div className="flex flex-col flex-grow justify-center">
             {/* Away team */}
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center">
-                <div className="w-12 h-12 mr-3 overflow-hidden bg-white rounded-full shadow-md">
+              <div className="flex items-center min-w-0">
+                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
                   <img 
                     src={
+                      game.awayTeamLogo ||
                       awayTeam?.logoUrl || 
                       getOptimizedImagePath(awayTeamInfo.name, false)
                     } 
@@ -493,22 +510,23 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
                     loading="lazy"
                   />
                 </div>
-                <div>
-                  <div className="text-sm font-medium text-gray-300">{awayTeamInfo.mascot || ''}</div>
-                  <div className={`text-xl font-bold ${awayWinner ? 'text-yellow-400' : ''}`}>{awayTeamInfo.name}</div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-gray-300 truncate">{awayTeamInfo.mascot || ''}</div>
+                  <div className={`text-xl font-bold truncate ${awayWinner ? 'text-yellow-400' : ''}`}>{awayTeamInfo.name}</div>
                 </div>
               </div>
-              <div className={`text-3xl font-bold mr-2 ${awayWinner ? 'text-yellow-400' : ''}`}>
+              <div className={`text-3xl font-bold mr-2 shrink-0 ${awayWinner ? 'text-yellow-400' : ''}`}>
                 {awayScore ?? "–"}
               </div>
             </div>
             
             {/* Home team */}
             <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="w-12 h-12 mr-3 overflow-hidden bg-white rounded-full shadow-md">
+              <div className="flex items-center min-w-0">
+                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
                   <img 
                     src={
+                      game.homeTeamLogo ||
                       homeTeam?.logoUrl || 
                       getOptimizedImagePath(homeTeamInfo.name, false)
                     } 
@@ -518,12 +536,12 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
                     loading="lazy"
                   />
                 </div>
-                <div>
-                  <div className="text-sm font-medium text-gray-300">{homeTeamInfo.mascot || ''}</div>
-                  <div className={`text-xl font-bold ${homeWinner ? 'text-yellow-400' : ''}`}>{homeTeamInfo.name}</div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-gray-300 truncate">{homeTeamInfo.mascot || ''}</div>
+                  <div className={`text-xl font-bold truncate ${homeWinner ? 'text-yellow-400' : ''}`}>{homeTeamInfo.name}</div>
                 </div>
               </div>
-              <div className={`text-3xl font-bold mr-2 ${homeWinner ? 'text-yellow-400' : ''}`}>
+              <div className={`text-3xl font-bold mr-2 shrink-0 ${homeWinner ? 'text-yellow-400' : ''}`}>
                 {homeScore ?? "–"}
               </div>
             </div>

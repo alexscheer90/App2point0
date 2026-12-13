@@ -58,7 +58,17 @@ export function useScores(sportId: string = "all") {
   // Filter games by status
   const liveGames = todaysGames.filter(game => game.status === "live") || [];
   const upcomingGames = todaysGames.filter(game => game.status === "scheduled") || [];
-  const recentGames = todaysGames.filter(game => game.status === "final") || [];
+  let recentGames = todaysGames.filter(game => game.status === "final") || [];
+
+  // If nothing finished today, fall back to the most recent finals on the calendar
+  // so the page still shows the latest score for each sport instead of an empty state.
+  if (recentGames.length === 0) {
+    const finals = games
+      .filter((game) => matchesSport(game, sportId))
+      .filter((game) => game.status === "final")
+      .sort((a, b) => new Date(b.scheduledTime || b.startTime).getTime() - new Date(a.scheduledTime || a.startTime).getTime());
+    recentGames = finals.slice(0, 6);
+  }
   
   return {
     liveGames,

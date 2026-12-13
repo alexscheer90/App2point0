@@ -1,5 +1,7 @@
+import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
 import React, { useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
+import { useFavoriteSchoolOption } from '../hooks/useFavoriteSchool';
 import { useSchoolSounds } from '../hooks/useSchoolSounds';
 import SchoolSoundCard from '../components/SchoolSoundCard';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -9,13 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SchoolSound } from '@shared/schema';
 
 // MAC colors
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
-const MAC_GRAY = "#9DA5A8";
 
 const SoundsPage = () => {
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
-  const [selectedSchool, setSelectedSchool] = useState<string | null>(null);
+  const [selectedSchool, setSelectedSchool] = useFavoriteSchoolOption();
   const [soundType, setSoundType] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -36,10 +35,12 @@ const SoundsPage = () => {
   // Filter sounds based on type and search term
   const filteredSounds = sounds?.filter(sound => {
     const matchesType = soundType === "all" || sound.type === soundType;
-    const matchesSearch = searchTerm === '' || 
-      sound.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (sound.description && sound.description.toLowerCase().includes(searchTerm.toLowerCase()));
-    
+    const term = searchTerm.toLowerCase();
+    const matchesSearch = term === '' ||
+      sound.title.toLowerCase().includes(term) ||
+      (sound.description && sound.description.toLowerCase().includes(term)) ||
+      (sound.lyrics && sound.lyrics.toLowerCase().includes(term));
+
     return matchesType && matchesSearch;
   }) || [];
 
@@ -58,9 +59,11 @@ const SoundsPage = () => {
       
       const filteredSchoolSounds = schoolSounds.filter(sound => {
         const matchesType = soundType === "all" || sound.type === soundType;
-        const matchesSearch = searchTerm === '' || 
-          sound.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (sound.description && sound.description.toLowerCase().includes(searchTerm.toLowerCase()));
+        const term = searchTerm.toLowerCase();
+        const matchesSearch = term === '' ||
+          sound.title.toLowerCase().includes(term) ||
+          (sound.description && sound.description.toLowerCase().includes(term)) ||
+          (sound.lyrics && sound.lyrics.toLowerCase().includes(term));
         
         return matchesType && matchesSearch;
       });
@@ -77,7 +80,7 @@ const SoundsPage = () => {
   return (
     <div className="p-4">
       <h1 className="text-2xl font-bold mb-4">
-        <span style={{ color: MAC_GREEN }}>Sounds</span> <span style={{ color: MAC_NAVY }}>of the Stadium</span>
+        <span style={{ color: MAC_GREEN }}>School</span> <span style={{ color: MAC_NAVY }}>Songs</span>
       </h1>
       
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -85,7 +88,7 @@ const SoundsPage = () => {
           <SearchIcon className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
           <Input
             type="text"
-            placeholder="Search sounds..."
+            placeholder="Search songs or lyrics..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9"
@@ -180,7 +183,7 @@ const SoundsPage = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No school sounds found matching your criteria.</p>
+              <p className="text-muted-foreground">No school songs found matching your criteria.</p>
             </div>
           )}
         </div>
@@ -221,7 +224,7 @@ const SoundsPage = () => {
             ))
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No school sounds found matching your criteria.</p>
+              <p className="text-muted-foreground">No school songs found matching your criteria.</p>
             </div>
           )}
         </div>

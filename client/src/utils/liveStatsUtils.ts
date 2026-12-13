@@ -145,6 +145,21 @@ export function generateLiveStatsUrl(school: School, sport: Sport): string {
     case "sacramentostate":
       domain = "hornetsports.com";
       break;
+    case "delaware":
+      domain = "bluehens.com";
+      break;
+    case "highpoint":
+      domain = "highpointpanthers.com";
+      break;
+    case "temple":
+      domain = "owlsports.com";
+      break;
+    case "drake":
+      domain = "godrakebulldogs.com";
+      break;
+    case "omaha":
+      domain = "omavs.com";
+      break;
     // Add any affiliate schools as needed
     default:
       // If school ID is not recognized, try to construct a domain from the short name

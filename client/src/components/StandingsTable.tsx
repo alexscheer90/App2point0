@@ -1,10 +1,9 @@
+import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import { useLocation } from "wouter";
 import { StandingsEntry } from "@shared/schema";
 import { useMacSchools } from "../hooks/useSchool";
 
 // MAC colors
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
-const MAC_GRAY = "#9DA5A8";
 
 interface StandingsTableProps {
   sport: string;
@@ -19,6 +18,11 @@ interface ExtendedStandingsEntry extends StandingsEntry {
 
 const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProps) => {
   const { data: schools } = useMacSchools();
+  const [, navigate] = useLocation();
+
+  // A tap on a team opens its page with this sport selected.
+  const openTeam = (schoolId: string) =>
+    navigate(`/schools/${schoolId}?sport=${encodeURIComponent(sport)}`);
   
   // Handle loading state
   if (!schools) {
@@ -43,6 +47,8 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
 
   // Calculate column span for table headers
   const conferenceColSpan = showTies ? 4 : 3;
+  const overallColSpan = showTies ? 4 : 3;
+  const totalColSpan = 1 + conferenceColSpan + overallColSpan;
   
   // Process entries based on sport
   let processedEntries: ExtendedStandingsEntry[] = [...entries] as ExtendedStandingsEntry[];
@@ -104,15 +110,20 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
     if (!school) return null;
     
     const isFavorite = favoriteSchoolId === school.id;
+    const rank = processedEntries.indexOf(entry) + 1;
+    const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null;
     
     return (
       <tr 
         key={entry.schoolId} 
-        className="hover:bg-gray-50"
-        style={isFavorite ? { backgroundColor: `${MAC_GREEN}20` } : {}}
+        className="hover:bg-gray-50 hover-lift cursor-pointer"
+        onClick={() => openTeam(entry.schoolId)}
+        title={`Open ${school.name}`}
+        style={isFavorite ? { backgroundColor: `${MAC_GREEN}15`, borderLeft: `3px solid ${MAC_GREEN}` } : { borderLeft: `3px solid ${school.primaryColor}` }}
       >
         <td className="px-2 py-3">
           <div className="flex items-center">
+            <span className="w-5 text-xs font-bold text-gray-400 mr-1 tabular-nums">{medal || rank}</span>
             {school.logoUrl ? (
               <div className="w-6 h-6 mr-2 flex-shrink-0 flex items-center justify-center">
                 <img 
@@ -154,6 +165,21 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
         <td className="px-1 py-3 text-center text-sm">
           {entry.conference.winningPercentage.toFixed(3).replace(/^0+/, '')}
         </td>
+        {/* Overall Record */}
+        <td className="px-1 py-3 text-center text-sm">
+          {entry.overall.wins}
+        </td>
+        <td className="px-1 py-3 text-center text-sm">
+          {entry.overall.losses}
+        </td>
+        {showTies && (
+          <td className="px-1 py-3 text-center text-sm">
+            {entry.overall.ties || 0}
+          </td>
+        )}
+        <td className="px-1 py-3 text-center text-sm">
+          {entry.overall.winningPercentage.toFixed(3).replace(/^0+/, '')}
+        </td>
       </tr>
     );
   };
@@ -162,7 +188,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   const renderDivisionHeader = (divisionName: string) => (
     <tr className="bg-gray-100">
       <td
-        colSpan={showTies ? 5 : 4}
+        colSpan={totalColSpan}
         className="px-3 py-2 text-sm font-medium text-gray-700"
       >
         {divisionName} DIVISION
@@ -182,9 +208,18 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
               <th colSpan={conferenceColSpan} className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">
                 Conference
               </th>
+              <th colSpan={overallColSpan} className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">
+                Overall
+              </th>
             </tr>
             <tr style={{ backgroundColor: MAC_NAVY }}>
               <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-white"></th>
+              <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">W</th>
+              <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">L</th>
+              {showTies && (
+                <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">T</th>
+              )}
+              <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">PCT</th>
               <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">W</th>
               <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">L</th>
               {showTies && (

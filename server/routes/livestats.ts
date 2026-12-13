@@ -156,6 +156,10 @@ router.get('/game-data/:gameId/:sport', getLiveGameData);
 
 // Test endpoint for direct testing of the Miami baseball feed
 router.get('/test-miami-feed', async (req, res) => {
+  // Test-only endpoint with a made-up game: keep it out of a beta or release build.
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ message: 'Not available' });
+  }
   try {
     const url = 'https://s3.amazonaws.com/sidearmstats.com/json_miamiohio_baseball_game.js.gz?callback=jsonp_miamiohio_baseball_game';
     console.log('Testing fetch from:', url);

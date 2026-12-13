@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+/**
+ * Regenerates client/src/data/macRivalryHistory.ts.
+ *
+ *   npm run fetch:rivalries
+ *
+ * Source: each school's Sidearm football season archive,
+ * https://<host>/sports/football/schedule/<year>. Every season page embeds its
+ * whole schedule as __NUXT_DATA__, so each game carries the date, both scores,
+ * the venue and whether the school was home, away or neutral. The archive goes
+ * back far enough to cover every MAC rivalry series.
+ *
+ * Nothing is estimated. A season with no page, or a season in which the two
+ * schools did not meet, simply has no row.
+ *
+ * The Michigan MAC Trophy only exists from 2005, so that three-way series is
+ * collected from 2005 onwards even though the CMU-WMU series itself is older.
+ */
+
+import { writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import path from "node:path";
+
+const OUT = path.resolve("client/src/data/macRivalryHistory.ts");
+const CACHE_DIR = path.resolve("scripts/.rivalry-cache");
+const CONCURRENCY = 6;
+const LAST_SEASON = new Date().getFullYear();
+
+const HOSTS = {
+  ballstate: "ballstatesports.com",
+  toledo: "utrockets.com",
+  bowlinggreen: "bgsufalcons.com",
+  miamioh: "miamiredhawks.com",
+  akron: "gozips.com",
+  centralmichigan: "cmuchippewas.com",
+  westernmichigan: "wmubroncos.com",
+  easternmichigan: "emueagles.com",
+  kentstate: "kentstatesports.com",
+};
+
+// name on the opponent's schedule -> app school id
+const OPPONENTS = {
+  "ball st": "ballstate",
+  "ball state": "ballstate",
+  "bowling green": "bowlinggreen",
+  "bowling green state": "bowlinggreen",
+  "bowling green state university": "bowlinggreen",
+  "kent state": "kentstate",
+  "akron": "akron",
+  "miami (oh)": "miamioh",
+  "miami (ohio)": "miamioh",
+  "miami": "miamioh",
+  "ohio": "ohio",
+  "toledo": "toledo",
+  "central michigan": "centralmichigan",
+  "western michigan": "westernmichigan",
+  "eastern michigan": "easternmichigan",
+};
+
+const RIVALRIES = [
+  {
+    id: "anniversary-award",
+    teams: ["bowlinggreen", "kentstate"],
+    hosts: ["bowlinggreen", "kentstate"],
+    from: 1920,
+  },
+  {
+    id: "battle-of-i75",
+    teams: ["toledo", "bowlinggreen"],
+    // Bowling Green's archive fills seasons where Toledo's page omits the game
+    // (2016, for example), so both sides are read.
+    hosts: ["toledo", "bowlinggreen"],
+    from: 1919,
+  },
+  {
+    id: "battle-of-the-bricks",
+    teams: ["miamioh", "ohio"],
+    host: "miamioh",
+    from: 1908,
+  },
+  {
+    id: "wagon-wheel",
+    teams: ["akron", "kentstate"],
+    hosts: ["akron", "kentstate"],
+    from: 1923,
+  },
+  {
+    // Red Bird Rivalry. The Bronze Stalk belongs to Ball State-Northern
+    // Illinois, and Northern Illinois is not one of the app's schools.
+    id: "red-bird-rivalry",
+    teams: ["ballstate", "miamioh"],
+    hosts: ["ballstate", "miamioh"],
+    from: 1931,
+  },
+  {
+    id: "victory-cannon",
+    teams: ["centralmichigan", "westernmichigan"],
+    host: "centralmichigan",
+    from: 1907,
+  },
+  {
+    id: "michigan-mac",
+    teams: ["centralmichigan", "westernmichigan", "easternmichigan"],
+    hosts: ["centralmichigan", "westernmichigan", "easternmichigan"],
+    from: 2005,
+  },
+];
+
+function hostList(rivalry) {
+  return rivalry.hosts ?? [rivalry.host];
+}
+
+/** Every season any rivalry needs from a school, so nothing is fetched twice. */
+function seasonsByHost() {
+  const wanted = new Map();
+  for (const rivalry of RIVALRIES) {
+    for (const host of hostList(rivalry)) {
+      const set = wanted.get(host) ?? new Set();
+      for (let year = rivalry.from; year <= LAST_SEASON; year += 1) set.add(year);
+      wanted.set(host, set);
+    }
+  }
+  return wanted;
+}
+
+function parseNuxtPayload(html) {
+  const match = String(html || "").match(/id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/** Nuxt serializes state as a flat array in which integers index other entries. */
+function resolvePayload(array, value, depth = 0) {
+  if (depth > 14) return undefined;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < array.length) {
+    const target = array[value];
+    if (Array.isArray(target)) return target.map((entry) => resolvePayload(array, entry, depth + 1));
+    if (target && typeof target === "object") {
+      const resolved = {};
+      for (const [key, entry] of Object.entries(target)) {
+        resolved[key] = resolvePayload(array, entry, depth + 1);
+      }
+      return resolved;
+    }
+    return target;
+  }
+  return value;
+}
+
+/**
+ * Sidearm sites name the same opponent differently ("Toledo", "University of
+ * Toledo", "Miami University (OH)"), so reduce each spelling to the form the
+ * lookup table uses before matching.
+ */
+function normalizeOpponentName(raw) {
+  let name = String(raw || "").toLowerCase().replace(/\./g, "").trim();
+  name = name.replace(/^university of /, "").replace(/^the /, "");
+  if (name === "miami university (oh)" || name === "miami university oh") name = "miami (oh)";
+  else if (name === "miami university") name = "miami (oh)";
+  name = name.replace(/ university$/, "");
+  return name.replace(/\s+/g, " ").trim();
+}
+
+function score(raw) {
+  if (raw === null || raw === undefined) return undefined;
+  const text = String(raw).trim();
+  if (!/^\d+$/.test(text)) return undefined;
+  return Number(text);
+}
+
+/** One season's games from one school's perspective. */
+function parseSeasonGames(html, hostSchoolId) {
+  const payload = parseNuxtPayload(html);
+  if (!payload) return [];
+  const games = [];
+  payload.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object" || entry.opponent === undefined || !entry.date) return;
+    const game = resolvePayload(payload, index);
+    if (!game || !game.opponent?.title || !game.date) return;
+    const opponentName = normalizeOpponentName(game.opponent.title);
+    // Miami (FL) is a different school from Miami (OH), even when a page shows
+    // it as plain "Miami".
+    if (/^miami\b/.test(opponentName) && /\((fl|fla|florida)\)/.test(opponentName)) return;
+    // A bare "Miami" is Miami (OH) only when the opponent link points at the
+    // RedHawks site; otherwise it is Miami (FL) and belongs to no MAC series.
+    if (opponentName === "miami") {
+      const site = String(game.opponent.website ?? "").toLowerCase();
+      if (!site.includes("miamiredhawks")) return;
+    }
+    const opponentId = OPPONENTS[opponentName];
+    if (!opponentId || opponentId === hostSchoolId) return;
+    const teamScore = score(game.result?.team_score);
+    const opponentScore = score(game.result?.opponent_score);
+    const indicator = String(game.location_indicator || "").toUpperCase();
+    const neutral = indicator === "N";
+    const hostHome = neutral ? false : indicator !== "A";
+    games.push({
+      season: String(game.date).slice(0, 4),
+      date: String(game.date).slice(0, 10),
+      homeTeamId: hostHome ? hostSchoolId : opponentId,
+      awayTeamId: hostHome ? opponentId : hostSchoolId,
+      homeScore: hostHome ? teamScore : opponentScore,
+      awayScore: hostHome ? opponentScore : teamScore,
+      location: typeof game.location === "string" ? game.location : undefined,
+      neutral,
+    });
+  });
+  return games;
+}
+
+async function fetchSeason(host, year) {
+  const hostId = Object.keys(HOSTS).find((id) => HOSTS[id] === host);
+  if (!hostId) throw new Error(`Unknown host ${host}`);
+  await mkdir(CACHE_DIR, { recursive: true });
+  const cachePath = path.join(CACHE_DIR, `${host}-${year}.json`);
+  try {
+    const cached = await readFile(cachePath, "utf8");
+    return JSON.parse(cached);
+  } catch {
+    /* not cached yet */
+  }
+  let games = [];
+  try {
+    const response = await fetch(`https://${host}/sports/football/schedule/${year}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; MAC-app-data/1.0)" },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (response.ok) games = parseSeasonGames(await response.text(), hostId);
+  } catch {
+    games = [];
+  }
+  await writeFile(cachePath, JSON.stringify(games));
+  return games;
+}
+
+async function fetchAll() {
+  const wanted = seasonsByHost();
+  const jobs = [];
+  for (const [host, seasons] of wanted) {
+    for (const year of seasons) jobs.push({ host, year });
+  }
+  jobs.sort((a, b) => b.year - a.year);
+
+  let done = 0;
+  const results = new Map(); // host -> games[]
+  for (const host of wanted.keys()) results.set(host, []);
+
+  const total = jobs.length;
+  const workers = Array.from({ length: CONCURRENCY }, async () => {
+    while (jobs.length) {
+      const job = jobs.shift();
+      const games = await fetchSeason(HOSTS[job.host], job.year);
+      results.get(job.host).push(...games);
+      done += 1;
+      if (done % 40 === 0) process.stdout.write(`  ${done}/${total} seasons\n`);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function buildHistory(results) {
+  const history = {};
+  for (const rivalry of RIVALRIES) {
+    const seen = new Set();
+    const rows = [];
+    for (const host of hostList(rivalry)) {
+      const hostId = host;
+      for (const game of results.get(host) ?? []) {
+        if (Number(game.season) < rivalry.from) continue;
+        const pair = [game.homeTeamId, game.awayTeamId].sort().join("|");
+        if (!rivalry.teams.includes(game.homeTeamId) || !rivalry.teams.includes(game.awayTeamId)) continue;
+        if (game.homeTeamId === hostId && !rivalry.teams.includes(hostId)) continue;
+        const key = `${game.season}|${pair}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push(game);
+      }
+    }
+    rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    history[rivalry.id] = rows;
+  }
+  return history;
+}
+
+function render(history) {
+  const lines = [
+    "// AUTO-GENERATED by scripts/fetch-rivalry-history.mjs — do not edit by hand.",
+    "//",
+    "// One row per meeting, newest first, taken from each school's Sidearm",
+    "// football season archive (/sports/football/schedule/<year>). Scores, dates",
+    "// and venues are as published; a season with no data has no row.",
+    "",
+    "/** One meeting between two schools. */",
+    "export interface RivalryGame {",
+    "  /** Season the game belongs to, e.g. \"2026\". */",
+    "  season: string;",
+    "  /** Game date, YYYY-MM-DD. */",
+    "  date: string;",
+    "  homeTeamId: string;",
+    "  awayTeamId: string;",
+    "  homeScore?: number;",
+    "  awayScore?: number;",
+    "  /** City and state as published, or the stadium name for older games. */",
+    "  location?: string;",
+    "  /** True when the game was played at a neutral site. */",
+    "  neutral?: boolean;",
+    "}",
+    "",
+    "export const macRivalryHistory: Record<string, RivalryGame[]> = {",
+  ];
+  for (const [id, rows] of Object.entries(history)) {
+    lines.push(`  "${id}": [`);
+    for (const row of rows) {
+      const parts = [
+        `season: "${row.season}"`,
+        `date: "${row.date}"`,
+        `homeTeamId: "${row.homeTeamId}"`,
+        `awayTeamId: "${row.awayTeamId}"`,
+      ];
+      if (row.homeScore !== undefined) parts.push(`homeScore: ${row.homeScore}`);
+      if (row.awayScore !== undefined) parts.push(`awayScore: ${row.awayScore}`);
+      if (row.location) parts.push(`location: ${JSON.stringify(row.location)}`);
+      if (row.neutral) parts.push("neutral: true");
+      lines.push(`    { ${parts.join(", ")} },`);
+    }
+    lines.push("  ],");
+  }
+  lines.push("};");
+  lines.push("");
+  return lines.join("\n");
+}
+
+async function main() {
+  console.log("Fetching rivalry seasons from the school archives…");
+  const results = await fetchAll();
+  const history = buildHistory(results);
+  for (const [id, rows] of Object.entries(history)) {
+    console.log(`  ${id}: ${rows.length} meetings (${rows.at(-1)?.season ?? "?"}–${rows[0]?.season ?? "?"})`);
+  }
+  await writeFile(OUT, render(history));
+  console.log(`Wrote ${OUT}`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

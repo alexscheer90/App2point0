@@ -1,3 +1,4 @@
+import { MAC_NAVY } from "../theme/brand";
 import React, { useState } from 'react';
 import { Player } from '@shared/schema';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,8 +15,12 @@ interface PlayerCardProps {
   compact?: boolean;
 }
 
+// Abbreviations that read better in capitals than as words
+const ACRONYMS: Record<string, string> = { ops: 'OPS', whip: 'WHIP', era: 'ERA' };
+
 // Format stat key for display
 const formatStatKey = (key: string) => {
+  if (ACRONYMS[key]) return ACRONYMS[key];
   // Convert camelCase to separate words
   const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
   // Capitalize first letter of each word
@@ -30,7 +35,8 @@ const formatStatValue = (key: string, value: number) => {
   if (key.toLowerCase().includes('percentage')) {
     return `${value.toFixed(1)}%`;
   }
-  if (key.toLowerCase().includes('per')) {
+  // Per-game and per-set rates keep a decimal; personalFouls is not a rate.
+  if (/per(game|set|rush|attempt|minute|9)/i.test(key)) {
     return value.toFixed(1);
   }
   return value.toLocaleString();
@@ -38,8 +44,8 @@ const formatStatValue = (key: string, value: number) => {
 
 /**
  * Season-by-season numbers. The first entry is the current season; earlier ones
- * come from the NCAA leaderboards and only exist for seasons the player made
- * one of them.
+ * come from the school's own season archive, so every year the player spent
+ * there is listed with the numbers they actually put up.
  */
 const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
   const seasons = player.seasonStats || [];
@@ -74,7 +80,7 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
       </div>
       {historical.length === 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Earlier seasons are not published on the NCAA leaderboards for this player.
+          This player's school has not published earlier seasons for them.
         </p>
       )}
     </div>
@@ -105,7 +111,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
       .slice(0, 2);
   };
   
-  const primaryColor = school?.primaryColor || '#0B213E';
+  const primaryColor = school?.primaryColor || MAC_NAVY;
   const secondaryColor = school?.secondaryColor || '#ddd';
   const measurables = [player.height, player.weight ? `${player.weight} lbs` : null]
     .filter(Boolean)
@@ -152,7 +158,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                   <span className="hidden sm:inline">Details</span>
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
+              <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[425px]">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2">
                     {player.number && <span>#{player.number}</span>}

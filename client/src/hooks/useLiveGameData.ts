@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Game } from "@shared/schema";
+import { apiUrl, wsUrl } from "../lib/apiBase";
 
 interface LiveGameData {
   game: Game | null;
@@ -21,11 +22,7 @@ export function useLiveGameData(gameId: string): LiveGameData {
   
   useEffect(() => {
     // Create WebSocket connection to our server
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
-    
-    // Initialize WebSocket
-    const socket = new WebSocket(wsUrl);
+    const socket = new WebSocket(wsUrl());
     socketRef.current = socket;
     
     // Setup event handlers
@@ -75,7 +72,7 @@ export function useLiveGameData(gameId: string): LiveGameData {
     // Initial fetch of game data from the REST API
     const fetchInitialData = async () => {
       try {
-        const response = await fetch(`/api/live-stats/games/${gameId}`);
+        const response = await fetch(apiUrl(`/api/live-stats/games/${gameId}`));
         const data = await response.json();
         
         if (data.success) {

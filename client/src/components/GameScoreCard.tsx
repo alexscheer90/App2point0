@@ -1,3 +1,4 @@
+import { MAC_NAVY } from "../theme/brand";
 import { Game } from "@shared/schema";
 import { Link } from "wouter";
 import { findSchoolByName } from "../utils/findSchoolByName";
@@ -5,6 +6,7 @@ import { Badge } from "./ui/badge";
 import { format } from "date-fns";
 import { CalendarIcon, ChevronRight, Clock, Play } from "lucide-react";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
+import { formatGamePeriod } from "../utils/gamePeriod";
 
 interface GameScoreCardProps {
   game: Game;
@@ -64,7 +66,7 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
   const isRivalry = game.isRivalry;
   
   // Set default background color to MAC Navy
-  const defaultBgColor = "#0B213E";
+  const defaultBgColor = MAC_NAVY;
   
   // Determine background gradient based on team primary colors
   const homePrimaryColor = homeTeam?.primaryColor || defaultBgColor;
@@ -81,6 +83,7 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
   const sourceStyles: Record<string, { className: string; label: string }> = {
     sidearm: { className: "bg-green-500", label: "Official School Stats" },
     espn: { className: "bg-purple-500", label: "ESPN Data" },
+    ncaa: { className: "bg-blue-600", label: "NCAA Data" },
   };
   const sourceBadge =
     sourceStyles[game.dataSource ?? ""] ?? {
@@ -102,29 +105,18 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
     formattedTime = format(gameDate, "h:mm a");
   }
   
-  // Determine display for current game situation (inning, score, etc.)
-  let gameSituation = "";
-  if (game.status === "live") {
-    if (game.sport === "baseball" || game.sport === "softball") {
-      if (game.period) {
-        const inningText = `${game.period}${getInningOrdinal(game.period)}`;
-        const topBottom = game.periodDetail?.toLowerCase().includes("top") ? "Top" : "Bottom";
-        gameSituation = `${topBottom} ${inningText}`;
-      }
-    } else if (game.sport === "basketball") {
-      gameSituation = `${game.periodDetail || ""} ${game.period || ""}`;
-    } else if (game.sport === "football") {
-      gameSituation = `${game.periodDetail || ""} ${game.period || "Q"}`;
-    } else {
-      gameSituation = game.periodDetail || "";
-    }
-  }
+  // The live period in the words the sport uses ("3rd Quarter", "2nd Half",
+  // "Top 7th"), then the clock when the sport is timed.
+  const periodLabel = game.status === "live" ? formatGamePeriod(game) : "";
+  const clockLabel =
+    game.status === "live" && game.clock && game.clock !== "0:00" ? game.clock : "";
+  const gameSituation = [periodLabel, clockLabel].filter(Boolean).join(" · ");
   
   return (
     <Link href={`/games/${game.id}`}>
       <div className={`relative mb-4 overflow-hidden text-white rounded-xl cursor-pointer transition-transform duration-200 hover:scale-102 ${
         isRivalry ? "ring-2 ring-yellow-400" : ""
-      } ${showType === "card" ? "h-56" : "h-28"}`}>
+      } ${showType === "card" ? "min-h-56" : "min-h-28"}`}>
         {/* Background gradient */}
         <div className="absolute inset-0" style={gradientStyle}></div>
         
@@ -146,13 +138,13 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
         {/* Content container */}
         <div className="relative z-10 flex flex-col h-full p-3">
           {/* Game header */}
-          <div className="flex items-center mb-2 space-x-2 text-xs text-white/80">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2 text-xs text-white/80">
             {game.status === "live" ? (
               <>
                 <Badge variant="destructive" className="bg-red-600 animate-pulse">LIVE</Badge>
-                <div className="flex items-center">
-                  <Play size={12} className="mr-1" />
-                  {gameSituation}
+                <div className="flex items-center min-w-0">
+                  <Play size={12} className="mr-1 shrink-0" />
+                  <span className="truncate">{gameSituation || "In progress"}</span>
                 </div>
               </>
             ) : (
@@ -173,10 +165,11 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
           <div className="flex flex-col flex-grow justify-center">
             {/* Away team */}
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center">
-                <div className="w-12 h-12 mr-3 overflow-hidden bg-white rounded-full shadow-md">
+              <div className="flex items-center min-w-0">
+                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
                   <img 
                     src={
+                      game.awayTeamLogo ||
                       awayTeam?.logoUrl || 
                       getOptimizedImagePath(awayTeamLabel || "", false)
                     } 
@@ -186,22 +179,22 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
                     loading="lazy"
                   />
                 </div>
-                <div>
-                  <div className="text-sm font-medium">{awayTeam?.shortName || awayTeamLabel}</div>
-                  <div className="text-xl font-bold">{awayTeamLabel}</div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold truncate">{awayTeam?.name ?? awayTeamLabel}</div>
                 </div>
               </div>
-              <div className="text-3xl font-bold mr-2">
+              <div className="text-3xl font-bold mr-2 shrink-0">
                 {game.awayScore ?? game.awayTeamScore ?? "–"}
               </div>
             </div>
             
             {/* Home team */}
             <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="w-12 h-12 mr-3 overflow-hidden bg-white rounded-full shadow-md">
+              <div className="flex items-center min-w-0">
+                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
                   <img 
                     src={
+                      game.homeTeamLogo ||
                       homeTeam?.logoUrl || 
                       getOptimizedImagePath(homeTeamLabel || "", false)
                     } 
@@ -211,12 +204,11 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
                     loading="lazy"
                   />
                 </div>
-                <div>
-                  <div className="text-sm font-medium">{homeTeam?.shortName || homeTeamLabel}</div>
-                  <div className="text-xl font-bold">{homeTeamLabel}</div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold truncate">{homeTeam?.name ?? homeTeamLabel}</div>
                 </div>
               </div>
-              <div className="text-3xl font-bold mr-2">
+              <div className="text-3xl font-bold mr-2 shrink-0">
                 {game.homeScore ?? game.homeTeamScore ?? "–"}
               </div>
             </div>
@@ -232,25 +224,3 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
   );
 }
 
-// Helper function to get ordinal suffix for inning numbers
-function getInningOrdinal(inning: string | number): string {
-  if (typeof inning === 'string') {
-    // Try to parse the inning string to a number
-    inning = parseInt(inning, 10);
-    if (isNaN(inning)) return ""; // If parsing fails, return empty string
-  }
-  
-  const j = inning % 10;
-  const k = inning % 100;
-  
-  if (j === 1 && k !== 11) {
-    return "st";
-  }
-  if (j === 2 && k !== 12) {
-    return "nd";
-  }
-  if (j === 3 && k !== 13) {
-    return "rd";
-  }
-  return "th";
-}

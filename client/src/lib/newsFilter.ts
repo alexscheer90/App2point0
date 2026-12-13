@@ -1,0 +1,86 @@
+import type { NewsItem, Sport } from "@shared/schema";
+import { macSports } from "../data/macSports";
+
+/**
+ * Which sports the reader follows, matched against the sport label an article
+ * carries.
+ *
+ * School sites file an article under one or more sports, e.g. "Football,
+ * General" or "Men's Cross Country, Women's Cross Country". This turns those
+ * labels into the sport ids the app uses everywhere else, so one filter can
+ * cover every school.
+ */
+
+const normalise = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    // "Women's Basketball" becomes "womens basketball", so the gender is readable.
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+
+/** The sport name without its gender words, e.g. "Swimming and Diving". */
+function familyOf(sport: Sport): string {
+  return normalise(sport.name);
+}
+
+const FAMILY_ALIASES: Record<string, string> = {
+  xc: "cross country",
+  "cross country": "cross country",
+  track: "track and field",
+  "track and field": "track and field",
+  swimming: "swimming and diving",
+  "swimming and diving": "swimming and diving",
+  "swimming diving": "swimming and diving",
+  diving: "swimming and diving",
+};
+
+/** Sport ids an article belongs to, from its sport label. Empty when unknown. */
+export function sportIdsForNews(sportLabel?: string): string[] {
+  if (!sportLabel) return [];
+
+  const ids = new Set<string>();
+
+  for (const raw of sportLabel.split(",")) {
+    let label = normalise(raw);
+    if (!label) continue;
+
+    let gender: string | null = null;
+    const prefix = label.match(/^(men|mens|women|womens|coed) /);
+    if (prefix) {
+      gender = prefix[1].startsWith("w") ? "women" : prefix[1] === "coed" ? "mixed" : "men";
+      label = label.slice(prefix[0].length);
+    }
+
+    const family = FAMILY_ALIASES[label] ?? label;
+    for (const sport of macSports) {
+      if (familyOf(sport) !== family) continue;
+      if (gender && sport.gender !== gender && sport.gender !== "mixed") continue;
+      ids.add(sport.id);
+    }
+  }
+
+  return Array.from(ids);
+}
+
+/**
+ * True when an article belongs to the followed schools and followed sports.
+ *
+ * An empty list means "no limit": follow no schools and every school counts,
+ * follow no sports and every sport counts. When the reader does follow sports,
+ * an article that carries no sport label cannot be shown.
+ */
+export function newsMatchesFollowing(
+  item: NewsItem,
+  schools: string[],
+  sports: string[],
+): boolean {
+  if (schools.length === 0 && sports.length === 0) return true;
+  if (schools.length > 0 && !schools.includes(item.schoolId)) return false;
+  if (sports.length > 0) {
+    const ids = sportIdsForNews(item.sport);
+    if (!ids.some((id) => sports.includes(id))) return false;
+  }
+  return true;
+}

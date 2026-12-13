@@ -1,10 +1,10 @@
-import { useParams, Link } from "wouter";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useParams, Link, useSearch } from "wouter";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Star, Trophy, Music, Utensils, Headphones, Mic, Play, Pause, Users, BarChart, Ticket } from "lucide-react";
+import { Star, Trophy, Music, Utensils, Pause, Users, BarChart, Ticket } from "lucide-react";
 
 // Import school logo images
 import akronLogo from "@assets/Akron.png";
@@ -27,6 +27,7 @@ import { useSchoolSounds } from "../hooks/useSchoolSounds";
 import { useLocalEats } from "../hooks/useLocalEats";
 import { useTeamStats } from "../hooks/useTeamStats";
 import { usePlayers } from "../hooks/usePlayers";
+import { useSchoolSiteSchedule } from "../hooks/useSchoolSiteSchedule";
 import GameScoreCard from "../components/GameScoreCard";
 import NewsItem from "../components/NewsItem";
 import StandingsTable from "../components/StandingsTable";
@@ -36,8 +37,7 @@ import LocalEatCard from "../components/LocalEatCard";
 import TeamStatsCard from "../components/TeamStatsCard";
 import PlayerRoster from "../components/PlayerRoster";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setFavoriteSchool } from "../lib/api";
-import { queryClient } from "../lib/queryClient";
+import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { useState } from "react";
@@ -51,8 +51,8 @@ const SPORT_LABELS: Record<string, string> = {
   baseball: "Baseball",
   softball: "Softball",
   volleyball: "Volleyball",
-  msoccer: "Men's Soccer",
-  wsoccer: "Women's Soccer",
+  msoccer: "Soccer",
+  wsoccer: "Soccer",
   soccer: "Soccer",
   wrestling: "Wrestling",
   gymnastics: "Gymnastics",
@@ -68,13 +68,13 @@ const SPORT_LABELS: Record<string, string> = {
   wten: "Women's Tennis",
   tennis: "Tennis",
   wvball: "Volleyball",
-  wsoc: "Women's Soccer",
+  wsoc: "Soccer",
   gym: "Gymnastics",
   crosscountry: "Cross Country",
   xc: "Cross Country",
   track: "Track & Field",
   fhockey: "Field Hockey",
-  wlax: "Women's Lacrosse",
+  wlax: "Lacrosse",
 };
 
 function sportLabel(sportId: string): string {
@@ -84,7 +84,7 @@ function sportLabel(sportId: string): string {
 }
 
 /** One line of a school's season schedule. */
-function ScheduleGameRow({ game, schoolId }: { game: Game; schoolId: string }) {
+function ScheduleGameRow({ game, schoolId, showSport = true }: { game: Game; schoolId: string; showSport?: boolean }) {
   const isHome = game.homeTeamId === schoolId;
   const opponent =
     (isHome ? game.awayTeamName : game.homeTeamName) ||
@@ -105,13 +105,13 @@ function ScheduleGameRow({ game, schoolId }: { game: Game; schoolId: string }) {
 
   return (
     <Link href={`/games/${game.id}`} className="mb-2 block rounded-lg border border-gray-200 bg-white p-3 hover:shadow-sm">
-      <div className="mb-1 flex items-center justify-between text-xs text-gray-500">
+      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
         <span>{format(start, "EEE, MMM d")} · {format(start, "h:mm a")}</span>
-        <span className="font-medium">{sportLabel(game.sportId)}</span>
+        {showSport && <span className="font-medium">{sportLabel(game.sportId)}</span>}
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="mr-2 text-sm text-gray-500">{isHome ? "vs" : "at"}</span>
+          <span className="mr-2 text-sm text-muted-foreground">{isHome ? "vs" : "at"}</span>
           <span className="font-semibold">{opponent}</span>
           {game.venue && <div className="truncate text-xs text-gray-400">{game.venue}</div>}
         </div>
@@ -121,11 +121,11 @@ function ScheduleGameRow({ game, schoolId }: { game: Game; schoolId: string }) {
               {won ? "W" : lost ? "L" : "T"} {teamScore}–{opponentScore}
             </span>
           ) : game.status === "final" ? (
-            <span className="text-xs font-medium text-gray-500">Final · score N/A</span>
+            <span className="text-xs font-medium text-muted-foreground">Final · score N/A</span>
           ) : game.status === "live" ? (
             <span className="text-xs font-medium text-red-600">Live</span>
           ) : (
-            <span className="text-xs font-medium text-gray-500">Scheduled</span>
+            <span className="text-xs font-medium text-muted-foreground">Scheduled</span>
           )}
         </div>
       </div>
@@ -137,11 +137,16 @@ const SchoolProfile = () => {
   const { toast } = useToast();
   const { id } = useParams();
   const schoolId = id || "";
+  // The standings cards link here with ?sport=wvball, so the page opens on
+  // the sport the reader picked instead of every sport at once.
+  const search = useSearch();
+  const sportParam =
+    new URLSearchParams(search.replace(/^\?/, "")).get("sport") || "all";
   const [selectedNews, setSelectedNews] = useState<NewsItemType | null>(null);
   const [showNewsDialog, setShowNewsDialog] = useState(false);
-  const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(null);
-  const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(null);
-  const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>("all");
+  const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(sportParam);
+  const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(sportParam);
+  const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>(sportParam);
   
   const { data: school, isLoading: isSchoolLoading } = useSchool(schoolId);
   const { allGames, liveGames, isLoading: isGamesLoading } = useSchoolGames(schoolId);
@@ -154,35 +159,33 @@ const SchoolProfile = () => {
   const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId);
   const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(schoolId);
   const { data: players, isLoading: isPlayersLoading } = usePlayers(schoolId);
+
+  // The MAC calendar only lists current games, so a finished season shows
+  // nothing. The school's own site has the full season, so use it to fill in.
+  const siteSportId =
+    selectedSportForSchedule && selectedSportForSchedule !== "all"
+      ? selectedSportForSchedule
+      : undefined;
+  const { data: siteSeason, isLoading: isSiteScheduleLoading } = useSchoolSiteSchedule(
+    schoolId,
+    siteSportId,
+  );
+  const siteSchedule = siteSeason?.games ?? [];
+  const siteSeasonLabel = siteSeason?.season ?? "";
   
-  const { data: favoriteSchoolData } = useQuery<{ favoriteSchool: string | null }>({
-    queryKey: ['/api/preferences/favorite-school'],
-  });
-  
-  const isFavorite = favoriteSchoolData ? favoriteSchoolData.favoriteSchool === schoolId : false;
-  
-  const mutation = useMutation({
-    mutationFn: setFavoriteSchool,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/preferences/favorite-school'] });
-      toast({
-        title: isFavorite ? "Removed from favorites" : "Added to favorites",
-        description: isFavorite 
-          ? "This school has been removed from your favorites." 
-          : "This school has been added to your favorites.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "There was a problem updating your favorite school.",
-        variant: "destructive",
-      });
-    }
-  });
-  
+  // The favourite school lives on the device, so this needs no request.
+  const favoriteSchoolId = useFavoriteSchoolId();
+  const isFavorite = favoriteSchoolId === schoolId;
+
   const toggleFavorite = () => {
-    mutation.mutate(isFavorite ? null : schoolId);
+    const next = isFavorite ? null : schoolId;
+    setFavoriteSchool(next);
+    toast({
+      title: next ? "Added to favorites" : "Removed from favorites",
+      description: next
+        ? "This school has been added to your favorites."
+        : "This school has been removed from your favorites.",
+    });
   };
   
   const handleNewsClick = (newsItem: NewsItemType) => {
@@ -271,15 +274,9 @@ const SchoolProfile = () => {
   if (!school) {
     return (
       <div className="p-4">
-        <Link href="/schools">
-          <a className="flex items-center text-[#019E4F] mb-4">
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Back to Schools
-          </a>
-        </Link>
         <Card>
           <CardContent className="p-6 text-center">
-            <p className="text-gray-500">School not found.</p>
+            <p className="text-muted-foreground">School not found.</p>
           </CardContent>
         </Card>
       </div>
@@ -288,7 +285,10 @@ const SchoolProfile = () => {
 
   // Season schedule: every game the feed lists for this school, filterable by sport.
   const scheduleSportIds = Array.from(
-    new Set((allGames || []).map(game => game.sportId).filter(Boolean))
+    new Set([
+      ...(allGames || []).map(game => game.sportId).filter(Boolean),
+      ...(sportParam !== "all" ? [sportParam] : []),
+    ])
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
 
   const scheduleGames = (allGames || []).filter(game =>
@@ -309,17 +309,11 @@ const SchoolProfile = () => {
   
   return (
     <div className="p-4">
-      <div className="flex items-center justify-between mb-4">
-        <Link href="/schools">
-          <a className="flex items-center" style={{ color: "#019E4F" }}>
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Back to Schools
-          </a>
-        </Link>
+      <div className="flex items-center justify-end mb-4">
         <Button 
           variant={isFavorite ? "secondary" : "outline"} 
           size="sm" 
-          className={isFavorite ? "bg-[#019E4F] hover:bg-[#018C45] text-white" : ""}
+          className={isFavorite ? "bg-macgreen hover:bg-macgreenDark text-white" : ""}
           onClick={toggleFavorite}
         >
           <Star className={`h-4 w-4 mr-1 ${isFavorite ? "fill-white" : ""}`} />
@@ -418,21 +412,31 @@ const SchoolProfile = () => {
           </div>
         </CardHeader>
       </Card>
+
+      {sportParam !== "all" && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <span className="text-sm text-muted-foreground">
+            Viewing <span className="font-semibold text-gray-900">{sportLabel(sportParam)}</span>
+          </span>
+          <Link href={`/schools/${schoolId}`} className="text-xs text-macnavy underline hover:no-underline">
+            Show all sports
+          </Link>
+        </div>
+      )}
       
       <Tabs defaultValue="schedule" className="w-full">
         {/* Every section below had a TabsContent but no visible trigger, so the
-            Schedule, Standings, News, Rivalries, Sounds, Eats and Podcast tabs
+            Schedule, Standings, News, Rivalries, Sounds and Eats tabs
             could never be opened from the UI. Scrollable bar instead. */}
-        <TabsList className="mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1">
+        <TabsList className="no-scrollbar mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1">
           <TabsTrigger value="schedule" className="shrink-0 px-3 text-xs">Schedule</TabsTrigger>
           <TabsTrigger value="stats" className="shrink-0 px-3 text-xs">Team Stats</TabsTrigger>
           <TabsTrigger value="standings" className="shrink-0 px-3 text-xs">Standings</TabsTrigger>
           <TabsTrigger value="players" className="shrink-0 px-3 text-xs">Players</TabsTrigger>
           <TabsTrigger value="news" className="shrink-0 px-3 text-xs">News</TabsTrigger>
           <TabsTrigger value="rivalries" className="shrink-0 px-3 text-xs">Rivalries</TabsTrigger>
-          <TabsTrigger value="sounds" className="shrink-0 px-3 text-xs">Sounds</TabsTrigger>
+          <TabsTrigger value="sounds" className="shrink-0 px-3 text-xs">Songs</TabsTrigger>
           <TabsTrigger value="eats" className="shrink-0 px-3 text-xs">Eats</TabsTrigger>
-          <TabsTrigger value="podcast" className="shrink-0 px-3 text-xs">Podcast</TabsTrigger>
         </TabsList>
         
         <TabsContent value="schedule">
@@ -458,7 +462,11 @@ const SchoolProfile = () => {
               )}
 
               <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="font-bold text-lg">Season Schedule</h2>
+                <h2 className="font-bold text-lg">
+                  {selectedSportForSchedule === "all"
+                    ? "Season Schedule"
+                    : `${sportLabel(selectedSportForSchedule)} Schedule`}
+                </h2>
                 <Select value={selectedSportForSchedule} onValueChange={setSelectedSportForSchedule}>
                   <SelectTrigger className="w-[170px]">
                     <SelectValue placeholder="All sports" />
@@ -477,15 +485,70 @@ const SchoolProfile = () => {
               {scheduleGroups.length > 0 ? (
                 scheduleGroups.map(group => (
                   <div key={group.key} className="mb-5">
-                    <h3 className="mb-2 text-sm font-semibold text-gray-600">{group.label}</h3>
+                    <h3 className="mb-2 text-sm font-semibold text-muted-foreground">{group.label}</h3>
                     {group.games.map(game => (
-                      <ScheduleGameRow key={game.id} game={game} schoolId={schoolId} />
+                      <ScheduleGameRow
+                        key={game.id}
+                        game={game}
+                        schoolId={schoolId}
+                        showSport={selectedSportForSchedule === "all"}
+                      />
                     ))}
                   </div>
                 ))
+              ) : siteSchedule && siteSchedule.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule from the{" "}
+                    {school.name} athletics site.
+                  </p>
+                  {siteSchedule.map((game, index) => {
+                    const start = new Date(game.date);
+                    const won = game.result?.startsWith("W");
+                    const lost = game.result?.startsWith("L");
+                    return (
+                      <div
+                        key={`${game.date}-${index}`}
+                        className="mb-2 rounded-lg border border-gray-200 bg-white p-3"
+                      >
+                        <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                          <span>
+                            {format(start, "EEE, MMM d")} · {format(start, "h:mm a")}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="mr-2 text-sm text-muted-foreground">
+                              {game.home ? "vs" : "at"}
+                            </span>
+                            <span className="font-semibold">{game.opponent}</span>
+                            {game.venue && (
+                              <div className="truncate text-xs text-gray-400">{game.venue}</div>
+                            )}
+                          </div>
+                          {game.result && (
+                            <span
+                              className={`shrink-0 font-bold ${
+                                won ? "text-green-600" : lost ? "text-red-600" : "text-gray-700"
+                              }`}
+                            >
+                              {game.result}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : isSiteScheduleLoading ? (
+                <Skeleton className="h-32 w-full" />
               ) : (
                 <div className=" bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-                  <p className="text-gray-500">No games found for {school.name}.</p>
+                  <p className="text-muted-foreground">
+                    {selectedSportForSchedule === "all"
+                      ? `No games found for ${school.name}.`
+                      : `The MAC calendar lists no ${sportLabel(selectedSportForSchedule)} games for ${school.name} right now.`}
+                  </p>
                 </div>
               )}
             </>
@@ -505,7 +568,7 @@ const SchoolProfile = () => {
             ))
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No news available for {school.name}.</p>
+              <p className="text-muted-foreground">No news available for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -522,13 +585,13 @@ const SchoolProfile = () => {
                 <StandingsTable 
                   sport={standingGroup.sportId} 
                   entries={standingGroup.entries}
-                  favoriteSchoolId={favoriteSchoolData?.favoriteSchool}
+                  favoriteSchoolId={favoriteSchoolId}
                 />
               </div>
             ))
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No standings available for {school.name}.</p>
+              <p className="text-muted-foreground">No standings available for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -575,7 +638,7 @@ const SchoolProfile = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No team statistics available for {school.name}.</p>
+              <p className="text-muted-foreground">No team statistics available for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -627,7 +690,7 @@ const SchoolProfile = () => {
             </>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No player information available for {school.name}.</p>
+              <p className="text-muted-foreground">No player information available for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -646,7 +709,7 @@ const SchoolProfile = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No rivalries found for {school.name}.</p>
+              <p className="text-muted-foreground">No rivalries found for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -693,7 +756,7 @@ const SchoolProfile = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No school sounds available for {school.name}.</p>
+              <p className="text-muted-foreground">No school songs available for {school.name}.</p>
             </div>
           )}
         </TabsContent>
@@ -719,85 +782,11 @@ const SchoolProfile = () => {
             </div>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-              <p className="text-gray-500">No local restaurant recommendations found for {school.name}.</p>
+              <p className="text-muted-foreground">No local restaurant recommendations found for {school.name}.</p>
             </div>
           )}
         </TabsContent>
         
-        <TabsContent value="podcast">
-          <div className="space-y-4">
-            <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
-              <h3 className="font-semibold mb-4 text-lg flex items-center">
-                <Mic className="h-4 w-4 mr-2 text-purple-500" />
-                MAC Sports Connection Podcast
-              </h3>
-              
-              <div className="rounded-lg overflow-hidden bg-gradient-to-r from-[#0B213E] to-[#019E4F] p-4 text-white mb-4">
-                <div className="flex items-center mb-4">
-                  <div className="w-12 h-12 rounded-full bg-[#9DA5A8] flex items-center justify-center mr-3">
-                    <Headphones className="h-6 w-6 text-[#0B213E]" />
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-semibold">Latest Episode</h4>
-                    <p className="text-sm text-gray-200">MAC Sports Connection</p>
-                  </div>
-                </div>
-                
-                <div className="mb-4">
-                  <h5 className="text-md font-semibold mb-2">Season Preview: {school.name} {school.mascot}</h5>
-                  <p className="text-sm text-gray-200 mb-2">
-                    Our hosts break down what to expect from the {school.mascot} in the upcoming season. 
-                    We discuss key players, coaching changes, and make our season predictions.
-                  </p>
-                  <p className="text-xs text-gray-300">Released: April 2, 2025 • 45 mins</p>
-                </div>
-                
-                <div className="flex items-center justify-between">
-                  <Button variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20">
-                    <Play className="h-4 w-4 mr-2" />
-                    Play Episode
-                  </Button>
-                  <Button variant="ghost" className="text-white hover:bg-white/10">
-                    Subscribe
-                  </Button>
-                </div>
-              </div>
-              
-              <h4 className="font-semibold mb-3">Recent Episodes</h4>
-              <div className="space-y-3">
-                <div className="p-3 border rounded-md flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                  <div>
-                    <h5 className="font-medium">Bowl Game Recap: {school.shortName} vs Toledo</h5>
-                    <p className="text-sm text-gray-500">March 26, 2025 • 32 mins</p>
-                  </div>
-                  <Play className="h-4 w-4 text-gray-500" />
-                </div>
-                
-                <div className="p-3 border rounded-md flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                  <div>
-                    <h5 className="font-medium">Rivalry Week: {school.shortName} Special Coverage</h5>
-                    <p className="text-sm text-gray-500">March 19, 2025 • 38 mins</p>
-                  </div>
-                  <Play className="h-4 w-4 text-gray-500" />
-                </div>
-                
-                <div className="p-3 border rounded-md flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                  <div>
-                    <h5 className="font-medium">Interview: {school.name} Head Coach</h5>
-                    <p className="text-sm text-gray-500">March 12, 2025 • 41 mins</p>
-                  </div>
-                  <Play className="h-4 w-4 text-gray-500" />
-                </div>
-              </div>
-              
-              <div className="mt-4 flex justify-end">
-                <Button variant="outline" className="text-sm">
-                  View All Episodes
-                </Button>
-              </div>
-            </div>
-          </div>
-        </TabsContent>
       </Tabs>
       
       {/* News dialog */}
@@ -840,7 +829,7 @@ const SchoolProfile = () => {
                     </span>
                   )}
                 </div>
-                <span className="text-xs text-gray-600">
+                <span className="text-xs text-muted-foreground">
                   <span className="italic">{school.name}</span> • {new Date(selectedNews.publishedAt).toLocaleDateString()}
                 </span>
               </div>
@@ -848,12 +837,10 @@ const SchoolProfile = () => {
               <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
               
               {selectedNews.url && (
-                <Button 
-                  variant="outline" 
-                  className="w-full"
-                  onClick={() => window.open(selectedNews.url, "_blank")}
-                >
-                  Read Full Article
+                <Button asChild variant="outline" className="w-full">
+                  <Link href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}>
+                    Read Full Article
+                  </Link>
                 </Button>
               )}
             </div>

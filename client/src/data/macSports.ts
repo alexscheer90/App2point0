@@ -46,26 +46,18 @@ export const macSports: Sport[] = [
     officialUrl: "https://getsomemaction.com/standings.aspx?path=football"
   },
   {
-    id: "golf",
-    name: "Golf",
-    gender: "mixed", // Hidden gender
-    displayName: "Golf",
-    officialUrl: "https://getsomemaction.com/standings.aspx?path=mgolf",
-    scheduleOnly: true
-  },
-  {
     id: "mgolf",
     name: "Golf",
-    gender: "men", // Hidden gender
-    displayName: "Golf",
+    gender: "men",
+    displayName: "Golf - Men",
     officialUrl: "https://getsomemaction.com/standings.aspx?path=mgolf",
     showInStandings: false
   },
   {
     id: "wgolf",
     name: "Golf",
-    gender: "women", // Hidden gender
-    displayName: "Golf",
+    gender: "women",
+    displayName: "Golf - Women",
     officialUrl: "https://getsomemaction.com/standings.aspx?path=wgolf",
     showInStandings: false
   },
@@ -87,7 +79,7 @@ export const macSports: Sport[] = [
     id: "wsoc",
     name: "Soccer",
     gender: "women",
-    displayName: "Soccer - Women", // Show gender in dropdown
+    displayName: "Soccer", // MAC sponsors women's soccer only
     officialUrl: "https://getsomemaction.com/standings.aspx?path=wsoc"
   },
   {
@@ -98,26 +90,18 @@ export const macSports: Sport[] = [
     officialUrl: "https://getsomemaction.com/standings.aspx?path=softball"
   },
   {
-    id: "swimming",
-    name: "Swimming & Diving",
-    gender: "mixed", // Hidden gender
-    displayName: "Swimming & Diving",
-    officialUrl: "https://getsomemaction.com/standings.aspx?path=mswim",
-    scheduleOnly: true
-  },
-  {
     id: "mswim",
     name: "Swimming & Diving",
-    gender: "men", // Hidden gender
-    displayName: "Swimming & Diving",
+    gender: "men",
+    displayName: "Swimming & Diving - Men",
     officialUrl: "https://getsomemaction.com/standings.aspx?path=mswim",
     showInStandings: false
   },
   {
     id: "wswim",
     name: "Swimming & Diving",
-    gender: "women", // Hidden gender
-    displayName: "Swimming & Diving",
+    gender: "women",
+    displayName: "Swimming & Diving - Women",
     officialUrl: "https://getsomemaction.com/standings.aspx?path=wswim",
     showInStandings: false
   },

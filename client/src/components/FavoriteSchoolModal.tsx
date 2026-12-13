@@ -1,10 +1,10 @@
 import { useState, useMemo } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Check } from "lucide-react";
-import { setFavoriteSchool, getFavoriteSchool } from "../lib/api";
-import { queryClient } from "../lib/queryClient";
+import { setFavoriteSchool } from "../lib/api";
+import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useMacSchools, useSchool } from "../hooks/useSchool";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
@@ -17,23 +17,19 @@ interface FavoriteSchoolModalProps {
 
 const FavoriteSchoolModal = ({ isOpen, onClose }: FavoriteSchoolModalProps) => {
   const { toast } = useToast();
-  const { data: favoriteSchoolData } = useQuery<{ favoriteSchool: string | null }>({
-    queryKey: ['/api/preferences/favorite-school'],
-    select: (data) => data || { favoriteSchool: null }
-  });
-  
+  const favoriteSchoolId = useFavoriteSchoolId();
+
   const { data: schools, isLoading } = useMacSchools();
   
   // Get the favorite school details
   const favoriteSchool = useMemo(() => {
-    if (!favoriteSchoolData?.favoriteSchool || !schools) return null;
-    return schools.find(school => school.id === favoriteSchoolData.favoriteSchool) || null;
-  }, [favoriteSchoolData?.favoriteSchool, schools]);
+    if (!favoriteSchoolId || !schools) return null;
+    return schools.find(school => school.id === favoriteSchoolId) || null;
+  }, [favoriteSchoolId, schools]);
   
   const mutation = useMutation({
     mutationFn: setFavoriteSchool,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/preferences/favorite-school'] });
       toast({
         title: "Favorite school updated",
         description: "Your favorite school preference has been saved.",
@@ -62,7 +58,7 @@ const FavoriteSchoolModal = ({ isOpen, onClose }: FavoriteSchoolModalProps) => {
       <DialogContent className="sm:max-w-md bg-white" aria-describedby="favorite-school-description">
         <DialogHeader className="border-b pb-2">
           <DialogTitle className="text-xl font-bold flex items-center">
-            <span className="text-[#019E4F] mr-1">Select</span> 
+            <span className="text-macgreenDark mr-1">Select</span> 
             <span>Favorite School</span>
             {favoriteSchool && (
               <div 
@@ -89,7 +85,7 @@ const FavoriteSchoolModal = ({ isOpen, onClose }: FavoriteSchoolModalProps) => {
                 </div>
               ) : (
                 schools?.map((school) => {
-                  const isSelected = favoriteSchoolData?.favoriteSchool === school.id;
+                  const isSelected = favoriteSchoolId === school.id;
                   const bgColor = isSelected ? `bg-opacity-10 bg-[${school.primaryColor}]` : "bg-white";
                   const borderColor = isSelected ? `border-[${school.primaryColor}]` : "border-gray-200";
                   
@@ -150,7 +146,7 @@ const FavoriteSchoolModal = ({ isOpen, onClose }: FavoriteSchoolModalProps) => {
           <Button
             variant="destructive"
             onClick={handleRemoveFavorite}
-            disabled={!favoriteSchoolData?.favoriteSchool}
+            disabled={!favoriteSchoolId}
             className="w-full transition-all duration-200"
             style={{ 
               backgroundColor: favoriteSchool ? favoriteSchool.primaryColor : "#ef4444",

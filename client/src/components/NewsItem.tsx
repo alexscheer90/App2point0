@@ -28,8 +28,10 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
   }
   
   const school = schools.find(s => s.id === news.schoolId);
+  // By The Belt and other outside sites set a source instead of a school id.
+  const label = news.source ?? school?.name;
   
-  if (!school) {
+  if (!label) {
     return null;
   }
   
@@ -57,7 +59,7 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
             onError={handleImageError}
             loading="lazy"
           />
-        ) : (
+        ) : school ? (
           <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-white">
             <img 
               src={school.logoUrl}
@@ -70,23 +72,31 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
               loading="lazy"
             />
           </div>
+        ) : (
+          <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-macnavy text-white text-xs font-bold">
+            BTB
+          </div>
         )}
         <div className="flex-1">
           <div className="flex items-center justify-between mb-1">
             <div className="flex items-center">
               <div className="w-4 h-4 rounded-full mr-1 flex items-center justify-center bg-white overflow-hidden">
-                <img 
-                  src={school.logoUrl}
-                  alt={school.name} 
-                  className="w-3 h-3 object-contain"
-                  onError={(e) => {
-                    e.currentTarget.src = getOptimizedImagePath(school.name, true);
-                    handleImageError(e);
-                  }}
-                  loading="lazy"
-                />
+                {school ? (
+                  <img 
+                    src={school.logoUrl}
+                    alt={school.name} 
+                    className="w-3 h-3 object-contain"
+                    onError={(e) => {
+                      e.currentTarget.src = getOptimizedImagePath(school.name, true);
+                      handleImageError(e);
+                    }}
+                    loading="lazy"
+                  />
+                ) : (
+                  <span className="text-[7px] font-bold text-macgreenDark">BTB</span>
+                )}
               </div>
-              <span className="text-xs text-gray-600">{school.name} • {timeAgo}</span>
+              <span className="text-xs text-gray-600">{label} • {timeAgo}</span>
             </div>
             
             <div onClick={handleShareClick}>

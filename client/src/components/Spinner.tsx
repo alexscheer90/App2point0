@@ -1,3 +1,4 @@
+import { MAC_GREEN } from "../theme/brand";
 import React from 'react';
 
 interface SpinnerProps {
@@ -11,7 +12,7 @@ interface SpinnerProps {
  */
 const Spinner: React.FC<SpinnerProps> = ({ 
   size = 'md', 
-  color = '#019E4F', // MAC green color
+  color = MAC_GREEN, // MAC green color
   className = ''
 }) => {
   // Size mappings

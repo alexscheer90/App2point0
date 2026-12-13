@@ -1,3 +1,4 @@
+import { MAC_NAVY } from "../theme/brand";
 import { NewsItem } from "@shared/schema";
 import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
@@ -27,8 +28,10 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
   }
   
   const school = schools.find(s => s.id === news.schoolId);
+  // By The Belt sets a source name instead of a school id.
+  const label = news.source ?? school?.name;
   
-  if (!school) {
+  if (!label) {
     return null;
   }
   
@@ -53,17 +56,17 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
       ) : (
         <div 
           className="w-full h-48 flex items-center justify-center"
-          style={{ backgroundColor: school.primaryColor }}
+          style={{ backgroundColor: school?.primaryColor ?? MAC_NAVY }}
         >
-          <span className="text-4xl font-bold" style={{ color: school.secondaryColor }}>
-            {school.shortName}
+          <span className="text-4xl font-bold" style={{ color: school?.secondaryColor ?? "#FFFFFF" }}>
+            {label}
           </span>
         </div>
       )}
       <div className="p-4">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center">
-            {school.logoUrl ? (
+            {school?.logoUrl ? (
               <img 
                 src={school.logoUrl} 
                 alt={`${school.name} logo`} 
@@ -72,14 +75,14 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
             ) : (
               <div 
                 className="w-5 h-5 mr-2 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: school.primaryColor }}
+                style={{ backgroundColor: school?.primaryColor ?? MAC_NAVY }}
               >
-                <span className="text-xs font-bold" style={{ color: school.secondaryColor }}>
-                  {school.shortName.charAt(0)}
+                <span className="text-[8px] font-bold" style={{ color: school?.secondaryColor ?? "#FFFFFF" }}>
+                  {school ? school.shortName.charAt(0) : "B"}
                 </span>
               </div>
             )}
-            <span className="text-xs text-gray-600">{school.name} • {timeAgo}</span>
+            <span className="text-xs text-gray-600">{label} • {timeAgo}</span>
           </div>
           
           <div onClick={handleShareClick}>

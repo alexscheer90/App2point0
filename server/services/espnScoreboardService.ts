@@ -1,0 +1,331 @@
+import axios from "axios";
+
+/**
+ * Public ESPN scoreboard feed.
+ *
+ * The MAC calendar RSS feed only lists games from today forward, so a game drops
+ * out of it as soon as the calendar day changes. This service gives us live and
+ * final scores for those games while they are still on a user's local "today".
+ */
+
+const ESPN_API_BASE = "https://site.web.api.espn.com/apis/site/v2/sports";
+
+// MAC sport id -> ESPN sport path. Only paths that answer today. ESPN removed
+// college softball from the API and never had wrestling, gymnastics, tennis or
+// golf, so those are handled by the NCAA service instead (ncaaScoreboardService).
+const ESPN_SPORT_PATHS: Record<string, string> = {
+  football: "football/college-football",
+  mbball: "basketball/mens-college-basketball",
+  basketball: "basketball/mens-college-basketball",
+  wbball: "basketball/womens-college-basketball",
+  baseball: "baseball/college-baseball",
+  msoccer: "soccer/mens-college-soccer",
+  wsoccer: "soccer/womens-college-soccer",
+  soccer: "soccer/womens-college-soccer",
+  volleyball: "volleyball/womens-college-volleyball",
+  wvball: "volleyball/womens-college-volleyball",
+  lacrosse: "lacrosse/womens-college-lacrosse",
+  "field-hockey": "field-hockey/womens-college-field-hockey",
+};
+
+// Ordered so longer names (e.g. "ohio state") win against shorter aliases ("ohio").
+// School names only: mascots alone (Broncos, Bulls, Eagles) also belong to many
+// non-MAC schools, so they are left out.
+const MAC_TEAM_ALIASES: Array<{ id: string; aliases: string[] }> = [
+  // Not a MAC school, but listed first so "ohio" does not match Ohio State.
+  { id: "ohiostate", aliases: ["ohio state", "ohio st"] },
+  { id: "miamioh", aliases: ["miami (oh", "miami oh", "miami university"] },
+  { id: "ballstate", aliases: ["ball state", "ball st"] },
+  { id: "bowlinggreen", aliases: ["bowling green", "bowling green state", "bgsu"] },
+  { id: "centralmichigan", aliases: ["central michigan", "central mich", "cent mich", "cmu"] },
+  { id: "easternmichigan", aliases: ["eastern michigan", "eastern mich", "east mich", "emu"] },
+  { id: "westernmichigan", aliases: ["western michigan", "western mich", "west mich", "wmu"] },
+  { id: "kentstate", aliases: ["kent state", "kent st"] },
+  { id: "akron", aliases: ["akron"] },
+  { id: "buffalo", aliases: ["buffalo"] },
+  { id: "toledo", aliases: ["toledo"] },
+  { id: "ohio", aliases: ["ohio"] },
+  { id: "massachusetts", aliases: ["massachusetts", "umass amherst"] },
+  { id: "sacramentostate", aliases: ["sacramento state", "sacramento st", "sac state"] },
+];
+
+const MAC_IDS = new Set(
+  MAC_TEAM_ALIASES.map((team) => team.id).filter((id) => id !== "ohiostate"),
+);
+
+/** True for a real MAC school. Ohio State resolves as a name, but is not a member. */
+export function isMacTeamId(id: string | null | undefined): boolean {
+  return Boolean(id && MAC_IDS.has(id));
+}
+
+// Mascots that may follow a single-word school name, so "Ohio Bobcats" matches
+// Ohio while "Ohio Dominican" does not.
+const MAC_MASCOTS = new Set([
+  "bobcats",
+  "rockets",
+  "zips",
+  "bulls",
+  "cardinals",
+  "falcons",
+  "chippewas",
+  "eagles",
+  "golden flashes",
+  "redhawks",
+  "broncos",
+  "minutemen",
+  "minutewomen",
+  "hornets",
+]);
+
+const MAC_ALIAS_PATTERNS = MAC_TEAM_ALIASES.map((team) => ({
+  id: team.id,
+  // Word boundaries stop "buffalo" matching "Buffaloes" and "kent state"
+  // matching longer words.
+  patterns: team.aliases.map((alias) => ({
+    alias,
+    pattern: new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`),
+  })),
+}));
+
+export function resolveMacTeamId(name: string | undefined, sportId?: string): string | null {
+  if (!name) return null;
+  // Feeds write "Ball St." or "Ball St" and the aliases use spaces only, so
+  // drop periods and apostrophes before matching.
+  const value = name
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[.'\u2019]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  for (const team of MAC_ALIAS_PATTERNS) {
+    // Sacramento State is a football-only affiliate, not a MAC team in other sports.
+    if (team.id === "sacramentostate" && sportId !== "football") continue;
+
+    for (const { alias, pattern } of team.patterns) {
+      if (!pattern.test(value)) continue;
+
+      // A single-word name such as "Ohio" also matches "Ohio Dominican",
+      // "Ohio Wesleyan" and "UMass Lowell"-style neighbours. Accept the extra
+      // words only when they are the school's mascot.
+      if (!alias.includes(" ") && value !== alias) {
+        const rest = value.slice(alias.length).trim();
+        if (!MAC_MASCOTS.has(rest)) continue;
+      }
+
+      return team.id;
+    }
+  }
+  return null;
+}
+
+function resolveSportPath(sportId: string): string | undefined {
+  return ESPN_SPORT_PATHS[sportId.toLowerCase()];
+}
+
+/** ESPN path for a MAC sport id, e.g. "mbball" -> "basketball/mens-college-basketball". */
+export function espnSportPath(sportId: string): string | undefined {
+  return resolveSportPath(sportId);
+}
+
+function formatEspnDate(date: Date): string {
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(
+    date.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+export interface ScoreGame {
+  id: string;
+  sportId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  homeTeamLogo?: string;
+  awayTeamLogo?: string;
+  homeTeamScore: number | null;
+  awayTeamScore: number | null;
+  startTime: string;
+  scheduledTime: string;
+  status: "scheduled" | "live" | "final" | "postponed" | "cancelled";
+  clock?: string;
+  period?: number;
+  periodDetail?: string;
+  situation?: string;
+  venue?: string;
+  location?: string;
+  dataSource: "espn" | "ncaa";
+  links?: Record<string, string>;
+}
+
+function mapStatus(state: string | undefined, completed: boolean | undefined): ScoreGame["status"] {
+  if (completed) return "final";
+  if (state === "in") return "live";
+  if (state === "post") return "final";
+  return "scheduled";
+}
+
+/**
+ * "Top" or "Bottom" for a baseball or softball game in progress. ESPN sends the
+ * half in the status text, e.g. "Top 7th" or "Bot 7th". Other sports, and games
+ * that are not being played, have no half, so they get undefined.
+ */
+export function inningHalf(statusType: any, sportId: string): string | undefined {
+  const sport = (sportId || "").toLowerCase();
+  if (!sport.includes("baseball") && !sport.includes("softball")) return undefined;
+  if (statusType?.state && statusType.state !== "in") return undefined;
+
+  const text = `${statusType?.detail ?? ""} ${statusType?.shortDetail ?? ""}`.toLowerCase();
+  if (text.includes("top")) return "Top";
+  if (text.includes("bot")) return "Bottom";
+  return undefined;
+}
+
+function parseScore(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function mapEvent(event: any, sportId: string): ScoreGame | null {
+  const competition = event?.competitions?.[0];
+  const competitors: any[] = competition?.competitors ?? [];
+  const home = competitors.find((c) => c.homeAway === "home");
+  const away = competitors.find((c) => c.homeAway === "away");
+  if (!home || !away) return null;
+
+  const homeName = home.team?.displayName || home.team?.shortDisplayName || home.team?.name || "";
+  const awayName = away.team?.displayName || away.team?.shortDisplayName || away.team?.name || "";
+  const homeId =
+    resolveMacTeamId(homeName, sportId) || resolveMacTeamId(home.team?.shortDisplayName, sportId);
+  const awayId =
+    resolveMacTeamId(awayName, sportId) || resolveMacTeamId(away.team?.shortDisplayName, sportId);
+
+  // Keep only games with at least one MAC team.
+  if (!homeId && !awayId) return null;
+
+  const statusType = competition?.status?.type ?? event?.status?.type ?? {};
+  const status = mapStatus(statusType.state ?? event?.status?.type?.state, statusType.completed);
+
+  const startTime = event.date ? new Date(event.date).toISOString() : new Date().toISOString();
+
+  return {
+    id: `espn-${event.id}`,
+    sportId,
+    homeTeamId: homeId || homeName.toLowerCase().replace(/\s+/g, ""),
+    awayTeamId: awayId || awayName.toLowerCase().replace(/\s+/g, ""),
+    homeTeamName: homeName,
+    awayTeamName: awayName,
+    homeTeamLogo: home.team?.logo || home.team?.logos?.[0]?.href || undefined,
+    awayTeamLogo: away.team?.logo || away.team?.logos?.[0]?.href || undefined,
+    homeTeamScore: parseScore(home.score),
+    awayTeamScore: parseScore(away.score),
+    startTime,
+    scheduledTime: startTime,
+    status,
+    clock: competition?.status?.displayClock || undefined,
+    period: competition?.status?.period || undefined,
+    periodDetail: inningHalf(statusType, sportId),
+    situation: competition?.situation?.lastPlay?.text || undefined,
+    venue: competition?.venue?.fullName || undefined,
+    location: competition?.venue?.address?.city || undefined,
+    dataSource: "espn",
+    links: event.links?.[0]?.href ? { espn: event.links[0].href } : undefined,
+  };
+}
+
+async function fetchOneDate(sportPath: string, date: Date, sportId: string): Promise<ScoreGame[]> {
+  // "groups" widens the feed to every Division I team. Without it ESPN returns
+  // only a short featured list, which often has no MAC games at all.
+  const group = sportPath.startsWith("football") ? "80" : "50";
+  const url = `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=${formatEspnDate(date)}&groups=${group}&limit=1000`;
+  const response = await axios.get(url, {
+    headers: { "User-Agent": "App2point0 ESPN proxy" },
+    timeout: 20000,
+  });
+  const events: any[] = Array.isArray(response.data?.events) ? response.data.events : [];
+  return events
+    .map((event) => mapEvent(event, sportId))
+    .filter((game): game is ScoreGame => Boolean(game));
+}
+
+/**
+ * Get scoreboard games for a sport. By default we look at yesterday and today so
+ * a user whose local date has not flipped yet still gets their games.
+ */
+export async function fetchEspnScoreboard(
+  sportId: string,
+  date?: string,
+): Promise<ScoreGame[]> {
+  const sportPath = resolveSportPath(sportId);
+  if (!sportPath) {
+    return [];
+  }
+
+  let dates: Date[];
+  if (date && /^\d{8}$/.test(date)) {
+    dates = [new Date(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6, 8)))];
+  } else {
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    dates = [yesterday, today];
+  }
+
+  const results = await Promise.all(
+    dates.map((day) =>
+      fetchOneDate(sportPath, day, sportId).catch((error) => {
+        console.error(`ESPN scoreboard failed for ${sportId} on ${formatEspnDate(day)}:`, error?.message);
+        return [] as ScoreGame[];
+      }),
+    ),
+  );
+
+  // Deduplicate by ESPN id.
+  const byId = new Map<string, ScoreGame>();
+  for (const game of results.flat()) {
+    byId.set(game.id, game);
+  }
+  return Array.from(byId.values()).filter(
+    (game) => MAC_IDS.has(game.homeTeamId) || MAC_IDS.has(game.awayTeamId),
+  );
+}
+
+const scoresCache = new Map<string, { at: number; games: ScoreGame[] }>();
+const SCORES_CACHE_MS = 60 * 1000;
+
+/**
+ * Scores for one local calendar day, for the sports the caller names. The route
+ * picks a short list from the MAC calendar instead of asking every sport.
+ *
+ * `fresh` skips the 60 second cache. The live board watcher needs it while a
+ * game is in progress, so a normal page load still shares one cached call.
+ */
+export async function fetchEspnScores(
+  sports: string[],
+  date?: string,
+  options: { fresh?: boolean } = {},
+): Promise<ScoreGame[]> {
+  const uniqueSports = Array.from(new Set(sports));
+  const key = `${uniqueSports.slice().sort().join(",")}:${date || "auto"}`;
+  const cached = scoresCache.get(key);
+  if (!options.fresh && cached && Date.now() - cached.at < SCORES_CACHE_MS) {
+    return cached.games;
+  }
+
+  const results = await Promise.all(
+    uniqueSports.map((sport) =>
+      fetchEspnScoreboard(sport, date).catch((error) => {
+        console.error(`ESPN scores failed for ${sport}:`, error?.message);
+        return [] as ScoreGame[];
+      }),
+    ),
+  );
+
+  const byId = new Map<string, ScoreGame>();
+  for (const game of results.flat()) {
+    byId.set(game.id, game);
+  }
+  const games = Array.from(byId.values());
+  scoresCache.set(key, { at: Date.now(), games });
+  return games;
+}

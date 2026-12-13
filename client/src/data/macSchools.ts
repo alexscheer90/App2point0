@@ -17,13 +17,11 @@ import jmuLogo from "@assets/JMU.webp";
 import appStateLogo from "@assets/Appalachian_State_Mountaineers_logo.svg.png";
 import longwoodLogo from "@assets/Longwood_Lancers_logo.svg.png";
 import bellarmineLogo from "@assets/Bellarmine.png";
-import chicagoStateLogo from "@assets/Chicago_State_Cougars_logo.svg.png";
 import siuEdwardsvilleLogo from "@assets/SIU Edwardsville.png";
 import georgeMasonLogo from "@assets/George Mason.png";
 import riderLogo from "@assets/Rider_Broncs.svg.png";
 import lockHavenLogo from "@assets/Lock_Haven_Bald_Eagles_logo.svg.png";
 import edinboroLogo from "@assets/Edinboro_Fighting_Scots_current_logo.svg.png";
-import clevelandStateLogo from "@assets/Cleveland State.png";
 import clarionLogo from "@assets/Clarion_Golden_Eagles_logo.svg.png";
 import bloomsburgLogo from "@assets/Bloomsburg Huskies Logo-01.png";
 import robertMorrisLogo from "@assets/rmu_logo_1.png";
@@ -32,7 +30,8 @@ import detroitMercyLogo from "@assets/Detroit_Titans_logo.svg.png";
 import ncaaLogo from "@assets/IMG_0788.png"; // NCAA logo for non-MAC schools
 // Import Ohio State logo from the public directory
 const ohioStateLogo = "/school-logos/non-mac/ohiostate.png";
-const uicLogo = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/UIC_Flames_wordmark.svg/512px-UIC_Flames_wordmark.svg.png";
+const uicLogo =
+  "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/UIC_Flames_wordmark.svg/500px-UIC_Flames_wordmark.svg.png";
 
 // Export the NCAA logo for use in other components
 export const ncaaLogoUrl = ncaaLogo;
@@ -268,12 +267,159 @@ export const macSchools: School[] = [
     mascot: "Hornets",
     primaryColor: "#043927",
     secondaryColor: "#C4A052",
-    logoUrl: "/school-logos/sacramentostate.png",
+    logoUrl: "/school-logos/sacramentostate.webp",
     city: "Sacramento",
     state: "CA",
     sidearmUrl: "https://hornetsports.com",
     sidearmScoresApi: "https://hornetsports.com/services/scores_live_sports.aspx",
     affiliate: true,
+  },
+  // Affiliate schools - Women's Rowing (joined with the first MAC season in 2025-26)
+  {
+    id: "delaware",
+    name: "Delaware",
+    shortName: "Delaware",
+    mascot: "Blue Hens",
+    primaryColor: "#00539F",
+    secondaryColor: "#FFD200",
+    logoUrl: "/school-logos/affiliate/delaware.webp",
+    city: "Newark",
+    state: "DE",
+    affiliate: true
+  },
+  {
+    id: "highpoint",
+    name: "High Point",
+    shortName: "High Point",
+    mascot: "Panthers",
+    primaryColor: "#330072",
+    secondaryColor: "#FFFFFF",
+    logoUrl: "/school-logos/affiliate/highpoint.png",
+    city: "High Point",
+    state: "NC",
+    affiliate: true
+  },
+  // Affiliate schools - Women's Lacrosse
+  {
+    id: "detroitmercy",
+    name: "Detroit Mercy",
+    shortName: "Detroit",
+    mascot: "Titans",
+    primaryColor: "#E51636",
+    secondaryColor: "#041E42",
+    logoUrl: detroitMercyLogo,
+    city: "Detroit",
+    state: "MI",
+    affiliate: true
+  },
+  {
+    id: "robertmorris",
+    name: "Robert Morris",
+    shortName: "RMU",
+    mascot: "Colonials",
+    primaryColor: "#14234B",
+    secondaryColor: "#A6192E",
+    logoUrl: robertMorrisLogo,
+    city: "Moon Township",
+    state: "PA",
+    affiliate: true
+  },
+  {
+    id: "youngstownstate",
+    name: "Youngstown State",
+    shortName: "YSU",
+    mascot: "Penguins",
+    primaryColor: "#C8102E",
+    secondaryColor: "#000000",
+    logoUrl: youngstownStateLogo,
+    city: "Youngstown",
+    state: "OH",
+    affiliate: true
+  },
+  // Affiliate schools - Wrestling
+  {
+    id: "bloomsburg",
+    name: "Bloomsburg",
+    shortName: "Bloomsburg",
+    mascot: "Huskies",
+    primaryColor: "#9E1B32",
+    secondaryColor: "#F1C400",
+    logoUrl: bloomsburgLogo,
+    city: "Bloomsburg",
+    state: "PA",
+    affiliate: true
+  },
+  {
+    id: "clarion",
+    name: "Clarion",
+    shortName: "Clarion",
+    mascot: "Golden Eagles",
+    primaryColor: "#0055a5",
+    secondaryColor: "#FFD900",
+    logoUrl: clarionLogo,
+    city: "Clarion",
+    state: "PA",
+    affiliate: true
+  },
+  {
+    id: "edinboro",
+    name: "Edinboro",
+    shortName: "Edinboro",
+    mascot: "Fighting Scots",
+    primaryColor: "#AF1E2D",
+    secondaryColor: "#FFFFFF",
+    logoUrl: edinboroLogo,
+    city: "Edinboro",
+    state: "PA",
+    affiliate: true
+  },
+  {
+    id: "georgemason",
+    name: "George Mason",
+    shortName: "GMU",
+    mascot: "Patriots",
+    primaryColor: "#008844",
+    secondaryColor: "#FFCC33",
+    logoUrl: georgeMasonLogo,
+    city: "Fairfax",
+    state: "VA",
+    affiliate: true
+  },
+  {
+    id: "lockhaven",
+    name: "Lock Haven",
+    shortName: "Lock Haven",
+    mascot: "Bald Eagles",
+    primaryColor: "#B31B1B",
+    secondaryColor: "#FFFFFF",
+    logoUrl: lockHavenLogo,
+    city: "Lock Haven",
+    state: "PA",
+    affiliate: true
+  },
+  {
+    id: "rider",
+    name: "Rider",
+    shortName: "Rider",
+    mascot: "Broncs",
+    primaryColor: "#98002E",
+    secondaryColor: "#6B6B6B",
+    logoUrl: riderLogo,
+    city: "Lawrenceville",
+    state: "NJ",
+    affiliate: true
+  },
+  {
+    id: "siuedwardsville",
+    name: "SIU Edwardsville",
+    shortName: "SIUE",
+    mascot: "Cougars",
+    primaryColor: "#CC0000",
+    secondaryColor: "#000000",
+    logoUrl: siuEdwardsvilleLogo,
+    city: "Edwardsville",
+    state: "IL",
+    affiliate: true
   },
   // Affiliate schools - Field Hockey (MAC affiliate members)
   {
@@ -324,160 +470,53 @@ export const macSchools: School[] = [
     state: "KY",
     affiliate: true
   },
-  {
-    id: "chicagostate",
-    name: "Chicago State",
-    shortName: "Chicago St",
-    mascot: "Cougars",
-    primaryColor: "#006747", // Green
-    secondaryColor: "#FFFFFF", // White
-    logoUrl: chicagoStateLogo,
-    city: "Chicago",
-    state: "IL",
-    affiliate: true
-  },
-  {
-    id: "siuedwardsville",
-    name: "SIU Edwardsville",
-    shortName: "SIUE",
-    mascot: "Cougars",
-    primaryColor: "#CC0000", // Red
-    secondaryColor: "#000000", // Black
-    logoUrl: siuEdwardsvilleLogo,
-    city: "Edwardsville",
-    state: "IL",
-    affiliate: true
-  },
-  {
-    id: "lockhaven",
-    name: "Lock Haven",
-    shortName: "Lock Haven",
-    mascot: "Bald Eagles",
-    primaryColor: "#B31B1B",
-    secondaryColor: "#FFFFFF",
-    logoUrl: lockHavenLogo,
-    city: "Lock Haven",
-    state: "PA",
-    affiliate: true
-  },
-  {
-    id: "georgemason",
-    name: "George Mason",
-    shortName: "GMU",
-    mascot: "Patriots",
-    primaryColor: "#008844", // Lighter Green
-    secondaryColor: "#FFCC33", // Gold
-    logoUrl: georgeMasonLogo,
-    city: "Fairfax",
-    state: "VA",
-    affiliate: true
-  },
-  {
-    id: "rider",
-    name: "Rider",
-    shortName: "Rider",
-    mascot: "Broncs",
-    primaryColor: "#98002E", // Crimson
-    secondaryColor: "#6B6B6B", // Gray
-    logoUrl: riderLogo,
-    city: "Lawrenceville",
-    state: "NJ",
-    affiliate: true
-  },
-  {
-    id: "edinboro",
-    name: "Edinboro",
-    shortName: "Edinboro",
-    mascot: "Fighting Scots",
-    primaryColor: "#AF1E2D",
-    secondaryColor: "#FFFFFF",
-    logoUrl: edinboroLogo,
-    city: "Edinboro",
-    state: "PA",
-    affiliate: true
-  },
-  {
-    id: "clevelandstate",
-    name: "Cleveland State",
-    shortName: "CSU",
-    mascot: "Vikings",
-    primaryColor: "#006A4D", // Green
-    secondaryColor: "#000000", // Black
-    logoUrl: clevelandStateLogo,
-    city: "Cleveland",
-    state: "OH",
-    affiliate: true
-  },
-  {
-    id: "clarion",
-    name: "Clarion",
-    shortName: "Clarion",
-    mascot: "Golden Eagles",
-    primaryColor: "#0055a5", // Lighter Blue
-    secondaryColor: "#FFD900", // Gold
-    logoUrl: clarionLogo,
-    city: "Clarion",
-    state: "PA",
-    affiliate: true
-  },
-  {
-    id: "bloomsburg",
-    name: "Bloomsburg",
-    shortName: "Bloomsburg",
-    mascot: "Huskies",
-    primaryColor: "#9E1B32", // Maroon
-    secondaryColor: "#F1C400", // Gold
-    logoUrl: bloomsburgLogo,
-    city: "Bloomsburg",
-    state: "PA",
-    affiliate: true
-  },
-  {
-    id: "robertmorris",
-    name: "Robert Morris",
-    shortName: "RMU",
-    mascot: "Colonials",
-    primaryColor: "#14234B", // Navy
-    secondaryColor: "#A6192E", // Red
-    logoUrl: robertMorrisLogo,
-    city: "Moon Township",
-    state: "PA",
-    affiliate: true
-  },
-  {
-    id: "detroitmercy",
-    name: "Detroit Mercy",
-    shortName: "Detroit",
-    mascot: "Titans",
-    primaryColor: "#E51636", // Red
-    secondaryColor: "#041E42", // Navy
-    logoUrl: detroitMercyLogo,
-    city: "Detroit",
-    state: "MI",
-    affiliate: true
-  },
-  {
-    id: "youngstownstate",
-    name: "Youngstown State",
-    shortName: "YSU",
-    mascot: "Penguins",
-    primaryColor: "#C8102E", // Red
-    secondaryColor: "#000000", // Black
-    logoUrl: youngstownStateLogo,
-    city: "Youngstown",
-    state: "OH",
-    affiliate: true
-  },
+  // Affiliate schools - Men's Tennis (joined for 2026-27)
   {
     id: "uic",
     name: "UIC",
     shortName: "UIC",
     mascot: "Flames",
-    primaryColor: "#D50032", // Red
-    secondaryColor: "#001E62", // Navy
+    primaryColor: "#D50032",
+    secondaryColor: "#001E62",
     logoUrl: uicLogo,
     city: "Chicago",
     state: "IL",
+    affiliate: true
+  },
+  {
+    id: "drake",
+    name: "Drake",
+    shortName: "Drake",
+    mascot: "Bulldogs",
+    primaryColor: "#004477",
+    secondaryColor: "#999999",
+    logoUrl: "/school-logos/affiliate/drake.webp",
+    city: "Des Moines",
+    state: "IA",
+    affiliate: true
+  },
+  {
+    id: "omaha",
+    name: "Omaha",
+    shortName: "Omaha",
+    mascot: "Mavericks",
+    primaryColor: "#000000",
+    secondaryColor: "#D71920",
+    logoUrl: "/school-logos/affiliate/omaha.webp",
+    city: "Omaha",
+    state: "NE",
+    affiliate: true
+  },
+  {
+    id: "temple",
+    name: "Temple",
+    shortName: "Temple",
+    mascot: "Owls",
+    primaryColor: "#9D2235",
+    secondaryColor: "#FFFFFF",
+    logoUrl: "/school-logos/affiliate/temple.png",
+    city: "Philadelphia",
+    state: "PA",
     affiliate: true
   }
 ];

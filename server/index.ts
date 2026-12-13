@@ -6,6 +6,45 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+/**
+ * CORS for /api.
+ *
+ * A phone build loads its files from the device, so its requests to this API
+ * come from a different origin. The API serves public data and has no login, so
+ * it echoes the caller's origin and allows credentials (the client sends them).
+ * Set CORS_ORIGINS to a comma separated list to limit the callers. Leave it
+ * unset for the beta, which allows any origin.
+ */
+const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin) {
+    // Same-origin calls and native fetch without an Origin header need nothing.
+    return next();
+  }
+
+  const allowed = allowedOrigins.length === 0 || allowedOrigins.includes(origin);
+  if (allowed) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
+    res.setHeader("Access-Control-Max-Age", "86400");
+  }
+  res.setHeader("Vary", "Origin");
+
+  if (req.method === "OPTIONS") {
+    res.status(allowed ? 204 : 403).end();
+    return;
+  }
+
+  next();
+});
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -59,10 +98,9 @@ app.use((req, res, next) => {
     serveStatic(app);
   }
 
-  // ALWAYS serve the app on port 5000 by default.
-  // This serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = Number(process.env.PORT) || 5000;
+  // One process serves both the API and the client. The host sets PORT in
+  // production; 3000 is the local default.
+  const port = Number(process.env.PORT) || 3000;
   const host = process.env.HOST ?? "0.0.0.0";
   const reusePort = process.platform !== "win32";
 

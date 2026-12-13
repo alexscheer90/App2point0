@@ -1,7 +1,9 @@
 import { LocalEats } from "@shared/schema";
 
-// This data would ideally come from an API, but for demo purposes
-// we're hard-coding the local restaurant recommendations near MAC schools
+// Local restaurant recommendations near each MAC school.
+// Every place is a real, open business near campus. Addresses and websites come
+// from the business's own site or its listing. Ratings are only shown where the
+// original entry had one, so nothing here is invented.
 export const macLocalEats: LocalEats[] = [
   // Akron
   {
@@ -63,7 +65,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "2.3 miles",
     priceRange: "$"
   },
-  
+  {
+    id: "diamond-grille-akron",
+    schoolId: "akron",
+    name: "The Diamond Grille",
+    cuisine: "Steakhouse",
+    description: "Open since 1935 and still taking cash or check only, this flame-broiled steakhouse is an Akron landmark. Regulars know to walk in through the back door.",
+    address: "77 W Market St, Akron, OH 44308",
+    websiteUrl: "http://www.diamondgrille.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$$"
+  },
+  {
+    id: "crave-akron",
+    schoolId: "akron",
+    name: "Crave",
+    cuisine: "New American",
+    description: "Akron natives Aaron and Dana Hervey have run this downtown dining room since 2001. Readers of Akron Life have voted it a top restaurant downtown.",
+    address: "156 S Main St, Akron, OH 44308",
+    websiteUrl: "https://www.eatdrinkcrave.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$$$"
+  },
+  {
+    id: "cilantro-akron",
+    schoolId: "akron",
+    name: "Cilantro Thai & Sushi",
+    cuisine: "Thai/Japanese",
+    description: "This Thai and sushi kitchen opened in 2009 in a former bank building next to Canal Park. Signal Akron readers named it a best restaurant in the city in 2024 and 2025.",
+    address: "326 S Main St, Akron, OH 44308",
+    websiteUrl: "https://cilantrothai.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "akron-family-restaurant-akron",
+    schoolId: "akron",
+    name: "Akron Family Restaurant",
+    cuisine: "Breakfast/Diner",
+    description: "A family-run diner since 1986 and the breakfast table where the city's politicians and business leaders meet. Expect eggs, pancakes and a full cup of coffee.",
+    address: "250 W Market St, Akron, OH 44303",
+    websiteUrl: "https://akronfamilyrestaurant.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "eddies-cheesesteaks-akron",
+    schoolId: "akron",
+    name: "Eddies Famous Cheesesteaks",
+    cuisine: "Cheesesteaks",
+    description: "The Eddies name goes back to Ed Sutter's 1993 Akron pizza shop, and the Main Street grill keeps the cheesesteak tradition going. A short walk from campus for a quick, filling lunch.",
+    address: "147 S Main St, Akron, OH 44308",
+    websiteUrl: "https://eddiesfamouscheesesteaks.com/",
+    distanceFromCampus: "0.5 miles",
+    priceRange: "$"
+  },
+
   // Ball State
   {
     id: "greekos-muncie",
@@ -89,40 +146,92 @@ export const macLocalEats: LocalEats[] = [
     priceRange: "$"
   },
   {
-    id: "queer-hummus-muncie",
+    id: "queer-chocolatier-muncie",
     schoolId: "ballstate",
-    name: "Queer Chocolate Cafe",
-    cuisine: "Cafe/Mediterranean",
-    description: "Welcoming cafe known for its homemade hummus, Mediterranean dishes, and excellent coffee. The inclusive atmosphere and cozy interior make it a favorite gathering spot for students.",
-    address: "1624 W University Ave, Muncie, IN 47303",
-    rating: 4.7,
-    distanceFromCampus: "0.3 miles",
+    name: "Queer Chocolatier",
+    cuisine: "Chocolate/Cafe",
+    description: "A welcoming chocolate shop and cafe known for its handmade confections and coffee. The inclusive atmosphere makes it a favorite gathering spot for students.",
+    address: "103 N High St, Muncie, IN 47305",
+    distanceFromCampus: "1.0 miles",
     priceRange: "$$"
   },
   {
-    id: "tuhus-muncie",
+    id: "the-cup-muncie",
     schoolId: "ballstate",
-    name: "Tuhus Thai",
-    cuisine: "Thai",
-    description: "Authentic Thai cuisine with vegetarian and vegan options. The perfect spot for students looking to explore international flavors without breaking the bank.",
+    name: "The Cup",
+    cuisine: "Coffee/Breakfast",
+    description: "The Village's coffee house since 2012, pouring espresso and serving bagels and paninis. Breakfast runs until mid-afternoon, which suits a student schedule.",
     address: "1606 W University Ave, Muncie, IN 47303",
-    rating: 4.5,
-    distanceFromCampus: "0.3 miles",
+    websiteUrl: "http://thecupmuncie.com/",
+    distanceFromCampus: "0.4 miles",
+    priceRange: "$"
+  },
+  {
+    id: "sunshine-cafe-muncie",
+    schoolId: "ballstate",
+    name: "Sunshine Cafe",
+    cuisine: "Breakfast/Diner",
+    description: "Muncie's longest continuously operating restaurant: it opened as a Waffle House in 1972 and the same family has run it since. Breakfast is served all day.",
+    address: "3113 N Oakwood Ave, Muncie, IN 47303",
+    websiteUrl: "https://sunshinecafemuncie.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "by-hand-and-fork-muncie",
+    schoolId: "ballstate",
+    name: "By Hand and Fork",
+    cuisine: "Breakfast/Brunch",
+    description: "A Wheeling Avenue brunch room serving omelets, eggs Benedict and pancakes. The Ball State Daily News named it the city's favorite brunch.",
+    address: "1617 N Wheeling Ave, Muncie, IN 47303",
+    websiteUrl: "https://byhandandforkin.com/",
+    distanceFromCampus: "1.2 miles",
     priceRange: "$$"
   },
   {
-    id: "scotty-muncie",
+    id: "roots-burger-bar-muncie",
     schoolId: "ballstate",
-    name: "Scotty's Brewhouse",
-    cuisine: "American/Brewery",
-    description: "Founded by a Ball State alumnus, Scotty's is a Muncie institution known for its extensive beer selection and creative burgers. The game day atmosphere is electric.",
+    name: "Roots Burger Bar",
+    cuisine: "Burgers",
+    description: "Scotty's Brewhouse founder Scott Wise opened Roots in 2019 in the original Scotty's building at the edge of campus. Burgers and bar food, steps from the dorms.",
     address: "1700 W University Ave, Muncie, IN 47303",
-    websiteUrl: "https://www.scottysbrewhouse.com/",
-    rating: 4.2,
-    distanceFromCampus: "0.4 miles",
+    websiteUrl: "https://rootsburgerbar.com/",
+    distanceFromCampus: "0.2 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "savages-ale-house-muncie",
+    schoolId: "ballstate",
+    name: "Savage's Ale House",
+    cuisine: "American Pub",
+    description: "A small downtown ale house with craft beer and a pool table. Tasting Table named it Indiana's best hole-in-the-wall restaurant in 2024.",
+    address: "127 N High St, Muncie, IN 47305",
+    distanceFromCampus: "1.3 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "heorot-muncie",
+    schoolId: "ballstate",
+    name: "The Heorot Pub & Draught House",
+    cuisine: "Pub/Pizza",
+    description: "A medieval-themed pub with dozens of taps and hundreds of bottles. The kitchen serves Bruce's square pizza, a Muncie favorite.",
+    address: "219 S Walnut St, Muncie, IN 47305",
+    websiteUrl: "http://theheorotpub.com/",
+    distanceFromCampus: "1.4 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "elm-street-brewing-muncie",
+    schoolId: "ballstate",
+    name: "Elm Street Brewing Co.",
+    cuisine: "Brewpub",
+    description: "Downtown Muncie's first brewery, opened at the end of 2016, with a kitchen added in 2018. A local spot for a pint and a plate away from campus.",
+    address: "519 N Elm St, Muncie, IN 47305",
+    websiteUrl: "http://elmstbrewing.com/",
+    distanceFromCampus: "1.4 miles",
+    priceRange: "$$"
+  },
+
   // Bowling Green
   {
     id: "sams-bg",
@@ -160,18 +269,6 @@ export const macLocalEats: LocalEats[] = [
     priceRange: "$"
   },
   {
-    id: "rapid-fired-pizza-bg",
-    schoolId: "bowlinggreen",
-    name: "Rapid Fired Pizza",
-    cuisine: "Pizza",
-    description: "Build-your-own personal pizzas cooked in just 180 seconds. Perfect for students on a tight schedule who still want quality food at affordable prices.",
-    address: "852 S Main St, Bowling Green, OH 43402",
-    websiteUrl: "https://rapidfiredpizza.com/",
-    rating: 4.4,
-    distanceFromCampus: "1.2 miles",
-    priceRange: "$"
-  },
-  {
     id: "kabob-it-bg",
     schoolId: "bowlinggreen",
     name: "Kabob It",
@@ -182,7 +279,73 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.5 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "campus-pollyeyes-bg",
+    schoolId: "bowlinggreen",
+    name: "Campus Pollyeyes",
+    cuisine: "Pizza",
+    description: "BGSU's pizza pub since 1978 and the self-proclaimed home of the world famous stuffed breadstick. Order the breadsticks and a pizza to share.",
+    address: "440 E Court St, Bowling Green, OH 43402",
+    websiteUrl: "https://campuspollyeyes.com/",
+    distanceFromCampus: "0.3 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "pagliais-bg",
+    schoolId: "bowlinggreen",
+    name: "Pagliai's Pizza",
+    cuisine: "Pizza/Italian",
+    description: "George Nicholson opened Pagliai's in 1967 at age 19 and later spun off Campus Pollyeyes. The Italian buffet and thin-crust pizza are still locally owned.",
+    address: "945 S Main St, Bowling Green, OH 43402",
+    websiteUrl: "https://www.pagliaisbg.com/",
+    distanceFromCampus: "1.2 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "becketts-bg",
+    schoolId: "bowlinggreen",
+    name: "Beckett's Burger Bar",
+    cuisine: "Burgers",
+    description: "The Strata family bought Beckett's in 2007 and three generations work there now. Local readers have voted its burgers the best in Bowling Green.",
+    address: "163 S Main St, Bowling Green, OH 43402",
+    websiteUrl: "https://www.bgbecketts.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "trotters-bg",
+    schoolId: "bowlinggreen",
+    name: "Trotter's Tavern",
+    cuisine: "Steakhouse/Pub",
+    description: "Open since 1994 and known for the Little Brown Jug steak, which local readers have voted the best steak in Wood County. A Main Street stop before or after a game.",
+    address: "119 N Main St, Bowling Green, OH 43402",
+    websiteUrl: "https://www.trottersbg.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "easystreet-bg",
+    schoolId: "bowlinggreen",
+    name: "Easystreet Cafe",
+    cuisine: "American Cafe",
+    description: "Serving Bowling Green for more than 35 years and known for its French onion soup and hand-cut onion rings. A low-key lunch and dinner room downtown.",
+    address: "104 S Main St, Bowling Green, OH 43402",
+    websiteUrl: "https://easystreetbg.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "juniper-brewing-bg",
+    schoolId: "bowlinggreen",
+    name: "Juniper Brewing Company",
+    cuisine: "Brewpub/Coffee",
+    description: "BGSU alumni Zach and Chris Tracy opened Juniper in 2021 and now run three storefronts on Main Street. Beer, coffee and pub food under one roof.",
+    address: "145 S Main St, Bowling Green, OH 43402",
+    websiteUrl: "https://www.juniperbrew.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+
   // Central Michigan
   {
     id: "mountain-town-cmu",
@@ -243,7 +406,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.9 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "pixie-cmu",
+    schoolId: "centralmichigan",
+    name: "Pixie Restaurant",
+    cuisine: "Diner",
+    description: "Mount Pleasant's first drive-in, open since 1948, serving coney dogs, burgers and shakes. Finishers of its food challenge get their names written on the walls.",
+    address: "302 N Mission St, Mount Pleasant, MI 48858",
+    websiteUrl: "http://pixieeats.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "the-cabin-cmu",
+    schoolId: "centralmichigan",
+    name: "The Cabin",
+    cuisine: "Pizza",
+    description: "Open since 1934 with one of the area's first post-Prohibition liquor licenses. CM Life readers keep voting its pizza and Cabin Sticks the best in town.",
+    address: "930 W Broomfield St, Mt Pleasant, MI 48858",
+    websiteUrl: "https://cabinmp.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "freddies-tavern-cmu",
+    schoolId: "centralmichigan",
+    name: "Freddie's Tavern",
+    cuisine: "Burgers/Bar Food",
+    description: "Pouring since 1981 and an eight-time winner of the local best burger vote. The broasted chicken and chili have their own followings.",
+    address: "705 S Adams St, Mt Pleasant, MI 48858",
+    websiteUrl: "https://www.freddiestavernmp.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "pizza-king-cmu",
+    schoolId: "centralmichigan",
+    name: "Pizza King",
+    cuisine: "Pizza",
+    description: "Billed as Mount Pleasant's oldest pizzeria, serving since 1962. Order a party pizza for a dorm room or a tailgate.",
+    address: "600 S Mission St, Mount Pleasant, MI 48858",
+    websiteUrl: "https://www.pizzakingmtp.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "ignite-donuts-cmu",
+    schoolId: "centralmichigan",
+    name: "Ignite Donuts",
+    cuisine: "Donuts/Coffee",
+    description: "Started by a CMU entrepreneurship alumnus out of the university's New Venture Competition. Gourmet donuts sold on campus and at home football games.",
+    address: "2208 S Mission St, Mount Pleasant, MI 48858",
+    websiteUrl: "https://ignitedonuts.com/",
+    distanceFromCampus: "1.1 miles",
+    priceRange: "$"
+  },
+
   // Eastern Michigan
   {
     id: "sidetrack-emu",
@@ -304,7 +522,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.3 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "the-bomber-emu",
+    schoolId: "easternmichigan",
+    name: "The Bomber Restaurant",
+    cuisine: "Breakfast/Diner",
+    description: "Open since 1936 and filled with Rosie the Riveter memorabilia from the Willow Run plant. Known for the Bomber Breakfast and Cap'n Crunch French toast.",
+    address: "306 E Michigan Ave, Ypsilanti, MI 48198",
+    websiteUrl: "https://bomberrestaurant.net/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "dom-bakeries-emu",
+    schoolId: "easternmichigan",
+    name: "Dom Bakeries",
+    cuisine: "Donuts/Bakery",
+    description: "A family-run donut shop with a drive-thru, on Yelp's list of the top 100 doughnut shops in America. Get there early for the filled ones.",
+    address: "1305 Washtenaw Ave, Ypsilanti, MI 48197",
+    websiteUrl: "https://dombakeriesypsi.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$"
+  },
+  {
+    id: "roys-squeeze-inn-emu",
+    schoolId: "easternmichigan",
+    name: "Roy's Squeeze Inn",
+    cuisine: "Burgers",
+    description: "Roy Tillman opened this cash-only burger stand in 1952 and the horseshoe counter is still there. Try the Big Cheese Squeeze.",
+    address: "1315 E Michigan Ave, Ypsilanti, MI 48198",
+    websiteUrl: "https://royssqueezeinn.com/",
+    distanceFromCampus: "1.5 miles",
+    priceRange: "$"
+  },
+  {
+    id: "lucas-family-dining-emu",
+    schoolId: "easternmichigan",
+    name: "Luca's Family Dining",
+    cuisine: "Diner/Coney",
+    description: "A Greek-owned coney island and family diner serving Ypsilanti for more than 40 years. Breakfast is available all day.",
+    address: "309 E Michigan Ave, Ypsilanti, MI 48198",
+    websiteUrl: "https://lucasypsi.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "bellflower-emu",
+    schoolId: "easternmichigan",
+    name: "Bellflower",
+    cuisine: "New American",
+    description: "Opened in 2020 in the old Michigan Bell telephone exchange. Chef Dan Klenotic was a 2024 James Beard semifinalist for Best Chef: Great Lakes.",
+    address: "209 Pearl St, Ypsilanti, MI 48197",
+    websiteUrl: "http://bellflowerypsi.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+
   // Buffalo
   {
     id: "duffs-buffalo",
@@ -364,7 +637,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.2 miles",
     priceRange: "$"
   },
-  
+  {
+    id: "break-n-eggs-buffalo",
+    schoolId: "buffalo",
+    name: "Break'n Eggs Crêperie",
+    cuisine: "Breakfast/Crepes",
+    description: "A French-Canadian creperie opened in 2012 by a Quebec-born owner and a Buffalo chef. This Sweet Home Road shop is steps from North Campus and its only location.",
+    address: "1280 Sweet Home Rd, Amherst, NY 14228",
+    websiteUrl: "https://www.breakneggs-creperie.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "falafel-bar-buffalo",
+    schoolId: "buffalo",
+    name: "The Falafel Bar",
+    cuisine: "Middle Eastern",
+    description: "A chef-owned Sheridan Drive spot with a Buffalo-only order: green wings tossed in a house sauce of chiles, cilantro, garlic and lemon.",
+    address: "3545 Sheridan Dr, Amherst, NY 14226",
+    websiteUrl: "https://thefalafelbar.com/",
+    distanceFromCampus: "1.1 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "anchi-buffalo",
+    schoolId: "buffalo",
+    name: "Anchi A La Carte",
+    cuisine: "Vietnamese",
+    description: "Pho, banh mi and bun bo Hue from a small Maple Road kitchen. Yelp put it in its Top 100 Places to Eat in the U.S. in 2024.",
+    address: "4224 Maple Rd, Amherst, NY 14226",
+    websiteUrl: "https://www.anchialacarte.com/",
+    distanceFromCampus: "1.7 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "yings-buffalo",
+    schoolId: "buffalo",
+    name: "Yings Wings and Things",
+    cuisine: "Chinese/Wings",
+    description: "A family-owned Amherst original since 1988, open until 4 a.m. every night. The late-night stop for wings and Chinese takeout after a study session.",
+    address: "809 Millersport Hwy, Amherst, NY 14226",
+    websiteUrl: "https://yings.us/",
+    distanceFromCampus: "1.2 miles",
+    priceRange: "$"
+  },
+  {
+    id: "brunners-tavern-buffalo",
+    schoolId: "buffalo",
+    name: "Brunner's Tavern",
+    cuisine: "Neighborhood Pub",
+    description: "Pouring on the same corner since 1915 and run by the Brinkworth family for generations. Wings, steak sandwiches and a Friday fish fry, cash only.",
+    address: "3989 Main St, Amherst, NY 14226",
+    websiteUrl: "https://brunnerstavernamherst.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+
   // Toledo
   {
     id: "tony-packos-toledo",
@@ -425,7 +753,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "2.0 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "stubborn-brother-toledo",
+    schoolId: "toledo",
+    name: "The Stubborn Brother Pizza Bar",
+    cuisine: "Pizza",
+    description: "Opened in 2019 by a member of Toledo's Mancy restaurant family, right on the edge of campus. The thin-crust pies are a pregame staple.",
+    address: "3115 W Bancroft St, Toledo, OH 43606",
+    websiteUrl: "https://stubbornbrother.com/",
+    distanceFromCampus: "0.4 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "uncle-johns-pancake-toledo",
+    schoolId: "toledo",
+    name: "Uncle John's Pancake House",
+    cuisine: "Breakfast",
+    description: "A Toledo breakfast favorite since 1963. After 60 years on Secor Road it moved into the university's Gateway Plaza, so pancakes are now a short walk away.",
+    address: "1440 Secor Rd, Toledo, OH 43607",
+    websiteUrl: "https://unclejohnspancakehouse.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$"
+  },
+  {
+    id: "rice-blvd-toledo",
+    schoolId: "toledo",
+    name: "Rice Blvd",
+    cuisine: "Korean/Japanese",
+    description: "Ramen, sushi, bento and rice bowls in the university's own Dorr Street Gateway development. It is on the school's list of campus-area places to eat.",
+    address: "1440 Secor Rd, Toledo, OH 43607",
+    websiteUrl: "http://riceblvd.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "the-beirut-toledo",
+    schoolId: "toledo",
+    name: "The Beirut",
+    cuisine: "Lebanese",
+    description: "Labib Hajjar and Riad Abou-Arraj opened The Beirut in 1977, building on their 1974 bakery. Alumni still come back for the Lebanese plates and pita.",
+    address: "4082 Monroe St, Toledo, OH 43606",
+    websiteUrl: "https://beirutrestaurant.com/",
+    distanceFromCampus: "1.5 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "pizza-cat-toledo",
+    schoolId: "toledo",
+    name: "Pizza Cat",
+    cuisine: "Pizza",
+    description: "Matt Wojtowicz opened Pizza Cat in 2017 and built a following on deliberately weird pies. Slices stay available until late.",
+    address: "4034 Monroe St, Toledo, OH 43606",
+    websiteUrl: "https://pizzacat.com/",
+    distanceFromCampus: "1.5 miles",
+    priceRange: "$"
+  },
+
   // Massachusetts
   {
     id: "antonios-pizza-massachusetts",
@@ -486,7 +869,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "1.1 miles",
     priceRange: "$$$"
   },
-  
+  {
+    id: "amherst-coffee-massachusetts",
+    schoolId: "massachusetts",
+    name: "Amherst Coffee + Bar",
+    cuisine: "Coffee/Cafe",
+    description: "Opened in 2005 inside the Amherst Cinema building and the town's default study room. A whiskey bar was added in 2017.",
+    address: "28 Amity St, Amherst, MA 01002",
+    websiteUrl: "https://amherstcoffee.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "miss-saigon-massachusetts",
+    schoolId: "massachusetts",
+    name: "Miss Saigon",
+    cuisine: "Vietnamese",
+    description: "Pho, banh mi and noodle bowls on North Pleasant Street. It opened in 2008 as Amherst's only Vietnamese restaurant and is still the student go-to.",
+    address: "96 N Pleasant St, Amherst, MA 01002",
+    websiteUrl: "https://www.misssaigonamherst.com/",
+    distanceFromCampus: "0.8 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "fresh-side-massachusetts",
+    schoolId: "massachusetts",
+    name: "Fresh Side",
+    cuisine: "Southeast Asian",
+    description: "A downtown fixture known for its tea rolls, which come in dozens of varieties with house peanut sauce. It also appears in the university's area restaurant guide.",
+    address: "39 S Pleasant St, Amherst, MA 01002",
+    websiteUrl: "https://www.freshsideamherstma.com/",
+    distanceFromCampus: "0.9 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "pasta-e-basta-massachusetts",
+    schoolId: "massachusetts",
+    name: "Pasta E Basta",
+    cuisine: "Italian",
+    description: "Open since 1996 with three floors of seating and a build-your-own menu of pastas and sauces. The town's non-chain Italian standby.",
+    address: "26 Main St, Amherst, MA 01002",
+    websiteUrl: "https://www.pastaebastaofamherst.com/",
+    distanceFromCampus: "0.9 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "ahop-massachusetts",
+    schoolId: "massachusetts",
+    name: "Amherst House of Pizza",
+    cuisine: "Pizza",
+    description: "Locals call it AHOP. Francisco Perez opened it in 2010 after learning pizza-making in town from the late Bruno Matarazzo.",
+    address: "17 Montague Rd, Amherst, MA 01002",
+    websiteUrl: "http://www.amhersthouseofpizza.com/",
+    distanceFromCampus: "1.7 miles",
+    priceRange: "$"
+  },
+
   // Kent State
   {
     id: "mikes-place-kent",
@@ -546,7 +984,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.8 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "over-easy-kent",
+    schoolId: "kentstate",
+    name: "Over Easy at the Depot",
+    cuisine: "Breakfast/Brunch",
+    description: "Opened in 2019 and now inside Kent's 1875 Erie Railroad depot. Kent State readers voted it the best breakfast in town.",
+    address: "152 Franklin Ave, Kent, OH 44240",
+    websiteUrl: "http://www.overeasyatthedepot.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "franklin-square-deli-kent",
+    schoolId: "kentstate",
+    name: "Franklin Square Deli",
+    cuisine: "Deli/Subs",
+    description: "Serving downtown Kent since 1983, built on Italian full-loaf submarines. The shop's own slogan is where the competition comes to eat.",
+    address: "108 S Water St, Kent, OH 44240",
+    websiteUrl: "https://franklinsquaredeli.com/",
+    distanceFromCampus: "0.9 miles",
+    priceRange: "$"
+  },
+  {
+    id: "bell-tower-brewing-kent",
+    schoolId: "kentstate",
+    name: "Bell Tower Brewing Co.",
+    cuisine: "Brewpub",
+    description: "Opened in 2021 inside an 1858 church, with a scratch kitchen to go with the beer. Kent State readers named it the best brewery in town.",
+    address: "310 Park Ave, Kent, OH 44240",
+    websiteUrl: "https://belltowerbrewing.com/",
+    distanceFromCampus: "1.0 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "luccis-place-kent",
+    schoolId: "kentstate",
+    name: "Lucci's Place",
+    cuisine: "Pizza",
+    description: "A family-run New York-style pizza shop. The Plain Dealer named its pie the best pizza in Portage County in 2016.",
+    address: "405 E Main St, Kent, OH 44240",
+    websiteUrl: "https://www.luccisplace.com/",
+    distanceFromCampus: "0.7 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "erie-street-kitchen-kent",
+    schoolId: "kentstate",
+    name: "Erie Street Kitchen",
+    cuisine: "Southern/Hot Chicken",
+    description: "A chef-driven kitchen inside The Venice Cafe, a Kent bar open since 1941. Nashville hot chicken is the draw.",
+    address: "163 W Erie St, Kent, OH 44240",
+    websiteUrl: "http://www.eriestreetkitchen.com/",
+    distanceFromCampus: "0.9 miles",
+    priceRange: "$$"
+  },
+
   // Miami (Ohio)
   {
     id: "skipper-miami",
@@ -605,7 +1098,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.2 miles",
     priceRange: "$$"
   },
-  
+  {
+    id: "pattersons-cafe-miami",
+    schoolId: "miamioh",
+    name: "Patterson's Café",
+    cuisine: "Breakfast/Brunch",
+    description: "Michael and Michelle Patterson took over the old Uptown Bakery in 2003 and serve breakfast all day. Pancakes, eggs Benedict and mimosas.",
+    address: "103 W Spring St, Oxford, OH 45056",
+    websiteUrl: "https://pattersonscafe.com/",
+    distanceFromCampus: "0.4 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "bodega-miami",
+    schoolId: "miamioh",
+    name: "Bodega Delicatessen",
+    cuisine: "Deli",
+    description: "Locally owned and feeding Miami students since 1989. The Lola Biscuit and the cinnamon rolls have a following of their own.",
+    address: "11 W High St, Oxford, OH 45056",
+    websiteUrl: "https://www.bodegaoxford.com/",
+    distanceFromCampus: "0.3 miles",
+    priceRange: "$"
+  },
+  {
+    id: "sds-pizza-miami",
+    schoolId: "miamioh",
+    name: "SDS Pizza & Subs",
+    cuisine: "Pizza",
+    description: "The Amarantos family has run SDS since 1970 and has fed Miami students for more than 50 years. Deep-dish and a 29-inch party pizza are on the menu.",
+    address: "7 E Chestnut St, Oxford, OH 45056",
+    websiteUrl: "http://sdspizza.com/",
+    distanceFromCampus: "0.2 miles",
+    priceRange: "$"
+  },
+  {
+    id: "steinkeller-miami",
+    schoolId: "miamioh",
+    name: "Steinkeller",
+    cuisine: "German",
+    description: "A Bavarian beer hall opened in 2000, with schnitzel, spatzle and a Reuben on the menu. Twenty German beers are served in a stone cellar.",
+    address: "15 E High St, Oxford, OH 45056",
+    websiteUrl: "https://www.steinkellercircle.com/",
+    distanceFromCampus: "0.3 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "paesanos-miami",
+    schoolId: "miamioh",
+    name: "Paesano's Pasta House",
+    cuisine: "Italian",
+    description: "A family-run pasta house since 2004, with scratch sauces and about 50 seats. No reservations, so go early on a game weekend.",
+    address: "308 S Campus Ave, Oxford, OH 45056",
+    websiteUrl: "https://paesanospastahouse.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$$"
+  },
+
   // Ohio
   {
     id: "casa-nueva-ohio",
@@ -648,9 +1196,9 @@ export const macLocalEats: LocalEats[] = [
     name: "Union Street Diner",
     cuisine: "Diner",
     description: "24-hour diner serving breakfast all day. A lifesaver for students with late-night study sessions or post-Court Street cravings.",
-    address: "70 W Union St, Athens, OH 45701",
+    address: "20 W Stimson Ave, Athens, OH 45701",
     rating: 4.3,
-    distanceFromCampus: "0.6 miles",
+    distanceFromCampus: "0.5 miles",
     priceRange: "$"
   },
   {
@@ -664,7 +1212,62 @@ export const macLocalEats: LocalEats[] = [
     distanceFromCampus: "0.3 miles",
     priceRange: "$"
   },
-  
+  {
+    id: "donkey-coffee-ohio",
+    schoolId: "ohio",
+    name: "Donkey Coffee and Espresso",
+    cuisine: "Coffee House",
+    description: "Opened in 2002 with six rooms and 150 seats, and it serves only Fair Trade coffee. Ohio Magazine has named it the best coffee shop in the state.",
+    address: "17 1/2 W Washington St, Athens, OH 45701",
+    websiteUrl: "https://donkeycoffee.com/",
+    distanceFromCampus: "0.2 miles",
+    priceRange: "$"
+  },
+  {
+    id: "obettys-ohio",
+    schoolId: "ohio",
+    name: "O'Betty's Red Hot",
+    cuisine: "Hot Dogs",
+    description: "A burlesque-themed hot dog shop that opened in 2003 inside the Cameron Building, the smallest building Uptown. It also holds a hot dog museum.",
+    address: "15 W State St, Athens, OH 45701",
+    websiteUrl: "http://www.obettys.com/",
+    distanceFromCampus: "0.3 miles",
+    priceRange: "$"
+  },
+  {
+    id: "millers-chicken-ohio",
+    schoolId: "ohio",
+    name: "Miller's Chicken",
+    cuisine: "Fried Chicken",
+    description: "A family business at the edge of campus since the late 1940s, frying chicken since the mid-1960s. The sides and pies are made in house.",
+    address: "235 W State St, Athens, OH 45701",
+    websiteUrl: "http://millerschicken.com/",
+    distanceFromCampus: "0.6 miles",
+    priceRange: "$"
+  },
+  {
+    id: "avalanche-pizza-ohio",
+    schoolId: "ohio",
+    name: "Avalanche Pizza",
+    cuisine: "Pizza",
+    description: "Its Godzilla pizza won best pizza in the USA at the World Pizza Championship in Salsomaggiore, Italy, in 2004. Local ingredients go on every pie.",
+    address: "329 E State St, Athens, OH 45701",
+    websiteUrl: "https://avalanchepizza.net/",
+    distanceFromCampus: "0.5 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "fluff-bakery-ohio",
+    schoolId: "ohio",
+    name: "Fluff Bakery",
+    cuisine: "Bakery/Brunch",
+    description: "Opened in 2010 and built around local farmers and producers. Waffles, biscuits and pastries make it a Court Street breakfast stop.",
+    address: "8 N Court St, Athens, OH 45701",
+    websiteUrl: "https://fluffbakery.com/",
+    distanceFromCampus: "0.3 miles",
+    priceRange: "$"
+  },
+
   // Western Michigan
   {
     id: "bells-wmu",
@@ -722,6 +1325,61 @@ export const macLocalEats: LocalEats[] = [
     websiteUrl: "https://www.sweetwatersdonuts.com/",
     rating: 4.9,
     distanceFromCampus: "2.0 miles",
+    priceRange: "$"
+  },
+  {
+    id: "university-roadhouse-wmu",
+    schoolId: "westernmichigan",
+    name: "University Roadhouse",
+    cuisine: "American Pub",
+    description: "A campus landmark for decades, sitting right on the edge of the WMU campus. Burgers, pasta and a full bar before or after a game.",
+    address: "1332 W Michigan Ave, Kalamazoo, MI 49006",
+    websiteUrl: "https://www.universityroadhouse.com/",
+    distanceFromCampus: "0.4 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "east-egg-wmu",
+    schoolId: "westernmichigan",
+    name: "East Egg Campus",
+    cuisine: "Breakfast/Brunch",
+    description: "A locally owned diner near campus known for cinnamon roll pancakes and from-scratch corned beef. The owners are WMU graduates.",
+    address: "2628 W Michigan Ave, Kalamazoo, MI 49006",
+    websiteUrl: "https://easteggs.com/campus/",
+    distanceFromCampus: "0.5 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "waldos-wmu",
+    schoolId: "westernmichigan",
+    name: "Waldo's Campus Tavern",
+    cuisine: "Tavern",
+    description: "The Bronco alumni bar across from Waldo Stadium. MLive named it the spot alumni of Kalamazoo schools remember most.",
+    address: "1408 W Michigan Ave, Kalamazoo, MI 49006",
+    websiteUrl: "https://waldoscampustavern.com/",
+    distanceFromCampus: "0.4 miles",
+    priceRange: "$"
+  },
+  {
+    id: "bilbos-wmu",
+    schoolId: "westernmichigan",
+    name: "Bilbo's Pizza & Brewing Co.",
+    cuisine: "Pizza/Brewery",
+    description: "A locally owned Kalamazoo staple since 1976, with its own brewery and signature cheezy stix. Fifty years in the same business.",
+    address: "3307 Stadium Dr, Kalamazoo, MI 49008",
+    websiteUrl: "https://bilbospizza.com/",
+    distanceFromCampus: "1.4 miles",
+    priceRange: "$$"
+  },
+  {
+    id: "fourth-coast-wmu",
+    schoolId: "westernmichigan",
+    name: "Fourth Coast Cafe & Bakery",
+    cuisine: "Coffee/Bakery",
+    description: "Created in 1992 and a long-running hangout for students in the Vine neighborhood. Coffee, bakery case and breakfast downstairs from Crow's Nest.",
+    address: "816 S Westnedge Ave, Kalamazoo, MI 49008",
+    websiteUrl: "http://fourthcoastcafe.com/",
+    distanceFromCampus: "1.6 miles",
     priceRange: "$"
   }
 ];

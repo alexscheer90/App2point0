@@ -51,15 +51,15 @@ export const sendGameScoreNotification = (
   const homeScore = game.homeTeamScore ?? 0;
   const awayScore = game.awayTeamScore ?? 0;
   
-  const title = `${homeTeam.shortName} ${homeScore} - ${awayScore} ${awayTeam.shortName}`;
+  const title = `${homeTeam.name} ${homeScore} - ${awayScore} ${awayTeam.name}`;
   
   let message = "";
   if (game.status === "final") {
-    message = `Final: ${homeTeam.shortName} ${homeScore} - ${awayScore} ${awayTeam.shortName}`;
+    message = `Final: ${homeTeam.name} ${homeScore} - ${awayScore} ${awayTeam.name}`;
   } else {
     const periodText = game.period ? `Period ${game.period}` : "";
     const clockText = game.clock || "0:00";
-    message = `${periodText} ${clockText}: ${homeTeam.shortName} ${homeScore} - ${awayScore} ${awayTeam.shortName}`;
+    message = `${periodText} ${clockText}: ${homeTeam.name} ${homeScore} - ${awayScore} ${awayTeam.name}`;
   }
 
   try {

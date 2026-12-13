@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { getStandings, getSchoolStandings, getSports } from "../lib/api";
+import { getAllStandings, getSchoolStandings, getSports } from "../lib/api";
 
 export function useStandings(sportId: string) {
   const { data, isLoading } = useQuery({
-    queryKey: [`/api/standings/${sportId}`],
-    queryFn: () => getStandings(sportId),
+    queryKey: ["/api/sheets/standings"],
+    queryFn: getAllStandings,
   });
-  
-  return { data, isLoading };
+
+  return { data: data?.[sportId] ?? [], isLoading };
 }
 
 export function useSchoolStandings(schoolId: string) {

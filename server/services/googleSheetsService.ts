@@ -79,7 +79,12 @@ export class GoogleSheetsService {
     'youngstown': 'youngstownstate',
     'detroit mercy': 'detroitmercy',
     'detroit': 'detroitmercy',
-    'robert morris': 'robertmorris'
+    'robert morris': 'robertmorris',
+    'drake': 'drake',
+    'omaha': 'omaha',
+    'nebraska omaha': 'omaha',
+    'nebraska-omaha': 'omaha',
+    'temple': 'temple'
   };
 
   /**
@@ -101,7 +106,8 @@ export class GoogleSheetsService {
       const response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
+        },
+        timeout: 20000
       });
       
       // Process the HTML data into standings entries
@@ -146,8 +152,11 @@ export class GoogleSheetsService {
       // Process each data row
       rows.forEach((row, index) => {
         try {
-          // Find all cells in the row
-          const cells = row.querySelectorAll('td');
+          // Find all cells in the row, ignoring the responsive duplicates
+          // (cells marked aria-hidden="true" are the mobile-only copies).
+          const cells = Array.from(row.querySelectorAll('td')).filter(
+            (c) => c.getAttribute('aria-hidden') !== 'true'
+          );
           
           // Get team name from first cell - look for the team name span
           const teamNameCell = cells[0];
@@ -171,117 +180,38 @@ export class GoogleSheetsService {
             return; // continue in forEach
           }
           
-          console.log(`Processing team: ${teamName} (${schoolId})`);
+
           
-          // Look for conference and overall records in the table
-          // The exact column positions can vary, so we need to examine the table headers
-          
-          // Default positions - will attempt to determine more accurately
-          let confWinsCol = 1;
-          let confLossesCol = 2;
-          let overallWinsCol = 4;
-          let overallLossesCol = 5;
-          
-          // Try to find the cells with the conference record (usually W-L format)
-          let confWins = 0;
-          let confLosses = 0;
-          let overallWins = 0;
-          let overallLosses = 0;
-          
-          // Check each cell for potential conference or overall record
-          for (let i = 1; i < cells.length; i++) {
-            const cellText = cells[i].textContent?.trim() || '';
-            
-            // Look for W-L-T format (e.g., "8-0-2" or "8 - 0 - 2") for sports with ties
-            const wltMatch = cellText.match(/(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?/);
-            if (wltMatch) {
-              // Found a record, determine if it's conference or overall
-              // Conference record is typically before overall record
-              if (confWins === 0 && confLosses === 0) {
-                confWins = parseInt(wltMatch[1]);
-                confLosses = parseInt(wltMatch[2]);
-                const confTies = wltMatch[3] ? parseInt(wltMatch[3]) : 0;
-                
-                // Create partial standings entry to store the tie value
-                const entry = standings.find(s => s.schoolId === schoolId);
-                if (entry) {
-                  entry.conference.ties = confTies;
-                } else {
-                  console.log(`Adding conference ties: ${confTies} for ${schoolId}`);
-                  // Store ties temporarily
-                  this.tempTies = {
-                    schoolId,
-                    confTies,
-                    overallTies: 0
-                  };
-                }
-                
-                confWinsCol = i;
-              } else if (overallWins === 0 && overallLosses === 0) {
-                overallWins = parseInt(wltMatch[1]);
-                overallLosses = parseInt(wltMatch[2]);
-                const overallTies = wltMatch[3] ? parseInt(wltMatch[3]) : 0;
-                
-                // Store overall ties
-                if (this.tempTies && this.tempTies.schoolId === schoolId) {
-                  this.tempTies.overallTies = overallTies;
-                } else {
-                  console.log(`Adding overall ties: ${overallTies} for ${schoolId}`);
-                  // Create new temp ties object if needed
-                  this.tempTies = {
-                    schoolId,
-                    confTies: 0,
-                    overallTies
-                  };
-                }
-                
-                overallWinsCol = i;
-              }
-            }
-          }
-          
-          // If we still don't have records, look for individual W/L columns
-          if (confWins === 0 && confLosses === 0) {
-            // Try to find columns with just numbers for wins and losses
-            for (let i = 1; i < cells.length - 1; i++) {
-              const cell1Text = cells[i].textContent?.trim() || '';
-              const cell2Text = cells[i+1].textContent?.trim() || '';
-              
-              // Check if both cells contain just numbers
-              if (/^\d+$/.test(cell1Text) && /^\d+$/.test(cell2Text)) {
-                confWins = parseInt(cell1Text);
-                confLosses = parseInt(cell2Text);
-                confWinsCol = i;
-                confLossesCol = i + 1;
-                break;
-              }
-            }
-          }
-          
-          // As a last resort, try to grab numbers from cell text
-          if (confWins === 0 && confLosses === 0 && cells.length > 2) {
-            const win = parseInt(cells[1].textContent?.replace(/[^0-9]/g, '') || '0');
-            const loss = parseInt(cells[2].textContent?.replace(/[^0-9]/g, '') || '0');
-            if (win > 0 || loss > 0) {
-              confWins = win;
-              confLosses = loss;
-            }
-          }
-          
-          if (overallWins === 0 && overallLosses === 0 && cells.length > 4) {
-            const win = parseInt(cells[4].textContent?.replace(/[^0-9]/g, '') || '0');
-            const loss = parseInt(cells[5].textContent?.replace(/[^0-9]/g, '') || '0');
-            if (win > 0 || loss > 0) {
-              overallWins = win;
-              overallLosses = loss;
-            }
-          }
-          
-          console.log(`Conference: ${confWins}-${confLosses}, Overall: ${overallWins}-${overallLosses}`);
-          
-          // Get the ties data if we stored it earlier
-          const tempConfTies = this.tempTies?.schoolId === schoolId ? this.tempTies.confTies : 0;
-          const tempOverallTies = this.tempTies?.schoolId === schoolId ? this.tempTies.overallTies : 0;
+          // Map columns by their (aria-hidden-filtered) header text so we pull
+          // the conference and overall records from the right cells regardless of
+          // how many intermediate W-L columns (home/away/etc.) the sport has.
+          const headerCells = Array.from(
+            (table as any).querySelectorAll('thead th')
+          ).filter((c: any) => c.getAttribute('aria-hidden') !== 'true');
+          const headers = headerCells.map((c: any) => c.textContent?.trim().toLowerCase() || '');
+          const findCol = (pred: (h: string) => boolean) => headers.findIndex(pred);
+          const confIdx = findCol((h) => h === 'conf' || h === 'conf.' || h.startsWith('conf'));
+          const overallIdx = findCol((h) => h === 'overall' || h === 'overall.' || h.startsWith('overall'));
+
+          const parseRecord = (text: string) => {
+            const m = (text || '').trim().match(/(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?/);
+            if (!m) return { wins: 0, losses: 0, ties: 0 };
+            return {
+              wins: parseInt(m[1]),
+              losses: parseInt(m[2]),
+              ties: m[3] ? parseInt(m[3]) : 0,
+            };
+          };
+
+          const confRec = confIdx >= 0 ? parseRecord(cells[confIdx]?.textContent || '') : { wins: 0, losses: 0, ties: 0 };
+          const overallRec = overallIdx >= 0 ? parseRecord(cells[overallIdx]?.textContent || '') : { wins: 0, losses: 0, ties: 0 };
+
+          let confWins = confRec.wins;
+          let confLosses = confRec.losses;
+          let overallWins = overallRec.wins;
+          let overallLosses = overallRec.losses;
+          const tempConfTies = confRec.ties;
+          const tempOverallTies = overallRec.ties;
           
           // Calculate winning percentages (for sports with ties, tie = 0.5 win)
           const confTotal = confWins + confLosses + tempConfTies;

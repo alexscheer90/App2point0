@@ -1,10 +1,10 @@
+import { MAC_NAVY } from "../theme/brand";
 import React from 'react';
 import { TeamStat } from '@shared/schema';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BarChart as ChartIcon, Trophy as TrophyIcon, ListOrdered as ListOrderedIcon } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
-import { Progress } from '@/components/ui/progress';
 
 interface TeamStatsCardProps {
   stats: TeamStat;
@@ -22,18 +22,6 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
       return `rgba(${r}, ${g}, ${b}, ${opacity})`;
     }
     return hex || '#eee';
-  };
-  
-  // Determine a max value to scale the stats
-  const getMaxValue = (statType: string) => {
-    switch (statType) {
-      case 'percentage':
-        return 100;
-      case 'yards':
-        return 5000;
-      default:
-        return 1000;
-    }
   };
   
   // Format the stat value based on its type
@@ -90,7 +78,7 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
       .join(' ');
   };
   
-  const primaryColor = school?.primaryColor || '#0B213E';
+  const primaryColor = school?.primaryColor || MAC_NAVY;
   
   return (
     <Card className="overflow-hidden mb-6">
@@ -124,56 +112,29 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
             </TabsTrigger>
           </TabsList>
           
-          <TabsContent value="general" className="space-y-3">
+          <TabsContent value="general" className="space-y-1">
             {generalStats.map(([key, value]) => (
-              <div key={key} className="mb-3">
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm">{formatStatKey(key)}</span>
-                  <span className="text-sm font-medium">{formatStatValue(key, value)}</span>
-                </div>
-                <Progress 
-                  value={(value / getMaxValue('general')) * 100} 
-                  className="h-2" 
-                  style={{ 
-                    '--progress-background': primaryColor 
-                  } as React.CSSProperties} 
-                />
+              <div key={key} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/50">
+                <span className="text-sm text-muted-foreground">{formatStatKey(key)}</span>
+                <span className="text-sm font-semibold tabular-nums">{formatStatValue(key, value)}</span>
               </div>
             ))}
           </TabsContent>
           
-          <TabsContent value="percentage" className="space-y-3">
+          <TabsContent value="percentage" className="space-y-1">
             {percentageStats.map(([key, value]) => (
-              <div key={key} className="mb-3">
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm">{formatStatKey(key)}</span>
-                  <span className="text-sm font-medium">{formatStatValue(key, value)}</span>
-                </div>
-                <Progress 
-                  value={value} 
-                  className="h-2" 
-                  style={{ 
-                    '--progress-background': primaryColor 
-                  } as React.CSSProperties} 
-                />
+              <div key={key} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/50">
+                <span className="text-sm text-muted-foreground">{formatStatKey(key)}</span>
+                <span className="text-sm font-semibold tabular-nums">{formatStatValue(key, value)}</span>
               </div>
             ))}
           </TabsContent>
           
-          <TabsContent value="yardage" className="space-y-3">
+          <TabsContent value="yardage" className="space-y-1">
             {yardageStats.map(([key, value]) => (
-              <div key={key} className="mb-3">
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm">{formatStatKey(key)}</span>
-                  <span className="text-sm font-medium">{formatStatValue(key, value)}</span>
-                </div>
-                <Progress 
-                  value={(value / getMaxValue('yards')) * 100} 
-                  className="h-2" 
-                  style={{ 
-                    '--progress-background': primaryColor 
-                  } as React.CSSProperties} 
-                />
+              <div key={key} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/50">
+                <span className="text-sm text-muted-foreground">{formatStatKey(key)}</span>
+                <span className="text-sm font-semibold tabular-nums">{formatStatValue(key, value)}</span>
               </div>
             ))}
           </TabsContent>

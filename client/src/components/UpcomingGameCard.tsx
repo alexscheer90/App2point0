@@ -90,10 +90,10 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
       className={`bg-white rounded-lg shadow-sm mb-3 overflow-hidden border border-gray-200 ${isClickable ? 'cursor-pointer hover:shadow-lg transition-shadow' : ''}`}
       onClick={isClickable ? handleGameClick : undefined}
     >
-      <div className="bg-gray-100 text-xs font-semibold px-3 py-1 flex justify-between items-center">
-        <span>{sport.name} • {sport.gender !== "mixed" ? sport.gender.charAt(0).toUpperCase() + sport.gender.slice(1) : "Mixed"}</span>
-        <div className="flex items-center space-x-2">
-          <span>{formattedDate}</span>
+      <div className="bg-gray-100 text-xs font-semibold px-3 py-1 flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
+        <span className="truncate">{sport.name} • {sport.gender !== "mixed" ? sport.gender.charAt(0).toUpperCase() + sport.gender.slice(1) : "Mixed"}</span>
+        <div className="flex items-center gap-2">
+          <span className="truncate">{formattedDate}</span>
           <div onClick={handleShareClick}>
             <ShareButton 
               url={shareUrl}
@@ -106,16 +106,16 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
       </div>
       <div className="p-3">
         <div className="flex justify-between items-center mb-2">
-          <div className="flex items-center">
-            {homeTeam && homeTeam.logoUrl ? (
+          <div className="flex items-center min-w-0">
+            {game.homeTeamLogo || (homeTeam && homeTeam.logoUrl) ? (
               // When logo is available
-              <div className="w-8 h-8 mr-3 flex items-center justify-center">
+              <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
                 <img 
-                  src={homeTeam.logoUrl}
-                  alt={`${homeTeam.name} logo`} 
+                  src={game.homeTeamLogo || homeTeam?.logoUrl}
+                  alt={`${homeTeam?.name ?? 'Home team'} logo`} 
                   className="max-h-full max-w-full object-contain"
                   onError={(e) => {
-                    e.currentTarget.src = getOptimizedImagePath(homeTeam.name, true);
+                    e.currentTarget.src = getOptimizedImagePath(homeTeam?.name ?? '', true);
                     handleImageError(e);
                   }}
                   loading="lazy"
@@ -137,25 +137,25 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
                 <span className="text-xs font-bold text-gray-700">?</span>
               </div>
             )}
-            <span className="font-semibold text-sm">{homeTeam?.name || game.homeTeamName || 'Home Team'}</span>
+            <span className="font-semibold text-sm truncate">{homeTeam?.name || game.homeTeamName || 'Home Team'}</span>
           </div>
           {game.isRivalry && (
-            <span className="text-xs font-semibold text-[#C8102E] flex items-center">
+            <span className="text-xs font-semibold text-[#C8102E] flex items-center shrink-0">
               <span className="inline-block mr-1">🏆</span> Rivalry Game
             </span>
           )}
         </div>
         <div className="flex justify-between items-center mb-2">
-          <div className="flex items-center">
-            {awayTeam && awayTeam.logoUrl ? (
+          <div className="flex items-center min-w-0">
+            {game.awayTeamLogo || (awayTeam && awayTeam.logoUrl) ? (
               // When logo is available
-              <div className="w-8 h-8 mr-3 flex items-center justify-center">
+              <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
                 <img 
-                  src={awayTeam.logoUrl}
-                  alt={`${awayTeam.name} logo`} 
+                  src={game.awayTeamLogo || awayTeam?.logoUrl}
+                  alt={`${awayTeam?.name ?? 'Away team'} logo`} 
                   className="max-h-full max-w-full object-contain"
                   onError={(e) => {
-                    e.currentTarget.src = getOptimizedImagePath(awayTeam.name, true);
+                    e.currentTarget.src = getOptimizedImagePath(awayTeam?.name ?? '', true);
                     handleImageError(e);
                   }}
                   loading="lazy"
@@ -177,7 +177,7 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
                 <span className="text-xs font-bold text-gray-700">?</span>
               </div>
             )}
-            <span className="font-semibold text-sm">{awayTeam?.name || game.awayTeamName || 'Away Team'}</span>
+            <span className="font-semibold text-sm truncate">{awayTeam?.name || game.awayTeamName || 'Away Team'}</span>
           </div>
         </div>
         

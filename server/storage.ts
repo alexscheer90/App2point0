@@ -57,8 +57,11 @@ export class MemStorage implements IStorage {
       existingPrefs = {
         ...existingPrefs,
         ...prefs,
-        // never allow undefined to end up in UserPreferences.favoriteSchool
-        favoriteSchool: prefs.favoriteSchool ?? existingPrefs.favoriteSchool ?? null,
+        // undefined means "leave it alone"; null means the user cleared it
+        favoriteSchool:
+          prefs.favoriteSchool !== undefined
+            ? prefs.favoriteSchool
+            : (existingPrefs.favoriteSchool ?? null),
       };
 
       this.userPreferences.set(existingPrefs.id, existingPrefs);

@@ -1,14 +1,13 @@
+import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
 import React from 'react';
 import { useRivalries } from '../hooks/useRivalries';
 import { useMacSchools } from '../hooks/useSchool';
 import RivalryCard from '../components/RivalryCard';
 import { Skeleton } from '@/components/ui/skeleton';
-import { School } from '@shared/schema';
+import { Rivalry } from '@shared/schema';
+import { Trophy } from 'lucide-react';
 
 // MAC colors
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
-const MAC_GRAY = "#9DA5A8";
 
 const RivalriesPage = () => {
   const { data: rivalries, isLoading } = useRivalries();
@@ -24,21 +23,24 @@ const RivalriesPage = () => {
     );
   }
 
-  // No filtering needed
-  const filteredRivalries = rivalries;
-
-  const getSchoolById = (id: string): School | undefined => {
-    return schools?.find(school => school.id === id);
-  };
+  // A rivalry only renders when every school in it is in the app's school
+  // data. Filtering here keeps the grid dense instead of leaving blank cells.
+  const schoolIds = new Set((schools ?? []).map(school => school.id));
+  const filteredRivalries = (rivalries ?? []).filter(
+    (rivalry: Rivalry) =>
+      schoolIds.has(rivalry.team1Id) &&
+      schoolIds.has(rivalry.team2Id) &&
+      (!rivalry.team3Id || schoolIds.has(rivalry.team3Id))
+  );
 
   return (
-    <div className="p-4">
+    <div className="p-4 page-enter">
       <h1 className="text-2xl font-bold mb-6">
         <span style={{ color: MAC_GREEN }}>MAC</span> <span style={{ color: MAC_NAVY }}>Rivalries</span>
       </h1>
       
-      {filteredRivalries && filteredRivalries.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {filteredRivalries.length > 0 ? (
+        <div className="rivalries-grid">
           {filteredRivalries.map(rivalry => (
             <div key={rivalry.id} className="h-full">
               <RivalryCard rivalry={rivalry} />
@@ -46,8 +48,9 @@ const RivalriesPage = () => {
           ))}
         </div>
       ) : (
-        <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-          <p className="text-gray-500">No MAC rivalries available.</p>
+        <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 flex flex-col items-center gap-2">
+          <Trophy className="w-10 h-10 text-gray-300" />
+          <p className="text-muted-foreground">No MAC rivalries available.</p>
         </div>
       )}
     </div>

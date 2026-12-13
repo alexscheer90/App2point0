@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
+import { apiUrl } from "../lib/apiBase";
 
 /**
  * Custom hook to fetch MAC calendar data from the official MAC website
@@ -10,6 +12,8 @@ import { Game } from "@shared/schema";
  */
 export const useMacCalendar = (sportId?: string, schoolId?: string) => {
   const queryClient = useQueryClient();
+  // Bumped when the reader presses Refresh, so the server skips its cache.
+  const [refreshCount, setRefreshCount] = useState(0);
 
   // Only the school filter is sent to the server, because it is an exact id match.
   // The sport filter is applied in the components, which already know the id aliases
@@ -17,6 +21,9 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
   const queryParams = new URLSearchParams();
   if (schoolId && schoolId !== "all") {
     queryParams.append("schoolId", schoolId);
+  }
+  if (refreshCount > 0) {
+    queryParams.append("refresh", "1");
   }
   const url = `/api/import/mac-calendar${
     queryParams.toString() ? `?${queryParams.toString()}` : ""
@@ -31,7 +38,7 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
   const query = useQuery<Game[]>({
     queryKey,
     queryFn: async ({ signal }) => {
-      const response = await fetch(url, { credentials: "include", signal });
+      const response = await fetch(apiUrl(url), { credentials: "include", signal });
       if (!response.ok) {
         throw new Error(`${response.status}: ${response.statusText}`);
       }
@@ -44,6 +51,7 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
 
   // Function to manually refresh the data
   const refreshCalendar = () => {
+    setRefreshCount((count) => count + 1);
     return queryClient.invalidateQueries({ queryKey });
   };
 

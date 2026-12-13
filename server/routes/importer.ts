@@ -127,6 +127,10 @@ router.get('/standings/:sportId', async (req: Request, res: Response) => {
  * GET /api/import/baseball-standings
  */
 router.get('/baseball-standings', async (req: Request, res: Response) => {
+  // Sample rows only: keep this out of a beta or release build.
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ message: 'Not available' });
+  }
   try {
     // Let's create mock data that matches what we see in the screenshot
     const mockStandings = [
@@ -321,27 +325,50 @@ router.get('/baseball-standings', async (req: Request, res: Response) => {
  * - sportId: Filter events for a specific sport
  * - schoolId: Filter events for a specific school
  */
+// The calendar feed holds about 700 games and takes a few seconds to download
+// and parse. Keep it in memory so every visitor does not pay that cost.
+type ImportedGame = Awaited<ReturnType<typeof dataImporter.importMacCalendar>>[number];
+let calendarCache: { at: number; games: ImportedGame[] } | null = null;
+const CALENDAR_TTL_MS = 90 * 1000;
+
 router.get('/mac-calendar', async (req: Request, res: Response) => {
   try {
-    const sportId = req.query.sportId as string | undefined;
     const schoolId = req.query.schoolId as string | undefined;
-    
+    const bypassCache = req.query.refresh === '1';
+
     // Default MAC calendar URL
     const calendarUrl = "https://getsomemaction.com/services/responsive-calendar-subscription.ashx/calendar.rss?sport_id=0&school_id=0&schedule_id=0";
-    
-    console.log(`Importing MAC calendar${sportId ? ` for sport ${sportId}` : ''}${schoolId ? ` and school ${schoolId}` : ''}`);
-    
-    const result = await dataImporter.importMacCalendar(calendarUrl, sportId, schoolId);
+
+    let result: ImportedGame[];
+    if (!bypassCache && calendarCache && Date.now() - calendarCache.at < CALENDAR_TTL_MS) {
+      result = calendarCache.games;
+    } else {
+      console.log('Importing MAC calendar');
+      result = await dataImporter.importMacCalendar(calendarUrl);
+      calendarCache = { at: Date.now(), games: result };
+    }
 
     // Keep the imported games so /api/games/:gameId can serve them without looping
     // back through the server's own HTTP API.
     gameScheduleService.cacheGames(result);
 
+    // The MAC feed drops a game when the calendar day changes. Add back games we
+    // saw in the last 36 hours so the user's current day stays complete until
+    // their own clock flips over.
+    let merged = gameScheduleService.mergeWithRecent(result, 36);
+
+    // Keep the same filters the caller asked for.
+    if (schoolId) {
+      merged = merged.filter(
+        (game) => game.homeTeamId === schoolId || game.awayTeamId === schoolId,
+      );
+    }
+
     return res.json({ 
       success: true, 
-      data: result,
-      count: result.length,
-      message: `Successfully imported ${result.length} events from MAC calendar`
+      data: merged,
+      count: merged.length,
+      message: `Successfully imported ${merged.length} events from MAC calendar`
     });
   } catch (error) {
     console.error('MAC calendar import error:', error);

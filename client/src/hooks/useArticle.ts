@@ -1,0 +1,46 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiUrl } from "../lib/apiBase";
+
+/** One block of story text, as the site published it. */
+export type ArticleBlock =
+  | { type: "paragraph"; text: string }
+  | { type: "heading"; text: string }
+  | { type: "list"; items: string[] }
+  | { type: "quote"; text: string }
+  | { type: "image"; src: string; alt?: string };
+
+/** The full story, read from the site that wrote it. */
+export interface FullArticle {
+  url: string;
+  title: string;
+  siteHost: string;
+  publishedAt?: string;
+  blocks: ArticleBlock[];
+}
+
+/**
+ * The server reads the story from the school site and keeps it for a while.
+ * It answers with an error when the real text is not on the page, so the app
+ * never shows a partial story.
+ */
+export function useArticle(url: string | null) {
+  return useQuery<FullArticle>({
+    queryKey: ["news-article", url],
+    enabled: Boolean(url),
+    staleTime: 1000 * 60 * 30,
+    retry: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(apiUrl(`/api/news/article?url=${encodeURIComponent(url ?? "")}`), {
+        credentials: "include",
+        signal,
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(
+          typeof payload?.message === "string" ? payload.message : "The full story did not load.",
+        );
+      }
+      return payload as FullArticle;
+    },
+  });
+}

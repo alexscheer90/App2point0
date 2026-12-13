@@ -1,4 +1,5 @@
 import { Game, NewsItem } from '@shared/schema';
+import { wsUrl } from '../lib/apiBase';
 
 interface WebSocketCallbacks {
   onOpen?: () => void;
@@ -26,12 +27,8 @@ class WebSocketService {
 
     this.callbacks = callbacks;
 
-    // Get the correct protocol
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
-
     try {
-      this.socket = new WebSocket(wsUrl);
+      this.socket = new WebSocket(wsUrl());
 
       this.socket.onopen = () => {
         console.log('WebSocket connected');

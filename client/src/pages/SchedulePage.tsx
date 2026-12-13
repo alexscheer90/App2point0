@@ -1,3 +1,4 @@
+import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, getMonth, getYear, addMonths, subMonths, isSameDay, getDay } from "date-fns";
@@ -8,6 +9,11 @@ import { useMacSchools } from "../hooks/useSchool";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { queryClient } from "../lib/queryClient";
 import { getMacSchoolsForSport } from "../utils/macSchoolFilters";
+import { resolveTeamLogo } from "../utils/teamLogo";
+import { useFavoriteSchoolFilter } from "../hooks/useFavoriteSchool";
+import { useFavoriteSchoolId } from "../lib/favoriteSchool";
+import { useFollowing } from "../hooks/useFollowing";
+import { gameMatchesFollowing } from "../lib/sportMatch";
 import SportSelector from "../components/SportSelector";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,8 +30,34 @@ import {
 } from "@/components/ui/dialog";
 
 // MAC colors
-const MAC_NAVY = "#0B213E";
-const MAC_GREEN = "#019E4F";
+
+// Every MAC sport, listed once. The sport menu always shows this full list, so a
+// team choice never hides a sport.
+const ALL_MAC_SPORTS = [
+  { id: "baseball", name: "Baseball", gender: "mens" },
+  { id: "cross-country", name: "Cross Country", gender: "mixed" },
+  { id: "field-hockey", name: "Field Hockey", gender: "womens" },
+  { id: "football", name: "Football", gender: "mens" },
+  { id: "gymnastics", name: "Gymnastics", gender: "womens" },
+  { id: "mbball", name: "Basketball", gender: "mens" },
+  { id: "mgolf", name: "Golf - Men", gender: "mens" },
+  { id: "wgolf", name: "Golf - Women", gender: "womens" },
+  { id: "mswim", name: "Swimming & Diving - Men", gender: "mens" },
+  { id: "wswim", name: "Swimming & Diving - Women", gender: "womens" },
+  { id: "mtennis", name: "Tennis - Men", gender: "mens" },
+  { id: "wtennis", name: "Tennis - Women", gender: "womens" },
+  { id: "softball", name: "Softball", gender: "womens" },
+  { id: "track", name: "Track and Field", gender: "mixed" },
+  { id: "wbball", name: "Basketball", gender: "womens" },
+  { id: "lacrosse", name: "Lacrosse", gender: "womens" },
+  { id: "soccer", name: "Soccer", gender: "womens" },
+  { id: "volleyball", name: "Volleyball", gender: "womens" },
+  { id: "wrestling", name: "Wrestling", gender: "mens" },
+].sort((a, b) => a.name.localeCompare(b.name));
+
+// The UIC mark is the blue "UIC" letters inside a red outline.
+const UIC_LOGO =
+  "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/UIC_Flames_wordmark.svg/500px-UIC_Flames_wordmark.svg.png";
 
 // Function to get sport name and handle all variants of IDs
 const getSportName = (sportId: string): string => {
@@ -54,28 +86,27 @@ const getSportName = (sportId: string): string => {
   if (normalizedId === 'softball' || normalizedId.includes('softball')) return 'Softball';
   if (normalizedId === 'volleyball' || normalizedId.includes('volleyball')) return 'Volleyball';
   
-  // Handle lacrosse - only women's lacrosse in MAC, but the data might include "Women's" in the name
+  // Lacrosse - MAC sponsors women's lacrosse only, so no gender label
   if (normalizedId === 'wlacrosse' || normalizedId === 'w-lacrosse' || 
       (normalizedId.includes('lacrosse') && normalizedId.includes('women'))) {
-    return "Women's Lacrosse";
+    return "Lacrosse";
   }
   
-  if (normalizedId === 'lacrosse' || normalizedId.includes('lacrosse')) return "Women's Lacrosse";
+  if (normalizedId === 'lacrosse' || normalizedId.includes('lacrosse')) return "Lacrosse";
   
-  // Soccer - men's and women's versions in MAC
+  // Soccer - MAC sponsors women's soccer only, so no gender label
   if (normalizedId === 'msoccer' || normalizedId === 'm-soccer' || 
     (normalizedId.includes('soccer') && normalizedId.includes('men'))) {
-    return "Men's Soccer";
+    return "Soccer";
   }
   
   if (normalizedId === 'wsoccer' || normalizedId === 'w-soccer' || 
     (normalizedId.includes('soccer') && normalizedId.includes('women'))) {
-    return "Women's Soccer";  // Explicitly show Women's Soccer
+    return "Soccer";
   }
   
-  // Generic soccer (assumes women's in MAC context)
   if (normalizedId === 'soccer' || normalizedId.includes('soccer')) {
-    return "Women's Soccer";  // Explicitly show Women's Soccer
+    return "Soccer";
   }
   
   // Tennis with gender specificity
@@ -166,12 +197,12 @@ const getSportName = (sportId: string): string => {
   // Other sports
   if (normalizedId === 'fieldhockey' || normalizedId.includes('field-hockey')) return 'Field Hockey';
   if (normalizedId === 'wrestling' || normalizedId.includes('wrestling')) return 'Wrestling';
-  if (normalizedId === 'gymnastics' || normalizedId.includes('gymnastics')) return "Women's Gymnastics";
+  if (normalizedId === 'gymnastics' || normalizedId.includes('gymnastics')) return "Gymnastics";
   if (normalizedId === 'rowing' || normalizedId.includes('rowing')) return 'Rowing';
   
-  // Handle special case for "unknown" sportId (Women's Lacrosse in the screenshot)
+  // Handle special case for "unknown" sportId (Lacrosse in the screenshot)
   if (sportId === 'unknown') {
-    return "Women's Lacrosse"; 
+    return "Lacrosse"; 
   }
   
   // Default formatting for other sports
@@ -306,7 +337,8 @@ const getSportBadgeStyle = (sportId: string): string => {
 
 const SchedulePage = () => {
   const [selectedSport, setSelectedSport] = useState<string>("all");
-  const [selectedTeam, setSelectedTeam] = useState<string>("all");
+  // Opens on the reader's favourite school instead of "all teams".
+  const [selectedTeam, setSelectedTeam] = useFavoriteSchoolFilter();
   const [currentView, setCurrentView] = useState<"calendar" | "all">("calendar");
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
@@ -345,13 +377,20 @@ const SchedulePage = () => {
     selectedTeam !== "all" ? selectedTeam : undefined
   );
   const { data: schools } = useMacSchools();
-  const { data: favoriteSchoolData } = useQuery<{ favoriteSchool: string | null }>({
-    queryKey: ['/api/preferences/favorite-school'],
-    select: (data) => data || { favoriteSchool: null }
-  });
+  const favoriteSchoolId = useFavoriteSchoolId();
   
   // Use MAC calendar data
-  const activeGames = macCalendarGames;
+  // The following switch is shared with Scores, Standings and News, so one tap
+  // narrows every view on this page: calendar dots, day detail and all games.
+  const { filterOn, schools: followedSchools, sports: followedSports } = useFollowing();
+  const activeGames = useMemo(
+    () =>
+      macCalendarGames && filterOn
+        ? macCalendarGames.filter((game) => gameMatchesFollowing(game, followedSchools, followedSports))
+        : macCalendarGames,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [macCalendarGames, filterOn, followedSchools.join(","), followedSports.join(",")],
+  );
   
   // Group games by date and sport for the new table display
   const gamesByDateAndSport = useMemo(() => {
@@ -389,77 +428,8 @@ const SchedulePage = () => {
     return result;
   }, [activeGames]);
   
-  // Create a filtered list of MAC sports for the SportSelector based on selected school
-  const availableSports = useMemo(() => {
-    // Complete list of MAC sports (gender only specified where multiple versions exist)
-    const allMacSports = [
-      { id: "baseball", name: "Baseball", gender: "mens" },
-      { id: "cross-country", name: "Cross Country", gender: "mixed" },
-      { id: "field-hockey", name: "Field Hockey", gender: "womens" },
-      { id: "football", name: "Football", gender: "mens" },
-      { id: "gymnastics", name: "Gymnastics", gender: "womens" },
-      { id: "mbball", name: "Basketball", gender: "mens" },
-      // Consolidated sports (no gender variants)
-      { id: "golf", name: "Golf", gender: "mixed" },
-      { id: "swimming", name: "Swimming & Diving", gender: "mixed" },
-      { id: "tennis", name: "Tennis", gender: "mixed" },
-      { id: "softball", name: "Softball", gender: "womens" },
-      { id: "track", name: "Track and Field", gender: "mixed" },
-      { id: "wbball", name: "Basketball", gender: "womens" },
-      { id: "lacrosse", name: "Lacrosse", gender: "womens" },
-      { id: "soccer", name: "Soccer", gender: "womens" },
-      { id: "volleyball", name: "Volleyball", gender: "womens" },
-      { id: "wrestling", name: "Wrestling", gender: "mens" }
-    ];
-    
-    // If a team is selected, filter sports to only those that team participates in
-    if (selectedTeam !== "all" && macCalendarGames) {
-      // Find all sports for the selected team
-      const teamSportIds = new Set<string>();
-      
-      macCalendarGames.forEach(game => {
-        if ((game.homeTeamId === selectedTeam || game.awayTeamId === selectedTeam) && game.sportId) {
-          teamSportIds.add(game.sportId.toLowerCase());
-        }
-      });
-      
-      console.log(`Sports available for ${selectedTeam}:`, Array.from(teamSportIds));
-      
-      // Filter the full sports list to only include sports this team plays
-      const teamSports = allMacSports.filter(sport => {
-        // Handle special cases like 'mbball' vs 'basketball'
-        if (sport.id === 'mbball' && teamSportIds.has('basketball')) return true;
-        if (sport.id === 'wbball' && (teamSportIds.has('wbasketball') || teamSportIds.has('w-basketball'))) return true;
-        
-        return teamSportIds.has(sport.id.toLowerCase()) || 
-               Array.from(teamSportIds).some(id => id.includes(sport.id.toLowerCase()));
-      });
-      
-      // Return team-specific sports plus 'all' option
-      return teamSports.sort((a, b) => a.name.localeCompare(b.name));
-    }
-    
-    // Log available sports from calendar data for debugging
-    if (macCalendarGames) {
-      const sportIdsMap: Record<string, boolean> = {};
-      macCalendarGames.forEach(game => {
-        if (game.sportId) {
-          sportIdsMap[game.sportId] = true;
-        }
-      });
-      
-      console.log("Available sport IDs from calendar:", Object.keys(sportIdsMap));
-      console.log("Calendar data sample:", macCalendarGames.slice(0, 5).map(g => ({
-        id: g.id,
-        sportId: g.sportId,
-        homeTeam: g.homeTeamId,
-        awayTeam: g.awayTeamId,
-        time: g.scheduledTime
-      })));
-    }
-    
-    return allMacSports.sort((a, b) => a.name.localeCompare(b.name));
-  }, [macCalendarGames, selectedTeam]);
+  // The full sport list, never shortened by the team choice.
+  const availableSports = ALL_MAC_SPORTS;
   
   const handleChangeSport = (sportId: string) => {
     setSelectedSport(sportId);
@@ -587,13 +557,31 @@ const SchedulePage = () => {
     const sportFilter = selectedSport === "all" || (() => {
       // Get the actual sport ID from the game, looking for embedded info in team names
       const gameActualSportId = extractSportFromGame(game) || game.sportId;
-      // Detailed debugging info
-      const gameTeams = `${game.homeTeamName || ""} vs ${game.awayTeamName || ""}`;
-      console.log(`Filtering: Sport="${selectedSport}" vs Game="${gameActualSportId}" in ${gameTeams}`);
-      
       // Normalize both sport IDs for consistent matching
       const normalizedSelectedSport = selectedSport.toLowerCase().trim();
       const normalizedGameSport = gameActualSportId?.toLowerCase()?.trim() || '';
+      
+      // Golf, swimming and tennis are listed per gender
+      if (normalizedSelectedSport === 'mgolf') {
+        return normalizedGameSport === 'mgolf' || normalizedGameSport === 'm-golf';
+      }
+      if (normalizedSelectedSport === 'wgolf') {
+        return normalizedGameSport === 'wgolf' || normalizedGameSport === 'w-golf';
+      }
+      if (normalizedSelectedSport === 'mswim') {
+        return normalizedGameSport === 'mswim' || normalizedGameSport === 'm-swimming';
+      }
+      if (normalizedSelectedSport === 'wswim') {
+        return normalizedGameSport === 'wswim' || normalizedGameSport === 'w-swimming';
+      }
+      if (normalizedSelectedSport === 'mtennis') {
+        return normalizedGameSport === 'mtennis' || normalizedGameSport === 'm-tennis' ||
+               normalizedGameSport === 'mten';
+      }
+      if (normalizedSelectedSport === 'wtennis') {
+        return normalizedGameSport === 'wtennis' || normalizedGameSport === 'w-tennis' ||
+               normalizedGameSport === 'wten';
+      }
       
       // Special case for Tennis - consolidated version
       if (normalizedSelectedSport === 'tennis') {
@@ -747,9 +735,6 @@ const SchedulePage = () => {
     // 2. Format the date string using local timezone to ensure correct day-of-week
     const dateStr = format(gameDate, 'yyyy-MM-dd');
     
-    // Log for debugging timezone issues
-    console.log(`Game: ${game.homeTeamName} vs ${game.awayTeamName}, Date: ${dateStr}, Day: ${format(gameDate, 'EEEE')}`);
-    
     if (!gamesByDate[dateStr]) {
       gamesByDate[dateStr] = [];
     }
@@ -869,9 +854,6 @@ const SchedulePage = () => {
       awayTeamName = cleanTeamName(awayTeamName);
     }
     
-    // Log team names - for debugging MAC logo issue
-    console.log(`Game ID: ${game.id}, Home: "${homeTeamName}", Away: "${awayTeamName}"`);
-    
     // Get short names for the teams
     const homeShortName = homeTeamName.split(' ').pop() || 'UNK';
     const awayShortName = awayTeamName.split(' ').pop() || 'UNK';
@@ -911,11 +893,15 @@ const SchedulePage = () => {
       name: homeTeamName,
       shortName: isHomeTeamMacConference ? 'MAC' : homeShortName,
       mascot: '',
-      primaryColor: isHomeTeamMacConference ? '#0B213E' : '#0099D8', // MAC navy or NCAA blue
+      primaryColor: isHomeTeamMacConference ? MAC_NAVY : '#0099D8', // MAC navy or NCAA blue
       secondaryColor: '#ffffff',
-      logoUrl: isHomeTeamMacConference
-        ? '/school-logos/mac-conference.png' // Official MAC logo
-        : '/attached_assets/IMG_0788.png' // NCAA logo
+      logoUrl:
+        (isHomeTeamMacConference
+          ? '/school-logos/mac-conference.png' // Official MAC logo
+          : undefined) ??
+        resolveTeamLogo(homeTeamName) ??
+        resolveTeamLogo(game.homeTeamId) ??
+        '/ncaa-logo.png' // placeholder when the library has no crest
     };
     
     const defaultAwayTeam = awayTeam || {
@@ -923,11 +909,15 @@ const SchedulePage = () => {
       name: awayTeamName,
       shortName: isAwayTeamMacConference ? 'MAC' : awayShortName,
       mascot: '',
-      primaryColor: isAwayTeamMacConference ? '#0B213E' : '#0099D8', // MAC navy or NCAA blue
+      primaryColor: isAwayTeamMacConference ? MAC_NAVY : '#0099D8', // MAC navy or NCAA blue
       secondaryColor: '#ffffff',
-      logoUrl: isAwayTeamMacConference
-        ? '/school-logos/mac-conference.png' // Official MAC logo
-        : '/attached_assets/IMG_0788.png' // NCAA logo
+      logoUrl:
+        (isAwayTeamMacConference
+          ? '/school-logos/mac-conference.png' // Official MAC logo
+          : undefined) ??
+        resolveTeamLogo(awayTeamName) ??
+        resolveTeamLogo(game.awayTeamId) ??
+        '/ncaa-logo.png' // placeholder when the library has no crest
     };
 
     // Check for school-specific logos in our library (both MAC and non-MAC)
@@ -945,7 +935,7 @@ const SchedulePage = () => {
       'toledo': '/school-logos/toledo.png',
       'westernmichigan': '/school-logos/westernmichigan.png',
       'massachusetts': '/school-logos/massachusetts.png',
-      'sacramentostate': '/school-logos/sacramentostate.png',
+      'sacramentostate': '/school-logos/sacramentostate.webp',
       
       // Big Ten
       'illinois': '/school-logos/non-mac/illinois.png',
@@ -1542,7 +1532,8 @@ const SchedulePage = () => {
         defaultHomeTeam.name?.includes('Illinois Chicago') || 
         defaultHomeTeam.name?.includes('UIC Flames') || 
         defaultHomeTeam.id?.includes('uic')) {
-      defaultHomeTeam.logoUrl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/UIC_Flames_wordmark.svg/512px-UIC_Flames_wordmark.svg.png';
+      defaultHomeTeam.logoUrl = UIC_LOGO;
+
     }
     
     if (defaultAwayTeam.name?.includes('UIC') || 
@@ -1550,7 +1541,8 @@ const SchedulePage = () => {
         defaultAwayTeam.name?.includes('Illinois Chicago') || 
         defaultAwayTeam.name?.includes('UIC Flames') || 
         defaultAwayTeam.id?.includes('uic')) {
-      defaultAwayTeam.logoUrl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/UIC_Flames_wordmark.svg/512px-UIC_Flames_wordmark.svg.png';
+      defaultAwayTeam.logoUrl = UIC_LOGO;
+
     }
     
     // Special handling for Robert Morris (RMU) logo
@@ -1735,9 +1727,9 @@ const SchedulePage = () => {
     // Show FINAL/VS from the game's own status rather than the clock: the two can
     // disagree for a game that is in progress or has been rescheduled.
     const isFinal = game.status === "final";
-    const isFavoriteTeamGame = favoriteSchoolData?.favoriteSchool && 
-      (game.homeTeamId === favoriteSchoolData.favoriteSchool || 
-       game.awayTeamId === favoriteSchoolData.favoriteSchool);
+    const isFavoriteTeamGame = favoriteSchoolId &&
+      (game.homeTeamId === favoriteSchoolId ||
+       game.awayTeamId === favoriteSchoolId);
     
     return (
       <div 
@@ -1746,8 +1738,8 @@ const SchedulePage = () => {
       >
         <div className="flex justify-between items-center mb-2">
           <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 mr-1 text-gray-500" />
-            <span className="text-sm text-gray-600">
+            <Clock className="h-4 w-4 mr-1 text-muted-foreground" />
+            <span className="text-sm text-muted-foreground">
               {format(gameDate, 'h:mm a')}
             </span>
             
@@ -1761,8 +1753,8 @@ const SchedulePage = () => {
           
           {game.location && (
             <div className="flex items-center">
-              <MapPin className="h-4 w-4 mr-1 text-gray-500" />
-              <span className="text-sm text-gray-600 truncate max-w-[150px]">
+              <MapPin className="h-4 w-4 mr-1 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground truncate max-w-[150px]">
                 {game.location}
               </span>
             </div>
@@ -1801,7 +1793,7 @@ const SchedulePage = () => {
             </div>
           </div>
           
-          <div className="text-xs text-gray-500 font-medium">
+          <div className="text-xs text-muted-foreground font-medium">
             {isFinal ? 'FINAL' : 'VS'}
           </div>
           
@@ -1861,7 +1853,7 @@ const SchedulePage = () => {
                     <Calendar className="h-4 w-4 mr-2" />
                     Download .ics File
                   </Button>
-                  <p className="text-xs text-gray-500 mt-2">
+                  <p className="text-xs text-muted-foreground mt-2">
                     The .ics file works with most calendar apps including Google Calendar, Apple Calendar, and Outlook.
                   </p>
                 </div>
@@ -1908,11 +1900,6 @@ const SchedulePage = () => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Teams</SelectItem>
-            {favoriteSchoolData?.favoriteSchool && (
-              <SelectItem value={favoriteSchoolData.favoriteSchool}>
-                My Team
-              </SelectItem>
-            )}
             {getMacSchoolsForSport(selectedSport).map((school) => (
               <SelectItem key={school.id} value={school.id}>
                 {school.name}
@@ -1982,14 +1969,7 @@ const SchedulePage = () => {
               ))}
             </div>
             
-            {/* Day of week headers */}
-            <div className="grid grid-cols-7 gap-1 mb-1">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(dayName => (
-                <div key={dayName} className="text-center text-xs font-medium text-gray-500">
-                  {dayName}
-                </div>
-              ))}
-            </div>
+
             
             <div className="grid grid-cols-7 gap-1">
               {/* Add empty cells for days before the first of the month */}
@@ -2007,9 +1987,9 @@ const SchedulePage = () => {
                 const gamesOnThisDay = gamesByDate[dayStr] || [];
                 
                 // Determine if there are games from the favorite team today
-                const hasFavoriteTeamGames = favoriteSchoolData?.favoriteSchool && gamesOnThisDay.some(
-                  game => game.homeTeamId === favoriteSchoolData.favoriteSchool || 
-                          game.awayTeamId === favoriteSchoolData.favoriteSchool
+                const hasFavoriteTeamGames = favoriteSchoolId && gamesOnThisDay.some(
+                  game => game.homeTeamId === favoriteSchoolId ||
+                          game.awayTeamId === favoriteSchoolId
                 );
                 
                 // Check if this day is currently selected
@@ -2077,9 +2057,9 @@ const SchedulePage = () => {
                     }}
                     className={`
                       min-h-[90px] p-1 border rounded relative cursor-pointer transition-all
-                      ${gamesOnThisDay.length ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white'} 
-                      ${hasFavoriteTeamGames ? 'border-green-500' : 'border-gray-200'}
-                      ${isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''}
+                      ${gamesOnThisDay.length ? 'bg-macgreen/5 hover:bg-macgreen/10' : 'bg-white'}
+                      ${hasFavoriteTeamGames ? 'border-macgreen' : 'border-border'}
+                      ${isSelected ? 'ring-2 ring-macgreen shadow-md' : ''}
                     `}
                   >
                     <div className="text-right text-sm p-1">
@@ -2093,17 +2073,15 @@ const SchedulePage = () => {
                           {gamesOnThisDay.length <= 3 ? (
                             // Show individual mini-indicators for each game
                             gamesOnThisDay.map(game => {
-                              const sportColor = getSportBadgeStyle(game.sportId || "");
-                              const isFavTeamGame = favoriteSchoolData?.favoriteSchool && 
-                                (game.homeTeamId === favoriteSchoolData.favoriteSchool || 
-                                game.awayTeamId === favoriteSchoolData.favoriteSchool);
+                              const isFavTeamGame = favoriteSchoolId &&
+                                (game.homeTeamId === favoriteSchoolId ||
+                                game.awayTeamId === favoriteSchoolId);
                               
                               return (
                                 <div 
                                   key={game.id} 
                                   className={`
-                                    text-xs px-1 truncate rounded-sm
-                                    ${sportColor}
+                                    text-xs px-1 truncate rounded-sm text-macnavy
                                     ${isFavTeamGame ? 'font-bold' : ''}
                                   `}
                                   title={`${game.awayTeamName || game.awayTeamId} vs ${game.homeTeamName || game.homeTeamId}`}
@@ -2114,7 +2092,7 @@ const SchedulePage = () => {
                             })
                           ) : (
                             // Show count of games when there are many
-                            <div className="text-xs font-semibold text-blue-600">
+                            <div className="text-xs font-semibold text-macgreenDark">
                               {gamesOnThisDay.length} games
                             </div>
                           )}
@@ -2145,7 +2123,7 @@ const SchedulePage = () => {
                   <h3 className="text-base font-medium text-gray-800">
                     Games on {format(selectedDay, 'EEEE, MMMM d, yyyy')}
                     {(selectedTeam !== "all" || selectedSport !== "all") && (
-                      <span className="ml-2 text-sm text-gray-600">
+                      <span className="ml-2 text-sm text-muted-foreground">
                         (Filtered by current selections)
                       </span>
                     )}
@@ -2235,10 +2213,10 @@ const SchedulePage = () => {
                         <table className="min-w-full border-collapse">
                           <thead className="bg-gray-100">
                             <tr>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Away</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Home</th>
-                              <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                              <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-1/3">Away</th>
+                              <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-1/3">Home</th>
+                              <th className="px-3 py-2 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">Time</th>
+                              <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Location</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -2298,7 +2276,7 @@ const SchedulePage = () => {
             ) : (
               selectedDay ? (
                 <div className="text-center py-8 mt-4 bg-gray-50 rounded-lg">
-                  <p className="text-gray-500">No games found for {format(selectedDay, 'MMMM d, yyyy')}.</p>
+                  <p className="text-muted-foreground">No games found for {format(selectedDay, 'MMMM d, yyyy')}.</p>
                   <p className="text-sm text-gray-400 mt-2">
                     Try selecting a different day.
                   </p>
@@ -2314,10 +2292,10 @@ const SchedulePage = () => {
               .sort((a, b) => parseISO(a).getTime() - parseISO(b).getTime())
               .map(dateStr => (
                 <div key={dateStr} className="mb-6">
-                  <h3 className="text-sm font-medium text-gray-500 mb-2">
+                  <h3 className="text-sm font-medium text-muted-foreground mb-2">
                     {format(parseISO(dateStr), 'EEEE, MMMM d, yyyy')}
                     {(selectedTeam !== "all" || selectedSport !== "all") && (
-                      <span className="ml-2 text-xs text-gray-600">
+                      <span className="ml-2 text-xs text-muted-foreground">
                         (Filtered view)
                       </span>
                     )}
@@ -2408,10 +2386,10 @@ const SchedulePage = () => {
                             <table className="min-w-full border-collapse">
                               <thead className="bg-gray-100">
                                 <tr>
-                                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Away</th>
-                                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Home</th>
-                                  <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
-                                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                                  <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-1/3">Away</th>
+                                  <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-1/3">Home</th>
+                                  <th className="px-3 py-2 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">Time</th>
+                                  <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Location</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -2472,7 +2450,7 @@ const SchedulePage = () => {
               ))
           ) : (
             <div className="text-center py-12 bg-gray-50 rounded-lg">
-              <p className="text-gray-500">No games found for the selected filters.</p>
+              <p className="text-muted-foreground">No games found for the selected filters.</p>
               <p className="text-sm text-gray-400 mt-2">
                 Try selecting a different sport or team.
               </p>

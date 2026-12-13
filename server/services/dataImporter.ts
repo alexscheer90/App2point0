@@ -6,6 +6,17 @@ import { JSDOM } from 'jsdom';
 import RssParser from 'rss-parser';
 
 /**
+ * A broadcast link that the MAC calendar writes in the game description, for
+ * example "Streaming Video: https://www.espn.com/watch/player/_/id/123".
+ * The feed has no separate field for these, so they are read from the text.
+ */
+function descriptionLink(description: string, label: string): string {
+  if (!description) return '';
+  const match = description.match(new RegExp(`${label}\\s*:\\s*(https?:\\/\\/[^\\s<>]+)`, 'i'));
+  return match ? match[1].trim() : '';
+}
+
+/**
  * Data Importer Service
  * 
  * Provides functionality similar to Google Sheets/Excel's data import capabilities
@@ -25,7 +36,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0',
           'Accept': 'application/xml, text/xml, */*'
-        }
+        },
+        timeout: 20000
       });
       
       const xmlData = response.data;
@@ -108,7 +120,8 @@ export class DataImporter {
       const response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
-        }
+        },
+        timeout: 20000
       });
       
       const $ = cheerio.load(response.data);
@@ -376,7 +389,8 @@ export class DataImporter {
       const response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
-        }
+        },
+        timeout: 20000
       });
       
       const $ = cheerio.load(response.data);
@@ -540,7 +554,8 @@ export class DataImporter {
       const response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
-        }
+        },
+        timeout: 20000
       });
       
       const $ = cheerio.load(response.data);
@@ -663,7 +678,8 @@ export class DataImporter {
       const response = await axios.get(urlObj.toString(), {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
-        }
+        },
+        timeout: 20000
       });
       
       const parser = new (RssParser as any)({
@@ -850,11 +866,13 @@ export class DataImporter {
             gameDate = new Date(`${startTime}T12:00:00Z`);
           }
           
-          // Check for live stats URL
-          let liveStatsUrl = '';
-          if (item.links && item.links.s_livestats) {
-            liveStatsUrl = item.links.s_livestats;
-          }
+          // The feed nests the live stats link under <s:links> and the parser keeps
+          // the namespace in the key. A single value arrives inside an array.
+          const rawLiveStats =
+            item.links?.['s:livestats'] ?? item.links?.s_livestats ?? item.liveStatsUrl;
+          const liveStatsUrl = String(
+            Array.isArray(rawLiveStats) ? rawLiveStats[0] ?? '' : rawLiveStats ?? '',
+          );
           
           // Determine game status based on date
           const now = new Date();
@@ -865,6 +883,11 @@ export class DataImporter {
           // Try to extract scores from the description for final games.
           // Leave them unset rather than inventing 0-0 for every game.
           const description = item.description || '';
+          // The feed writes the game text in <description>, which the parser puts
+          // in `content`. Some games list a watch and a listen link there.
+          const gameText = String(item.content || item.contentSnippet || item.description || '');
+          const audioUrl = descriptionLink(gameText, 'Streaming Audio');
+          const videoUrl = descriptionLink(gameText, 'Streaming Video');
           let homeTeamScore: number | undefined;
           let awayTeamScore: number | undefined;
           let boxScoreUrl = '';
@@ -923,9 +946,13 @@ export class DataImporter {
             location: item.evLocation || '',
             startTime: gameDate.toISOString(),
             scheduledTime: gameDate.toISOString(),
+            // Only real values, so the details page can tell an empty link from
+            // a working one.
             links: {
-              s_livestats: liveStatsUrl,
-              s_boxscore: boxScoreUrl
+              ...(liveStatsUrl ? { s_livestats: liveStatsUrl } : {}),
+              ...(audioUrl ? { s_audio: audioUrl } : {}),
+              ...(videoUrl ? { s_video: videoUrl } : {}),
+              ...(boxScoreUrl ? { s_boxscore: boxScoreUrl } : {}),
             },
             isRivalry: false // Would need additional logic to determine this
           });
@@ -994,6 +1021,10 @@ export class DataImporter {
       'massachusetts': 'massachusetts',
       'umass': 'massachusetts',
       'minutemen': 'massachusetts',
+      'drake': 'drake',
+      'omaha': 'omaha',
+      'nebraska omaha': 'omaha',
+      'temple': 'temple',
       'george mason': 'georgemason',
       'patriots': 'georgemason',
       'cleveland state': 'clevelandstate',

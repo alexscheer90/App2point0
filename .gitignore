@@ -5,3 +5,6 @@ server/public
 vite.config.ts.*
 *.tar.gz
 scripts/*.log
+
+# Sidearm fetch cache used by scripts/fetch-rivalry-history.mjs
+scripts/.rivalry-cache/

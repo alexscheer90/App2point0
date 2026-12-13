@@ -348,6 +348,66 @@ const backupStandings: Record<string, StandingsEntry[]> = {
   'football': footballStandings,
 };
 
+// Sports whose MAC page has a standings table. Golf, cross country, track and
+// rowing are championship-only, so the MAC site has no table for them.
+const STANDINGS_SPORTS = [
+  'baseball', 'mbball', 'wbball', 'fhockey', 'football', 'gym', 'wlax',
+  'wsoc', 'softball', 'wswim', 'mten', 'wten', 'wvball', 'wrestling',
+];
+
+const MAC_STANDINGS_PATH: Record<string, string> = {
+  golf: 'mgolf',
+  swimming: 'mswim',
+};
+
+// The standings table changes slowly. One copy serves every page for 5 minutes.
+let allStandingsCache: { at: number; data: Record<string, StandingsEntry[]> } | null = null;
+let standingsRefresh: Promise<void> | null = null;
+const ALL_STANDINGS_TTL_MS = 5 * 60 * 1000;
+
+async function loadAllStandings(): Promise<void> {
+  const pairs = await Promise.all(
+    STANDINGS_SPORTS.map(async (sportId) => {
+      const path = MAC_STANDINGS_PATH[sportId] ?? sportId;
+      const entries = await googleSheetsService.fetchStandings(path);
+      return [sportId, entries] as const;
+    }),
+  );
+  allStandingsCache = { at: Date.now(), data: Object.fromEntries(pairs) };
+}
+
+/** Fill the cache on server start, so the first visitor does not wait. */
+export async function warmStandingsCache(): Promise<void> {
+  if (standingsRefresh) return standingsRefresh;
+  standingsRefresh = loadAllStandings()
+    .catch((error) => console.error('Could not warm the standings cache:', error))
+    .finally(() => {
+      standingsRefresh = null;
+    });
+  return standingsRefresh;
+}
+
+/**
+ * Every standings table in one response, so the standings page makes one
+ * request instead of one per sport.
+ * GET /api/sheets/standings
+ */
+router.get('/standings', async (_req: Request, res: Response) => {
+  try {
+    if (!allStandingsCache) {
+      await warmStandingsCache();
+    } else if (Date.now() - allStandingsCache.at > ALL_STANDINGS_TTL_MS) {
+      // Serve the copy we have and refresh it in the background.
+      void warmStandingsCache();
+    }
+
+    return res.json({ success: true, data: allStandingsCache?.data ?? {} });
+  } catch (error) {
+    console.error('Error fetching all standings:', error);
+    return res.status(500).json({ message: 'Failed to fetch standings' });
+  }
+});
+
 /**
  * Get standings for a specific sport from MAC website
  * GET /api/sheets/standings/:sportId
@@ -359,20 +419,18 @@ router.get('/standings/:sportId', async (req: Request, res: Response) => {
     console.log(`Fetching ${sportId} standings from MAC website`);
     
     // Map sport IDs to the correct paths on the MAC website
-    let macSportId = sportId;
-    if (sportId === 'mbball') {
-      // For men's basketball, try the direct ID
-      macSportId = 'mbball';
-    } else if (sportId === 'wbball') {
-      // For women's basketball, try the direct ID
-      macSportId = 'wbball';
-    }
+    const macPathMap: Record<string, string> = {
+      golf: 'mgolf',
+      swimming: 'mswim',
+    };
+    const macSportId = macPathMap[sportId] || sportId;
     
     // First try to get data from the MAC website
     let standings = await googleSheetsService.fetchStandings(macSportId);
     
-    // If we got no data, use our backup data
-    if (standings.length === 0 && backupStandings[sportId]) {
+    // The sample rows below exist only for local work. A beta or release build
+    // must show the live table or nothing, never invented standings.
+    if (process.env.NODE_ENV !== 'production' && standings.length === 0 && backupStandings[sportId]) {
       console.log(`No data returned from MAC website. Using backup data for ${sportId}`);
       standings = backupStandings[sportId];
     }
@@ -386,9 +444,9 @@ router.get('/standings/:sportId', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error fetching standings from MAC website:', error);
     
-    // On error, check if we have backup data for this sport
+    // On error, check if we have backup data for this sport (local work only)
     const sportId = req.params.sportId;
-    if (backupStandings[sportId]) {
+    if (process.env.NODE_ENV !== 'production' && backupStandings[sportId]) {
       console.log(`Error with MAC website. Using backup data for ${sportId}`);
       
       return res.json({

@@ -1,0 +1,328 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import { ChevronRight, Trophy } from "lucide-react";
+import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import {
+  CHAMPIONSHIP_ENTRIES,
+  TITLE_TYPE_LABELS,
+  TRACKER_SEASON,
+  TRACKER_UPDATED,
+} from "../data/championshipTracker";
+import type { ChampionshipEntry, TitleType } from "../data/championshipTracker";
+
+type ViewMode = "school" | "sport";
+
+interface SchoolGroup {
+  school: string;
+  entries: ChampionshipEntry[];
+  total: number;
+  regularSeason: number;
+  postseason: number;
+  tournament: number;
+}
+
+interface SportGroup {
+  sport: string;
+  entries: ChampionshipEntry[];
+}
+
+const TITLE_BADGE_STYLES: Record<TitleType, string> = {
+  regular_season: "bg-emerald-50 text-emerald-700",
+  tournament: "bg-blue-50 text-blue-700",
+  meet: "bg-gray-100 text-gray-600",
+  championship_game: "bg-amber-50 text-amber-800",
+};
+
+function formatDate(iso: string) {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function titleCount(count: number) {
+  return `${count} ${count === 1 ? "title" : "titles"}`;
+}
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <div>
+      <p className="text-xl font-bold leading-none" style={{ color: MAC_NAVY }}>
+        {value}
+      </p>
+      <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+        {label}
+      </p>
+    </div>
+  );
+}
+
+function TitleBadge({ type }: { type: TitleType }) {
+  return (
+    <span
+      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${TITLE_BADGE_STYLES[type]}`}
+    >
+      {TITLE_TYPE_LABELS[type]}
+    </span>
+  );
+}
+
+function SourceLink({ entry }: { entry: ChampionshipEntry }) {
+  return (
+    <Link
+      href={`/news/article?url=${encodeURIComponent(entry.sourceUrl)}&from=championships`}
+      aria-label={`Read the source for ${entry.school} ${entry.sport} ${TITLE_TYPE_LABELS[entry.titleType]}`}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 hover:text-gray-700"
+    >
+      Read source
+      <ChevronRight className="h-3 w-3" />
+    </Link>
+  );
+}
+
+function EntryDetails({
+  entry,
+  showSchool = false,
+}: {
+  entry: ChampionshipEntry;
+  showSchool?: boolean;
+}) {
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium" style={{ color: MAC_NAVY }}>
+            {showSchool ? entry.school : entry.sport}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {formatDate(entry.date)}
+          </p>
+          {entry.result && (
+            <p className="text-xs text-gray-600">{entry.result}</p>
+          )}
+          {entry.note && (
+            <p className="mt-0.5 text-xs text-gray-500">{entry.note}</p>
+          )}
+        </div>
+        <TitleBadge type={entry.titleType} />
+      </div>
+      <div className="mt-2 flex justify-end">
+        <SourceLink entry={entry} />
+      </div>
+    </div>
+  );
+}
+
+export default function ChampionshipTrackerPage() {
+  const [view, setView] = useState<ViewMode>("school");
+
+  const seasonEntries = CHAMPIONSHIP_ENTRIES.filter(
+    (entry) => entry.season === TRACKER_SEASON,
+  );
+
+  const summary = {
+    total: seasonEntries.length,
+    regularSeason: seasonEntries.filter(
+      (entry) => entry.titleType === "regular_season",
+    ).length,
+    postseason: seasonEntries.filter(
+      (entry) => entry.titleType !== "regular_season",
+    ).length,
+    tournament: seasonEntries.filter(
+      (entry) => entry.titleType === "tournament",
+    ).length,
+  };
+
+  const schoolGroups: SchoolGroup[] = Array.from(
+    new Set(seasonEntries.map((entry) => entry.school)),
+  )
+    .map((school) => {
+      const entries = seasonEntries
+        .filter((entry) => entry.school === school)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return {
+        school,
+        entries,
+        total: entries.length,
+        regularSeason: entries.filter(
+          (entry) => entry.titleType === "regular_season",
+        ).length,
+        postseason: entries.filter(
+          (entry) => entry.titleType !== "regular_season",
+        ).length,
+        tournament: entries.filter(
+          (entry) => entry.titleType === "tournament",
+        ).length,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.school.localeCompare(b.school));
+
+  const sportGroups: SportGroup[] = Array.from(
+    new Set(seasonEntries.map((entry) => entry.sport)),
+  )
+    .sort((a, b) => a.localeCompare(b))
+    .map((sport) => ({
+      sport,
+      entries: seasonEntries
+        .filter((entry) => entry.sport === sport)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    }));
+
+  return (
+    <div className="p-4">
+      <h1 className="mb-1 text-2xl font-bold">
+        <span style={{ color: MAC_GREEN }}>Championship</span>{" "}
+        <span style={{ color: MAC_NAVY }}>Tracker</span>
+      </h1>
+      <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
+        {TRACKER_SEASON} season. Fall titles are final. Winter and spring
+        titles will be added when decided.
+      </p>
+
+      <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
+        <div className="mb-2 flex items-center gap-1.5">
+          <Trophy className="h-3.5 w-3.5" style={{ color: MAC_GREEN }} />
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+            {TRACKER_SEASON} team titles
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-2 text-center">
+          <Stat value={summary.total} label="Total" />
+          <Stat value={summary.regularSeason} label="Regular" />
+          <Stat value={summary.postseason} label="Postseason" />
+          <Stat value={summary.tournament} label="Tournament" />
+        </div>
+        <p className="mt-2 text-center text-[10px] leading-snug text-muted-foreground">
+          Tournament titles are part of postseason titles.
+        </p>
+      </div>
+
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+        {(
+          [
+            { value: "school", label: "By school" },
+            { value: "sport", label: "By sport" },
+          ] as const
+        ).map((option) => {
+          const active = view === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setView(option.value)}
+              aria-pressed={active}
+              className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+                active ? "bg-white shadow-sm" : "text-gray-500"
+              }`}
+              style={active ? { color: MAC_NAVY } : undefined}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {view === "school" ? (
+        <div className="space-y-3">
+          {schoolGroups.map((group) => (
+            <section
+              key={group.school}
+              className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
+            >
+              <div className="border-b border-gray-100 p-3.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2
+                    className="text-base font-semibold"
+                    style={{ color: MAC_NAVY }}
+                  >
+                    {group.school}
+                  </h2>
+                  <span
+                    className="shrink-0 text-sm font-bold"
+                    style={{ color: MAC_GREEN }}
+                  >
+                    {titleCount(group.total)}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  <strong style={{ color: MAC_NAVY }}>
+                    {group.regularSeason}
+                  </strong>{" "}
+                  regular season{" · "}
+                  <strong style={{ color: MAC_NAVY }}>
+                    {group.postseason}
+                  </strong>{" "}
+                  postseason{" · "}
+                  <strong style={{ color: MAC_NAVY }}>
+                    {group.tournament}
+                  </strong>{" "}
+                  tournament
+                </p>
+              </div>
+              <ul className="divide-y divide-gray-100">
+                {group.entries.map((entry) => (
+                  <li
+                    key={`${entry.sport}-${entry.titleType}-${entry.date}`}
+                    className="p-3.5"
+                  >
+                    <EntryDetails entry={entry} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {sportGroups.map((group) => (
+            <section
+              key={group.sport}
+              className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
+            >
+              <div className="flex items-baseline justify-between gap-2 border-b border-gray-100 p-3.5">
+                <h2
+                  className="text-base font-semibold"
+                  style={{ color: MAC_NAVY }}
+                >
+                  {group.sport}
+                </h2>
+                <span
+                  className="shrink-0 text-sm font-bold"
+                  style={{ color: MAC_GREEN }}
+                >
+                  {titleCount(group.entries.length)}
+                </span>
+              </div>
+              <ul className="divide-y divide-gray-100">
+                {group.entries.map((entry) => (
+                  <li
+                    key={`${entry.school}-${entry.titleType}-${entry.date}`}
+                    className="p-3.5"
+                  >
+                    <EntryDetails entry={entry} showSchool />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-5 space-y-2">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Team titles only. Individual titles and player awards are not
+          included.
+        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Football: the MAC championship game decides the conference title. No
+          separate official regular-season title is listed.
+        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Last updated {TRACKER_UPDATED}. Fall titles only. Every entry links to
+          its source.
+        </p>
+      </div>
+    </div>
+  );
+}
