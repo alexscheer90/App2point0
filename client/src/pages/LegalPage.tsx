@@ -1,5 +1,4 @@
-import { Link } from "wouter";
-import { ChevronLeft } from "lucide-react";
+import BackLink from "../components/BackLink";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
@@ -20,10 +19,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const LegalPage = () => {
   return (
     <div className="p-4">
-      <Link href="/settings" className="flex items-center text-macgreenDark mb-4">
-        <ChevronLeft className="h-4 w-4 mr-1" />
-        Back
-      </Link>
+      <BackLink />
 
       <Card className="mb-4">
         <CardHeader className="pb-2">
@@ -84,10 +80,17 @@ const LegalPage = () => {
 
           <Section title="4. Content from other sources">
             <p>
-              Scores, schedules, team pages, images and stories come from the
-              conference and school websites. Those pages are public, and the app
-              links to the source for each item. When you follow a link, the
-              publisher's own privacy policy applies to what happens there.
+              Scores, schedules, standings, statistics, team pages, images and
+              stories come from public sources. These include ESPN, the NCAA
+              scoreboard, and the Mid-American Conference and member-school
+              websites. Some sports may also use other public sources, such as
+              FloWrestling, TFRRS and Swimcloud.
+            </p>
+            <p>
+              These sources and their marks belong to their owners. The pages
+              are public, and the app links to the source for an item when a link
+              is available. When you follow a link, the publisher's own privacy
+              policy applies to what happens there.
             </p>
             <p>
               Highlight videos play through the YouTube embedded player. The

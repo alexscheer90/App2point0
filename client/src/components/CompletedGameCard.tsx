@@ -4,7 +4,7 @@ import { findSchoolByName } from "../utils/findSchoolByName";
 import { MAC_NAVY } from "../theme/brand";
 import { Badge } from "./ui/badge";
 import { format } from "date-fns";
-import { CalendarIcon, ChevronRight, Clock, Trophy, Headphones, Tv2 } from "lucide-react";
+import { CalendarIcon, ChevronRight, Clock, Headphones, Tv2 } from "lucide-react";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 
 // Type definition for team information
@@ -148,18 +148,6 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
     gradientStyle = {
       background: `linear-gradient(125deg, ${homePrimaryColor} 0%, ${awayPrimaryColor} 100%)`,
     };
-  }
-  
-  // Determine badge color based on data source
-  let sourceColor = "bg-blue-500"; // Default blue badge for normal data
-  let sourceLabel = "Smart Data Sourcing";
-  
-  if (game.dataSource === "sidearm") {
-    sourceColor = "bg-green-500";
-    sourceLabel = "Official School Stats";
-  } else if (game.dataSource === "espn") {
-    sourceColor = "bg-purple-500";
-    sourceLabel = "ESPN Data";
   }
   
   // Format date safely
@@ -439,6 +427,34 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
   
   const sportName = getSportDisplayName();
   const sportStyle = getSportBadgeStyle();
+
+  // Short sport tags for the compact card badge. The full name stays in the
+  // tooltip and the screen-reader label.
+  const getSportAbbreviation = (): string => {
+    const normalizedName = sportName.toLowerCase();
+
+    if (normalizedName.includes("basketball")) {
+      if (normalizedName.includes("women")) return "WBB";
+      if (normalizedName.includes("men")) return "MBB";
+      return "BB";
+    }
+    if (normalizedName.includes("football")) return "FB";
+    if (normalizedName.includes("baseball")) return "BASE";
+    if (normalizedName.includes("softball")) return "SB";
+    if (normalizedName.includes("volleyball")) return "VB";
+    if (normalizedName.includes("field hockey")) return "FH";
+    if (normalizedName.includes("wrestling")) return "WREST";
+    if (normalizedName.includes("swimming")) return "SWIM";
+    if (normalizedName.includes("cross country")) return "XC";
+    if (normalizedName.includes("track")) return "TF";
+    if (normalizedName.includes("lacrosse")) return "LAX";
+    if (normalizedName.includes("gymnastics")) return "GYM";
+    if (normalizedName.includes("soccer")) return "SOC";
+    if (normalizedName.includes("golf")) return "GOLF";
+    if (normalizedName.includes("tennis")) return "TEN";
+    return sportName.toUpperCase();
+  };
+  const sportAbbreviation = getSportAbbreviation();
   
   return (
     <Link href={`/games/${game.id}`}>
@@ -458,19 +474,6 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
           </div>
         )}
         
-        {/* Data source badge - moved to bottom left */}
-        <div className="absolute bottom-0 left-0 z-10 px-2 py-1 text-xs font-medium text-white rounded-tr-md"
-             style={{ backgroundColor: sourceColor.replace('bg-', '') }}>
-          {sourceLabel}
-        </div>
-        
-        {/* Sport badge - positioned in top right */}
-        <div className="absolute top-2 right-2 z-20 flex items-center max-w-[60%] px-2 py-1 rounded-full shadow-sm"
-             style={{ backgroundColor: sportStyle.backgroundColor, color: sportStyle.textColor }}>
-          <Trophy size={12} className="mr-1 shrink-0" />
-          <span className="text-xs font-medium truncate">{sportName}</span>
-        </div>
-            
         {/* Content container */}
         <div className="relative z-10 flex flex-col h-full p-3">
           {/* Game header */}
@@ -490,6 +493,17 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
                 <span className="text-xs">{formattedTime}</span>
               </div>
             )}
+
+            {/* The sport tag sits in the header flow, so it cannot cover the
+                date or time when the row is tight. */}
+            <span
+              className="ml-auto inline-flex shrink-0 items-center rounded-full px-2 py-1 text-[11px] font-semibold tracking-wide shadow-sm"
+              style={{ backgroundColor: sportStyle.backgroundColor, color: sportStyle.textColor }}
+              title={sportName}
+              aria-label={`Sport: ${sportName}`}
+            >
+              {sportAbbreviation}
+            </span>
           </div>
           
           {/* Team display */}
@@ -547,9 +561,10 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
             </div>
           </div>
           
-          {/* View details chevron */}
-          <div className="flex justify-end mt-2">
-            <ChevronRight className="text-white/70" />
+          {/* Opens the full game screen. */}
+          <div className="mt-2 flex items-center justify-end gap-1 text-xs font-medium text-white/90">
+            <span>Game Details</span>
+            <ChevronRight size={16} className="text-white/70" aria-hidden="true" />
           </div>
         </div>
       </div>

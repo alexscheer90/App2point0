@@ -140,6 +140,8 @@ export interface ScoreGame {
   awayTeamId: string;
   homeTeamName: string;
   awayTeamName: string;
+  homeTeamSchoolName?: string;
+  awayTeamSchoolName?: string;
   homeTeamLogo?: string;
   awayTeamLogo?: string;
   homeTeamScore: number | null;
@@ -151,6 +153,7 @@ export interface ScoreGame {
   period?: number;
   periodDetail?: string;
   situation?: string;
+  possession?: "home" | "away" | null;
   venue?: string;
   location?: string;
   dataSource: "espn" | "ncaa";
@@ -208,6 +211,26 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
 
   const startTime = event.date ? new Date(event.date).toISOString() : new Date().toISOString();
 
+  // ESPN's football scoreboard names the team with the ball by team id during
+  // live play, and leaves the field out between drives. Keep the side in this
+  // game's own home/away order; never guess it from the last play.
+  let possession: "home" | "away" | null = null;
+  if (status === "live" && sportId.toLowerCase().includes("football")) {
+    const situationPossession =
+      competition?.situation?.possession != null ? String(competition.situation.possession) : "";
+    const homeEspnId = home.team?.id != null ? String(home.team.id) : "";
+    const awayEspnId = away.team?.id != null ? String(away.team.id) : "";
+    if (situationPossession && homeEspnId && situationPossession === homeEspnId) {
+      possession = "home";
+    } else if (situationPossession && awayEspnId && situationPossession === awayEspnId) {
+      possession = "away";
+    } else if (home.possession === true && away.possession !== true) {
+      possession = "home";
+    } else if (away.possession === true && home.possession !== true) {
+      possession = "away";
+    }
+  }
+
   return {
     id: `espn-${event.id}`,
     sportId,
@@ -215,6 +238,9 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
     awayTeamId: awayId || awayName.toLowerCase().replace(/\s+/g, ""),
     homeTeamName: homeName,
     awayTeamName: awayName,
+    // ESPN calls this field "location": the school name without its mascot.
+    homeTeamSchoolName: home.team?.location || undefined,
+    awayTeamSchoolName: away.team?.location || undefined,
     homeTeamLogo: home.team?.logo || home.team?.logos?.[0]?.href || undefined,
     awayTeamLogo: away.team?.logo || away.team?.logos?.[0]?.href || undefined,
     homeTeamScore: parseScore(home.score),
@@ -226,6 +252,7 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
     period: competition?.status?.period || undefined,
     periodDetail: inningHalf(statusType, sportId),
     situation: competition?.situation?.lastPlay?.text || undefined,
+    possession,
     venue: competition?.venue?.fullName || undefined,
     location: competition?.venue?.address?.city || undefined,
     dataSource: "espn",

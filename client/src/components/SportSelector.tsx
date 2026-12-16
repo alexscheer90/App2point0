@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { useMacSports } from "../hooks/useStandings";
 
 interface Sport {
@@ -16,6 +17,7 @@ interface SportSelectorProps {
   showAllOption?: boolean;
   sports?: Sport[]; // Optional array of sports to show instead of fetching from API
   standingsView?: boolean; // If true, hide scheduleOnly sports
+  triggerClassName?: string; // Optional styling for the dropdown button
 }
 
 const SPORT_DISPLAY_NAMES: Record<string, string> = {
@@ -46,7 +48,8 @@ const SportSelector = ({
   onChange, 
   showAllOption = true,
   sports: providedSports,
-  standingsView = false
+  standingsView = false,
+  triggerClassName
 }: SportSelectorProps) => {
   // If sports are provided, use them; otherwise, fetch from API
   const { data: apiSports, isLoading } = useMacSports();
@@ -66,7 +69,12 @@ const SportSelector = ({
         onValueChange={onChange}
         disabled={!providedSports && isLoading}
       >
-        <SelectTrigger className="w-full bg-white border border-gray-300 text-gray-700 rounded leading-tight focus:outline-none focus:bg-white focus:border-[#C8102E]">
+        <SelectTrigger
+          className={cn(
+            "w-full bg-white border border-gray-300 text-gray-700 rounded leading-tight focus:outline-none focus:bg-white focus:border-[#C8102E]",
+            triggerClassName,
+          )}
+        >
           <SelectValue placeholder="Select a sport" />
         </SelectTrigger>
         <SelectContent>

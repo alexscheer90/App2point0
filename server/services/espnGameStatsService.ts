@@ -20,7 +20,7 @@ export interface PlayerGameLine {
   values: string[];
 }
 
-/** A box-score table, e.g. the batting table of one team. */
+/** A box-score table, e.g. one team's passing or batting table. */
 export interface PlayerStatGroup {
   homeAway: "home" | "away";
   teamName: string;
@@ -32,6 +32,44 @@ export interface PlayerStatGroup {
 export interface EspnGameStats {
   teams: TeamGameStats[] | null;
   players: PlayerStatGroup[];
+}
+
+// ESPN football tables are named by category (passing, rushing, ...), while
+// some other sports send one unlabeled table per team.
+const PLAYER_STAT_TITLES: Record<string, string> = {
+  passing: "Passing",
+  rushing: "Rushing",
+  receiving: "Receiving",
+  fumbles: "Fumbles",
+  defensive: "Defense",
+  defense: "Defense",
+  interceptions: "Interceptions",
+  kickreturns: "Kick Returns",
+  puntreturns: "Punt Returns",
+  kicking: "Kicking",
+  punting: "Punting",
+  batting: "Batting",
+  pitching: "Pitching",
+  fielding: "Fielding",
+};
+
+function playerStatTitle(table: any, teamName: string): string | undefined {
+  const name = typeof table?.name === "string" ? table.name.trim() : "";
+  if (name) {
+    const known = PLAYER_STAT_TITLES[name.toLowerCase()];
+    if (known) return known;
+    return name
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " ")
+      .replace(/\b\w/g, (letter: string) => letter.toUpperCase());
+  }
+
+  const text = typeof table?.text === "string" ? table.text.trim() : "";
+  if (text && text.toLowerCase() !== teamName.trim().toLowerCase()) return text;
+  const description = typeof table?.description === "string" ? table.description.trim() : "";
+  if (description) return description;
+  const typeText = typeof table?.type?.text === "string" ? table.type.text.trim() : "";
+  return typeText || undefined;
 }
 
 /**
@@ -107,7 +145,7 @@ export async function fetchEspnGameStats(
       players.push({
         homeAway: sideByTeamId.get(teamId) ?? "away",
         teamName,
-        title: table.type?.text || table.description || undefined,
+        title: playerStatTitle(table, teamName),
         labels,
         players: lines,
       });

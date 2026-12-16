@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
@@ -15,13 +15,19 @@ import {
 import { usePinnedGame } from '../hooks/usePinnedGame';
 import { formatGamePeriod } from '../utils/gamePeriod';
 import { Button } from '@/components/ui/button';
-import { Pin, PinOff, RefreshCw } from 'lucide-react';
-import { wsUrl } from '../lib/apiBase';
+import { ExternalLink, Headphones, Loader2, Pause, Pin, PinOff, Play, RefreshCw, RotateCw } from 'lucide-react';
+import { wsUrl, apiUrl } from '../lib/apiBase';
+import { formatDate, META_SEPARATOR } from '../lib/formatDate';
+import type { GameMedia } from '@shared/media';
+import { useAudioPlayer } from '../context/AudioPlayerContext';
+import PossessionFootball from '../components/PossessionFootball';
+import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 
 const GameDetails: React.FC = () => {
   const { gameId } = useParams();
   const [activeTab, setActiveTab] = useState<string>('overview');
   const { pinnedGameId, pin, unpin } = usePinnedGame();
+  const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioPlayer();
   const queryClient = useQueryClient();
   const gameQueryKey = [`/api/games/${gameId}`];
 
@@ -67,6 +73,14 @@ const GameDetails: React.FC = () => {
   }, [gameId, queryClient]);
   
   const { data: schools } = useMacSchools();
+
+  // The raw feed links are often provider home or search pages. The server
+  // resolves playable audio and returns only real watch destinations.
+  const { data: media, isLoading: mediaLoading } = useQuery<GameMedia>({
+    queryKey: [`/api/games/${gameId}/media`],
+    enabled: Boolean(game && gameId),
+    staleTime: 2 * 60 * 1000,
+  });
 
   // Stats for this game on the day it was played. ESPN games carry their own id;
   // MAC games are matched to the ESPN game by teams and date.
@@ -157,31 +171,57 @@ const GameDetails: React.FC = () => {
   
   // Format game date
   const gameDate = new Date(game.startTime);
-  const formattedDate = gameDate.toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
+  const formattedDate = formatDate(gameDate);
   
   const formattedTime = gameDate.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: '2-digit'
   });
 
-  // Only links with a real address. An empty feed field must not draw a button
-  // that goes nowhere.
-  const gameLinks = [
-    { href: game.links?.s_video, label: 'Watch', style: 'bg-red-100 text-red-800 hover:bg-red-200' },
-    { href: game.links?.s_audio, label: 'Listen', style: 'bg-blue-100 text-blue-800 hover:bg-blue-200' },
-  ].filter((link): link is { href: string; label: string; style: string } => Boolean(link.href));
+  const audio = media?.audio ?? null;
+  const watchLinks = media?.watch ?? [];
+  const hasCurrentAudio = currentTrack?.id === game.id;
+  const audioIsPlaying = hasCurrentAudio && audioStatus === 'playing';
+  const audioIsBusy = hasCurrentAudio && audioStatus === 'loading';
+  const audioHasError = hasCurrentAudio && audioStatus === 'error';
+  const hasListenOption = Boolean(audio && audio.available && audio.streamUrl);
+  const showGameLinks = Boolean(
+    watchLinks.length > 0 ||
+      hasListenOption ||
+      (mediaLoading && game.links?.s_audio),
+  );
+
+  const possession = getPossessionSide(game);
+  const liveFootball = isFootballGame(game) && game.status === 'live';
+  const awayHasPossession = possession === 'away';
+  const homeHasPossession = possession === 'home';
+
+  const actionClass =
+    'inline-flex items-center justify-center gap-1.5 rounded-lg bg-macgreen px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2';
+
+  const handleListen = () => {
+    if (!audio?.streamUrl) return;
+    if (hasCurrentAudio) {
+      if (audioIsPlaying || audioIsBusy) pauseAudio();
+      else resumeAudio();
+      return;
+    }
+    playAudio({
+      id: game.id,
+      title: `${awayName} at ${homeName}`,
+      provider: audio.provider,
+      streamUrl: apiUrl(audio.streamUrl),
+    });
+  };
   
   return (
     <div className="p-4 max-w-4xl mx-auto">
       <header className="mb-6">
         <h1 className="text-2xl font-bold mb-2">{awayName} at {homeName}</h1>
         <div className="flex flex-wrap items-center gap-3 mb-2">
-          <span className="text-muted-foreground">{formattedDate} • {formattedTime}</span>
+          <span className="text-muted-foreground">
+            {[formattedDate, formattedTime].filter(Boolean).join(META_SEPARATOR)}
+          </span>
           <GameStatusBadge status={game.status} />
           {pinnedGameId === game.id ? (
             <Button variant="outline" size="sm" onClick={() => unpin(game.id)}>
@@ -202,8 +242,8 @@ const GameDetails: React.FC = () => {
           </div>
         )}
         <div className="text-sm text-muted-foreground">
-          {game.venue && (
-            <div>{game.venue}</div>
+          {(game.location || game.venue) && (
+            <div>{game.location || game.venue}</div>
           )}
         </div>
       </header>
@@ -242,7 +282,17 @@ const GameDetails: React.FC = () => {
                     </span>
                   </div>
                 )}
-                <div className="text-3xl font-bold mt-2">
+                {liveFootball && (
+                  <div className="mt-2 flex h-6 items-center justify-center">
+                    {awayHasPossession && (
+                      <PossessionFootball
+                        className="h-6 w-6"
+                        label={`${awayName} has possession`}
+                      />
+                    )}
+                  </div>
+                )}
+                <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.awayTeamScore ?? game.awayScore ?? "–"}
                 </div>
               </div>
@@ -291,7 +341,17 @@ const GameDetails: React.FC = () => {
                     </span>
                   </div>
                 )}
-                <div className="text-3xl font-bold mt-2">
+                {liveFootball && (
+                  <div className="mt-2 flex h-6 items-center justify-center">
+                    {homeHasPossession && (
+                      <PossessionFootball
+                        className="h-6 w-6"
+                        label={`${homeName} has possession`}
+                      />
+                    )}
+                  </div>
+                )}
+                <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.homeTeamScore ?? game.homeScore ?? "–"}
                 </div>
               </div>
@@ -306,37 +366,71 @@ const GameDetails: React.FC = () => {
             </div>
           )}
           
-          {/* Box score link - if game is completed */}
-          {game.status === 'final' && game.links?.s_boxscore && (
-            <div className="mt-4">
-              <a
-                href={game.links.s_boxscore}
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="inline-block px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors"
-              >
-                View Official Box Score
-              </a>
-            </div>
-          )}
-          
-          {/* Game links, only when there is something to open */}
-          {gameLinks.length > 0 && (
+          {/* Real video destinations and in-app audio. Nothing is drawn for a
+              feed link that has no destination. */}
+          {showGameLinks && (
             <div className="mt-8">
               <h3 className="text-lg font-semibold mb-2">Game Links</h3>
               <div className="flex flex-wrap gap-3">
-                {gameLinks.map((link) => (
-                  <a
-                    key={link.label}
-                    href={link.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`px-3 py-1 rounded-full transition-colors ${link.style}`}
+                {watchLinks.map((link) => {
+                  return (
+                    <a
+                      key={`${link.kind}-${link.href}`}
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={actionClass}
+                    >
+                      {link.label}
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  );
+                })}
+
+                {mediaLoading && game.links?.s_audio && (
+                  <span className={actionClass}>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Checking audio…
+                  </span>
+                )}
+
+                {!mediaLoading && audio && audio.available && audio.streamUrl && (
+                  <button
+                    type="button"
+                    onClick={handleListen}
+                    aria-pressed={audioIsPlaying || audioIsBusy}
+                    className={actionClass}
                   >
-                    {link.label}
-                  </a>
-                ))}
+                    {audioIsBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : audioIsPlaying ? (
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : audioHasError ? (
+                      <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : hasCurrentAudio ? (
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {audioIsBusy
+                      ? 'Connecting…'
+                      : audioIsPlaying
+                        ? 'Pause Audio'
+                        : audioHasError
+                          ? 'Try Audio Again'
+                          : hasCurrentAudio
+                            ? 'Resume Audio'
+                            : 'Listen Live'}
+                  </button>
+                )}
+
               </div>
+
+              {!mediaLoading && audio && audio.available && audioHasError && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  The stream didn't start. It may not be live yet.
+                </p>
+              )}
             </div>
           )}
         </TabsContent>
@@ -513,59 +607,223 @@ const GameStatsComparison: React.FC<{ teams: TeamGameStats[] }> = ({ teams }) =>
   );
 };
 
+const playerStatTeamKey = (group: PlayerStatGroup) => `${group.homeAway}:${group.teamName}`;
+
 // One table per team and per stat type: the values and labels come from ESPN.
 const PlayerStats: React.FC<{ groups: PlayerStatGroup[] }> = ({ groups }) => {
+  const tableRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  // A chip click sets the active chip at once. Keep scroll tracking quiet until
+  // that smooth scroll stops, so the chip does not flicker past other tables.
+  const jumpingRef = useRef(false);
+  const scrollStopTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const main = tableRefs.current[0]?.closest('main');
+    if (!main) return;
+    let frame = 0;
+
+    const syncActiveGroup = () => {
+      frame = 0;
+      if (jumpingRef.current) return;
+      const mainTop = main.getBoundingClientRect().top;
+      const atBottom = main.scrollTop + main.clientHeight >= main.scrollHeight - 4;
+      let nextIndex: number | null = null;
+      for (let index = 0; index < groups.length; index++) {
+        const element = tableRefs.current[index];
+        if (!element) continue;
+        if (element.getBoundingClientRect().top <= mainTop + 24) nextIndex = index;
+        else break;
+      }
+      if (atBottom) nextIndex = groups.length - 1;
+      // Above the first table, keep the last choice. The team chip then still
+      // sets which team a stat chip jumps to after the reader scrolls back up.
+      if (nextIndex === null) return;
+      setActiveIndex((current) => (current === nextIndex ? current : nextIndex));
+    };
+
+    const onScroll = () => {
+      if (jumpingRef.current) {
+        if (scrollStopTimerRef.current) window.clearTimeout(scrollStopTimerRef.current);
+        scrollStopTimerRef.current = window.setTimeout(() => {
+          jumpingRef.current = false;
+          scrollStopTimerRef.current = null;
+        }, 150);
+        return;
+      }
+      if (!frame) frame = requestAnimationFrame(syncActiveGroup);
+    };
+
+    main.addEventListener('scroll', onScroll, { passive: true });
+    syncActiveGroup();
+    return () => {
+      main.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+      if (scrollStopTimerRef.current) {
+        window.clearTimeout(scrollStopTimerRef.current);
+        scrollStopTimerRef.current = null;
+      }
+    };
+  }, [groups]);
+
   if (groups.length === 0) return null;
 
+  const activeGroup = activeIndex !== null ? groups[activeIndex] : null;
+  const activeTeam = activeGroup ? playerStatTeamKey(activeGroup) : null;
+  const activeCategory = activeGroup?.title ?? null;
+  const teams = Array.from(
+    new Map(groups.map((group) => [playerStatTeamKey(group), group.teamName])).entries(),
+  ).map(([key, name]) => ({ key, name }));
+  const categories = Array.from(
+    new Set(groups.map((group) => group.title).filter((title): title is string => Boolean(title))),
+  );
+
+  const jumpToGroup = (groupIndex: number) => {
+    const target = tableRefs.current[groupIndex];
+    if (!target) return;
+    jumpingRef.current = true;
+    setActiveIndex(groupIndex);
+    // Clear the flag even when the table is already at the top and no scroll fires.
+    if (scrollStopTimerRef.current) window.clearTimeout(scrollStopTimerRef.current);
+    scrollStopTimerRef.current = window.setTimeout(() => {
+      jumpingRef.current = false;
+      scrollStopTimerRef.current = null;
+    }, 200);
+    target.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
+
+  const jumpToTeam = (teamKey: string) => {
+    const index = groups.findIndex((group) => playerStatTeamKey(group) === teamKey);
+    if (index >= 0) jumpToGroup(index);
+  };
+
+  // Keep the chosen team when it has this stat type. Otherwise use the first team that does.
+  const jumpToCategory = (category: string) => {
+    const sameTeam = activeTeam
+      ? groups.findIndex(
+          (group) => playerStatTeamKey(group) === activeTeam && group.title === category,
+        )
+      : -1;
+    const index = sameTeam >= 0 ? sameTeam : groups.findIndex((group) => group.title === category);
+    if (index >= 0) jumpToGroup(index);
+  };
+
+  const chipClass = (active: boolean) =>
+    `inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-1 ${
+      active
+        ? 'border-macgreen bg-macgreen text-white'
+        : 'border-gray-200 bg-white text-macnavy hover:border-macgreen hover:bg-green-50'
+    }`;
+
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-8 space-y-4">
       <h3 className="text-xl font-semibold">Player Statistics</h3>
-      {groups.map((group, groupIndex) => (
-        <div
-          key={`${group.teamName}-${group.title ?? ''}-${groupIndex}`}
-          className="rounded-lg border border-gray-200 overflow-hidden"
-        >
-          <div className="px-3 py-2 bg-gray-50 text-sm font-medium">
-            {group.teamName}
-            {group.title ? ` — ${group.title}` : ''}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="py-2 pl-3 pr-2 text-left font-medium text-muted-foreground">Player</th>
-                  {group.labels.map((label, index) => (
-                    <th
-                      key={`${label}-${index}`}
-                      className="py-2 px-2 text-center font-medium text-muted-foreground whitespace-nowrap"
-                    >
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {group.players.map((player) => (
-                  <tr key={player.name} className="border-b border-gray-100 last:border-0">
-                    <td className="py-1.5 pl-3 pr-2 whitespace-nowrap">
-                      {player.jersey && <span className="text-gray-400 mr-1">{player.jersey}</span>}
-                      {player.name}
-                      {player.position && (
-                        <span className="text-gray-400 ml-1 text-xs">{player.position}</span>
-                      )}
-                    </td>
-                    {player.values.map((value, index) => (
-                      <td key={index} className="py-1.5 px-2 text-center whitespace-nowrap">
-                        {value}
-                      </td>
+      {(teams.length > 1 || categories.length > 1) && (
+        <nav aria-label="Jump to player statistics" className="space-y-1.5">
+          {teams.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                Team
+              </span>
+              {teams.map((team) => {
+                const active = activeTeam === team.key;
+                return (
+                  <button
+                    key={team.key}
+                    type="button"
+                    onClick={() => jumpToTeam(team.key)}
+                    aria-current={active ? 'true' : undefined}
+                    className={chipClass(active)}
+                  >
+                    {team.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {categories.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                Stat
+              </span>
+              {categories.map((category) => {
+                const active = activeCategory === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => jumpToCategory(category)}
+                    aria-current={active ? 'true' : undefined}
+                    className={chipClass(active)}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </nav>
+      )}
+      <div className="space-y-6">
+        {groups.map((group, groupIndex) => (
+          <div
+            key={`${group.teamName}-${group.title ?? ''}-${groupIndex}`}
+            ref={(element) => {
+              tableRefs.current[groupIndex] = element;
+            }}
+            className="scroll-mt-3 rounded-lg border border-gray-200 overflow-hidden"
+          >
+            <div className="flex items-baseline justify-between gap-2 bg-gray-50 px-3 py-2 text-sm">
+              <span className="shrink-0 font-semibold text-macnavy">
+                {group.title || group.teamName}
+              </span>
+              {group.title && (
+                <span className="min-w-0 truncate text-xs font-medium text-gray-500">
+                  {group.teamName}
+                </span>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200">
+                    <th className="py-2 pl-3 pr-2 text-left font-medium text-muted-foreground">Player</th>
+                    {group.labels.map((label, index) => (
+                      <th
+                        key={`${label}-${index}`}
+                        className="py-2 px-2 text-center font-medium text-muted-foreground whitespace-nowrap"
+                      >
+                        {label}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {group.players.map((player) => (
+                    <tr key={player.name} className="border-b border-gray-100 last:border-0">
+                      <td className="py-1.5 pl-3 pr-2 whitespace-nowrap">
+                        {player.jersey && <span className="text-gray-400 mr-1">{player.jersey}</span>}
+                        {player.name}
+                        {player.position && (
+                          <span className="text-gray-400 ml-1 text-xs">{player.position}</span>
+                        )}
+                      </td>
+                      {player.values.map((value, index) => (
+                        <td key={index} className="py-1.5 px-2 text-center whitespace-nowrap">
+                          {value}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 };

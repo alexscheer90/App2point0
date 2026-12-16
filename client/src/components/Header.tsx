@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
+import { useGoBack } from "../hooks/useGoBack";
 
 // Pages reached by tapping a card. The main tab pages and the More
 // destinations are top level, so they keep the plain wordmark.
@@ -13,18 +14,9 @@ const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/
 const Header = () => {
   // The wordmark file may not be there yet; fall back to styled text.
   const [logoMissing, setLogoMissing] = useState(false);
-  const [location, setLocation] = useLocation();
+  const [location] = useLocation();
+  const goBack = useGoBack("/news");
   const isSubPage = SUBPAGE_PREFIXES.some((prefix) => location.startsWith(prefix));
-
-  const goBack = () => {
-    // Return to the page the reader came from. A cold load never lands on a
-    // detail page, but keep a safe fallback for a direct link.
-    if (window.history.length > 1) {
-      window.history.back();
-    } else {
-      setLocation("/news");
-    }
-  };
 
   return (
     <header className="sticky top-0 z-30">

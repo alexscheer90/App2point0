@@ -144,7 +144,7 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
                   {sportChips.map((sport) => (
                     <Link
                       key={`sport-${sport.id}`}
-                      href="/standings"
+                      href={`/standings?sport=${encodeURIComponent(sport.id)}`}
                       onClick={() => onOpenChange(false)}
                       className="flex w-16 shrink-0 flex-col items-center"
                     >
@@ -186,7 +186,9 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
                   >
                     <div className="text-green-600">{item.icon}</div>
                   </div>
-                  <span className="text-sm font-medium">{item.label}</span>
+                  <span className="w-full text-center text-sm font-medium leading-tight">
+                    {item.label}
+                  </span>
                 </Link>
               ))}
             </div>

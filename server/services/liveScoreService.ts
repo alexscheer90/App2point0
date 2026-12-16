@@ -96,6 +96,14 @@ function mapEspnStatus(statusType: any, current: Game["status"]): Game["status"]
   return current;
 }
 
+function isFootballSport(sportId: string | undefined): boolean {
+  return (sportId || "").toLowerCase().includes("football");
+}
+
+function flipPossession(side: "home" | "away"): "home" | "away" {
+  return side === "home" ? "away" : "home";
+}
+
 async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
   const sportPath = espnSportPath(game.sportId);
   const eventId = game.id.replace(/^espn-/, "");
@@ -114,15 +122,37 @@ async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 
   const statusType = competition?.status?.type;
   const period = Number(competition?.status?.period);
+  const status = mapEspnStatus(statusType, game.status);
+  const football = isFootballSport(game.sportId);
+
+  // The summary marks the team with the ball with possession: true. Both are
+  // false between drives, so no side is picked when the feed has no clear one.
+  let possession: "home" | "away" | null = null;
+  if (football && status === "live") {
+    const situationPossession =
+      competition?.situation?.possession != null ? String(competition.situation.possession) : "";
+    const homeEspnId = home.team?.id != null ? String(home.team.id) : String(home.id ?? "");
+    const awayEspnId = away.team?.id != null ? String(away.team.id) : String(away.id ?? "");
+    if (situationPossession && homeEspnId && situationPossession === homeEspnId) {
+      possession = "home";
+    } else if (situationPossession && awayEspnId && situationPossession === awayEspnId) {
+      possession = "away";
+    } else if (home.possession === true && away.possession !== true) {
+      possession = "home";
+    } else if (away.possession === true && home.possession !== true) {
+      possession = "away";
+    }
+  }
 
   return {
-    status: mapEspnStatus(statusType, game.status),
+    status,
     homeTeamScore: parseScore(home.score) ?? game.homeTeamScore,
     awayTeamScore: parseScore(away.score) ?? game.awayTeamScore,
     clock: competition?.status?.displayClock || undefined,
     period: Number.isFinite(period) && period > 0 ? period : game.period,
     periodDetail: inningHalf(statusType, game.sportId) ?? game.periodDetail,
     situation: competition?.situation?.lastPlay?.text || game.situation,
+    ...(football ? { possession } : {}),
   };
 }
 
@@ -289,9 +319,19 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
   // Before the first whistle the ESPN copy says 0-0 and no clock. Keep the
   // calendar game as it is until the game has started.
   const started = match.status !== "scheduled";
+  const football = isFootballSport(game.sportId);
+  const matchPossession =
+    match.possession === "home" || match.possession === "away" ? match.possession : null;
+  const possession =
+    football && match.status === "live" && matchPossession
+      ? swapped
+        ? flipPossession(matchPossession)
+        : matchPossession
+      : null;
 
   return {
     status: match.status,
+    ...(football ? { possession } : {}),
     ...(started
       ? {
           homeTeamScore: (swapped ? match.awayTeamScore : match.homeTeamScore) ?? game.homeTeamScore,
@@ -373,6 +413,7 @@ function signature(game: Game): string {
     game.period,
     game.periodDetail,
     game.situation,
+    game.possession ?? "",
   ].join("|");
 }
 
@@ -529,6 +570,9 @@ function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
     period: game.period ?? existing.period,
     periodDetail: game.periodDetail ?? existing.periodDetail,
     situation: game.situation ?? existing.situation,
+    ...(isFootballSport(game.sportId)
+      ? { possession: game.status === "live" ? game.possession ?? null : null }
+      : {}),
   };
 }
 

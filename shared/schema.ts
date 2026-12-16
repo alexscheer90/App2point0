@@ -79,6 +79,7 @@ export const gameSchema = z.object({
   periodDetail: z.string().optional(), // Additional details about the period (top/bottom inning, etc.)
   clock: z.string().optional(),
   situation: z.string().optional(),
+  possession: z.enum(["home", "away"]).nullable().optional(), // Football team with the ball, by this game's home/away side
   venue: z.string().optional(),
   location: z.string().optional(),  // Added for full location name
   ticketUrl: z.string().optional(), // Added for ticket purchase link
@@ -89,6 +90,8 @@ export const gameSchema = z.object({
   awayScore: z.number().optional(), // Alias for awayTeamScore for consistency
   homeTeamName: z.string().optional(), // For teams not in our database
   awayTeamName: z.string().optional(), // For teams not in our database
+  homeTeamSchoolName: z.string().optional(), // School name without the mascot, e.g. "Cleveland State"
+  awayTeamSchoolName: z.string().optional(),
   homeTeamLogo: z.string().optional(), // Remote logo for teams not in our logo library
   awayTeamLogo: z.string().optional(),
   dataSource: z.enum(["espn", "sidearm", "mac", "ncaa"]).optional(), // Source of game data

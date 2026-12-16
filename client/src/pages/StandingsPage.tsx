@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation, useSearch } from "wouter";
 import StandingsTable from "../components/StandingsTable";
 import { useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
@@ -29,11 +30,33 @@ const SPORT_DISPLAY_NAMES: Record<string, string> = {
 };
 
 const StandingsPage = () => {
-  const [selectedSport, setSelectedSport] = useState<string>("all");
+  const search = useSearch();
+  const querySport = new URLSearchParams(search).get("sport");
+  const [selectedSport, setSelectedSport] = useState<string>(querySport || "all");
+  const [, setLocation] = useLocation();
 
   const { data: sports } = useMacSports();
   const { data: schools } = useMacSchools();
   const favoriteSchoolId = useFavoriteSchoolId();
+
+  useEffect(() => {
+    setSelectedSport(querySport || "all");
+  }, [querySport]);
+
+  useEffect(() => {
+    if (!sports || sports.length === 0) return;
+    if (selectedSport !== "all" && !sports.some((sport) => sport.id === selectedSport)) {
+      setSelectedSport("all");
+    }
+  }, [sports, selectedSport]);
+
+  const selectSport = (sportId: string) => {
+    setSelectedSport(sportId);
+    setLocation(
+      sportId === "all" ? "/standings" : `/standings?sport=${encodeURIComponent(sportId)}`,
+      { replace: true },
+    );
+  };
 
   const allStandingsSports = (sports || []).filter(
     (s: Sport) => !s.scheduleOnly && s.showInStandings !== false
@@ -99,7 +122,7 @@ const StandingsPage = () => {
                     return (
                       <button
                         key={sport.id}
-                        onClick={() => setSelectedSport(sport.id)}
+                        onClick={() => selectSport(sport.id)}
                         className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
                         style={{ borderLeftColor: '#9CA3AF' }}
                       >
@@ -118,7 +141,7 @@ const StandingsPage = () => {
                     return (
                       <button
                         key={`${sport.id}-${row.schoolId}`}
-                        onClick={() => setSelectedSport(sport.id)}
+                        onClick={() => selectSport(sport.id)}
                         className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
                         style={{ borderLeftColor: school?.primaryColor || '#9CA3AF' }}
                       >
@@ -154,7 +177,7 @@ const StandingsPage = () => {
         ) : (
           <>
             <button
-              onClick={() => setSelectedSport("all")}
+              onClick={() => selectSport("all")}
               className="mb-3 text-sm text-macnavy hover:underline"
             >
               ← All Sports

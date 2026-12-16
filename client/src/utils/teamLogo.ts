@@ -33,6 +33,19 @@ function candidates(value: string): string[] {
 }
 
 /**
+ * The logo for a team or school name, using the whole name only. Unlike
+ * resolveTeamLogo, it does not drop trailing words, so "Massachusetts Lowell"
+ * never picks up the Massachusetts (Amherst) logo.
+ */
+export function resolveExactTeamLogo(nameOrId?: string | null): string | undefined {
+  if (!nameOrId) return undefined;
+  const slug = slugify(nameOrId);
+  if (macLogoSchools.has(slug)) return `/school-logos/${slug}.png`;
+  if (otherTeamLogos.has(slug)) return `/school-logos/non-mac/${slug}.png`;
+  return undefined;
+}
+
+/**
  * The logo for a team, or undefined when the library has none. Only paths that
  * exist are returned, so callers can use the result without an error handler.
  */

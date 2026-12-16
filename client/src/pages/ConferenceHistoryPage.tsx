@@ -72,7 +72,7 @@ const eras: Era[] = [
 
 const moments = [
   {
-    date: "Jan. 1, 1947",
+    date: "Jan 1, 1947",
     text: "Cincinnati beats Virginia Tech 18–6 in the Sun Bowl — the MAC's first bowl win.",
   },
   {
@@ -124,11 +124,11 @@ const moments = [
     text: "Kent State men's basketball, a No. 10 seed, reaches the Elite Eight — beating Oklahoma State, Alabama, and Pittsburgh in overtime before losing to Indiana.",
   },
   {
-    date: "Aug.–Sept. 2003",
+    date: "Aug–Sept 2003",
     text: "MAC football beats four ranked teams: Northern Illinois over No. 15 Maryland 20–13 in overtime, Bowling Green over No. 16 Purdue 27–26, Marshall over No. 6 Kansas State 27–20, and Toledo over No. 9 Pittsburgh 35–31. Northern Illinois also beat Alabama 19–16 in Tuscaloosa.",
   },
   {
-    date: "Dec. 2003",
+    date: "Dec 2003",
     text: "Miami (Ohio), led by quarterback Ben Roethlisberger, beats Louisville 49–28 in the GMAC Bowl after winning the MAC title 49–27 over Bowling Green.",
   },
   {
@@ -188,15 +188,15 @@ const moments = [
     text: "Kent State wins its 27th straight MAC women's golf championship. Veronika Kedronová takes medalist at 203.",
   },
   {
-    date: "Oct. 2026",
+    date: "Oct 2026",
     text: "Toledo women's cross country wins its sixth straight MAC title, a conference record, with 25 points.",
   },
   {
-    date: "Nov. 2026",
+    date: "Nov 2026",
     text: "Miami (Ohio) beats UMass 2–1 in overtime for its ninth straight MAC field hockey tournament title.",
   },
   {
-    date: "Dec. 2026",
+    date: "Dec 2026",
     text: "Toledo beats Buffalo 17–16 at Ford Field for its 13th MAC football championship.",
   },
 ];

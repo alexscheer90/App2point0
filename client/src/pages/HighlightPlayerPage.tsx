@@ -2,13 +2,8 @@ import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import { Link, useParams } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHighlights } from "../hooks/useHighlights";
+import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
-
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
 
 /**
  * One highlight video, played inside the app. The YouTube player stays in this
@@ -44,7 +39,9 @@ export default function HighlightPlayerPage() {
             {video.title}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {formatDate(video.publishedAt)} · Get Some MACtion on YouTube
+            {[formatDate(video.publishedAt), "Get Some MACtion on YouTube"]
+              .filter(Boolean)
+              .join(META_SEPARATOR)}
           </p>
 
           <Link

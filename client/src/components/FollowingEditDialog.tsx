@@ -30,7 +30,7 @@ const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) =
             Follow schools and sports
           </DialogTitle>
           <DialogDescription>
-            Pick as many as you like. Turn on "Show only my teams" to filter Scores, Schedule and News.
+            Pick as many as you like. Turn on "Show only my teams" to filter Scores and News.
           </DialogDescription>
         </DialogHeader>
 

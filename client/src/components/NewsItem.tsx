@@ -3,6 +3,7 @@ import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
 import ShareButton from "./ShareButton";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
+import { META_SEPARATOR } from "../lib/formatDate";
 
 interface NewsItemProps {
   news: NewsItemType;
@@ -96,7 +97,7 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
                   <span className="text-[7px] font-bold text-macgreenDark">BTB</span>
                 )}
               </div>
-              <span className="text-xs text-gray-600">{label} • {timeAgo}</span>
+              <span className="text-xs text-gray-600">{label}{META_SEPARATOR}{timeAgo}</span>
             </div>
             
             <div onClick={handleShareClick}>

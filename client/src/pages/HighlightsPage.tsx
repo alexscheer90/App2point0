@@ -11,13 +11,8 @@ import {
   schoolSocialHandles,
   MAC_YOUTUBE_URL,
 } from "../data/macSocial";
+import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
-
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
 
 function hostLabel(url: string): string {
   if (url.includes("youtube.com")) return "YouTube";
@@ -135,7 +130,9 @@ export default function HighlightsPage() {
                   {video.title}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {formatDate(video.publishedAt)} · Get Some MACtion on YouTube
+                  {[formatDate(video.publishedAt), "Get Some MACtion on YouTube"]
+                    .filter(Boolean)
+                    .join(META_SEPARATOR)}
                 </p>
               </div>
             </Link>

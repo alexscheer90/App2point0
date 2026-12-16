@@ -10,6 +10,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import importerRoutes from "./routes/importer";
 import googleSheetsRoutes, { warmStandingsCache } from "./routes/googleSheets";
 import liveStatsRoutes from "./routes/livestats";
+import audioProxyRoutes from "./routes/audio";
+import { resolveGameMedia } from "./services/gameMediaService";
 import express from "express";
 import path from "path";
 import { gameScheduleService } from "./services/gameScheduleService";
@@ -100,6 +102,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Register live stats routes
   app.use('/api/live-stats', liveStatsRoutes);
+
+  // Relay the few audio streams the browser cannot fetch directly (HTTP streams
+  // and hosts that block media requests). Only allowlisted hosts are accepted.
+  app.use('/api/audio', audioProxyRoutes);
 
   // Scores for the user's own calendar day. When the MAC feed has already
   // moved on to tomorrow, this still returns the day they are still in.
@@ -265,6 +271,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
+  // Playable audio and real watch destinations for one game. The calendar's raw
+  // links are often a provider home or search page, so the server classifies
+  // them and resolves known audio providers to a stream.
+  app.get('/api/games/:gameId/media', async (req, res) => {
+    try {
+      const game = gameScheduleService.getGameById(req.params.gameId);
+      if (!game) {
+        return res.status(404).json({ error: 'Game not found' });
+      }
+      const media = await resolveGameMedia(game);
+      return res.json(media);
+    } catch (error) {
+      console.error(`Error getting media for game ${req.params.gameId}:`, error);
+      return res.status(500).json({ error: 'Failed to get game media' });
+    }
+  });
+
   // API endpoint to get a game by ID
   app.get('/api/games/:gameId', async (req, res) => {
     try {

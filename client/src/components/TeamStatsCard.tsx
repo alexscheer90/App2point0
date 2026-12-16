@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BarChart as ChartIcon, Trophy as TrophyIcon, ListOrdered as ListOrderedIcon } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
+import { formatDate } from '../lib/formatDate';
 
 interface TeamStatsCardProps {
   stats: TeamStat;
@@ -140,9 +141,9 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
           </TabsContent>
         </Tabs>
         
-        {stats.lastUpdated && (
+        {formatDate(stats.lastUpdated) && (
           <div className="text-xs text-muted-foreground mt-4 text-right">
-            Last updated: {new Date(stats.lastUpdated).toLocaleDateString()}
+            Last updated: {formatDate(stats.lastUpdated)}
           </div>
         )}
       </CardContent>

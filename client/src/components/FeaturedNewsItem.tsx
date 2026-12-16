@@ -4,6 +4,7 @@ import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import ShareButton from "./ShareButton";
+import { META_SEPARATOR } from "../lib/formatDate";
 
 interface FeaturedNewsItemProps {
   news: NewsItem;
@@ -82,7 +83,7 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
                 </span>
               </div>
             )}
-            <span className="text-xs text-gray-600">{label} • {timeAgo}</span>
+            <span className="text-xs text-gray-600">{label}{META_SEPARATOR}{timeAgo}</span>
           </div>
           
           <div onClick={handleShareClick}>

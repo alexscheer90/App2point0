@@ -1,11 +1,25 @@
 import {useState} from "react";
 import {Link} from "wouter";
-import {FileText, Calendar, ChartBar, Newspaper, School, Utensils, MoreHorizontal} from "lucide-react";
+import {FileText, ChartBar, Newspaper, Utensils, MoreHorizontal} from "lucide-react";
 import MoreMenu from "./MoreMenu";
 
 interface BottomNavProps {
 	activeTab: string;
 }
+
+// Every top-level page that the More sheet leads to. Legal is reached from
+// the sheet's support link, so it belongs here too.
+const MORE_TABS = [
+	"schools",
+	"rivalries",
+	"history",
+	"championships",
+	"beyond",
+	"highlights",
+	"sounds",
+	"settings",
+	"legal",
+];
 
 const BottomNav = ({activeTab}: BottomNavProps) => {
 	const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -34,12 +48,6 @@ const BottomNav = ({activeTab}: BottomNavProps) => {
 					active={activeTab === "standings"}
 				/>
 				<NavItem
-					to="/schedule"
-					icon={<Calendar className="h-5 w-5" />}
-					label="Schedule"
-					active={activeTab === "schedule"}
-				/>
-				<NavItem
 					to="/eats"
 					icon={<Utensils className="h-5 w-5" />}
 					label="Eats"
@@ -48,7 +56,7 @@ const BottomNav = ({activeTab}: BottomNavProps) => {
 				<button
 					onClick={() => setMoreMenuOpen(true)}
 					className={`flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 ${
-						["rivalries", "sounds", "schools", "settings", "history", "championships", "highlights"].includes(activeTab)
+						MORE_TABS.includes(activeTab)
 							? "text-macgreenDark"
 							: "text-muted-foreground"
 					}`}

@@ -3,10 +3,10 @@ import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useStandings";
 import { format } from "date-fns";
 import ShareButton from "./ShareButton";
-import { generateLiveStatsUrl } from "../utils/liveStatsUtils";
-import { ExternalLink, Ticket } from "lucide-react";
+import { Ticket } from "lucide-react";
 import { findSchoolByName, getTeamColors } from "../utils/teamLogoUtils";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
+import { META_SEPARATOR } from "../lib/formatDate";
 
 interface UpcomingGameCardProps {
   game: Game;
@@ -71,19 +71,14 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
     e.stopPropagation();
   };
   
-  // Generate live stats URL for using on game day
-  const liveStatsUrl = game.liveStatsUrl || (homeTeam ? generateLiveStatsUrl(homeTeam, sport) : '');
-  
-  // Handle click to open tickets or game info in a new tab
+  // Handle click to open tickets in a new tab
   const handleGameClick = () => {
     if (game.ticketUrl) {
       window.open(game.ticketUrl, '_blank', 'noopener,noreferrer');
-    } else if (liveStatsUrl) {
-      window.open(liveStatsUrl, '_blank', 'noopener,noreferrer');
     }
   };
   
-  const isClickable = game.ticketUrl || liveStatsUrl;
+  const isClickable = Boolean(game.ticketUrl);
   
   return (
     <div 
@@ -91,7 +86,13 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
       onClick={isClickable ? handleGameClick : undefined}
     >
       <div className="bg-gray-100 text-xs font-semibold px-3 py-1 flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
-        <span className="truncate">{sport.name} • {sport.gender !== "mixed" ? sport.gender.charAt(0).toUpperCase() + sport.gender.slice(1) : "Mixed"}</span>
+        <span className="truncate">
+          {sport.name}
+          {META_SEPARATOR}
+          {sport.gender !== "mixed"
+            ? sport.gender.charAt(0).toUpperCase() + sport.gender.slice(1)
+            : "Mixed"}
+        </span>
         <div className="flex items-center gap-2">
           <span className="truncate">{formattedDate}</span>
           <div onClick={handleShareClick}>
@@ -190,15 +191,6 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
               }}>
                 <Ticket size={12} />
                 Tickets
-              </span>
-            )}
-            {liveStatsUrl && (
-              <span className="text-blue-600 flex items-center gap-1 text-xs" onClick={(e) => {
-                e.stopPropagation();
-                window.open(liveStatsUrl, '_blank', 'noopener,noreferrer');
-              }}>
-                <ExternalLink size={12} />
-                Game Info
               </span>
             )}
           </div>

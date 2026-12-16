@@ -31,8 +31,8 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
 
   // Key on the school only: the sport filter is applied locally, so every sport shares
   // one cached response instead of refetching the whole calendar on each selection.
-  // Keep the array prefix so SchedulePage's `queryKey: ['/api/import/mac-calendar']`
-  // invalidation still matches.
+  // Keep the array prefix so invalidation with `queryKey: ['/api/import/mac-calendar']`
+  // still matches every school variant.
   const queryKey = ["/api/import/mac-calendar", schoolId ?? "all"];
 
   const query = useQuery<Game[]>({

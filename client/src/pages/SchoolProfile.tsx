@@ -42,6 +42,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { useState } from "react";
 import { format } from "date-fns";
+import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 const SPORT_LABELS: Record<string, string> = {
@@ -830,7 +831,10 @@ const SchoolProfile = () => {
                   )}
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  <span className="italic">{school.name}</span> • {new Date(selectedNews.publishedAt).toLocaleDateString()}
+                  <span className="italic">{school.name}</span>
+                  {formatDate(selectedNews.publishedAt)
+                    ? `${META_SEPARATOR}${formatDate(selectedNews.publishedAt)}`
+                    : ""}
                 </span>
               </div>
               

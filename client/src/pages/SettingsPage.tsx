@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { ChevronLeft, School, Users, X } from "lucide-react";
+import { School, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import FavoriteSchoolModal from "@/components/FavoriteSchoolModal";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
+import BackLink from "../components/BackLink";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
@@ -48,10 +49,7 @@ const SettingsPage = () => {
 
   return (
     <div className="p-4">
-      <Link href="/scores" className="flex items-center text-macgreenDark mb-4">
-        <ChevronLeft className="h-4 w-4 mr-1" />
-        Back
-      </Link>
+      <BackLink />
 
       <Card className="mb-4">
         <CardHeader className="pb-2">
@@ -83,7 +81,7 @@ const SettingsPage = () => {
                 <p className="text-sm text-muted-foreground">
                   {total === 0
                     ? "Pick teams below to turn this on."
-                    : "Scores, Schedule and News show only the teams you follow."}
+                    : "Scores and News show only the teams you follow."}
                 </p>
               </div>
               <Switch

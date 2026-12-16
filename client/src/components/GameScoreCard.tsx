@@ -77,20 +77,6 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
     background: `linear-gradient(125deg, ${homePrimaryColor} 0%, ${awayPrimaryColor} 100%)`,
   };
   
-  // Badge styling by data source. The old code did `sourceColor.replace('bg-', '')`
-  // and put "blue-500" into a style attribute, which is not a colour, so the badge
-  // rendered with no background at all.
-  const sourceStyles: Record<string, { className: string; label: string }> = {
-    sidearm: { className: "bg-green-500", label: "Official School Stats" },
-    espn: { className: "bg-purple-500", label: "ESPN Data" },
-    ncaa: { className: "bg-blue-600", label: "NCAA Data" },
-  };
-  const sourceBadge =
-    sourceStyles[game.dataSource ?? ""] ?? {
-      className: "bg-blue-500",
-      label: "Smart Data Sourcing",
-    };
-  
   // Format date and time safely
   let formattedDate = "TBD";
   let formattedTime = "TBD";
@@ -129,11 +115,6 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             RIVALRY GAME
           </div>
         )}
-        
-        {/* Data source badge */}
-        <div className={`absolute top-0 right-0 z-10 px-2 py-1 text-xs font-medium text-white rounded-bl-md ${sourceBadge.className}`}>
-          {sourceBadge.label}
-        </div>
         
         {/* Content container */}
         <div className="relative z-10 flex flex-col h-full p-3">
@@ -214,9 +195,10 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             </div>
           </div>
           
-          {/* View details chevron */}
-          <div className="flex justify-end mt-2">
-            <ChevronRight className="text-white/70" />
+          {/* Opens the full game screen. */}
+          <div className="mt-2 flex items-center justify-end gap-1 text-xs font-medium text-white/90">
+            <span>Game Details</span>
+            <ChevronRight size={16} className="text-white/70" aria-hidden="true" />
           </div>
         </div>
       </div>

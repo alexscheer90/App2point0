@@ -3,14 +3,8 @@ import { useMemo } from "react";
 import { Link, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useArticle, type ArticleBlock } from "../hooks/useArticle";
+import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
-
-function formatDate(iso?: string): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
 
 function Block({ block }: { block: ArticleBlock }) {
   switch (block.type) {
@@ -99,7 +93,7 @@ export default function NewsArticlePage() {
             {article.title}
           </h2>
           <p className="mt-1 mb-4 text-xs text-muted-foreground">
-            {[formatDate(article.publishedAt), article.siteHost].filter(Boolean).join(" · ")}
+            {[formatDate(article.publishedAt), article.siteHost].filter(Boolean).join(META_SEPARATOR)}
           </p>
 
           <div>

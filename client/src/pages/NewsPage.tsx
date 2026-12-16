@@ -7,6 +7,7 @@ import { useMacSchools } from "../hooks/useSchool";
 import { useNews } from "../hooks/useNews";
 import { useFollowing } from "../hooks/useFollowing";
 import { newsMatchesFollowing } from "../lib/newsFilter";
+import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import FeaturedNewsItem from "../components/FeaturedNewsItem";
 import NewsItem from "../components/NewsItem";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +24,7 @@ const NewsPage = () => {
 
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
 
-  // The same switch that filters Scores, Schedule and Standings filters this feed.
+  // The same switch that filters Scores and Standings filters this feed.
   const followingKey = `${followedSchools.join(",")}|${followedSports.join(",")}`;
   const matches = useMemo(() => {
     if (!filterOn) return undefined;
@@ -161,7 +162,9 @@ const NewsPage = () => {
                   </div>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  {selectedNews.source ?? newsSchool?.name} • {new Date(selectedNews.publishedAt).toLocaleDateString()}
+                  {[selectedNews.source ?? newsSchool?.name, formatDate(selectedNews.publishedAt)]
+                    .filter(Boolean)
+                    .join(META_SEPARATOR)}
                 </span>
               </div>
 
