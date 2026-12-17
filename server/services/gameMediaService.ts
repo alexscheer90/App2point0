@@ -218,7 +218,19 @@ export function isProxyableAudioUrl(value: string): boolean {
     return url.pathname.toLowerCase() === "/live.mp3";
   }
 
+  if (host === "img.leanstream.co") {
+    return /^\/[A-Za-z0-9_-]{2,40}$/.test(url.pathname);
+  }
+
   return false;
+}
+
+function toPlayableStreamUrl(streamUrl: string): string {
+  // Relay LeanStream through our own origin so the stream is not subject to
+  // third-party storage or media restrictions in embedded mobile browsers.
+  return isProxyableAudioUrl(streamUrl)
+    ? `/api/audio/proxy?url=${encodeURIComponent(streamUrl)}`
+    : streamUrl;
 }
 
 function probeAudioUrl(target: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
@@ -283,7 +295,7 @@ function pickVarsityStream(formats: Record<string, string> | undefined): string 
   });
   for (const [, value] of ordered) {
     const direct = toDirectStreamUrl(value);
-    if (direct) return direct;
+    if (direct) return toPlayableStreamUrl(direct);
   }
   return undefined;
 }

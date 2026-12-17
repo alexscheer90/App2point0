@@ -144,6 +144,27 @@ async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
     }
   }
 
+  // The summary feed carries only timeouts used, so read the timeouts left
+  // from the live scoreboard entry for the same game.
+  let timeouts: { homeTimeouts: number | null; awayTimeouts: number | null } | null = null;
+  if (football && status === "live") {
+    try {
+      timeouts = await fetchEspnTimeouts(game);
+    } catch (error: any) {
+      console.error(`ESPN timeout lookup failed for ${game.id}:`, error?.message);
+    }
+  }
+  const footballPatch: Partial<Game> = football ? { possession } : {};
+  if (football) {
+    if (timeouts) {
+      footballPatch.homeTimeouts = timeouts.homeTimeouts;
+      footballPatch.awayTimeouts = timeouts.awayTimeouts;
+    } else if (status !== "live") {
+      footballPatch.homeTimeouts = null;
+      footballPatch.awayTimeouts = null;
+    }
+  }
+
   return {
     status,
     homeTeamScore: parseScore(home.score) ?? game.homeTeamScore,
@@ -152,7 +173,7 @@ async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
     period: Number.isFinite(period) && period > 0 ? period : game.period,
     periodDetail: inningHalf(statusType, game.sportId) ?? game.periodDetail,
     situation: competition?.situation?.lastPlay?.text || game.situation,
-    ...(football ? { possession } : {}),
+    ...footballPatch,
   };
 }
 
@@ -272,6 +293,28 @@ function previousDay(key: string): string {
 }
 
 /**
+ * Timeouts left for a live ESPN game, from the scoreboard fields for each team.
+ * Returns null when the game has no live scoreboard entry to read.
+ */
+async function fetchEspnTimeouts(
+  game: Game,
+): Promise<{ homeTimeouts: number | null; awayTimeouts: number | null } | null> {
+  const day = dateKey(game.startTime || game.scheduledTime || "");
+  if (!day) return null;
+  for (const candidateDay of [day, previousDay(day)]) {
+    const games = await fetchEspnScores([game.sportId], candidateDay, { fresh: true });
+    const match = games.find((candidate) => candidate.id === game.id);
+    if (match) {
+      return {
+        homeTimeouts: match.homeTimeouts ?? null,
+        awayTimeouts: match.awayTimeouts ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+/**
  * The ESPN copy of a MAC calendar game. A late game is on the next day in UTC
  * but still on the day before in the feed's own time zone, so both days get a
  * look when the first has no match.
@@ -328,10 +371,19 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
         ? flipPossession(matchPossession)
         : matchPossession
       : null;
+  const liveFootball = football && match.status === "live";
+  const matchHomeTimeouts = liveFootball ? (match.homeTimeouts ?? null) : null;
+  const matchAwayTimeouts = liveFootball ? (match.awayTimeouts ?? null) : null;
 
   return {
     status: match.status,
-    ...(football ? { possession } : {}),
+    ...(football
+      ? {
+          possession,
+          homeTimeouts: swapped ? matchAwayTimeouts : matchHomeTimeouts,
+          awayTimeouts: swapped ? matchHomeTimeouts : matchAwayTimeouts,
+        }
+      : {}),
     ...(started
       ? {
           homeTeamScore: (swapped ? match.awayTeamScore : match.homeTeamScore) ?? game.homeTeamScore,
@@ -414,6 +466,8 @@ function signature(game: Game): string {
     game.periodDetail,
     game.situation,
     game.possession ?? "",
+    game.homeTimeouts ?? "",
+    game.awayTimeouts ?? "",
   ].join("|");
 }
 
@@ -571,7 +625,11 @@ function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
     periodDetail: game.periodDetail ?? existing.periodDetail,
     situation: game.situation ?? existing.situation,
     ...(isFootballSport(game.sportId)
-      ? { possession: game.status === "live" ? game.possession ?? null : null }
+      ? {
+          possession: game.status === "live" ? game.possession ?? null : null,
+          homeTimeouts: game.status === "live" ? game.homeTimeouts ?? null : null,
+          awayTimeouts: game.status === "live" ? game.awayTimeouts ?? null : null,
+        }
       : {}),
   };
 }

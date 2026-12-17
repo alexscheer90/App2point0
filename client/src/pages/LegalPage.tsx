@@ -36,9 +36,10 @@ const LegalPage = () => {
           <Section title="1. What the app stores on your device">
             <p>
               The app saves your favorite school, the schools and sports you
-              follow, and your filter choice in the app's local storage on your
-              device. These values stay on the device. They are not sent to us,
-              not copied to a server, and not shared with anyone.
+              follow, your filter choice, the game you pin, and the four
+              shortcuts you pick for the bottom bar in the app's local storage
+              on your device. These values stay on the device. They are not sent
+              to us, not copied to a server, and not shared with anyone.
             </p>
             <p>
               The app does not ask for your name, email address, password, phone

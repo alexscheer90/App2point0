@@ -80,6 +80,8 @@ export const gameSchema = z.object({
   clock: z.string().optional(),
   situation: z.string().optional(),
   possession: z.enum(["home", "away"]).nullable().optional(), // Football team with the ball, by this game's home/away side
+  homeTimeouts: z.number().nullable().optional(), // Football timeouts left for the home team, from the feed
+  awayTimeouts: z.number().nullable().optional(), // Football timeouts left for the away team, from the feed
   venue: z.string().optional(),
   location: z.string().optional(),  // Added for full location name
   ticketUrl: z.string().optional(), // Added for ticket purchase link

@@ -195,6 +195,8 @@ const GameDetails: React.FC = () => {
   const liveFootball = isFootballGame(game) && game.status === 'live';
   const awayHasPossession = possession === 'away';
   const homeHasPossession = possession === 'home';
+  const awayTimeouts = liveFootball ? feedTimeoutCount(game.awayTimeouts) : null;
+  const homeTimeouts = liveFootball ? feedTimeoutCount(game.homeTimeouts) : null;
 
   const actionClass =
     'inline-flex items-center justify-center gap-1.5 rounded-lg bg-macgreen px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2';
@@ -295,6 +297,9 @@ const GameDetails: React.FC = () => {
                 <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.awayTeamScore ?? game.awayScore ?? "–"}
                 </div>
+                {awayTimeouts !== null && (
+                  <FootballTimeouts teamName={awayName} timeoutsLeft={awayTimeouts} />
+                )}
               </div>
               
               <div className="text-xl font-semibold">
@@ -354,6 +359,9 @@ const GameDetails: React.FC = () => {
                 <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.homeTeamScore ?? game.homeScore ?? "–"}
                 </div>
+                {homeTimeouts !== null && (
+                  <FootballTimeouts teamName={homeName} timeoutsLeft={homeTimeouts} />
+                )}
               </div>
             </div>
           </div>
@@ -824,6 +832,40 @@ const PlayerStats: React.FC<{ groups: PlayerStatGroup[] }> = ({ groups }) => {
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+/** Real timeouts left from the feed, or null when the feed has no value. */
+function feedTimeoutCount(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return Math.floor(value);
+}
+
+// Three bars like a scoreboard: filled bars are the timeouts each team has left.
+// The count comes only from the live feed, so it is never guessed.
+const FootballTimeouts: React.FC<{ teamName: string; timeoutsLeft: number }> = ({
+  teamName,
+  timeoutsLeft,
+}) => {
+  const bars = Math.max(3, timeoutsLeft);
+  const label = `${teamName}: ${timeoutsLeft} ${timeoutsLeft === 1 ? "timeout" : "timeouts"} left`;
+  return (
+    <div
+      className="mt-2 flex items-center justify-center gap-1"
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <span className="text-[10px] font-semibold uppercase leading-none tracking-wide text-gray-500">
+        TO
+      </span>
+      {Array.from({ length: bars }, (_, index) => (
+        <span
+          key={index}
+          className={`h-1.5 w-3 rounded-full ${index < timeoutsLeft ? "bg-macgreen" : "bg-gray-300"}`}
+        />
+      ))}
     </div>
   );
 };

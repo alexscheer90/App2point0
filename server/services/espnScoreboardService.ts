@@ -154,6 +154,8 @@ export interface ScoreGame {
   periodDetail?: string;
   situation?: string;
   possession?: "home" | "away" | null;
+  homeTimeouts?: number | null;
+  awayTimeouts?: number | null;
   venue?: string;
   location?: string;
   dataSource: "espn" | "ncaa";
@@ -211,11 +213,13 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
 
   const startTime = event.date ? new Date(event.date).toISOString() : new Date().toISOString();
 
+  const football = sportId.toLowerCase().includes("football");
+
   // ESPN's football scoreboard names the team with the ball by team id during
   // live play, and leaves the field out between drives. Keep the side in this
   // game's own home/away order; never guess it from the last play.
   let possession: "home" | "away" | null = null;
-  if (status === "live" && sportId.toLowerCase().includes("football")) {
+  if (status === "live" && football) {
     const situationPossession =
       competition?.situation?.possession != null ? String(competition.situation.possession) : "";
     const homeEspnId = home.team?.id != null ? String(home.team.id) : "";
@@ -229,6 +233,14 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
     } else if (away.possession === true && home.possession !== true) {
       possession = "away";
     }
+  }
+
+  // Live football timeouts left come straight from the scoreboard situation.
+  let homeTimeouts: number | null = null;
+  let awayTimeouts: number | null = null;
+  if (status === "live" && football) {
+    homeTimeouts = parseScore(competition?.situation?.homeTimeouts);
+    awayTimeouts = parseScore(competition?.situation?.awayTimeouts);
   }
 
   return {
@@ -253,6 +265,7 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
     periodDetail: inningHalf(statusType, sportId),
     situation: competition?.situation?.lastPlay?.text || undefined,
     possession,
+    ...(football ? { homeTimeouts, awayTimeouts } : {}),
     venue: competition?.venue?.fullName || undefined,
     location: competition?.venue?.address?.city || undefined,
     dataSource: "espn",

@@ -1,10 +1,11 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
-import { Check } from "lucide-react";
+import { Check, Star } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
 import { useFollowing } from "../hooks/useFollowing";
+import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { sportIcons } from "../data/sportIcons";
 
 
@@ -13,24 +14,48 @@ interface FollowingEditDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** Lets the reader pick any number of schools and sports to follow. */
+/** Lets the reader pick the schools and sports to follow, and a favorite school. */
 const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) => {
   const { data: schools } = useMacSchools();
   const { data: sports } = useMacSports();
   const { schools: followedSchools, sports: followedSports, toggleSchool, toggleSport, clear } = useFollowing();
+  const favoriteSchoolId = useFavoriteSchoolId();
 
   const fullMembers = (schools ?? []).filter((school) => !school.affiliate);
   const totalFollowed = followedSchools.length + followedSports.length;
+
+  const handleToggleSchool = (schoolId: string) => {
+    if (favoriteSchoolId === schoolId && followedSchools.includes(schoolId)) {
+      setFavoriteSchool(null);
+    }
+    toggleSchool(schoolId);
+  };
+
+  const handleFavorite = (schoolId: string) => {
+    if (favoriteSchoolId === schoolId) {
+      setFavoriteSchool(null);
+      return;
+    }
+    setFavoriteSchool(schoolId);
+    // A favorite school is one of your teams, so follow it too.
+    if (!followedSchools.includes(schoolId)) toggleSchool(schoolId);
+  };
+
+  const handleClear = () => {
+    clear();
+    setFavoriteSchool(null);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md bg-white max-h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold" style={{ color: MAC_NAVY }}>
-            Follow schools and sports
+            Edit my teams
           </DialogTitle>
           <DialogDescription>
-            Pick as many as you like. Turn on "Show only my teams" to filter Scores and News.
+            Pick the schools and sports you follow. Tap the star beside a school to make it your
+            favorite school. Turn on "Show only my teams" to filter Scores and News.
           </DialogDescription>
         </DialogHeader>
 
@@ -41,22 +66,46 @@ const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) =
           <div className="space-y-1.5 mb-5">
             {fullMembers.map((school) => {
               const on = followedSchools.includes(school.id);
+              const isFavorite = favoriteSchoolId === school.id;
               return (
-                <button
+                <div
                   key={school.id}
-                  type="button"
-                  onClick={() => toggleSchool(school.id)}
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-3 rounded-lg border p-2 text-left"
+                  className="flex items-center gap-1 rounded-lg border p-1"
                   style={{
                     borderColor: on ? school.primaryColor : "#e5e7eb",
                     backgroundColor: on ? `${school.primaryColor}10` : "white",
                   }}
                 >
-                  <img src={school.logoUrl} alt="" className="h-8 w-8 shrink-0 object-contain" />
-                  <span className="flex-1 min-w-0 truncate text-sm font-medium">{school.name}</span>
-                  {on && <Check className="h-4 w-4 shrink-0" style={{ color: MAC_GREEN }} />}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSchool(school.id)}
+                    aria-pressed={on}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                  >
+                    <img src={school.logoUrl} alt="" className="h-8 w-8 shrink-0 object-contain" />
+                    <span className="flex-1 min-w-0 truncate text-sm font-medium">{school.name}</span>
+                    {on && <Check className="h-4 w-4 shrink-0" style={{ color: MAC_GREEN }} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleFavorite(school.id)}
+                    aria-pressed={isFavorite}
+                    aria-label={
+                      isFavorite
+                        ? `Remove ${school.name} as favorite school`
+                        : `Make ${school.name} your favorite school`
+                    }
+                    title={isFavorite ? "Favorite school" : "Make favorite school"}
+                    className="shrink-0 rounded-md p-2 transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                  >
+                    <Star
+                      className="h-5 w-5"
+                      style={{ color: isFavorite ? MAC_GREEN : "#9ca3af" }}
+                      fill={isFavorite ? MAC_GREEN : "none"}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -95,7 +144,7 @@ const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) =
           <Button
             variant="ghost"
             className="text-gray-600"
-            onClick={clear}
+            onClick={handleClear}
             disabled={totalFollowed === 0}
           >
             Clear all
