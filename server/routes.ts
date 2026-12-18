@@ -11,6 +11,7 @@ import importerRoutes from "./routes/importer";
 import googleSheetsRoutes, { warmStandingsCache } from "./routes/googleSheets";
 import liveStatsRoutes from "./routes/livestats";
 import audioProxyRoutes from "./routes/audio";
+import { registerPublicPages } from "./routes/publicPages";
 import { resolveGameMedia } from "./services/gameMediaService";
 import express from "express";
 import path from "path";
@@ -48,6 +49,10 @@ function readVersion(): string {
 const APP_VERSION = readVersion();
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Public store-listing pages. They load without the app bundle and must be
+  // registered before the app's catch-all route.
+  registerPublicPages(app);
+
   // A fast answer for hosts and uptime checks. It touches no cache and no
   // outside site, so it stays up when a school site is slow.
   app.get("/api/health", (_req, res) => {

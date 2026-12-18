@@ -1,4 +1,5 @@
 import axios from "axios";
+import { apiUrl } from "../lib/apiBase";
 
 interface GameStats {
   boxScore?: {
@@ -53,7 +54,7 @@ export const ncaaApiService = {
     if (!gameId) return null;
 
     try {
-      const response = await axios.get(`/api/ncaa/game/${gameId}/boxscore`);
+      const response = await axios.get(apiUrl(`/api/ncaa/game/${gameId}/boxscore`));
       const data = response.data;
 
       const lineScore = extractLineScore(data);

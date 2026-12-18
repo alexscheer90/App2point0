@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mobile MACtion</string>
+    <string name="title_activity_main">Mobile MACtion</string>
+    <string name="package_name">com.mobilemaction.app</string>
+    <string name="custom_url_scheme">com.mobilemaction.app</string>
+</resources>

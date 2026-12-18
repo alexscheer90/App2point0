@@ -29,6 +29,9 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version ?? "0.0.0"),
   },
   root: path.resolve(import.meta.dirname, "client"),
+  // Logos and other images live in the project-level public/ folder. Point Vite
+  // at it so they are copied into dist/public and ship inside the phone apps.
+  publicDir: path.resolve(import.meta.dirname, "public"),
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,

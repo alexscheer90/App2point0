@@ -1,0 +1,152 @@
+/**
+ * Legal and support text for Mobile MACtion.
+ *
+ * The in-app Privacy & Support page and the public /privacy and /support pages
+ * both read this file, so the store links and the app always say the same thing.
+ */
+
+export const LEGAL_LAST_UPDATED = "December 2026";
+
+export interface LegalSection {
+  title: string;
+  paragraphs: string[];
+}
+
+export const PRIVACY_INTRO =
+  'This policy explains what Mobile MACtion ("the app", "we", "us") stores, what it sends, and the choices you have. It applies to the app on every platform where it is offered.';
+
+export const PRIVACY_SECTIONS: LegalSection[] = [
+  {
+    title: "1. What the app stores on your device",
+    paragraphs: [
+      "The app saves your favorite school, the schools and sports you follow, your filter choice, the game you pin, and the four shortcuts you pick for the bottom bar in the app's local storage on your device. These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone.",
+      "The app does not ask for your name, email address, password, phone number, contacts, photos, precise location, health data or advertising identifier. The app has no account and no sign-in.",
+      "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it.",
+    ],
+  },
+  {
+    title: "2. What the app does not collect",
+    paragraphs: [
+      "The app includes no analytics, crash reporting, advertising, profiling or tracking tools. It does not follow you across other apps or websites. We do not sell, rent or share personal information, because the app does not collect it.",
+    ],
+  },
+  {
+    title: "3. Requests to the data service",
+    paragraphs: [
+      "Scores, schedules, standings, news and article text reach the app through a data service that reads public pages published by the Mid-American Conference and its member schools. To operate that service, we keep basic request logs: the requested path, the time, the response status and how long it took. These logs do not include your name, email address or account, because the app has none.",
+      "The hosting provider used to run the service may keep its own standard server logs, which can include an IP address, device type and request time. We do not use those logs to identify individual readers. The service sets no cookies and has no login.",
+    ],
+  },
+  {
+    title: "4. Content from other sources",
+    paragraphs: [
+      "Scores, schedules, standings, statistics, team pages, images and stories come from public sources. These include ESPN, the NCAA scoreboard, and the Mid-American Conference and member-school websites. Some sports may also use other public sources, such as FloWrestling, TFRRS and Swimcloud.",
+      "These sources and their marks belong to their owners. The pages are public, and the app links to the source for an item when a link is available. When you follow a link, the publisher's own privacy policy applies to what happens there.",
+      "Highlight videos play through the YouTube embedded player. The player is supplied by Google, and Google may set cookies or collect data under its own privacy policy. The app does not pass your saved teams or favorite school to the player.",
+    ],
+  },
+  {
+    title: "5. Children",
+    paragraphs: [
+      "The app is general athletic news and is not directed to children under 13. We do not knowingly collect personal information from children. If you believe a child has provided personal information to us, contact us so we can act on it.",
+    ],
+  },
+  {
+    title: "6. Security",
+    paragraphs: [
+      "The favorite school and followed teams stay on your device, so they are only as protected as that device. Requests to the data service are encrypted in transit when the service is reached over HTTPS. No method of storage or transmission is completely secure, so we cannot promise absolute security.",
+    ],
+  },
+  {
+    title: "7. Retention and your choices",
+    paragraphs: [
+      "Your saved teams and favorite school stay on the device until you delete them. Server request logs are kept only as long as needed to run and protect the service, and the hosting provider's retention period applies to its own logs.",
+      "You can use the app without saving any team. To turn filtering off, remove every followed team in Settings. To remove all local data, clear the app's data or uninstall the app.",
+    ],
+  },
+  {
+    title: "8. Changes to this policy",
+    paragraphs: [
+      "We may update this policy when the app changes. The date at the top of this page shows the current version. Continuing to use the app after a change means you accept the updated policy.",
+    ],
+  },
+  {
+    title: "9. Contact",
+    paragraphs: [
+      "Questions about this policy, or a request about content that belongs to you, can be sent to the support contact below.",
+    ],
+  },
+];
+
+export const PRIVACY_CLOSING =
+  "Mobile MACtion is an independent fan app. It is not affiliated with, endorsed by, or sponsored by the Mid-American Conference or any of its schools. Team names, logos and other marks belong to their owners and are used only to identify the teams whose public information is shown.";
+
+export const TERMS_SECTIONS: LegalSection[] = [
+  {
+    title: "1. Acceptance",
+    paragraphs: [
+      "By installing or using Mobile MACtion, you agree to these terms and to the Privacy Policy above. If you do not agree, do not use the app.",
+    ],
+  },
+  {
+    title: "2. Your licence to use the app",
+    paragraphs: [
+      "We give you a personal, non-exclusive, non-transferable and revocable licence to use the app on devices you control, for your own non-commercial use. You may not copy, modify, distribute, sell or lease any part of the app, its data or its design. You may not reverse engineer the app, except where the law says you may.",
+      "You may not use automated tools to collect the app's data, attempt to overload or bypass the data service, or use the app in a way that breaks the law.",
+    ],
+  },
+  {
+    title: "3. Information, not an official record",
+    paragraphs: [
+      "Scores, schedules, standings, rosters, stories and other content are provided for information only. They are gathered from public sources and can be delayed, incomplete or wrong. A source page always controls. The app is not an official record of any conference, school, game or athlete.",
+      "Do not rely on the app for betting, travel, ticketing, safety or any decision where a wrong score, time or location would cause loss. Check the school or conference site before you act.",
+    ],
+  },
+  {
+    title: "4. No affiliation",
+    paragraphs: [
+      "The app is independent. It is not affiliated with, endorsed by, or sponsored by the Mid-American Conference, any member school or any athletic department. Names, logos and marks are the property of their owners and are used only to identify teams and events.",
+    ],
+  },
+  {
+    title: "5. Content from other sources",
+    paragraphs: [
+      "Stories, images and videos belong to the publishers that made them. The app shows a summary and links to the source, and it plays highlights through the provider's embedded player. If you own content shown in the app and want it removed, contact us with the address below.",
+    ],
+  },
+  {
+    title: "6. Availability and changes",
+    paragraphs: [
+      "The app and its data service are provided as available. Features may change, be suspended or be withdrawn, and a source may stop publishing in a form the app can read. We do not promise that any screen, sport or school will always have data.",
+    ],
+  },
+  {
+    title: "7. No warranty",
+    paragraphs: [
+      'To the fullest extent the law allows, the app is provided "as is" and "as available", without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement.',
+    ],
+  },
+  {
+    title: "8. Limitation of liability",
+    paragraphs: [
+      "To the fullest extent the law allows, we are not liable for indirect, incidental, special, consequential or punitive damages, or for lost data, lost profits or lost opportunities, arising from your use of or inability to use the app. Nothing in these terms limits a right that cannot be limited by law.",
+    ],
+  },
+  {
+    title: "9. Changes to these terms",
+    paragraphs: [
+      "We may update these terms. The date at the top of this page shows the current version. Continuing to use the app after a change means you accept the updated terms.",
+    ],
+  },
+  {
+    title: "10. Contact",
+    paragraphs: [
+      "Questions about these terms, privacy, or content that belongs to you can be sent to the support contact below.",
+    ],
+  },
+];
+
+export const SUPPORT_PARAGRAPHS: string[] = [
+  "The app shows data published by the conference and the schools. If a score, schedule or story looks wrong, the source page has the newest version, and each item links to it.",
+  "Some sources publish schedules and articles in a form the app cannot read yet. A missing schedule for one school is usually that case.",
+];

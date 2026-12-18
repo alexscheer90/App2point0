@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
+import { apiUrl } from '../lib/apiBase';
 
 // Define podcast episode interface
 export interface PodcastEpisode {
@@ -35,7 +36,7 @@ export async function fetchPodcastFeed(): Promise<{
 }> {
   try {
     // Use server proxy to avoid CORS issues
-    const response = await axios.get('/api/fetch-podcast-rss');
+    const response = await axios.get(apiUrl('/api/fetch-podcast-rss'));
     
     if (response.status !== 200) {
       throw new Error('Failed to fetch podcast feed');

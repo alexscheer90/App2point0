@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Player } from "@shared/schema";
+import { apiUrl } from "../lib/apiBase";
 
 /**
  * Players for one school, from the server.
@@ -12,7 +13,7 @@ export function usePlayers(schoolId: string, sportId: string = "all") {
     queryKey: ["/api/schools", schoolId, "players", sportId],
     queryFn: async () => {
       const res = await fetch(
-        `/api/schools/${encodeURIComponent(schoolId)}/players?sportId=${encodeURIComponent(sportId)}`,
+        apiUrl(`/api/schools/${encodeURIComponent(schoolId)}/players?sportId=${encodeURIComponent(sportId)}`),
       );
       if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
       return (await res.json()) as Player[];

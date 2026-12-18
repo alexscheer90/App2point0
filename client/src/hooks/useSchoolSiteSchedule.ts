@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { apiUrl } from "../lib/apiBase";
 
 /** One game from a school's own athletics site. */
 export interface SchoolSiteGame {
@@ -30,7 +31,7 @@ export const useSchoolSiteSchedule = (schoolId?: string, sportId?: string) => {
     staleTime: 1000 * 60 * 30,
     queryFn: async ({ signal }) => {
       const response = await fetch(
-        `/api/schools/${schoolId}/site-schedule?sportId=${encodeURIComponent(sportId ?? "")}`,
+        apiUrl(`/api/schools/${schoolId}/site-schedule?sportId=${encodeURIComponent(sportId ?? "")}`),
         { credentials: "include", signal },
       );
       if (!response.ok) {

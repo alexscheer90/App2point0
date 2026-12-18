@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
 import { toast } from '../hooks/use-toast';
+import { siteUrl } from '../lib/apiBase';
 
 interface ShareButtonProps {
   url: string;
@@ -20,8 +21,9 @@ interface ShareButtonProps {
 const ShareButton = ({ url, title, description, compact = false }: ShareButtonProps) => {
   const [isOpen, setIsOpen] = useState(false);
   
-  // Make sure we have the full URL
-  const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
+  // Make sure we have the full public URL. In the phone shell the page origin
+  // is local to the device, so use the website address instead.
+  const fullUrl = siteUrl(url);
   
   const shareContent = {
     title,

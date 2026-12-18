@@ -22,6 +22,24 @@ export function apiUrl(path: string): string {
   return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/**
+ * The public website origin, without a trailing slash. Share links must point
+ * at the website, not at a phone shell's local origin such as
+ * capacitor://localhost. Empty means "use the API origin, then this page".
+ */
+export const PUBLIC_WEB_URL = (env.VITE_PUBLIC_WEB_URL ?? "").trim().replace(/\/+$/, "");
+
+/** Turn a site path such as "/games/123" into a full address for sharing. */
+export function siteUrl(path: string): string {
+  if (/^[a-z]+:\/\//i.test(path)) return path;
+  const origin =
+    PUBLIC_WEB_URL ||
+    API_BASE_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "");
+  if (!origin) return path;
+  return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 /** The live score socket address, matching the API address when one is set. */
 export function wsUrl(path = "/ws"): string {
   if (API_BASE_URL) {

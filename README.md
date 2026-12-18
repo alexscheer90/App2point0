@@ -33,3 +33,41 @@ Mobile MACtion App quicksheet
 ## NCAA data migration
 
 See `docs/ncaa-data-migration.md` for a step-by-step guide to replacing ESPN data with NCAA data for live scoring, standings, and stats.
+
+## Phone apps (Capacitor)
+
+The same web build runs inside native shells for iOS and Android. The config is
+in `capacitor.config.ts` (app id `com.mobilemaction.app`, name `Mobile MACtion`).
+
+A phone build loads its files from the device, so it needs the public server
+address when the web files are built:
+
+```bash
+VITE_API_BASE_URL=https://your-domain.example \
+VITE_SUPPORT_EMAIL=you@example.com \
+npm run cap:sync
+```
+
+`npm run cap:sync` runs `vite build` into `dist/public` (including the team
+logos and images from `public/`) and copies the result into `ios/` and
+`android/`.
+
+- Android: open the project with `npm run cap:android` in Android Studio. The
+  project targets API level 37.
+- iOS: on a Mac with Xcode 26, run `npm run cap:ios`.
+- When `CORS_ORIGINS` is set on the server, include the phone origins
+  `capacitor://localhost` (iOS) and `https://localhost` (Android).
+- `VITE_PUBLIC_WEB_URL` (optional) sets the website origin used for share
+  links. When it is empty, the app uses `VITE_API_BASE_URL`, then the page
+  origin.
+
+### Store listing pages
+
+The server also publishes plain HTML pages for app store listings:
+
+- Privacy Policy and Terms of Use: `/privacy`
+- Support: `/support`
+
+Set `SUPPORT_EMAIL` (or `VITE_SUPPORT_EMAIL`) in the server environment so the
+support page shows the real contact address. Both pages read the same text as
+the in-app Privacy & Support page (`shared/legal.ts`).
