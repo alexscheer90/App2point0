@@ -15,10 +15,16 @@ app.use(express.urlencoded({ extended: false }));
  * Set CORS_ORIGINS to a comma separated list to limit the callers. Leave it
  * unset for the beta, which allows any origin.
  */
-const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+  // Phone shells load from the device, so always allow their origins even when
+  // CORS_ORIGINS is set to a list.
+  "capacitor://localhost",
+  "https://localhost",
+].filter((origin, index, list) => origin && list.indexOf(origin) === index);
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
