@@ -1,6 +1,7 @@
 import BackLink from "../components/BackLink";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  DEFAULT_SUPPORT_EMAIL,
   LEGAL_LAST_UPDATED,
   PRIVACY_CLOSING,
   PRIVACY_INTRO,
@@ -11,7 +12,8 @@ import {
 } from "@shared/legal";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
-const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL;
+const SUPPORT_EMAIL =
+  (import.meta.env.VITE_SUPPORT_EMAIL ?? "").trim() || DEFAULT_SUPPORT_EMAIL;
 
 /** A titled block of legal text. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -74,21 +76,17 @@ const LegalPage = () => {
             <p key={paragraph}>{paragraph}</p>
           ))}
           <p>Version {APP_VERSION}</p>
-          {SUPPORT_EMAIL ? (
-            <p>
-              Contact{" "}
-              <a
-                className="font-medium text-macgreenDark"
-                href={`mailto:${SUPPORT_EMAIL}`}
-              >
-                {SUPPORT_EMAIL}
-              </a>{" "}
-              for feedback, privacy questions, a wrong score, a missing schedule,
-              or a content or copyright request.
-            </p>
-          ) : (
-            <p>Support contact is not set up yet.</p>
-          )}
+          <p>
+            Contact{" "}
+            <a
+              className="font-medium text-macgreenDark"
+              href={`mailto:${SUPPORT_EMAIL}`}
+            >
+              {SUPPORT_EMAIL}
+            </a>{" "}
+            for feedback, privacy questions, a wrong score, a missing schedule,
+            or a content or copyright request.
+          </p>
         </CardContent>
       </Card>
     </div>

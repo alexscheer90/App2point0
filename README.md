@@ -44,7 +44,6 @@ address when the web files are built:
 
 ```bash
 VITE_API_BASE_URL=https://your-domain.example \
-VITE_SUPPORT_EMAIL=you@example.com \
 npm run cap:sync
 ```
 
@@ -60,6 +59,8 @@ logos and images from `public/`) and copies the result into `ios/` and
 - `VITE_PUBLIC_WEB_URL` (optional) sets the website origin used for share
   links. When it is empty, the app uses `VITE_API_BASE_URL`, then the page
   origin.
+- The support address defaults to `Mobilemaction@gmail.com`. Set
+  `VITE_SUPPORT_EMAIL` at build time to bake a different address into the app.
 
 ### Store listing pages
 
@@ -68,6 +69,8 @@ The server also publishes plain HTML pages for app store listings:
 - Privacy Policy and Terms of Use: `/privacy`
 - Support: `/support`
 
-Set `SUPPORT_EMAIL` (or `VITE_SUPPORT_EMAIL`) in the server environment so the
-support page shows the real contact address. Both pages read the same text as
-the in-app Privacy & Support page (`shared/legal.ts`).
+The support address defaults to `Mobilemaction@gmail.com`. To use a different
+address (for example, a secondary support email), set `SUPPORT_EMAIL` in the
+server environment and `VITE_SUPPORT_EMAIL` at build time for the app. Both
+pages read the same text as the in-app Privacy & Support page
+(`shared/legal.ts`).

@@ -21,7 +21,7 @@ import SportSelector from "../components/SportSelector";
 import ScoreListRow from "../components/ScoreListRow";
 import LockScreenScoreCard from "../components/LockScreenScoreCard";
 import { useMacCalendar } from "../hooks/useMacCalendar";
-import { useEspnRecentScores } from "../hooks/useEspnDailyScores";
+import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
 import { usePinnedGame } from "../hooks/usePinnedGame";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { useFollowing } from "../hooks/useFollowing";
@@ -238,32 +238,68 @@ const ScoresPage = () => {
 
   // The MAC calendar carries the schedule and the games with no score feed.
   const { data: calendarGames, isLoading: calendarLoading } = useMacCalendar();
-  // Recent finals, live games and today's upcoming games from the score feeds.
-  const { games: scoreGames, isLoading: scoresLoading } = useEspnRecentScores(selectedSport, RECENT_DAYS);
 
   const teamOptions = useMemo(() => getMacSchoolsForSport(selectedSport), [selectedSport]);
   const hasFilters = selectedSport !== "all" || selectedTeam !== "all";
 
-  const { allGames, liveGames, upcomingGames, resultGames } = useMemo(() => {
-    const matchesSelectedSport = (game: Game) =>
-      selectedSport === "all" || gameMatchesSports(game, [selectedSport]);
-    const selectedSchool = teamOptions.find((school) => school.id === selectedTeam);
-    const matchesSelectedTeam = (game: Game) => {
-      if (selectedTeam === "all") return true;
-      const selectedKey = normalizeTeam(selectedTeam);
-      // Calendar games often carry ids like "unknown-lock-haven" for schools
-      // outside the feed's short list, so compare the cleaned ids as well.
-      const teamIds = [game.homeTeamId, game.awayTeamId].map((id) =>
-        normalizeTeam(id?.replace(/^unknown-/, "")),
-      );
-      if (teamIds.includes(selectedKey)) return true;
-      if (!selectedSchool) return false;
-      const teamNames = [game.homeTeamName ?? game.homeTeam, game.awayTeamName ?? game.awayTeam];
-      return teamNames.some((name) => Boolean(name && teamsMatch(name, selectedSchool.name)));
-    };
-    const matchesFollowing = (game: Game) =>
-      !filterOn || gameMatchesFollowing(game, followedSchools, followedSports);
+  const matchesSelectedSport = (game: Game) =>
+    selectedSport === "all" || gameMatchesSports(game, [selectedSport]);
+  const selectedSchool = teamOptions.find((school) => school.id === selectedTeam);
+  const matchesSelectedTeam = (game: Game) => {
+    if (selectedTeam === "all") return true;
+    const selectedKey = normalizeTeam(selectedTeam);
+    // Calendar games often carry ids like "unknown-lock-haven" for schools
+    // outside the feed's short list, so compare the cleaned ids as well.
+    const teamIds = [game.homeTeamId, game.awayTeamId].map((id) =>
+      normalizeTeam(id?.replace(/^unknown-/, "")),
+    );
+    if (teamIds.includes(selectedKey)) return true;
+    if (!selectedSchool) return false;
+    const teamNames = [game.homeTeamName ?? game.homeTeam, game.awayTeamName ?? game.awayTeam];
+    return teamNames.some((name) => Boolean(name && teamsMatch(name, selectedSchool.name)));
+  };
+  const matchesFollowing = (game: Game) =>
+    !filterOn || gameMatchesFollowing(game, followedSchools, followedSports);
 
+  // The score feeds carry real team logos, but only for the dates we ask
+  // about. Ask for the dates of the upcoming games the list shows, plus the
+  // day picked in the Calendar tab, so those games get their logos too.
+  const upcomingDateKeys = useMemo(() => {
+    const today = localDateKey();
+    const keys = (calendarGames ?? [])
+      .filter(matchesSelectedSport)
+      .filter(matchesSelectedTeam)
+      .filter(matchesFollowing)
+      .filter((game) => game.status === "scheduled")
+      .sort((a, b) => gameStartTime(a) - gameStartTime(b))
+      .slice(0, upcomingLimit)
+      .map((game) => {
+        const time = gameStartTime(game);
+        return time ? localDateKey(new Date(time)) : "";
+      })
+      .filter((key) => key && key > today);
+    if (selectedDay) keys.push(localDateKey(selectedDay));
+    return Array.from(new Set(keys));
+  }, [
+    calendarGames,
+    selectedSport,
+    selectedTeam,
+    selectedSchool,
+    filterOn,
+    followedSchools,
+    followedSports,
+    upcomingLimit,
+    selectedDay,
+  ]);
+
+  // Recent finals, live games and the upcoming games from the score feeds.
+  const { games: scoreGames, isLoading: scoresLoading } = useEspnRecentScores(
+    selectedSport,
+    RECENT_DAYS,
+    upcomingDateKeys,
+  );
+
+  const { allGames, liveGames, upcomingGames, resultGames } = useMemo(() => {
     const providers = scoreGames.filter(matchesSelectedSport);
     const calendar = (calendarGames ?? []).filter(matchesSelectedSport);
 

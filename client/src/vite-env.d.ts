@@ -4,7 +4,7 @@
 declare const __APP_VERSION__: string;
 
 interface ImportMetaEnv {
-  /** Where testers and readers send feedback. Empty or missing hides the link. */
+  /** Where testers and readers send feedback. Overrides the default address. */
   readonly VITE_SUPPORT_EMAIL?: string;
   /** Public server origin for the phone apps, for example https://api.example.com. */
   readonly VITE_API_BASE_URL?: string;

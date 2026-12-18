@@ -1,4 +1,5 @@
 import { macLogoSchools, otherTeamLogos } from "../data/teamLogos";
+import { espnTeamLogos } from "../data/espnTeamLogos";
 
 /**
  * Turns a team name or id into the file name the logo library uses.
@@ -42,6 +43,64 @@ export function resolveExactTeamLogo(nameOrId?: string | null): string | undefin
   const slug = slugify(nameOrId);
   if (macLogoSchools.has(slug)) return `/school-logos/${slug}.png`;
   if (otherTeamLogos.has(slug)) return `/school-logos/non-mac/${slug}.png`;
+  return undefined;
+}
+
+/**
+ * Name forms to try in the ESPN logo list: the plain name, the name with "&"
+ * read as "and" (or dropped), "St" read as "State" at the end or "Saint" at
+ * the start, and the name without a trailing "University" or "College".
+ */
+function espnSlugs(value: string): string[] {
+  const cleaned = value
+    .toLowerCase()
+    .replace(/^unknown[-_ ]+/, "")
+    .replace(/^the\s+/, "")
+    .replace(/^university of\s+/, "")
+    .replace(/^univ\.?\s+of\s+/, "")
+    .replace(/&/g, " and ")
+    .replace(/[.'\u2019]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = cleaned.split(" ").filter(Boolean);
+  const stWords = words.map((word, index) => {
+    if (word !== "st") return word;
+    if (index === words.length - 1 && words.length > 1) return "state";
+    if (index === 0 && words.length > 1) return "saint";
+    return word;
+  });
+  const forms: string[][] = [words, stWords];
+  for (const list of [words, stWords]) {
+    const trimmed = [...list];
+    while (
+      trimmed.length > 1 &&
+      (trimmed[trimmed.length - 1] === "university" ||
+        trimmed[trimmed.length - 1] === "college")
+    ) {
+      trimmed.pop();
+    }
+    forms.push(trimmed);
+  }
+  const slugs = new Set<string>();
+  for (const list of forms) {
+    slugs.add(list.join("").replace(/[^a-z0-9]/g, ""));
+    slugs.add(list.filter((word) => word !== "and").join("").replace(/[^a-z0-9]/g, ""));
+  }
+  slugs.delete("");
+  return Array.from(slugs);
+}
+
+/**
+ * The logo for a team from the ESPN college logo list. This is a fallback for
+ * schools that are not in the local library. It tries common name forms, such
+ * as abbreviations, "St." for State or Saint, and "University of" names.
+ */
+export function resolveEspnTeamLogo(nameOrId?: string | null): string | undefined {
+  if (!nameOrId) return undefined;
+  for (const slug of espnSlugs(nameOrId)) {
+    const logo = espnTeamLogos[slug];
+    if (logo) return logo;
+  }
   return undefined;
 }
 

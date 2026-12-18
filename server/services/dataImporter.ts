@@ -1028,7 +1028,30 @@ export class DataImporter {
       'george mason': 'georgemason',
       'patriots': 'georgemason',
       'cleveland state': 'clevelandstate',
-      'vikings': 'clevelandstate'
+      'vikings': 'clevelandstate',
+      // Affiliate schools in wrestling, field hockey, lacrosse and other sports
+      'bloomsburg': 'bloomsburg',
+      'clarion': 'clarion',
+      'edinboro': 'edinboro',
+      'lock haven': 'lockhaven',
+      'rider': 'rider',
+      'robert morris': 'robertmorris',
+      'youngstown state': 'youngstownstate',
+      'youngstown st': 'youngstownstate',
+      'delaware': 'delaware',
+      'high point': 'highpoint',
+      'detroit mercy': 'detroitmercy',
+      'siu edwardsville': 'siuedwardsville',
+      'siue': 'siuedwardsville',
+      'james madison': 'jmu',
+      'jmu': 'jmu',
+      'app state': 'appstate',
+      'appalachian state': 'appstate',
+      'longwood': 'longwood',
+      'bellarmine': 'bellarmine',
+      'uic': 'uic',
+      'illinois-chicago': 'uic',
+      'illinois chicago': 'uic'
     };
     
     // Special case for Ohio vs Ohio State (this needs to be checked first)
@@ -1040,16 +1063,28 @@ export class DataImporter {
       return 'ohio';
     }
     
-    // For other schools, try to find a match in our map
-    for (const [key, value] of Object.entries(schoolNameMap)) {
-      // Skip ohio entries since we handled them specially above
-      if (key === 'ohio' || key === 'ohio bobcats' || key === 'bobcats' || 
-          key === 'ohio state' || key === 'ohio st' || key === 'buckeyes') {
-        continue;
-      }
-      
-      if (normalizedName.includes(key)) {
-        return value;
+    // Exact name or alias first.
+    const directMatch = schoolNameMap[normalizedName];
+    if (directMatch) {
+      return directMatch;
+    }
+
+    // A tournament or meet name is not a school (for example "Bloomsburg Open").
+    const isEventName = /\b(open|invitational|invite|classic|championships?|tournament|meet)\b/.test(normalizedName);
+    if (!isEventName) {
+      // Check longer names first, so "Clarion Golden Eagles" matches clarion
+      // instead of a shared mascot such as "eagles".
+      const entries = Object.entries(schoolNameMap)
+        .filter(([key]) =>
+          key !== 'ohio' && key !== 'ohio bobcats' && key !== 'bobcats' &&
+          key !== 'ohio state' && key !== 'ohio st' && key !== 'buckeyes'
+        )
+        .sort(([a], [b]) => b.length - a.length);
+
+      for (const [key, value] of entries) {
+        if (normalizedName.includes(key)) {
+          return value;
+        }
       }
     }
     

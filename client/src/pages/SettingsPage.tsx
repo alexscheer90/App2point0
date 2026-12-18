@@ -14,9 +14,11 @@ import { sportIcon } from "../data/sportIcons";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useBottomTabs } from "../lib/bottomTabs";
 import { MAC_GREEN } from "../theme/brand";
+import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
-const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL;
+const SUPPORT_EMAIL =
+  (import.meta.env.VITE_SUPPORT_EMAIL ?? "").trim() || DEFAULT_SUPPORT_EMAIL;
 
 const SettingsPage = () => {
   const [showTeamsModal, setShowTeamsModal] = useState(false);
@@ -213,13 +215,11 @@ const SettingsPage = () => {
             <p className="text-sm text-muted-foreground">Version {APP_VERSION}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {SUPPORT_EMAIL && (
-              <Button asChild variant="outline" size="sm">
-                <a href={`mailto:${SUPPORT_EMAIL}?subject=Mobile%20MACtion%20feedback`}>
-                  Send feedback
-                </a>
-              </Button>
-            )}
+            <Button asChild variant="outline" size="sm">
+              <a href={`mailto:${SUPPORT_EMAIL}?subject=Mobile%20MACtion%20feedback`}>
+                Send feedback
+              </a>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/legal">Privacy &amp; Support</Link>
             </Button>

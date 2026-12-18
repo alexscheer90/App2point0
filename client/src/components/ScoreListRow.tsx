@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import { macSchools, nonMacSchools } from "../data/macSchools";
-import { resolveExactTeamLogo } from "../utils/teamLogo";
+import { resolveExactTeamLogo, resolveEspnTeamLogo } from "../utils/teamLogo";
 import { handleImageError } from "../utils/imageOptimizer";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { formatGamePeriod } from "../utils/gamePeriod";
@@ -126,6 +126,8 @@ function resolveTeam(game: Game, side: "away" | "home"): TeamInfo {
     knownSchool?.logoUrl ||
     resolveExactTeamLogo(name) ||
     resolveExactTeamLogo(rawName) ||
+    resolveEspnTeamLogo(name) ||
+    resolveEspnTeamLogo(rawName) ||
     "/ncaa-logo.png";
 
   return { name, logo };

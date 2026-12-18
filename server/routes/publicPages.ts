@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import {
+  DEFAULT_SUPPORT_EMAIL,
   LEGAL_LAST_UPDATED,
   PRIVACY_CLOSING,
   PRIVACY_INTRO,
@@ -53,9 +54,11 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** The address shown on the Support page. Empty when it is not configured. */
+/** The address shown on the Support page. An env value overrides the default. */
 function supportEmail(): string {
-  return (process.env.SUPPORT_EMAIL || process.env.VITE_SUPPORT_EMAIL || "").trim();
+  const fromEnv =
+    (process.env.SUPPORT_EMAIL ?? "").trim() || (process.env.VITE_SUPPORT_EMAIL ?? "").trim();
+  return fromEnv || DEFAULT_SUPPORT_EMAIL;
 }
 
 function renderSections(sections: LegalSection[]): string {
@@ -122,9 +125,7 @@ function privacyBody(): string {
 
 function supportBody(): string {
   const email = supportEmail();
-  const contact = email
-    ? `<p>Contact <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a> for feedback, privacy questions, a wrong score, a missing schedule, or a content or copyright request.</p>`
-    : `<p>Support contact is not set up yet.</p>`;
+  const contact = `<p>Contact <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a> for feedback, privacy questions, a wrong score, a missing schedule, or a content or copyright request.</p>`;
 
   return `      <article class="card">
         <h1>Support</h1>

@@ -7,6 +7,9 @@
 
 export const LEGAL_LAST_UPDATED = "December 2026";
 
+/** Support address used when SUPPORT_EMAIL and VITE_SUPPORT_EMAIL are not set. */
+export const DEFAULT_SUPPORT_EMAIL = "Mobilemaction@gmail.com";
+
 export interface LegalSection {
   title: string;
   paragraphs: string[];

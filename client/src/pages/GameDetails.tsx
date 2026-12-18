@@ -22,6 +22,7 @@ import type { GameMedia } from '@shared/media';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
+import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
 
 const GameDetails: React.FC = () => {
   const { gameId } = useParams();
@@ -162,12 +163,42 @@ const GameDetails: React.FC = () => {
     );
   }
   
-  const homeSchool = schools?.find(s => s.id === game.homeTeamId);
-  const awaySchool = schools?.find(s => s.id === game.awayTeamId);
+  const findSchool = (id?: string, name?: string) => {
+    if (!schools) return undefined;
+    if (id) {
+      const byId = schools.find(s => s.id === id);
+      if (byId) return byId;
+    }
+    const wanted = (name ?? '').trim().toLowerCase();
+    if (!wanted) return undefined;
+    return schools.find(
+      s => s.name.toLowerCase() === wanted || s.shortName.toLowerCase() === wanted,
+    );
+  };
+  const homeSchool = findSchool(game.homeTeamId, game.homeTeamName ?? game.homeTeam);
+  const awaySchool = findSchool(game.awayTeamId, game.awayTeamName ?? game.awayTeam);
   
   // Format school names
   const homeName = homeSchool?.name || game.homeTeamName || 'Home Team';
   const awayName = awaySchool?.name || game.awayTeamName || 'Away Team';
+  // Same fallback order as the score list, so a team has the same logo on
+  // both pages. Teams with no known logo use the generic NCAA logo.
+  const homeLogo =
+    game.homeTeamLogo ||
+    homeSchool?.logoUrl ||
+    resolveExactTeamLogo(game.homeTeamName ?? game.homeTeam) ||
+    resolveExactTeamLogo(homeName) ||
+    resolveEspnTeamLogo(game.homeTeamName ?? game.homeTeam) ||
+    resolveEspnTeamLogo(homeName) ||
+    "/ncaa-logo.png";
+  const awayLogo =
+    game.awayTeamLogo ||
+    awaySchool?.logoUrl ||
+    resolveExactTeamLogo(game.awayTeamName ?? game.awayTeam) ||
+    resolveExactTeamLogo(awayName) ||
+    resolveEspnTeamLogo(game.awayTeamName ?? game.awayTeam) ||
+    resolveEspnTeamLogo(awayName) ||
+    "/ncaa-logo.png";
   
   // Format game date
   const gameDate = new Date(game.startTime);
@@ -265,25 +296,11 @@ const GameDetails: React.FC = () => {
             <div className="flex justify-between items-center mb-2">
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{awayName}</div>
-                {game.awayTeamLogo || awaySchool?.logoUrl ? (
-                  <img 
-                    src={game.awayTeamLogo || awaySchool?.logoUrl} 
-                    alt={`${awayName} logo`} 
-                    className="h-24 mx-auto object-contain" 
-                  />
-                ) : (
-                  <div 
-                    className="h-24 w-24 rounded-full mx-auto flex items-center justify-center" 
-                    style={{ 
-                      backgroundColor: awaySchool?.primaryColor || '#ddd',
-                      color: awaySchool?.secondaryColor || '#333'
-                    }}
-                  >
-                    <span className="text-2xl font-bold">
-                      {awayName.charAt(0)}
-                    </span>
-                  </div>
-                )}
+                <img 
+                  src={awayLogo} 
+                  alt={`${awayName} logo`} 
+                  className="h-24 mx-auto object-contain" 
+                />
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
                     {awayHasPossession && (
@@ -327,25 +344,11 @@ const GameDetails: React.FC = () => {
               
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{homeName}</div>
-                {game.homeTeamLogo || homeSchool?.logoUrl ? (
-                  <img 
-                    src={game.homeTeamLogo || homeSchool?.logoUrl} 
-                    alt={`${homeName} logo`} 
-                    className="h-24 mx-auto object-contain" 
-                  />
-                ) : (
-                  <div 
-                    className="h-24 w-24 rounded-full mx-auto flex items-center justify-center" 
-                    style={{ 
-                      backgroundColor: homeSchool?.primaryColor || '#ddd',
-                      color: homeSchool?.secondaryColor || '#333'
-                    }}
-                  >
-                    <span className="text-2xl font-bold">
-                      {homeName.charAt(0)}
-                    </span>
-                  </div>
-                )}
+                <img 
+                  src={homeLogo} 
+                  alt={`${homeName} logo`} 
+                  className="h-24 mx-auto object-contain" 
+                />
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
                     {homeHasPossession && (

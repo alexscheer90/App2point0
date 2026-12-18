@@ -56,9 +56,16 @@ export function recentLocalDateKeys(days: number, end = new Date()): string[] {
  * These queries use the same keys as useEspnDailyScores, so a live score pushed
  * by the server's scoreboard watch updates the list with no extra request.
  */
-export function useEspnRecentScores(sportId: string, days = 8) {
+export function useEspnRecentScores(sportId: string, days = 8, extraDates: string[] = []) {
   const todayKey = localDateKey();
-  const dates = useMemo(() => recentLocalDateKeys(days), [days, todayKey]);
+  const recentDates = useMemo(() => recentLocalDateKeys(days), [days, todayKey]);
+  // Dates after today (for example, the visible upcoming games) bring in the
+  // provider copy of those games, which has team logos the calendar feed lacks.
+  const extraKey = extraDates.join(",");
+  const dates = useMemo(
+    () => Array.from(new Set([...recentDates, ...extraKey.split(",").filter(Boolean)])),
+    [recentDates, extraKey],
+  );
 
   const queries = useQueries({
     queries: dates.map((date) => ({
@@ -76,9 +83,13 @@ export function useEspnRecentScores(sportId: string, days = 8) {
     }
   }
 
+  const games = Array.from(seen.values());
+
   return {
-    games: Array.from(seen.values()),
-    isLoading: queries.some((query) => query.isLoading),
+    games,
+    // More dates load when the list grows. Keep the rows on screen while those
+    // dates load, so the page does not collapse and jump to the top.
+    isLoading: games.length === 0 && queries.some((query) => query.isLoading),
   };
 }
 
