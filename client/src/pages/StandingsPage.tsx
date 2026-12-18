@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
+import { Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
+import { getCurrentChampion, type CurrentChampion } from "../data/currentChampions";
+import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
@@ -85,6 +88,20 @@ const StandingsPage = () => {
   // Every school in the sport, with the reader's favourite school highlighted.
   const shownStandings = standings ?? [];
 
+  const selectedChampion = selectedSport === "all" ? undefined : getCurrentChampion(selectedSport);
+
+  // A champion can be a school that left the MAC (for example Northern Illinois
+  // in baseball), so fall back to the name and the logo list when the school is
+  // not in the app's school list.
+  const championLogo = (champion: CurrentChampion) => {
+    const school = schools?.find((sc) => sc.id === champion.schoolId);
+    return (
+      school?.logoUrl ??
+      resolveExactTeamLogo(champion.schoolName) ??
+      resolveEspnTeamLogo(champion.schoolName)
+    );
+  };
+
   return (
     <div className="py-4 page-enter">
       <div className="px-4 relative">
@@ -97,12 +114,13 @@ const StandingsPage = () => {
               </div>
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              First place in each sport. Tap a sport for full standings.
+              First place in each sport. Rows with a trophy show the tournament champion.
+              Tap a sport for full standings.
             </p>
             <div className="flex items-center justify-between px-4 pb-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sport</span>
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Conference Leader
+                Leader / Tournament Champion
               </span>
             </div>
 
@@ -117,6 +135,41 @@ const StandingsPage = () => {
                 {standingsSports.map((sport: Sport) => {
                   const entries = allStandings?.[sport.id] ?? [];
                   const rows = entries.slice(0, 1);
+                  const champion = getCurrentChampion(sport.id);
+
+                  // Out-of-season sports show the current champion instead of a
+                  // leader that may come from last season's final table.
+                  if (champion) {
+                    const logo = championLogo(champion);
+                    return (
+                      <button
+                        key={sport.id}
+                        onClick={() => selectSport(sport.id)}
+                        className="w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
+                        style={{ borderLeftColor: '#D97706' }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-sm font-medium text-gray-900 truncate">
+                            {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
+                          </span>
+                        </div>
+                        <div className="flex flex-col items-end flex-shrink-0">
+                          <div className="flex items-center gap-2">
+                            {logo ? (
+                              <img src={logo} alt="" className="w-6 h-6 object-contain" />
+                            ) : null}
+                            <span className="text-sm font-semibold text-gray-800">
+                              {champion.schoolName}
+                            </span>
+                          </div>
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            <Trophy size={10} aria-hidden="true" />
+                            Tournament champion · {champion.season}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  }
 
                   if (rows.length === 0) {
                     return (
@@ -192,6 +245,30 @@ const StandingsPage = () => {
             <p className="mb-2 text-xs text-muted-foreground">
               Tap a team for its season schedule, stats and players.
             </p>
+            {selectedChampion && (
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                  <Trophy size={12} aria-hidden="true" />
+                  Tournament champion shown
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-macnavy">
+                  {selectedChampion.schoolName}
+                  <span className="font-normal text-gray-600">
+                    {" "}
+                    · {selectedChampion.season} {selectedChampion.title}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-gray-600">
+                  This is the tournament champion. The standings below are regular season.
+                </p>
+                <Link
+                  href={`/news/article?url=${encodeURIComponent(selectedChampion.sourceUrl)}`}
+                  className="text-xs font-medium text-gray-600 underline"
+                >
+                  Read source
+                </Link>
+              </div>
+            )}
             {isStandingsLoading ? (
               <Skeleton className="w-full h-96" />
             ) : shownStandings.length > 0 ? (
