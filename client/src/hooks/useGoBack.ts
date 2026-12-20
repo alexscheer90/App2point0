@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
  * Return to the previous page, or go to a safe page when there is no history.
  * The header arrow and the page-level Back control share this rule.
  */
-export function useGoBack(fallback = "/news") {
+export function useGoBack(fallback = "/") {
   const [, setLocation] = useLocation();
 
   return () => {

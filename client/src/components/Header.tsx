@@ -9,13 +9,13 @@ const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/
 
 /**
  * The app title: "Mobile" in italic, with the MACtion wordmark underneath.
- * The whole block is one link back to the home news feed.
+ * The whole block is one link back to the Today home screen.
  */
 const Header = () => {
   // The wordmark file may not be there yet; fall back to styled text.
   const [logoMissing, setLogoMissing] = useState(false);
   const [location] = useLocation();
-  const goBack = useGoBack("/news");
+  const goBack = useGoBack("/");
   const isSubPage = SUBPAGE_PREFIXES.some((prefix) => location.startsWith(prefix));
 
   return (

@@ -1,9 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { readFileSync } from "fs";
-import { storage } from "./storage";
-import { z } from "zod";
-import { insertUserPreferencesSchema, Game, NewsItem, Player } from "@shared/schema";
+import { Game, NewsItem, Player } from "@shared/schema";
 import { macPlayers } from "./data/macPlayers";
 import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
@@ -38,6 +36,7 @@ import { fetchNews, clearNewsCache } from "./services/newsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
 import { fetchArticle } from "./services/articleService";
 import { fetchHighlights } from "./services/highlightsService";
+import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 
 function readVersion(): string {
   try {
@@ -59,6 +58,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // outside site, so it stays up when a school site is slow.
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, uptime: Math.round(process.uptime()), version: APP_VERSION });
+  });
+
+  // Health and last update time for every outside data feed. The Settings
+  // screen reads this to show a broken feed and its last good fetch.
+  app.get("/api/status", (_req, res) => {
+    const feeds = getKnownFeedHealth();
+    res.json({
+      ok: true,
+      now: new Date().toISOString(),
+      uptime: Math.round(process.uptime()),
+      feeds,
+      broken: feeds.filter((feed) => feed.status === "down").length,
+    });
   });
 
   // Serve static files from the public directory
@@ -133,8 +145,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(400).json({ error: "sportId is required" });
       return;
     }
+    const startedAt = Date.now();
     try {
       const season = await fetchSchoolSiteSchedule(schoolId, sportId);
+      recordFeedResult("school-schedule", "School schedules", season.games.length > 0, {
+        startedAt,
+        error: season.games.length > 0 ? undefined : `No schedule games came back for ${schoolId}/${sportId}.`,
+      });
       res.json({
         schoolId,
         sportId,
@@ -144,6 +161,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.log(`Site schedule failed for ${schoolId}/${sportId}:`, error);
+      recordFeedResult("school-schedule", "School schedules", false, {
+        startedAt,
+        error: error instanceof Error ? error.message : "Could not read the school schedule",
+      });
       res.status(502).json({ error: "Could not read the school schedule" });
     }
   });
@@ -151,16 +172,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // The MAC's newest highlight videos, read from the conference's YouTube
   // channel feed. See highlightsService for how the feed works.
   app.get("/api/highlights", async (req, res) => {
+    const startedAt = Date.now();
     try {
       const videos = await fetchHighlights();
-      res.json({ videos });
+      recordFeedResult("highlights", "MAC highlights", videos.length > 0, {
+        startedAt,
+        error: videos.length > 0 ? undefined : "The highlights feed returned no videos.",
+      });
+      res.json({ videos, updatedAt: new Date().toISOString() });
     } catch (error) {
       console.log("Highlights feed failed:", error);
+      recordFeedResult("highlights", "MAC highlights", false, {
+        startedAt,
+        error: error instanceof Error ? error.message : "Highlights request failed",
+      });
       res.status(502).json({ error: "Could not read the MAC highlights feed" });
     }
   });
 
   app.get("/api/espn/scores", async (req, res) => {
+    const startedAt = Date.now();
     try {
       const sportId = String(req.query.sportId || "all");
       const date = typeof req.query.date === "string" ? req.query.date : undefined;
@@ -196,9 +227,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           awayTeamScore: game.awayTeamScore ?? undefined,
         })),
       );
-      return res.json({ games });
+      recordFeedResult("scores", "Scores (ESPN and NCAA)", true, { startedAt });
+      return res.json({ games, updatedAt: new Date().toISOString() });
     } catch (error) {
       console.error("Error fetching daily scores:", error);
+      recordFeedResult("scores", "Scores (ESPN and NCAA)", false, {
+        startedAt,
+        error: error instanceof Error ? error.message : "Scores request failed",
+      });
       return res.status(500).json({ error: "Failed to fetch scores" });
     }
   });
@@ -217,7 +253,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Game not found" });
       }
 
-      if (!followGame(gameId)) {
+      const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : undefined;
+      if (!followGame(gameId, clientId)) {
         return res.status(429).json({ error: "Too many games followed" });
       }
 
@@ -230,7 +267,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/live/unfollow", (req, res) => {
     const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
-    if (gameId) unfollowGame(gameId);
+    const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : undefined;
+    if (gameId) unfollowGame(gameId, clientId);
     return res.json({ ok: true });
   });
 
@@ -332,198 +370,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
-  // API endpoints for user preferences
-  app.get("/api/preferences", async (req, res) => {
-    try {
-      // For simplicity, we're using a fixed userId for the demo
-      // In a real app, this would come from authenticated user session
-      const userId = 1;
-      
-      let preferences = await storage.getUserPreferences(userId);
-      
-      // If no preferences exist, create a default one
-      if (!preferences) {
-        preferences = await storage.updateUserPreferences({
-          userId,
-          favoriteSchool: null,
-        });
-      }
-      
-      res.json(preferences);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch user preferences" });
-    }
-  });
+  // Reader preferences live on the device. The old shared demo-user routes
+  // were removed so no reader can read or change another reader's settings.
 
-  app.post("/api/preferences", async (req, res) => {
-    try {
-      // Validate the incoming data
-      const prefsData = insertUserPreferencesSchema.parse(req.body);
-      
-      // Update preferences in storage
-      const updatedPrefs = await storage.updateUserPreferences(prefsData);
-      
-      res.json(updatedPrefs);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ message: "Invalid data format", errors: error.errors });
-      } else {
-        res.status(500).json({ message: "Failed to update user preferences" });
-      }
-    }
-  });
-
-  // API endpoint for getting favorite school
-  app.get("/api/preferences/favorite-school", async (req, res) => {
-    try {
-      // For simplicity, we're using a fixed userId for the demo
-      const userId = 1;
-      
-      const preferences = await storage.getUserPreferences(userId);
-      
-      res.json({ favoriteSchool: preferences?.favoriteSchool || null });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch favorite school" });
-    }
-  });
-
-  // API endpoint for updating favorite school
-  app.post("/api/preferences/favorite-school", async (req, res) => {
-    try {
-      // Validate the incoming data
-      const favoriteSchoolSchema = z.object({
-        favoriteSchool: z.string().nullable(),
-      });
-      
-      const { favoriteSchool } = favoriteSchoolSchema.parse(req.body);
-      
-      // For simplicity, we're using a fixed userId for the demo
-      const userId = 1;
-      
-      // Update preferences in storage
-      const updatedPrefs = await storage.updateUserPreferences({
-        userId,
-        favoriteSchool,
-      });
-      
-      res.json({ favoriteSchool: updatedPrefs.favoriteSchool });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ message: "Invalid data format", errors: error.errors });
-      } else {
-        res.status(500).json({ message: "Failed to update favorite school" });
-      }
-    }
-  });
-
-  // API endpoint for scraping standings data
-  // This endpoint acts as a proxy to avoid CORS issues when fetching from the MAC website
-  app.get("/api/scrape-standings", async (req, res) => {
-    try {
-      const url = req.query.url as string;
-      
-      if (!url) {
-        return res.status(400).json({ message: "URL parameter is required" });
-      }
-      
-      // Validate that the URL is from a trusted domain (MAC website)
-      const validDomains = ['getsomemaction.com', 'mac-sports.com'];
-      const urlObj = new URL(url);
-      const isDomainValid = validDomains.some(domain => urlObj.hostname.includes(domain));
-      
-      if (!isDomainValid) {
-        return res.status(403).json({ message: "URL domain not allowed" });
-      }
-      
-      console.log(`Server scraping data from: ${url}`);
-      
-      // Make the request to the MAC website
-      const response = await axios.get(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
-      });
-      
-      // Return the HTML content to the client
-      res.send(response.data);
-    } catch (error) {
-      console.error("Error scraping standings:", error);
-      res.status(500).json({ message: "Failed to scrape standings data" });
-    }
-  });
-
-  // API endpoint for fetching RSS feeds
-  // This endpoint acts as a proxy to avoid CORS issues when fetching from school websites
-  app.get("/api/fetch-rss", async (req, res) => {
-    try {
-      const url = req.query.url as string;
-      
-      if (!url) {
-        return res.status(400).json({ message: "URL parameter is required" });
-      }
-      
-      // Validate that the URL is from a trusted domain (MAC school websites)
-      const validDomains = [
-        'utrockets.com', // Toledo
-        'bgsufalcons.com', // Bowling Green
-        'emueagles.com', // Eastern Michigan
-        'gozips.com', // Akron
-        'cmuchippewas.com', // Central Michigan
-        'bsubsports.com', // Ball State
-        'ballstatesports.com', // Ball State (new URL)
-        'ohiobobcats.com', // Ohio
-        'kentstatesports.com', // Kent State
-        'miamiredhawks.com', // Miami
-        'wmubroncos.com', // Western Michigan
-        'ubbulls.com', // Buffalo
-        'umassathletics.com', // Massachusetts
-      ];
-      
-      const urlObj = new URL(url);
-      const isDomainValid = validDomains.some(domain => urlObj.hostname.includes(domain));
-      
-      if (!isDomainValid) {
-        return res.status(403).json({ message: "URL domain not allowed" });
-      }
-      
-      console.log(`Server fetching RSS from: ${url}`);
-      
-      // Make the request to the school website with automatic redirect following
-      const response = await axios.get(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-          'Accept': 'application/rss+xml, application/xml, text/xml, */*'
-        },
-        maxRedirects: 5, // Allow up to 5 redirects
-        validateStatus: function (status) {
-          return status >= 200 && status < 400; // Accept 2xx and 3xx status codes
-        },
-        // Don't transform the response to avoid XML parsing issues
-        transformResponse: [(data) => data],
-        // Handle XML response with no content type
-        responseType: 'text'
-      });
-      
-      // Log response info for debugging
-      const schoolName = url.includes('ballstatesports.com') ? 'Ball State' : 
-                         url.includes('utrockets.com') ? 'Toledo' : 
-                         url.includes('bgsufalcons.com') ? 'BGSU' : 
-                         url.includes('ubbulls.com') ? 'Buffalo' : 'Other School';
-                         
-      console.log(`${schoolName} RSS response type: ${typeof response.data}`);
-      console.log(`${schoolName} RSS starts with: ${response.data.substring(0, 100)}`);
-      
-      // Set the appropriate content type for XML
-      res.set('Content-Type', 'application/xml');
-      
-      // Return the XML content to the client
-      res.send(response.data);
-    } catch (error) {
-      console.error("Error fetching RSS feed:", error);
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ message: "Failed to fetch RSS feed", error: errorMessage });
-    }
-  });
+  // The old open URL proxy routes for standings and RSS were removed. The app
+  // reads those sources through the fixed feeds in newsService and
+  // googleSheetsService, so no caller can ask the server to fetch an arbitrary
+  // address.
 
   // Every article from every MAC athletics site, newest first.
   // The client asks for this once per school filter instead of parsing 12 feeds.
@@ -533,9 +386,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.query.refresh === "1") clearNewsCache();
 
       const items = await fetchNews(schoolId);
+      recordFeedResult("news", "School news feeds", items.length > 0, {
+        error: items.length > 0 ? undefined : "The news feeds returned no stories.",
+      });
       res.json(items);
     } catch (error) {
       console.error("Error fetching news:", error);
+      recordFeedResult("news", "School news feeds", false, {
+        error: error instanceof Error ? error.message : "News request failed",
+      });
       res.status(500).json({ message: "Failed to fetch news" });
     }
   });
@@ -585,6 +444,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const errorMessage = error instanceof Error ? error.message : String(error);
       res.status(500).json({ message: "Failed to fetch podcast RSS feed", error: errorMessage });
     }
+  });
+
+  // Unknown API paths answer with JSON 404 instead of the app's HTML page.
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ message: "API route not found" });
   });
 
   const httpServer = createServer(app);

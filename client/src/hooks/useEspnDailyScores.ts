@@ -84,9 +84,14 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
   }
 
   const games = Array.from(seen.values());
+  const updatedAt = queries.reduce(
+    (latest, query) => Math.max(latest, query.dataUpdatedAt ?? 0),
+    0,
+  );
 
   return {
     games,
+    updatedAt: updatedAt > 0 ? new Date(updatedAt).toISOString() : null,
     // More dates load when the list grows. Keep the rows on screen while those
     // dates load, so the page does not collapse and jump to the top.
     isLoading: games.length === 0 && queries.some((query) => query.isLoading),

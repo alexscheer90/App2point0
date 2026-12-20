@@ -30,6 +30,16 @@ Mobile MACtion App quicksheet
 
 - Eats page, overall good. No changes here. Evantually want to prioritize certain businesses (perhaps a "coaches choice") but no tweaks at this time  (hidden for now)
 
+## Today, MACtion Live and #MSCnarios
+
+- The app opens on **Today** (`/`): a personalized MAC homepage with a favorite-school next matchup, live games, highlights, news and links to the conference tools. The news feed is still one tap away.
+- **MACtion Live** (`/live`) groups live games, today's schedule, today's results, close-game labels and real radio and watch options. It does not label upsets because the app has no rankings feed.
+- **#MSCnarios** (`/scenarios`) projects a sport's order from current MAC standings and remaining conference games on the MAC calendar. It applies conference win percentage only. Official MAC tiebreakers, brackets and qualification rules are not applied, and the page says so.
+- Scores and standings show when they were last checked. Settings shows feed health from `GET /api/status`.
+- `POST /api/import` and `GET /api/import/standings/:sportId` are admin-only. Set `IMPORT_API_KEY` and send it as `x-import-key` or a Bearer token. In production they return 404 when no key is set.
+- Native iOS Live Activities and Android ongoing score notifications are not built yet. Pinning a game shows an in-app card.
+- Checks: `npm run check` (TypeScript), `npm run test:services` (followers, alert retry, URL allowlists), `npm run smoke` (API smoke test) and `npm run build`. CI runs typecheck, service checks and build on pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
+
 ## NCAA data migration
 
 See `docs/ncaa-data-migration.md` for a step-by-step guide to replacing ESPN data with NCAA data for live scoring, standings, and stats.

@@ -108,7 +108,7 @@ interface TeamInfo {
   logo: string;
 }
 
-function resolveTeam(game: Game, side: "away" | "home"): TeamInfo {
+export function resolveGameTeam(game: Game, side: "away" | "home"): TeamInfo {
   const rawName = side === "away" ? game.awayTeamName ?? game.awayTeam : game.homeTeamName ?? game.homeTeam;
   const rawId = side === "away" ? game.awayTeamId : game.homeTeamId;
   const providerLogo = side === "away" ? game.awayTeamLogo : game.homeTeamLogo;
@@ -144,8 +144,8 @@ interface ScoreListRowProps {
  * is bold.
  */
 export default function ScoreListRow({ game }: ScoreListRowProps) {
-  const away = resolveTeam(game, "away");
-  const home = resolveTeam(game, "home");
+  const away = resolveGameTeam(game, "away");
+  const home = resolveGameTeam(game, "home");
   const sportName = getSportDisplayName(game);
   const possession = getPossessionSide(game);
   const awayHasPossession = possession === "away";

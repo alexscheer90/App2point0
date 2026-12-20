@@ -20,8 +20,8 @@ element. CSS can then change one platform without a JavaScript branch:
 html[data-platform="ios"] .some-row { padding-left: 8px; }
 ```
 
-The lock screen preview card shows the detected label next to "Mobile
-#MACtion", so you can see what the build reads on a real phone.
+The app writes the detected platform to the page so CSS and native builds can
+read it. The pinned-score card does not show a device label in the interface.
 
 In the native shell (Capacitor, React Native WebView) the same code runs, so the
 web layer and the native layer agree on the platform. In a native Swift or

@@ -21,6 +21,7 @@ import { formatDate, META_SEPARATOR } from '../lib/formatDate';
 import type { GameMedia } from '@shared/media';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
+import UpdatedAt from '../components/UpdatedAt';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
 
@@ -37,7 +38,7 @@ const GameDetails: React.FC = () => {
 
   // The server refreshes this game from its provider when the page opens. Ask
   // again while the game can still change, so the status and score stay true.
-  const { data: game, isLoading, error } = useQuery<Game>({
+  const { data: game, isLoading, error, dataUpdatedAt } = useQuery<Game>({
     queryKey: gameQueryKey,
     enabled: !!gameId,
     refetchInterval: (query) => {
@@ -306,15 +307,16 @@ const GameDetails: React.FC = () => {
           {pinnedGameId === game.id ? (
             <Button variant="outline" size="sm" onClick={() => unpin(game.id)}>
               <PinOff size={14} className="mr-1" />
-              Unpin from lock screen
+              Unpin live score
             </Button>
           ) : (
             <Button variant="outline" size="sm" onClick={() => pin(game.id)}>
               <Pin size={14} className="mr-1" />
-              Pin score to lock screen
+              Pin live score
             </Button>
           )}
         </div>
+        <UpdatedAt timestamp={dataUpdatedAt || undefined} label="Game data updated" className="mb-2 block" />
         {pinnedGameId === game.id && game.status !== 'final' && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
             <RefreshCw size={12} className="animate-spin" />

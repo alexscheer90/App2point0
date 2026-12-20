@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
 import BottomTabsDialog from "@/components/BottomTabsDialog";
+import DataStatusCard from "../components/DataStatusCard";
 import BackLink from "../components/BackLink";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
@@ -358,6 +359,8 @@ const SettingsPage = () => {
           </div>
         </CardContent>
       </Card>
+
+      <DataStatusCard />
 
       <Card className="mb-4">
         <CardHeader className="pb-2">

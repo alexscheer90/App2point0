@@ -1,7 +1,7 @@
-# Scores and lock screen
+# Scores and pinned live score
 
-This note says where each score comes from, and how the phone app shows a live
-score on the lock screen.
+This note says where each score comes from, how the app shows a pinned live
+score, and what is still needed for a native phone lock-screen widget.
 
 ## 1. Where scores come from
 
@@ -42,8 +42,11 @@ API for every sport.
 
 ## 2. Live scoring
 
-1. The user opens a game and taps **Pin score to lock screen**.
-2. The app sends `POST /api/live/follow` with `{ "gameId": "..." }`.
+1. The user opens a game and taps **Pin live score**. The score stays at the
+top of the Scores page while the game is pinned. This is an in-app card, not a
+phone lock-screen widget yet.
+2. The app sends `POST /api/live/follow` with `{ "gameId": "...", "clientId": "..." }`.
+   `clientId` is a stable random id for this browser or device.
 3. The server polls that one game every 15 seconds:
    - ESPN game: `summary?event=<id>`.
    - NCAA game: the NCAA scoreboard for that date, fresh, without the cache.
@@ -52,7 +55,10 @@ API for every sport.
 5. The app draws the change. The card at the top of the Scores page uses the same
    payload a phone widget would use.
 
-Only pinned games are polled. A normal visitor costs no extra requests.
+Only pinned games are polled. A normal visitor costs no extra requests. The
+server counts followers for each game by `clientId`, so one reader who unpins a
+game does not stop polling for other readers who pinned it. A follower entry
+expires after 48 hours without a fresh follow.
 
 ### The Scores list
 
@@ -134,9 +140,13 @@ supplies both, so the app never builds a stat value itself.
 
 ### Endpoints
 
-- `POST /api/live/follow` body `{ "gameId": "espn-401927371" }`
-- `POST /api/live/unfollow` body `{ "gameId": "..." }`
+- `POST /api/live/follow` body `{ "gameId": "espn-401927371", "clientId": "mac-client-id-v1-..." }`
+- `POST /api/live/unfollow` body `{ "gameId": "...", "clientId": "..." }`
 - `GET /api/live/score/:gameId` returns:
+- `GET /api/espn/scores` includes `updatedAt`, so lists can show when scores
+  were last checked.
+- `GET /api/status` reports feed health for the MAC calendar, standings,
+  scores, news, highlights and school schedules. Settings shows the same data.
 
 ```json
 {
@@ -159,12 +169,16 @@ supplies both, so the app never builds a stat value itself.
 
 A phone widget needs only this reply. It does not need the full game object.
 
-## 3. Lock screen on the phone
+## 3. Native lock-screen score (not built yet)
 
-The web app cannot draw on the lock screen. The phone build does that, and each
-platform has its own way.
+The current app does **not** include a native iOS Live Activity or an Android
+ongoing score notification. The iOS and Android projects are Capacitor shells
+around the web app. Pinning a game shows the in-app card described above.
 
-### iOS: Live Activity (ActivityKit)
+The notes below are a plan for the native work, not a description of shipped
+code.
+
+### Planned iOS: Live Activity (ActivityKit)
 
 Live Activities are the only way to keep a score on the iPhone lock screen.
 
@@ -216,7 +230,7 @@ enough. While the app is closed, iOS needs remote updates: send the Live Activit
 push token to the server and send an `apns-push-type: liveactivity` update to
 Apple. That step needs an APNs key from your Apple Developer account.
 
-### Android: ongoing notification
+### Planned Android: ongoing notification
 
 1. Add the Capacitor Android project: `npx cap add android`.
 2. Request `POST_NOTIFICATIONS` (Android 13 and later).
@@ -241,7 +255,7 @@ while the app runs. For updates in the background, use FCM data messages.
 
 ### What the phone sends the server
 
-- `POST /api/live/follow` when the user pins a game.
-- `POST /api/live/unfollow` when the user unpins it.
-- For push, add the device token to that same request. The server does not store
-  tokens yet. Add a table before you ship push.
+- `POST /api/live/follow` with `gameId` and `clientId` when the user pins a game.
+- `POST /api/live/unfollow` with the same values when the user unpins it.
+- Push device tokens are stored separately by `POST /api/push/subscribe` (see
+  `docs/push-alerts.md`). They are not part of the live-score follow request.

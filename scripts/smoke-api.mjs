@@ -106,21 +106,15 @@ async function main() {
   console.log(`Smoke testing ${BASE}\n`);
 
   // Simple, self-contained routes first.
-  await check("GET", "/api/preferences");
-  await check("GET", "/api/preferences/favorite-school");
+  await check("GET", "/api/health");
+  await check("GET", "/api/status");
   await check("GET", `/api/schools/${SCHOOL}/players?sportId=${SPORT}`);
   await check("GET", "/api/sheets/standings");
   await check("GET", `/api/sheets/standings/${SPORT}`);
   await check("GET", `/api/espn/game-stats?sportId=${SPORT}`);
 
-  // Feeds and proxy routes that answer with XML or HTML on purpose.
-  await check("GET", `/api/fetch-rss?url=${encodeURIComponent("https://utrockets.com/rss?path=general")}`, "xml");
+  // Feed routes that answer with XML on purpose.
   await check("GET", "/api/fetch-podcast-rss", "xml");
-  await check(
-    "GET",
-    `/api/scrape-standings?url=${encodeURIComponent("https://getsomemaction.com/standings.aspx?path=football")}`,
-    "html",
-  );
 
   // Slower routes that reach the school and conference sites.
   await check("GET", "/api/news?schoolId=" + SCHOOL);
@@ -131,8 +125,6 @@ async function main() {
 
   // The calendar answers with games, so it also gives us a real game id.
   await check("GET", "/api/import/mac-calendar");
-  await check("GET", "/api/import/baseball-standings");
-  await check("GET", "/api/live-stats/test-miami-feed");
   const calendar = await readJson("/api/import/mac-calendar");
   const games = Array.isArray(calendar?.data) ? calendar.data : [];
   const game = games.find((item) => item && typeof item.id === "string");
@@ -163,12 +155,10 @@ async function main() {
   skip(
     "GET",
     "/api/import/standings/:sportId?url=",
-    "needs a conference standings URL from an importer run, not a read of the app",
+    "admin-only route; needs IMPORT_API_KEY and an allowlisted standings URL",
   );
 
   // POST routes change state, so the smoke test leaves them alone.
-  skip("POST", "/api/preferences", "changes the stored preference");
-  skip("POST", "/api/preferences/favorite-school", "changes the stored favourite school");
   skip("POST", "/api/live/follow", "starts live polling for a game");
   skip("POST", "/api/live/unfollow", "changes the followed game list");
   skip("POST", "/api/import", "writes imported data");

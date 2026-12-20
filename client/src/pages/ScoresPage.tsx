@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import SportSelector from "../components/SportSelector";
 import ScoreListRow from "../components/ScoreListRow";
 import LockScreenScoreCard from "../components/LockScreenScoreCard";
+import UpdatedAt from "../components/UpdatedAt";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
 import { usePinnedGame } from "../hooks/usePinnedGame";
@@ -231,13 +232,17 @@ const ScoresPage = () => {
   // One switch, shared by Scores, Standings and News.
   const { filterOn, schools: followedSchools, sports: followedSports } = useFollowing();
   const favoriteSchoolId = useFavoriteSchoolId();
-  // A pinned game keeps its score on the lock screen preview at the top.
+  // A pinned game keeps its live score at the top of the page.
   const { pinnedGameId, unpin } = usePinnedGame();
   // Games in progress refresh from the server's scoreboard watch, not a timer.
   useLiveBoardScores();
 
   // The MAC calendar carries the schedule and the games with no score feed.
-  const { data: calendarGames, isLoading: calendarLoading } = useMacCalendar();
+  const {
+    data: calendarGames,
+    isLoading: calendarLoading,
+    dataUpdatedAt: calendarUpdatedAt,
+  } = useMacCalendar();
 
   const teamOptions = useMemo(() => getMacSchoolsForSport(selectedSport), [selectedSport]);
   const hasFilters = selectedSport !== "all" || selectedTeam !== "all";
@@ -293,10 +298,14 @@ const ScoresPage = () => {
   ]);
 
   // Recent finals, live games and the upcoming games from the score feeds.
-  const { games: scoreGames, isLoading: scoresLoading } = useEspnRecentScores(
-    selectedSport,
-    RECENT_DAYS,
-    upcomingDateKeys,
+  const {
+    games: scoreGames,
+    isLoading: scoresLoading,
+    updatedAt: scoresUpdatedAt,
+  } = useEspnRecentScores(selectedSport, RECENT_DAYS, upcomingDateKeys);
+  const scoresCheckedAt = Math.max(
+    scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0,
+    calendarUpdatedAt || 0,
   );
 
   const { allGames, liveGames, upcomingGames, resultGames } = useMemo(() => {
@@ -452,6 +461,12 @@ const ScoresPage = () => {
             </SelectContent>
           </Select>
         </div>
+
+        {scoresCheckedAt > 0 && (
+          <div className="px-4 pt-2">
+            <UpdatedAt timestamp={scoresCheckedAt} label="Scores checked" />
+          </div>
+        )}
 
         {pinnedGameId && (
           <div className="px-4 pt-3">

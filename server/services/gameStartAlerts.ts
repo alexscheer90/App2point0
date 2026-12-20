@@ -4,10 +4,19 @@ import { resolveGameMedia } from "./gameMediaService";
 import {
   listSubscriptions,
   markGameAlertSent,
+  recordAlertDelivery,
   removeSubscriptionById,
+  wasAlertDeliveredTo,
   wasGameAlertSent,
+  type PushSubscriptionRecord,
 } from "./pushStore";
 import { sendPushToSubscription, type PushMessage } from "./pushService";
+
+export type GameAlertSendResult = "sent" | "gone" | "failed" | "skipped";
+export type GameAlertSender = (
+  subscription: PushSubscriptionRecord,
+  message: PushMessage,
+) => Promise<GameAlertSendResult>;
 
 /**
  * Game-start alerts.
@@ -120,6 +129,7 @@ let checking = false;
  */
 export async function runGameStartAlertCheck(
   now = Date.now(),
+  sendAlert: GameAlertSender = sendPushToSubscription,
 ): Promise<{ games: number; sent: number }> {
   if (checking) return { games: 0, sent: 0 };
   checking = true;
@@ -143,19 +153,33 @@ export async function runGameStartAlertCheck(
       }
 
       const message = buildMessage(game, await canPlayRadio(game));
-      let delivered = 0;
+      let pending = 0;
       for (const target of targets) {
-        const result = await sendPushToSubscription(target, message);
+        // A device that already got this alert, or whose token is gone, is
+        // skipped. A failed device is retried on its own on the next tick.
+        if (wasAlertDeliveredTo(game.id, target.id)) continue;
+
+        const result = await sendAlert(target, message);
         if (result === "sent") {
-          delivered += 1;
+          recordAlertDelivery(game.id, target.id, "sent");
           sent += 1;
         } else if (result === "gone") {
+          recordAlertDelivery(game.id, target.id, "gone");
           removeSubscriptionById(target.id);
+        } else if (result === "failed") {
+          recordAlertDelivery(game.id, target.id, "failed");
+          pending += 1;
+        } else {
+          // Skipped because this server has no key for that platform yet. It
+          // stays open so a later tick can try that device again.
+          recordAlertDelivery(game.id, target.id, "skipped");
+          pending += 1;
         }
       }
-      // When a send fails for every target (a short network error, for
-      // example), leave the game unmarked so the next tick tries again.
-      if (delivered > 0) markGameAlertSent(game.id);
+      // Mark the game complete only when no target still needs a retry. A
+      // partial failure stays open, and the next minute retries just the
+      // devices that did not receive it.
+      if (pending === 0) markGameAlertSent(game.id);
     }
 
     return { games: games.length, sent };

@@ -28,10 +28,26 @@ export interface PushSubscriptionRecord {
   updatedAt: string;
 }
 
+export type AlertDeliveryStatus = "sent" | "gone" | "failed" | "skipped";
+
+export interface AlertDeliveryTarget {
+  status: AlertDeliveryStatus;
+  attempts: number;
+  lastAttemptAt: string;
+}
+
+export interface AlertDeliveryRecord {
+  targets: Record<string, AlertDeliveryTarget>;
+  updatedAt: string;
+}
+
 interface PushStoreData {
   vapid?: { publicKey: string; privateKey: string };
   subscriptions: Record<string, PushSubscriptionRecord>;
+  /** Games whose alert is fully handled. Kept for old stores and quick checks. */
   sent: Record<string, string>;
+  /** Per-device results, so a failed send is retried for that device only. */
+  deliveries: Record<string, AlertDeliveryRecord>;
 }
 
 const STORE_PATH =
@@ -48,6 +64,10 @@ function pruneSent(data: PushStoreData): void {
     const time = Date.parse(at);
     if (!Number.isFinite(time) || time < cutoff) delete data.sent[gameId];
   }
+  for (const [gameId, delivery] of Object.entries(data.deliveries)) {
+    const time = Date.parse(delivery.updatedAt);
+    if (!Number.isFinite(time) || time < cutoff) delete data.deliveries[gameId];
+  }
 }
 
 function load(): PushStoreData {
@@ -58,9 +78,11 @@ function load(): PushStoreData {
       vapid: raw.vapid,
       subscriptions: raw.subscriptions && typeof raw.subscriptions === "object" ? raw.subscriptions : {},
       sent: raw.sent && typeof raw.sent === "object" ? raw.sent : {},
+      deliveries:
+        raw.deliveries && typeof raw.deliveries === "object" ? raw.deliveries : {},
     };
   } catch {
-    store = { subscriptions: {}, sent: {} };
+    store = { subscriptions: {}, sent: {}, deliveries: {} };
   }
   pruneSent(store);
   return store;
@@ -153,7 +175,15 @@ export function removeSubscription(platform: PushPlatform, key: string): boolean
 }
 
 export function wasGameAlertSent(gameId: string): boolean {
-  return Boolean(load().sent[gameId]);
+  const data = load();
+  if (data.sent[gameId]) return true;
+  const delivery = data.deliveries[gameId];
+  if (!delivery) return false;
+  // A game is complete only when every target got the alert or its token is
+  // gone. Failed and skipped targets stay open for a per-device retry.
+  return Object.values(delivery.targets).every(
+    (target) => target.status === "sent" || target.status === "gone",
+  );
 }
 
 export function markGameAlertSent(gameId: string): void {
@@ -161,4 +191,36 @@ export function markGameAlertSent(gameId: string): void {
   pruneSent(data);
   data.sent[gameId] = new Date().toISOString();
   save();
+}
+
+/** Per-device state for one game's alert, or null when none was recorded. */
+export function getAlertDelivery(gameId: string): AlertDeliveryRecord | null {
+  return load().deliveries[gameId] ?? null;
+}
+
+/** Save one device's send result and return the status for that device. */
+export function recordAlertDelivery(
+  gameId: string,
+  subscriptionId: string,
+  status: AlertDeliveryStatus,
+): AlertDeliveryRecord {
+  const data = load();
+  const now = new Date().toISOString();
+  const delivery = data.deliveries[gameId] ?? { targets: {}, updatedAt: now };
+  const previous = delivery.targets[subscriptionId];
+  delivery.targets[subscriptionId] = {
+    status,
+    attempts: (previous?.attempts ?? 0) + 1,
+    lastAttemptAt: now,
+  };
+  delivery.updatedAt = now;
+  data.deliveries[gameId] = delivery;
+  save();
+  return delivery;
+}
+
+/** True when this device already got the alert or its token is gone. */
+export function wasAlertDeliveredTo(gameId: string, subscriptionId: string): boolean {
+  const status = load().deliveries[gameId]?.targets[subscriptionId]?.status;
+  return status === "sent" || status === "gone";
 }

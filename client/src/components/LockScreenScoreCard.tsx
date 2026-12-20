@@ -1,7 +1,6 @@
 import { Link } from "wouter";
 import { PinOff, RefreshCw } from "lucide-react";
 import { usePinnedScore } from "../hooks/usePinnedGame";
-import { useDevicePlatform } from "../hooks/useDevicePlatform";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 
@@ -11,15 +10,14 @@ interface LockScreenScoreCardProps {
 }
 
 /**
- * The lock screen score, shown inside the app.
+ * A pinned live score, shown at the top of Scores inside the app.
  *
- * This card uses the same data a phone widget would draw: team names, scores,
- * period and clock. On iOS it becomes a Live Activity and on Android a live
- * notification (see docs/live-scores.md).
+ * The phone lock-screen widgets are not built yet, so this screen calls itself
+ * a pinned score rather than a lock-screen score. The data shape is the same
+ * one a future widget can read from /api/live/score/:gameId.
  */
 export default function LockScreenScoreCard({ gameId, onUnpin }: LockScreenScoreCardProps) {
   const score = usePinnedScore(gameId);
-  const device = useDevicePlatform();
 
   if (!score) {
     return (
@@ -43,7 +41,7 @@ export default function LockScreenScoreCard({ gameId, onUnpin }: LockScreenScore
     <div className="mb-6">
       <div className="flex items-center justify-between mb-2 px-1">
         <h2 className="font-bold text-sm uppercase tracking-wide text-gray-500">
-          Lock screen preview
+          Pinned live score
         </h2>
         <Button variant="ghost" size="sm" className="h-7 px-2 text-gray-500" onClick={onUnpin}>
           <PinOff size={14} className="mr-1" />
@@ -55,8 +53,6 @@ export default function LockScreenScoreCard({ gameId, onUnpin }: LockScreenScore
         <div className="flex items-center justify-between gap-2 mb-3 text-xs text-white/70">
           <span className="uppercase tracking-wide truncate">
             Mobile #MACtion
-            {/* The phone this page runs on, so the widget build knows its target. */}
-            <span className="ml-2 normal-case text-white/50">{device.label}</span>
           </span>
           {isLive ? (
             <Badge variant="destructive" className="bg-red-600 animate-pulse">

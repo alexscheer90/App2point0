@@ -24,11 +24,17 @@ are limited to one every 10 seconds per device.
 - `server/services/gameStartAlerts.ts` checks the cached MAC calendar once a
   minute. A game counts as starting from its scheduled time until 15 minutes
   after it, so a late tick or a quick server restart still sends the alert.
-  Each game is alerted once.
-- `server/services/pushStore.ts` keeps subscriptions, web push keys and the
-  sent-game list in `data/push-store.json` (set `PUSH_STORE_PATH` to move it).
-  A record holds the push address or device token plus the followed school ids.
-  There are no names, emails or accounts.
+  The server records delivery for each device. A game is complete only when
+  every target device has the alert or its token is gone. A failed or skipped
+  device is retried on the next check by itself; devices that already received
+  the alert are not sent it again.
+- `server/services/pushStore.ts` keeps subscriptions, web push keys, the
+  completion list and per-device delivery records in `data/push-store.json`
+  (set `PUSH_STORE_PATH` to move it). A record holds the push address or device
+  token plus the followed school ids. There are no names, emails or accounts.
+  This local JSON file is a single-server store: a multi-server deployment
+  needs a shared database so every server sees the same subscriptions and
+  delivery state.
 - `server/services/pushService.ts` sends the alert:
   - Website readers: Web Push with VAPID keys.
   - Android app: Firebase Cloud Messaging (HTTP v1).

@@ -21,7 +21,7 @@ self.addEventListener("push", (event) => {
     tag: typeof payload.tag === "string" ? payload.tag : undefined,
     renotify: Boolean(payload.tag),
     data: {
-      url: typeof payload.url === "string" ? payload.url : "/news",
+      url: typeof payload.url === "string" ? payload.url : "/today",
       gameId: typeof payload.gameId === "string" ? payload.gameId : "",
     },
   };
@@ -33,7 +33,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const data = event.notification.data || {};
-  let target = "/news";
+  let target = "/today";
   if (
     typeof data.url === "string" &&
     data.url.startsWith("/") &&

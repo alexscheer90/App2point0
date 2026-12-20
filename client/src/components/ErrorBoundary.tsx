@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <Button onClick={() => window.location.reload()}>Reload</Button>
             {/* A full page load clears the failed state, so use an anchor here. */}
             <Button asChild variant="outline">
-              <a href="/news">Back to news</a>
+              <a href="/">Back to Today</a>
             </Button>
           </div>
         </div>

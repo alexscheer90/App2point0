@@ -4,10 +4,13 @@ import {
   BookOpen,
   ChartBar,
   FileText,
+  Home,
+  ListChecks,
   Medal,
   Music,
   Newspaper,
   PlayCircle,
+  Radio,
   School,
   Trophy,
   Utensils,
@@ -20,6 +23,9 @@ import {
  * and survive a reload.
  */
 export type BottomTabId =
+  | "today"
+  | "live"
+  | "scenarios"
   | "news"
   | "scores"
   | "standings"
@@ -43,9 +49,18 @@ interface BottomTabSection {
 }
 
 export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
-  { id: "news", label: "News", name: "News", path: "/news", icon: Newspaper },
+  { id: "today", label: "Today", name: "Today", path: "/today", icon: Home },
   { id: "scores", label: "Scores", name: "Scores", path: "/scores", icon: FileText },
   { id: "standings", label: "Standings", name: "Standings", path: "/standings", icon: ChartBar },
+  { id: "news", label: "News", name: "News", path: "/news", icon: Newspaper },
+  { id: "live", label: "MACtion Live", name: "MACtion Live", path: "/live", icon: Radio },
+  {
+    id: "scenarios",
+    label: "#MSCnarios",
+    name: "#MSCnarios",
+    path: "/scenarios",
+    icon: ListChecks,
+  },
   { id: "eats", label: "Eats", name: "Local Eats", path: "/eats", icon: Utensils },
   { id: "schools", label: "Schools", name: "Schools", path: "/schools", icon: School },
   { id: "rivalries", label: "Rivalries", name: "Rivalries", path: "/rivalries", icon: Trophy },
@@ -65,9 +80,9 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
 ];
 
 export const BOTTOM_TAB_COUNT = 4;
-export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["news", "scores", "standings", "eats"];
+export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "standings", "news"];
 
-const STORAGE_KEY = "mac-bottom-tabs-v1";
+const STORAGE_KEY = "mac-bottom-tabs-v2";
 const SECTION_BY_ID = new Map<BottomTabId, BottomTabSection>(
   BOTTOM_TAB_SECTIONS.map((section) => [section.id, section]),
 );

@@ -10,4 +10,4 @@ scripts/*.log
 scripts/.rivalry-cache/
 
 # Push alert subscriptions and generated web push keys for local runs
-data/
+/data/push-store.json

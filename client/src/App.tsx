@@ -1,5 +1,6 @@
 import { Switch, Route, Redirect, useLocation, useSearch } from "wouter";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
@@ -15,6 +16,9 @@ import { listenForAlertGameLinks } from "./lib/appDeepLink";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
 
 // Every page loads on demand, so the first screen ships less code.
+const TodayPage = lazyLoad(() => import("./pages/TodayPage"), 'page');
+const LivePage = lazyLoad(() => import("./pages/LivePage"), 'page');
+const ScenariosPage = lazyLoad(() => import("./pages/ScenariosPage"), 'page');
 const ScoresPage = lazyLoad(() => import("./pages/ScoresPage"), 'page');
 const StandingsPage = lazyLoad(() => import("./pages/StandingsPage"), 'page');
 const NewsPage = lazyLoad(() => import("./pages/NewsPage"), 'page');
@@ -36,6 +40,10 @@ const NotFound = lazyLoad(() => import("@/pages/not-found"), 'page');
 
 // Old Schedule bookmarks and home-screen shortcuts now open Scores.
 const LegacyScheduleRedirect = () => <Redirect to="/scores" replace />;
+
+// Links that a reader may share. A cold phone launch on one of these keeps the
+// link instead of jumping to the home screen.
+const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/"];
 
 function App() {
   // Reads iPhone, iPad, Android or web, and sets data-platform on <html>.
@@ -64,16 +72,18 @@ function App() {
     void initGameAlertsOnLaunch();
   }, []);
 
-  // A launch always opens the news feed, which is the leftmost tab, except when
-  // an alert sends the reader straight to a game (?listen=1). On a phone the
-  // app keeps its last address, so a cold start on Settings or Eats would
-  // otherwise reopen that page. Moves inside the app still work normally.
+  // A cold start on a phone opens Today, unless an alert sends the reader to a
+  // game (?listen=1) or a shared game, school, article or highlight link was
+  // opened. A browser keeps its address, so shared links also survive there.
+  // Moves inside the app still work normally.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (location !== "/" && location !== "/news" && !wantsListen && !openedFromAlert.current) {
-      setLocation("/news", { replace: true });
-    }
+    if (!Capacitor.isNativePlatform()) return;
+    if (wantsListen || openedFromAlert.current) return;
+    if (location === "/" || location === "/today") return;
+    if (SHARED_ROUTE_PREFIXES.some((prefix) => location.startsWith(prefix))) return;
+    setLocation("/", { replace: true });
   }, [location, setLocation, wantsListen]);
 
   // The scroll container stays mounted between routes. Remember where each
@@ -95,9 +105,8 @@ function App() {
 
   try {
 
-    // Extract the current tab from the location
-    // The news feed is the home screen, so "/" highlights the News tab.
-    const currentRoute = location === "/" ? "/news" : location;
+    // The Today page is the home screen, so "/" highlights the Today tab.
+    const currentRoute = location === "/" ? "/today" : location;
     
     return (
       <QueryClientProvider client={queryClient}>
@@ -114,7 +123,10 @@ function App() {
               {/* One failed screen keeps the header and bottom bar usable. */}
               <ErrorBoundary>
                 <Switch>
-                  <Route path="/" component={NewsPage} />
+                  <Route path="/" component={TodayPage} />
+                  <Route path="/today" component={TodayPage} />
+                  <Route path="/live" component={LivePage} />
+                  <Route path="/scenarios" component={ScenariosPage} />
                   <Route path="/scores" component={ScoresPage} />
                   <Route path="/standings" component={StandingsPage} />
                   <Route path="/news" component={NewsPage} />

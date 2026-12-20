@@ -12,7 +12,7 @@ interface BackLinkProps {
  * every back action returns to the previous page or a safe fallback.
  */
 export default function BackLink({
-  fallback = "/news",
+  fallback = "/",
   label = "Back",
   className = "",
 }: BackLinkProps) {

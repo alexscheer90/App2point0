@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiUrl, wsUrl } from "../lib/apiBase";
 
 /**
- * The game a user pinned to the lock screen.
+ * The game a user pinned to keep its live score at the top of Scores.
  *
  * The id lives in localStorage so it survives a reload. Pinning also tells the
  * server to watch that game, which then pushes changes over the WebSocket.
@@ -24,6 +24,29 @@ export interface LockScreenScore {
 }
 
 const STORAGE_KEY = "mac-pinned-game";
+const CLIENT_KEY = "mac-client-id-v1";
+
+/** A stable id for this browser tab or phone, so an unfollow removes only this reader. */
+function getClientId(): string {
+  try {
+    const saved = window.localStorage.getItem(CLIENT_KEY);
+    if (saved) return saved;
+    const created =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    window.localStorage.setItem(CLIENT_KEY, created);
+    return created;
+  } catch {
+    // Private browsing still gets a per-session id.
+    if (!sessionClientId) {
+      sessionClientId = `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    return sessionClientId;
+  }
+}
+
+let sessionClientId: string | null = null;
 
 function readPinned(): string | null {
   try {
@@ -53,7 +76,7 @@ export function usePinnedGame() {
       await fetch(apiUrl("/api/live/follow"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameId }),
+        body: JSON.stringify({ gameId, clientId: getClientId() }),
       });
     } catch (error) {
       console.error("Could not start live score updates:", error);
@@ -69,7 +92,7 @@ export function usePinnedGame() {
       await fetch(apiUrl("/api/live/unfollow"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameId: target }),
+        body: JSON.stringify({ gameId: target, clientId: getClientId() }),
       });
     } catch (error) {
       console.error("Could not stop live score updates:", error);

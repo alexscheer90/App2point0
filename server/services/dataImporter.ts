@@ -1072,8 +1072,16 @@ export class DataImporter {
     // A tournament or meet name is not a school (for example "Bloomsburg Open").
     const isEventName = /\b(open|invitational|invite|classic|championships?|tournament|meet)\b/.test(normalizedName);
     if (!isEventName) {
-      // Check longer names first, so "Clarion Golden Eagles" matches clarion
-      // instead of a shared mascot such as "eagles".
+      // Check longer names first. Accept a key plus a known mascot only, so a
+      // different school is not folded into a MAC name: "UMass Boston" and
+      // "Buffalo State" must not become Massachusetts or Buffalo.
+      const mascotSuffixes = new Set([
+        'zips', 'cardinals', 'falcons', 'bulls', 'chippewas', 'eagles',
+        'golden flashes', 'redhawks', 'bobcats', 'rockets', 'broncos',
+        'minutemen', 'minutewomen', 'golden eagles', 'bald eagles', 'titans',
+        'colonials', 'penguins', 'vikings', 'patriots', 'flames', 'blue hens',
+        'panthers', 'huskies', 'lancers', 'knights', 'mountaineers', 'dukes',
+      ]);
       const entries = Object.entries(schoolNameMap)
         .filter(([key]) =>
           key !== 'ohio' && key !== 'ohio bobcats' && key !== 'bobcats' &&
@@ -1082,9 +1090,9 @@ export class DataImporter {
         .sort(([a], [b]) => b.length - a.length);
 
       for (const [key, value] of entries) {
-        if (normalizedName.includes(key)) {
-          return value;
-        }
+        if (!normalizedName.startsWith(`${key} `)) continue;
+        const rest = normalizedName.slice(key.length).trim();
+        if (mascotSuffixes.has(rest)) return value;
       }
     }
     

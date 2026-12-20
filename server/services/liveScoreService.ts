@@ -1,4 +1,5 @@
 import axios from "axios";
+import { randomUUID } from "node:crypto";
 import { Game } from "@shared/schema";
 import { espnSportPath, fetchEspnScores, inningHalf } from "./espnScoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
@@ -20,7 +21,14 @@ const MAX_FOLLOWED = 50;
 type UpdateListener = (gameId: string, game: Game) => void;
 
 const listeners = new Set<UpdateListener>();
-const followed = new Set<string>();
+/**
+ * Each game keeps its own set of followers. A follower is a browser tab or a
+ * phone that asked to watch that game. One reader leaving removes only their
+ * entry, so other readers watching the same game keep the 15 second poller on.
+ * Entries older than the TTL are dropped so a closed tab cannot hold a slot.
+ */
+const FOLLOW_TTL_MS = 48 * 60 * 60 * 1000;
+const followers = new Map<string, Map<string, number>>();
 let timer: NodeJS.Timeout | null = null;
 let polling = false;
 
@@ -50,28 +58,78 @@ function ensureTimer(): void {
 }
 
 function stopTimerIfIdle(): void {
-  if (followed.size > 0 || !timer) return;
+  if (followers.size > 0 || !timer) return;
   clearInterval(timer);
   timer = null;
 }
 
-export function followGame(gameId: string): boolean {
+function pruneStaleFollowers(now = Date.now()): void {
+  for (const [gameId, watchers] of Array.from(followers.entries())) {
+    for (const [clientId, at] of Array.from(watchers.entries())) {
+      if (now - at > FOLLOW_TTL_MS) watchers.delete(clientId);
+    }
+    if (watchers.size === 0) followers.delete(gameId);
+  }
+}
+
+function activeGameCount(now: number): number {
+  let count = 0;
+  for (const watchers of Array.from(followers.values())) {
+    for (const at of Array.from(watchers.values())) {
+      if (now - at <= FOLLOW_TTL_MS) {
+        count += 1;
+        break;
+      }
+    }
+  }
+  return count;
+}
+
+/** Number of open readers watching one game. */
+export function getGameFollowerCount(gameId: string): number {
+  return followers.get(gameId)?.size ?? 0;
+}
+
+/**
+ * Add one reader to a game's watch list. `clientId` identifies the tab or
+ * device, so its later unfollow cannot stop polling for anyone else.
+ */
+export function followGame(gameId: string, clientId?: string): boolean {
   if (!gameId) return false;
-  if (!followed.has(gameId) && followed.size >= MAX_FOLLOWED) return false;
-  followed.add(gameId);
+  pruneStaleFollowers();
+  const key = (clientId || "").trim().slice(0, 128) || `anonymous-${randomUUID()}`;
+  let watchers = followers.get(gameId);
+  if (!watchers && activeGameCount(Date.now()) >= MAX_FOLLOWED) return false;
+  if (!watchers) {
+    watchers = new Map<string, number>();
+    followers.set(gameId, watchers);
+  }
+  watchers.set(key, Date.now());
   ensureTimer();
   // Answer the first request right away instead of waiting for the timer.
   void pollOnce();
   return true;
 }
 
-export function unfollowGame(gameId: string): void {
-  followed.delete(gameId);
+/**
+ * Remove one reader from a game's watch list. With no client id, remove every
+ * reader for that game (used by old clients and by broken game ids).
+ */
+export function unfollowGame(gameId: string, clientId?: string): void {
+  const watchers = followers.get(gameId);
+  if (!watchers) {
+    stopTimerIfIdle();
+    return;
+  }
+  const key = (clientId || "").trim().slice(0, 128);
+  if (key) watchers.delete(key);
+  else followers.delete(gameId);
+  if (watchers.size === 0) followers.delete(gameId);
   stopTimerIfIdle();
 }
 
 export function getFollowedGameIds(): string[] {
-  return Array.from(followed);
+  return Array.from(followers.keys());
 }
 
 function parseScore(value: unknown): number | null {
@@ -472,10 +530,11 @@ function signature(game: Game): string {
 }
 
 async function pollOnce(): Promise<void> {
-  if (polling || followed.size === 0) return;
+  pruneStaleFollowers();
+  if (polling || followers.size === 0) return;
   polling = true;
   try {
-    for (const gameId of Array.from(followed)) {
+    for (const gameId of Array.from(followers.keys())) {
       const game = gameScheduleService.getGameById(gameId);
       if (!game) {
         unfollowGame(gameId);
@@ -653,7 +712,7 @@ async function pollBoards(): Promise<void> {
 
         for (const game of games) {
           // A pinned game is polled already at 15 seconds.
-          if (followed.has(game.id)) continue;
+          if (followers.has(game.id)) continue;
           const existing = gameScheduleService.getGameById(game.id);
           if (!existing || existing.status === "final") continue;
 
