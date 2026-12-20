@@ -74,3 +74,18 @@ address (for example, a secondary support email), set `SUPPORT_EMAIL` in the
 server environment and `VITE_SUPPORT_EMAIL` at build time for the app. Both
 pages read the same text as the in-app Privacy & Support page
 (`shared/legal.ts`).
+
+### Game-start alerts
+
+Readers can turn on **Game-start alerts** in Settings. A push alert goes out
+when a followed school starts a football, men's or women's basketball, baseball
+or softball game. Tapping the alert opens the game and starts the radio call.
+
+- Website alerts use Web Push and need no keys: the server creates a VAPID key
+  pair on first start and keeps it in `data/push-store.json`.
+- The Android app needs a Firebase `google-services.json` in `android/app/`
+  and an FCM service account on the server.
+- The iPhone app needs the Push Notifications capability in Xcode and an APNs
+  key on the server.
+
+See `docs/push-alerts.md` for the steps and the server environment variables.

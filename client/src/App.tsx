@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect, useLocation } from "wouter";
+import { Switch, Route, Redirect, useLocation, useSearch } from "wouter";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
@@ -11,6 +11,8 @@ import AudioPlayerBar from "./components/AudioPlayerBar";
 import { AudioPlayerProvider } from "./context/AudioPlayerContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
+import { listenForAlertGameLinks } from "./lib/appDeepLink";
+import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
 
 // Every page loads on demand, so the first screen ships less code.
 const ScoresPage = lazyLoad(() => import("./pages/ScoresPage"), 'page');
@@ -40,20 +42,39 @@ function App() {
   useDevicePlatform();
 
   const [location, setLocation] = useLocation();
+  const search = useSearch();
+  const wantsListen = new URLSearchParams(search).get("listen") === "1";
   const started = useRef(false);
+  const openedFromAlert = useRef(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const scrollPositions = useRef<Record<string, number>>({});
 
-  // A launch always opens the news feed, which is the leftmost tab. On a phone
-  // the app keeps its last address, so a cold start on Settings or Eats would
+  // A game-start alert opens /games/:id?listen=1. The phone app sends that
+  // path here; a browser tab opened by the service worker already has it in
+  // the address. This effect runs before the launch redirect below.
+  useEffect(() => {
+    return listenForAlertGameLinks((path) => {
+      openedFromAlert.current = true;
+      setLocation(path);
+    });
+  }, [setLocation]);
+
+  // Watch for alert taps in the phone app and keep its push token fresh.
+  useEffect(() => {
+    void initGameAlertsOnLaunch();
+  }, []);
+
+  // A launch always opens the news feed, which is the leftmost tab, except when
+  // an alert sends the reader straight to a game (?listen=1). On a phone the
+  // app keeps its last address, so a cold start on Settings or Eats would
   // otherwise reopen that page. Moves inside the app still work normally.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (location !== "/" && location !== "/news") {
+    if (location !== "/" && location !== "/news" && !wantsListen && !openedFromAlert.current) {
       setLocation("/news", { replace: true });
     }
-  }, [location, setLocation]);
+  }, [location, setLocation, wantsListen]);
 
   // The scroll container stays mounted between routes. Remember where each
   // page was, so a new page starts at the top and a return to an old page lands

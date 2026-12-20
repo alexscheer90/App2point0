@@ -1,0 +1,117 @@
+# Game-start alerts
+
+A reader can turn on **Game-start alerts** in Settings. When a school they
+follow starts a game in football, men's basketball, women's basketball,
+baseball or softball, the phone gets one alert. Tapping the alert opens the
+game page with `?listen=1`, so the radio stream starts as soon as the page and
+its audio source are ready.
+
+Only real data is used. The alert time comes from the MAC calendar's scheduled
+start time. The message says "Tap to listen" only when the server finds a
+playable radio stream for that game; otherwise it says "Tap for the live
+score".
+
+While alerts are on, Settings also shows a **Send test alert** button. The
+server picks a real game near now with a playable radio stream (a followed
+school's game comes first) and sends one "Test alert" push to that device. The
+alert opens the same `/games/:id?listen=1` page, so a reader can check on a
+phone that the alert arrives and the radio starts. A test alert does not mark
+a game as alerted, so the real game-start alert still goes out later. Sends
+are limited to one every 10 seconds per device.
+
+## How it works
+
+- `server/services/gameStartAlerts.ts` checks the cached MAC calendar once a
+  minute. A game counts as starting from its scheduled time until 15 minutes
+  after it, so a late tick or a quick server restart still sends the alert.
+  Each game is alerted once.
+- `server/services/pushStore.ts` keeps subscriptions, web push keys and the
+  sent-game list in `data/push-store.json` (set `PUSH_STORE_PATH` to move it).
+  A record holds the push address or device token plus the followed school ids.
+  There are no names, emails or accounts.
+- `server/services/pushService.ts` sends the alert:
+  - Website readers: Web Push with VAPID keys.
+  - Android app: Firebase Cloud Messaging (HTTP v1).
+  - iPhone app: APNs with a token key.
+- The service worker `public/sw.js` shows website alerts and opens the game
+  when one is tapped. In the phone apps, `@capacitor/push-notifications`
+  receives the alert and the app moves to the game screen.
+- `client/src/pages/GameDetails.tsx` starts the radio when `listen=1` is in the
+  address. If a browser blocks sound without a tap, the page shows a Listen
+  banner at the top and the normal Game Links button.
+
+Subscriptions that the push service reports as gone (404, 410 or an
+unregistered token) are removed.
+
+## Server environment
+
+Web push works with no setup. On the first start the server makes a VAPID key
+pair and saves it in the push store. For more than one server instance, set the
+same keys on every instance:
+
+```
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
+VAPID_SUBJECT=mailto:Mobilemaction@gmail.com
+```
+
+Generate a pair with:
+
+```bash
+node -e "const w=require('web-push');const k=w.generateVAPIDKeys();console.log(k.publicKey,k.privateKey)"
+```
+
+### Android (Firebase Cloud Messaging)
+
+1. Make a Firebase project and add an Android app with package name
+   `com.mobilemaction.app`.
+2. Download `google-services.json` and put it in `android/app/`.
+   `android/app/build.gradle` already applies the Google services plugin when
+   that file is present.
+3. In the Firebase project settings, make a service account key (Firebase
+   Admin SDK) and give the server one of these:
+
+```
+FCM_SERVICE_ACCOUNT_FILE=/path/to/service-account.json
+# or
+FCM_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
+```
+
+### iPhone (APNs)
+
+1. In Xcode, open `ios/App/App.xcodeproj`, select the App target, open
+   Signing & Capabilities, and add the **Push Notifications** capability.
+   Add **Background Modes** with **Remote notifications** checked.
+2. In the Apple Developer portal, make an APNs key (`.p8`) and note its Key ID
+   and your Team ID.
+3. Give the server:
+
+```
+APNS_KEY_FILE=/path/to/AuthKey_XXXXXXXXXX.p8
+APNS_KEY_ID=XXXXXXXXXX
+APNS_TEAM_ID=YYYYYYYYYY
+APNS_BUNDLE_ID=com.mobilemaction.app
+APNS_PRODUCTION=true
+```
+
+Use `APNS_PRODUCTION=false` for builds installed from Xcode; use `true` for
+TestFlight and the App Store.
+
+The AppDelegate already forwards the APNs registration callbacks to Capacitor.
+
+## Notes for release builds
+
+- Build the phone app with `VITE_API_BASE_URL` set to the public server, then
+  run `npm run cap:sync`.
+- Android 13 and later asks for notification permission the first time the
+  reader turns alerts on. The app declares `POST_NOTIFICATIONS` in
+  `AndroidManifest.xml`.
+- Website alerts on iPhone need the site added to the Home Screen (iOS 16.4+).
+  Settings says so if the browser cannot show alerts.
+- The phone shells allow audio without a tap (Capacitor turns off the WebView
+  gesture requirement), so the stream can start as soon as the alert opens the
+  game. Website browsers may still block sound until a tap; the Listen banner
+  covers that case.
+- Alerts need a server that stays up and can reach the push services. If the
+  server is asleep at kickoff, the 15-minute window gives it a chance to send
+  the alert after it wakes, as long as the game is still inside the window.

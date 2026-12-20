@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams } from 'wouter';
+import { useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -26,6 +26,9 @@ import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
 
 const GameDetails: React.FC = () => {
   const { gameId } = useParams();
+  const search = useSearch();
+  // Set by a game-start alert: start the radio stream as soon as it is ready.
+  const wantsListen = new URLSearchParams(search).get('listen') === '1';
   const [activeTab, setActiveTab] = useState<string>('overview');
   const { pinnedGameId, pin, unpin } = usePinnedGame();
   const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioPlayer();
@@ -77,11 +80,55 @@ const GameDetails: React.FC = () => {
 
   // The raw feed links are often provider home or search pages. The server
   // resolves playable audio and returns only real watch destinations.
-  const { data: media, isLoading: mediaLoading } = useQuery<GameMedia>({
+  const { data: media, isLoading: mediaLoading, isError: mediaError } = useQuery<GameMedia>({
     queryKey: [`/api/games/${gameId}/media`],
     enabled: Boolean(game && gameId),
     staleTime: 2 * 60 * 1000,
   });
+
+  // A game-start alert opens /games/:id?listen=1. Start the radio stream as
+  // soon as the game and its audio source are ready, so one tap on the alert
+  // opens the game and starts the broadcast. If a browser blocks sound without
+  // a tap, the banner under the header offers a single Listen button.
+  const autoListenTried = useRef(false);
+  useEffect(() => {
+    if (!wantsListen || autoListenTried.current) return;
+    if (!game) return;
+    if (!media && !mediaError) return;
+    autoListenTried.current = true;
+
+    const stream = media?.audio;
+    if (!stream?.available || !stream.streamUrl) return;
+
+    const nameFor = (id: string, fallback?: string) =>
+      (schools ?? []).find((school) => school.id === id)?.name || fallback || 'Team';
+    const title = `${nameFor(game.awayTeamId, game.awayTeamName ?? game.awayTeam)} at ${nameFor(
+      game.homeTeamId,
+      game.homeTeamName ?? game.homeTeam,
+    )}`;
+
+    if (currentTrack?.id === game.id) {
+      if (audioStatus === 'paused' || audioStatus === 'error') resumeAudio();
+      return;
+    }
+
+    playAudio({
+      id: game.id,
+      title,
+      provider: stream.provider,
+      streamUrl: apiUrl(stream.streamUrl),
+    });
+  }, [
+    wantsListen,
+    game,
+    media,
+    mediaError,
+    schools,
+    currentTrack,
+    audioStatus,
+    playAudio,
+    resumeAudio,
+  ]);
 
   // Stats for this game on the day it was played. ESPN games carry their own id;
   // MAC games are matched to the ESPN game by teams and date.
@@ -280,6 +327,27 @@ const GameDetails: React.FC = () => {
           )}
         </div>
       </header>
+
+      {wantsListen && hasListenOption && audioHasError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-macgreen/40 bg-green-50 p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Radio call</p>
+            <p className="text-sm text-muted-foreground">
+              Tap to start the radio call for this game.
+            </p>
+          </div>
+          <button type="button" onClick={handleListen} className={actionClass}>
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            Listen
+          </button>
+        </div>
+      )}
+
+      {wantsListen && !mediaLoading && (media || mediaError) && !hasListenOption && (
+        <div className="mb-4 rounded-lg border bg-gray-50 p-3 text-sm text-muted-foreground">
+          No radio stream is available for this game right now.
+        </div>
+      )}
       
       <Tabs 
         value={activeTab} 

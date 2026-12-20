@@ -71,6 +71,11 @@ function toggle(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 }
 
+/** The followed schools and sports, safe to read outside React. */
+export function getFollowing(): Following {
+  return current;
+}
+
 export function useFollowing() {
   const following = useSyncExternalStore(
     subscribe,

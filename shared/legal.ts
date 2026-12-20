@@ -22,9 +22,10 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "1. What the app stores on your device",
     paragraphs: [
-      "The app saves your favorite school, the schools and sports you follow, your filter choice, the game you pin, and the four shortcuts you pick for the bottom bar in the app's local storage on your device. These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone.",
+      "The app saves your favorite school, the schools and sports you follow, your filter choice, the game you pin, and the four shortcuts you pick for the bottom bar in the app's local storage on your device. These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone, except when you turn on game alerts as described below.",
+      "Game alerts are off unless you turn them on in Settings. When you turn them on, the app sends a push address for your device (a web push endpoint from your browser, or a device token from Apple or Google) and the list of schools you follow to our data service. The service stores only those two items, so it can send you an alert when one of those schools starts a football, men's or women's basketball, baseball or softball game. It does not store your name, email address or account, because the app has none. You can turn game alerts off in Settings at any time; that removes the push address and school list from the service. If you remove the app without turning alerts off, the push address stops working and is removed when the push service reports it as no longer valid.",
       "The app does not ask for your name, email address, password, phone number, contacts, photos, precise location, health data or advertising identifier. The app has no account and no sign-in.",
-      "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it.",
+      "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it. If game alerts are on, turn them off in Settings first to remove the stored alert details from the service.",
     ],
   },
   {
@@ -63,7 +64,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "7. Retention and your choices",
     paragraphs: [
-      "Your saved teams and favorite school stay on the device until you delete them. Server request logs are kept only as long as needed to run and protect the service, and the hosting provider's retention period applies to its own logs.",
+      "Your saved teams and favorite school stay on the device until you delete them. If you turn on game alerts, the push address and the list of schools you follow stay on the server until you turn alerts off in Settings, or until the push service reports the address as no longer valid. Server request logs are kept only as long as needed to run and protect the service, and the hosting provider's retention period applies to its own logs.",
       "You can use the app without saving any team. To turn filtering off, remove every followed team in Settings. To remove all local data, clear the app's data or uninstall the app.",
     ],
   },

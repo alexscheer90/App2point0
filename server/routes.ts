@@ -12,6 +12,8 @@ import googleSheetsRoutes, { warmStandingsCache } from "./routes/googleSheets";
 import liveStatsRoutes from "./routes/livestats";
 import audioProxyRoutes from "./routes/audio";
 import { registerPublicPages } from "./routes/publicPages";
+import pushRoutes from "./routes/push";
+import { startGameStartAlertsWatcher } from "./services/gameStartAlerts";
 import { resolveGameMedia } from "./services/gameMediaService";
 import express from "express";
 import path from "path";
@@ -98,6 +100,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   setTimeout(warmCalendar, 8000);
   const warmCalendarTimer = setInterval(warmCalendar, 10 * 60 * 1000);
   warmCalendarTimer.unref?.();
+
+  // Check the calendar once a minute for games that are starting.
+  startGameStartAlertsWatcher();
   
   // Register Google Sheets routes
   app.use('/api/sheets', googleSheetsRoutes);
@@ -111,6 +116,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Relay the few audio streams the browser cannot fetch directly (HTTP streams
   // and hosts that block media requests). Only allowlisted hosts are accepted.
   app.use('/api/audio', audioProxyRoutes);
+
+  // Game-start alert subscriptions (Web Push, FCM and APNs).
+  app.use('/api/push', pushRoutes);
 
   // Scores for the user's own calendar day. When the MAC feed has already
   // moved on to tomorrow, this still returns the day they are still in.
