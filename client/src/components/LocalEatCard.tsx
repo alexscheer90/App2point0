@@ -3,7 +3,7 @@ import { LocalEats } from '@shared/schema';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ExternalLink, MapPin, Star } from 'lucide-react';
+import { ExternalLink, MapPin } from 'lucide-react';
 
 interface LocalEatCardProps {
   restaurant: LocalEats;
@@ -20,12 +20,6 @@ const LocalEatCard = ({ restaurant }: LocalEatCardProps) => {
               <Badge variant="outline" className="bg-white/50 dark:bg-black/20">
                 {restaurant.cuisine}
               </Badge>
-              {restaurant.rating && (
-                <div className="flex items-center text-amber-500 text-sm">
-                  <Star className="h-3 w-3 fill-amber-500 mr-0.5" />
-                  {restaurant.rating.toFixed(1)}
-                </div>
-              )}
             </div>
           </div>
           {restaurant.distanceFromCampus && (

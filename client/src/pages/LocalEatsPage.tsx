@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
 import { useLocalEats } from '../hooks/useLocalEats';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Search, MapPin, ChevronDown, Star, ExternalLink, Utensils } from 'lucide-react';
+import { Search, MapPin, ChevronDown, ExternalLink, Utensils } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -186,12 +186,6 @@ const LocalEatsPage = () => {
                                   <Badge variant="outline" className="text-[10px] py-0">
                                     {place.cuisine}
                                   </Badge>
-                                  {place.rating && (
-                                    <span className="flex items-center text-amber-500">
-                                      <Star className="h-3 w-3 fill-amber-500 mr-0.5" />
-                                      {place.rating.toFixed(1)}
-                                    </span>
-                                  )}
                                   {place.distanceFromCampus && (
                                     <span className="flex items-center">
                                       <MapPin className="h-3 w-3 mr-0.5" />

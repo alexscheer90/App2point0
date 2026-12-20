@@ -178,7 +178,6 @@ export const localEatsSchema = z.object({
   address: z.string().optional(),
   websiteUrl: z.string().optional(),
   imageUrl: z.string().optional(),
-  rating: z.number().optional(),
   distanceFromCampus: z.string().optional(),
   priceRange: z.enum(["$", "$$", "$$$", "$$$$"]).optional(),
 });
