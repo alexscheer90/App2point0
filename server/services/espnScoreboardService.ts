@@ -1,5 +1,5 @@
 import axios from "axios";
-import { dedupeGames } from "@shared/gameMatching";
+import { dedupeGames, type ScoreConflict } from "@shared/gameMatching";
 import { mapEspnGameStatus, mapGameStatus } from "../lib/gameStatus";
 
 /**
@@ -164,6 +164,7 @@ export interface ScoreGame {
   venue?: string;
   location?: string;
   dataSource: "espn" | "ncaa";
+  scoreConflicts?: ScoreConflict[];
   links?: Record<string, string>;
 }
 

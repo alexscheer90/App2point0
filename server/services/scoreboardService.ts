@@ -4,6 +4,7 @@ import { recordError } from "./errorMonitor";
 import { espnSportPath, fetchEspnSportScores } from "./espnScoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
 import { fetchNcaaSportScores, hasNcaaScores } from "./ncaaScoreboardService";
+import { loadScoreboardSnapshots, saveScoreboardSnapshot } from "./scoreboardStore";
 
 /**
  * One place for scoreboard fetches.
@@ -44,6 +45,20 @@ const SNAPSHOT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const FETCH_CONCURRENCY = 4;
 
 const snapshots = new Map<string, SourceSnapshot>();
+let snapshotsHydrated = false;
+
+function hydrateSnapshots(): void {
+  if (snapshotsHydrated) return;
+  snapshotsHydrated = true;
+  for (const saved of loadScoreboardSnapshots()) {
+    if (snapshots.has(saved.key)) continue;
+    snapshots.set(saved.key, {
+      games: saved.games,
+      fetchedAt: saved.fetchedAt,
+      lastSuccessAt: saved.lastSuccessAt,
+    });
+  }
+}
 // Keep a short failure memo so a broken provider is not asked again on every
 // page load. Readers still get the last good snapshot during this window.
 const failureCache = new Map<
@@ -73,6 +88,24 @@ function pruneSnapshots(now = Date.now()): void {
   }
 }
 
+function persistSnapshot(
+  key: string,
+  source: ScoreSource,
+  sportId: string,
+  date: string | undefined,
+  snapshot: SourceSnapshot,
+): void {
+  saveScoreboardSnapshot({
+    key,
+    source,
+    sportId,
+    ...(date ? { date } : {}),
+    games: snapshot.games,
+    fetchedAt: snapshot.fetchedAt,
+    lastSuccessAt: snapshot.lastSuccessAt,
+  });
+}
+
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -100,6 +133,7 @@ async function getSourceScores(
   date: string | undefined,
   options: { fresh?: boolean },
 ): Promise<SourceResult> {
+  hydrateSnapshots();
   const key = sourceKey(source, sportId, date);
   const now = Date.now();
   const snapshot = snapshots.get(key);
@@ -146,9 +180,11 @@ async function getSourceScores(
         : await fetchNcaaSportScores(sportId, date);
     const successAt = Date.now();
     const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
-    snapshots.set(key, { games: merged, fetchedAt: successAt, lastSuccessAt: successAt });
+    const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
+    snapshots.set(key, nextSnapshot);
     failureCache.delete(key);
     pruneSnapshots(successAt);
+    persistSnapshot(key, source, sportId, date, nextSnapshot);
     recordFeedResult(feedId, label, true, { startedAt });
     return {
       sportId,
@@ -235,4 +271,26 @@ export async function getScoreboard(
 export function resetScoreboardSnapshotsForTests(): void {
   snapshots.clear();
   failureCache.clear();
+  snapshotsHydrated = false;
+}
+
+/** Load the saved scoreboard snapshots after a simulated restart. */
+export function hydrateScoreboardSnapshotsForTests(): void {
+  hydrateSnapshots();
+}
+
+/** Small read-only view of a cached snapshot, used by checks and diagnostics. */
+export function getCachedScoreboardSnapshot(
+  source: ScoreSource,
+  sportId: string,
+  date?: string,
+): { gameIds: string[]; fetchedAt: number; lastSuccessAt: number } | null {
+  hydrateSnapshots();
+  const snapshot = snapshots.get(sourceKey(source, sportId, date));
+  if (!snapshot) return null;
+  return {
+    gameIds: snapshot.games.map((game) => game.id),
+    fetchedAt: snapshot.fetchedAt,
+    lastSuccessAt: snapshot.lastSuccessAt,
+  };
 }

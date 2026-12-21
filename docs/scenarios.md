@@ -23,8 +23,11 @@ added.
   4. Combined win percentage of conference opponents.
   5. SportSource Analytics Team Rating Score.
   6. Commissioner draw / coin toss.
-  After an elimination, the procedure restarts at step 1 for the remaining
-  teams.
+  As teams are eliminated, the procedure cycles back to Step I and works
+  through the steps for every remaining team. When a step puts teams in order,
+  they keep that order; only teams still level at that step go back to Step I
+  among themselves. A team that advances at Step II or is eliminated at Step
+  III leaves the tie, and every remaining team restarts at Step I.
 
 ### Men's and women's basketball (2026-27)
 
@@ -57,7 +60,11 @@ added.
   played a different number of games against each other.
 - Football Step IV uses all conference opponents on the schedule and their
   projected conference winning percentage from final and picked games.
-- Football steps restart after a team advances or is eliminated.
+- Football Steps I and IV order teams into finishing positions. Teams still
+  level inside one position restart at Step I among themselves. Step II
+  advances the team that beat all other tied teams, and Step III eliminates
+  the team that lost to all other tied teams; the remaining teams then restart
+  at Step I.
 - A tie that needs an unavailable step is marked **Unresolved**. The page does
   not invent a winner.
   - Football Step V needs the SportSource Analytics Team Rating Score. That
@@ -70,15 +77,31 @@ added.
 ## Data source and checks
 
 `GET /api/scenarios/:sportId` reads each MAC school's season schedule from
-ESPN's team schedule endpoint, keeps only games between MAC members before the
-conference tournament cutoff, removes duplicates, and sorts the games by date.
-The MAC calendar RSS is not used for results because it drops games after the
-calendar day changes.
+ESPN's team schedule endpoint, keeps only regular-season games between MAC
+members inside the conference season window, removes duplicates, and sorts the
+games by date. The MAC calendar RSS is not used for results because it drops
+games after the calendar day changes. The football MAC Championship on
+December 5 is a conference game after the regular season, so it is excluded
+from the 52-game regular-season count without being reported as a data issue.
 
-The server compares conference wins and losses from those final games with the
-current MAC standings. The response includes `verifiedAgainstStandings` and
-`verificationMismatches`. If the two sources disagree, the page shows a warning
-before the projection.
+The server checks the merged conference schedule against the official MAC
+schedule release for the season and against the current MAC standings:
+
+- Team count, total game count, games per team, home and away games per team,
+  and the maximum number of meetings between any pair.
+- A pair cannot play two conference games on the same calendar day.
+- Every game date must fall inside the regular-season window.
+- Every game must appear on both schools' ESPN schedules, and both copies must
+  agree on home/away teams, date, status and final score. Disagreements are
+  reported as conflicts.
+- Completed games must have both scores, no tied final score, and a winner that
+  agrees with the scores. Unknown statuses are flagged.
+- Conference wins and losses from the final games must match the MAC standings.
+
+The response includes `verifiedAgainstStandings` and `verificationMismatches`.
+If counts, coverage, conflicts or records disagree, the page shows a warning
+before the projection. Current live data for football, men's basketball and
+women's basketball passes all checks (December 21, 2026).
 
 Current verified counts (December 21, 2026):
 
@@ -98,5 +121,5 @@ schedules and is not counted.
   conference win percentage only and say so.
 - Qualification path counts, easiest paths and shareable graphics are not built
   yet.
-- Results are checked against MAC standings, not against an official MAC
-  release.
+- Results are checked against the official MAC schedule counts and the MAC
+  standings, not by manually reading every official result sheet.

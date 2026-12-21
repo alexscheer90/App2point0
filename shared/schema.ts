@@ -107,6 +107,17 @@ export const gameSchema = z.object({
   homeTeamLogo: z.string().optional(), // Remote logo for teams not in our logo library
   awayTeamLogo: z.string().optional(),
   dataSource: z.enum(["espn", "sidearm", "mac", "ncaa"]).optional(), // Source of game data
+  // Final scores from other providers that disagreed with the shown score.
+  scoreConflicts: z
+    .array(
+      z.object({
+        source: z.string().optional(),
+        status: z.string().optional(),
+        homeScore: z.number(),
+        awayScore: z.number(),
+      }),
+    )
+    .optional(),
   links: z.object({
     s_livestats: z.string().optional(), // Sidearm live stats URL
     s_audio: z.string().optional(), // Audio broadcast URL

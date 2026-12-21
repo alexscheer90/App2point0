@@ -38,30 +38,72 @@ const ESPN_BASE = "https://site.web.api.espn.com/apis/site/v2/sports";
 type FetchConfig = {
   espnPath: string;
   seasonParam: string;
-  /** Games at or after this instant are outside the conference regular season. */
+  /** Games before this instant or at/after the cutoff are outside conference play. */
+  regularSeasonStart: string;
   regularSeasonCutoff: string;
+  /** Counts from the official MAC schedule release for this season. */
+  expectedTeams: number;
+  expectedGames: number;
+  expectedGamesPerTeam: number;
+  expectedHomePerTeam: number;
+  expectedAwayPerTeam: number;
+  maxMeetingsPerPair: number;
 };
 
+// Counts come from the official MAC releases:
+// - Football (2026, 13 teams): 8 conference games per team, 4 home and 4 away.
+//   https://getsomemaction.com/news/2026/3/24/2026-mac-football-schedule-released.aspx
+// - Men's basketball (2026-27, 12 teams): 22 games, 11 home and 11 away.
+//   https://getsomemaction.com/news/2026/8/12/mac-announces-2026-27-mens-basketball-conference-schedule.aspx
+// - Women's basketball (2026-27, 12 teams): 18 games, 9 home and 9 away.
+//   https://getsomemaction.com/news/2026/8/12/mac-announces-2026-27-womens-basketball-conference-schedule.aspx
 const FETCH_CONFIG: Record<ScenarioSportId, FetchConfig> = {
   football: {
     espnPath: "football/college-football",
     seasonParam: "2026",
+    regularSeasonStart: "2026-08-28T00:00:00.000Z",
     regularSeasonCutoff: "2026-12-05T00:00:00.000Z",
+    expectedTeams: 13,
+    expectedGames: 52,
+    expectedGamesPerTeam: 8,
+    expectedHomePerTeam: 4,
+    expectedAwayPerTeam: 4,
+    maxMeetingsPerPair: 1,
   },
   mbball: {
     espnPath: "basketball/mens-college-basketball",
     seasonParam: "2027",
+    regularSeasonStart: "2026-12-01T00:00:00.000Z",
     regularSeasonCutoff: "2027-03-08T00:00:00.000Z",
+    expectedTeams: 12,
+    expectedGames: 132,
+    expectedGamesPerTeam: 22,
+    expectedHomePerTeam: 11,
+    expectedAwayPerTeam: 11,
+    maxMeetingsPerPair: 2,
   },
   wbball: {
     espnPath: "basketball/womens-college-basketball",
     seasonParam: "2027",
+    regularSeasonStart: "2027-01-01T00:00:00.000Z",
     regularSeasonCutoff: "2027-03-08T00:00:00.000Z",
+    expectedTeams: 12,
+    expectedGames: 108,
+    expectedGamesPerTeam: 18,
+    expectedHomePerTeam: 9,
+    expectedAwayPerTeam: 9,
+    maxMeetingsPerPair: 2,
   },
 };
 
 const CACHE_MS = 5 * 60 * 1000;
-type ScheduleCache = { at: number; games: ScenarioGame[]; issues: string[] };
+type ScheduleCache = {
+  at: number;
+  games: ScenarioGame[];
+  issues: string[];
+  conflicts: string[];
+  coverage: Map<string, Set<string>>;
+};
 const scheduleCache = new Map<string, ScheduleCache>();
 const inflight = new Map<string, Promise<ScheduleCache>>();
 
@@ -88,18 +130,28 @@ async function fetchTeamSchedule(
   throw lastError instanceof Error ? lastError : new Error("ESPN team schedule failed");
 }
 
+interface ParsedSchedule {
+  games: ScenarioGame[];
+  issues: string[];
+  /** Full game ids (espn-...) seen in this school's schedule. */
+  seenGameIds: Set<string>;
+}
+
 function parseScheduleGames(
   schoolId: string,
   data: any,
   config: FetchConfig,
   allowedTeams: Set<string>,
-): { games: ScenarioGame[]; issues: string[] } {
+): ParsedSchedule {
   const schoolByEspnId = new Map(
     Object.entries(ESPN_TEAM_IDS).map(([id, espnId]) => [espnId, id]),
   );
   const games: ScenarioGame[] = [];
   const issues: string[] = [];
+  const seenGameIds = new Set<string>();
   const events: any[] = Array.isArray(data?.events) ? data.events : [];
+  const seasonStart = Date.parse(config.regularSeasonStart);
+  const seasonCutoff = Date.parse(config.regularSeasonCutoff);
 
   for (const event of events) {
     const competition = event?.competitions?.[0];
@@ -125,9 +177,30 @@ function parseScheduleGames(
 
     const date = typeof event.date === "string" ? event.date : "";
     const time = Date.parse(date);
-    if (!Number.isFinite(time) || time >= Date.parse(config.regularSeasonCutoff)) {
+    const gameId = `espn-${event.id}`;
+    if (!Number.isFinite(time)) {
+      issues.push(`Conference game ${gameId} for ${schoolId} has no valid date and is not counted.`);
       continue;
     }
+    const noteText = [
+      ...(Array.isArray(event?.notes) ? event.notes : []),
+      ...(Array.isArray(competition?.notes) ? competition.notes : []),
+    ]
+      .map((note: any) => String(note?.headline ?? ""))
+      .join(" ");
+    const isConferenceChampionship = /championship/i.test(noteText);
+    if (time < seasonStart || time >= seasonCutoff) {
+      // The football MAC Championship is a conference game after the regular
+      // season and is not part of the 8-game round robin. Do not report it as
+      // a data problem. Any other out-of-window game is still flagged.
+      if (isConferenceChampionship) continue;
+      const label = time < seasonStart ? "before" : "after";
+      issues.push(
+        `Conference game ${gameId} (${homeTeamId} vs ${awayTeamId}) is ${label} the regular-season window and is not counted.`,
+      );
+      continue;
+    }
+    seenGameIds.add(gameId);
 
     const statusType = competition?.status?.type ?? {};
     const state = String(statusType.state ?? "");
@@ -154,7 +227,7 @@ function parseScheduleGames(
         winnerId = awayTeamId;
       }
       game = {
-        id: `espn-${event.id}`,
+        id: gameId,
         date,
         homeTeamId,
         awayTeamId,
@@ -166,7 +239,7 @@ function parseScheduleGames(
       };
     } else if (state === "pre") {
       game = {
-        id: `espn-${event.id}`,
+        id: gameId,
         date,
         homeTeamId,
         awayTeamId,
@@ -182,8 +255,10 @@ function parseScheduleGames(
 
   if (events.length === 0) {
     issues.push(`ESPN returned no games for ${schoolId}.`);
+  } else if (seenGameIds.size === 0) {
+    issues.push(`ESPN returned no conference games for ${schoolId}.`);
   }
-  return { games, issues };
+  return { games, issues, seenGameIds };
 }
 
 async function loadSeasonGames(
@@ -233,15 +308,72 @@ async function loadSeasonGames(
 
     const byId = new Map<string, ScenarioGame>();
     const issues: string[] = [];
+    const conflicts: string[] = [];
+    const coverage = new Map<string, Set<string>>();
     for (const { schoolId, data } of results) {
       const parsed = parseScheduleGames(schoolId, data, config, allowedTeams);
       issues.push(...parsed.issues);
+      for (const gameId of Array.from(parsed.seenGameIds)) {
+        const schools = coverage.get(gameId) ?? new Set<string>();
+        schools.add(schoolId);
+        coverage.set(gameId, schools);
+      }
       for (const game of parsed.games) {
         const existingGame = byId.get(game.id);
         if (!existingGame) {
           byId.set(game.id, game);
-        } else if (game.status === "final" && existingGame.status !== "final") {
-          byId.set(game.id, game);
+          continue;
+        }
+        // Both schools' schedules should describe the same event the same way.
+        // Report any disagreement so a bad school feed cannot pass silently.
+        if (existingGame.homeTeamId !== game.homeTeamId || existingGame.awayTeamId !== game.awayTeamId) {
+          conflicts.push(
+            `Event ${game.id} lists different home/away teams (${existingGame.homeTeamId} vs ${existingGame.awayTeamId} and ${game.homeTeamId} vs ${game.awayTeamId}).`,
+          );
+          continue;
+        }
+        if (existingGame.date !== game.date) {
+          conflicts.push(
+            `Event ${game.id} has different dates (${existingGame.date} and ${game.date}).`,
+          );
+        }
+        if (existingGame.status !== game.status) {
+          // A final from one school feed is stronger than a pending copy from
+          // the other. Still report the disagreement.
+          conflicts.push(
+            `Event ${game.id} has different statuses (${existingGame.status} and ${game.status}).`,
+          );
+          if (game.status === "final" && existingGame.status !== "final") {
+            byId.set(game.id, game);
+          }
+          continue;
+        }
+        if (game.status === "final") {
+          const existingHasScores =
+            typeof existingGame.homeScore === "number" && typeof existingGame.awayScore === "number";
+          const gameHasScores =
+            typeof game.homeScore === "number" && typeof game.awayScore === "number";
+          if (
+            existingHasScores &&
+            gameHasScores &&
+            (existingGame.homeScore !== game.homeScore || existingGame.awayScore !== game.awayScore)
+          ) {
+            conflicts.push(
+              `Event ${game.id} has conflicting final scores (${existingGame.awayScore}-${existingGame.homeScore} and ${game.awayScore}-${game.homeScore}).`,
+            );
+            continue;
+          }
+          if (!existingHasScores && gameHasScores) {
+            byId.set(game.id, game);
+            continue;
+          }
+          if (
+            existingGame.winnerId &&
+            game.winnerId &&
+            existingGame.winnerId !== game.winnerId
+          ) {
+            conflicts.push(`Event ${game.id} has conflicting winners.`);
+          }
         }
       }
     }
@@ -250,6 +382,8 @@ async function loadSeasonGames(
       at: Date.now(),
       games: Array.from(byId.values()).sort((a, b) => a.date.localeCompare(b.date)),
       issues: Array.from(new Set(issues)),
+      conflicts: Array.from(new Set(conflicts)),
+      coverage,
     };
     scheduleCache.set(cacheKey, entry);
     return entry;
@@ -261,15 +395,170 @@ async function loadSeasonGames(
   return work;
 }
 
-function verifyAgainstStandings(
+export interface ScenarioVerificationOptions {
+  /** Schools whose ESPN schedule listed each game id. */
+  coverage?: Map<string, Set<string>>;
+  /** Conflicts found while merging the school schedules. */
+  conflicts?: string[];
+}
+
+/**
+ * Check the schedule against the official MAC schedule release and the MAC
+ * standings: team count, game count per team, home/away split, repeat
+ * meetings, season window, complete final scores, both schools' schedule
+ * coverage, and conference records.
+ */
+export function verifyScenarioSchedule(
+  sportId: ScenarioSportId,
   games: ScenarioGame[],
   standings: StandingsEntry[],
+  options: ScenarioVerificationOptions = {},
 ): { verified: boolean; mismatches: string[] } {
+  const config = FETCH_CONFIG[sportId];
+  const mismatches: string[] = [];
+  const add = (message: string) => {
+    if (!mismatches.includes(message)) mismatches.push(message);
+  };
+  for (const conflict of options.conflicts ?? []) add(conflict);
+
+  const byId = new Map<string, ScenarioGame>();
+  for (const game of games) {
+    if (byId.has(game.id)) {
+      add(`Duplicate game id ${game.id} in the conference schedule.`);
+      continue;
+    }
+    byId.set(game.id, game);
+  }
+  const uniqueGames = Array.from(byId.values());
+
+  const standingsTeams = new Map(standings.map((entry) => [entry.schoolId, entry]));
+  if (standingsTeams.size !== standings.length) {
+    add("MAC standings list has duplicate team entries.");
+  }
+  if (standingsTeams.size !== config.expectedTeams) {
+    add(
+      `MAC standings list ${standingsTeams.size} teams; the official MAC schedule has ${config.expectedTeams}.`,
+    );
+  }
+  if (uniqueGames.length !== config.expectedGames) {
+    add(
+      `Found ${uniqueGames.length} conference games; the official MAC schedule has ${config.expectedGames}.`,
+    );
+  }
+
+  const start = Date.parse(config.regularSeasonStart);
+  const cutoff = Date.parse(config.regularSeasonCutoff);
+  const counts = new Map<string, { total: number; home: number; away: number }>();
+  for (const schoolId of Array.from(standingsTeams.keys())) {
+    counts.set(schoolId, { total: 0, home: 0, away: 0 });
+  }
+  const pairMeetings = new Map<string, { teams: [string, string]; count: number; dates: string[] }>();
+
+  for (const game of uniqueGames) {
+    const home = standingsTeams.has(game.homeTeamId);
+    const away = standingsTeams.has(game.awayTeamId);
+    if (!home) add(`Game ${game.id} has home team ${game.homeTeamId}, which is not in the MAC standings.`);
+    if (!away) add(`Game ${game.id} has away team ${game.awayTeamId}, which is not in the MAC standings.`);
+    if (game.homeTeamId === game.awayTeamId) {
+      add(`Game ${game.id} lists the same team (${game.homeTeamId}) on both sides.`);
+    }
+    if (home) {
+      const entry = counts.get(game.homeTeamId)!;
+      entry.total += 1;
+      entry.home += 1;
+    }
+    if (away) {
+      const entry = counts.get(game.awayTeamId)!;
+      entry.total += 1;
+      entry.away += 1;
+    }
+    if (game.homeTeamId !== game.awayTeamId) {
+      const key = [game.homeTeamId, game.awayTeamId].sort().join("|");
+      const pair = pairMeetings.get(key) ?? {
+        teams: [game.homeTeamId, game.awayTeamId] as [string, string],
+        count: 0,
+        dates: [],
+      };
+      pair.count += 1;
+      pair.dates.push(game.date);
+      pairMeetings.set(key, pair);
+    }
+
+    const time = Date.parse(game.date);
+    if (!Number.isFinite(time)) {
+      add(`Game ${game.id} has no valid date.`);
+    } else if (time < start || time >= cutoff) {
+      add(`Game ${game.id} (${game.date}) is outside the conference regular-season window.`);
+    }
+
+    if (game.status === "final") {
+      const hasBothScores =
+        typeof game.homeScore === "number" &&
+        Number.isFinite(game.homeScore) &&
+        typeof game.awayScore === "number" &&
+        Number.isFinite(game.awayScore);
+      const label = `${game.awayTeamId} at ${game.homeTeamId} (${game.id})`;
+      if (!hasBothScores) {
+        add(`Final game ${label} has no complete final score.`);
+      } else if (game.homeScore === game.awayScore) {
+        add(`Final game ${label} has a tied score ${game.homeScore}-${game.awayScore}; MAC games have no ties.`);
+      } else {
+        const scoreWinner = game.homeScore! > game.awayScore! ? game.homeTeamId : game.awayTeamId;
+        if (game.winnerId && game.winnerId !== scoreWinner) {
+          add(`Final game ${label} lists ${game.winnerId} as the winner, but the score favors ${scoreWinner}.`);
+        }
+      }
+    } else if (game.status !== "scheduled") {
+      add(`Game ${game.id} has an unknown status (${String(game.status)}).`);
+    }
+  }
+
+  for (const [schoolId, entry] of Array.from(standingsTeams.entries())) {
+    const count = counts.get(schoolId)!;
+    if (
+      count.total !== config.expectedGamesPerTeam ||
+      count.home !== config.expectedHomePerTeam ||
+      count.away !== config.expectedAwayPerTeam
+    ) {
+      add(
+        `${schoolId}: schedule has ${count.total} conference games (${count.home} home, ${count.away} away); the official MAC schedule has ${config.expectedGamesPerTeam} (${config.expectedHomePerTeam} home, ${config.expectedAwayPerTeam} away).`,
+      );
+    }
+  }
+
+  for (const pair of Array.from(pairMeetings.values())) {
+    if (pair.count > config.maxMeetingsPerPair) {
+      add(
+        `${pair.teams[0]} and ${pair.teams[1]} meet ${pair.count} times in the conference schedule; the limit is ${config.maxMeetingsPerPair}.`,
+      );
+    }
+    const gameDays = new Set(pair.dates.map((date) => date.slice(0, 10)));
+    if (pair.count > 1 && gameDays.size < pair.count) {
+      add(`${pair.teams[0]} and ${pair.teams[1]} have two conference games on the same date.`);
+    }
+  }
+
+  if (options.coverage) {
+    for (const game of uniqueGames) {
+      const seenBy = options.coverage.get(game.id);
+      if (!seenBy || seenBy.size === 0) {
+        add(`Game ${game.id} (${game.awayTeamId} at ${game.homeTeamId}) was not found in either school's ESPN schedule.`);
+        continue;
+      }
+      if (!seenBy.has(game.homeTeamId)) {
+        add(`Game ${game.id} (${game.awayTeamId} at ${game.homeTeamId}) is missing from ${game.homeTeamId}'s ESPN schedule.`);
+      }
+      if (!seenBy.has(game.awayTeamId)) {
+        add(`Game ${game.id} (${game.awayTeamId} at ${game.homeTeamId}) is missing from ${game.awayTeamId}'s ESPN schedule.`);
+      }
+    }
+  }
+
   const records = new Map<string, { wins: number; losses: number; ties: number }>();
   for (const entry of standings) {
     records.set(entry.schoolId, { wins: 0, losses: 0, ties: 0 });
   }
-  for (const game of games) {
+  for (const game of uniqueGames) {
     if (game.status !== "final") continue;
     const winnerId =
       game.winnerId ??
@@ -281,14 +570,13 @@ function verifyAgainstStandings(
           : game.awayTeamId
         : undefined);
     if (!winnerId) continue;
-    const winner = records.get(winnerId);
     const loserId = winnerId === game.homeTeamId ? game.awayTeamId : game.homeTeamId;
+    const winner = records.get(winnerId);
     const loser = records.get(loserId);
     if (winner) winner.wins += 1;
     if (loser) loser.losses += 1;
   }
 
-  const mismatches: string[] = [];
   for (const entry of standings) {
     const computed = records.get(entry.schoolId) ?? { wins: 0, losses: 0, ties: 0 };
     const expected = {
@@ -301,7 +589,7 @@ function verifyAgainstStandings(
       computed.losses !== expected.losses ||
       computed.ties !== expected.ties
     ) {
-      mismatches.push(
+      add(
         `${entry.schoolId}: MAC standings ${expected.wins}-${expected.losses}${expected.ties ? `-${expected.ties}` : ""}, game results ${computed.wins}-${computed.losses}${computed.ties ? `-${computed.ties}` : ""}`,
       );
     }
@@ -322,7 +610,10 @@ export async function getScenarioData(
     rules.sportId,
     standings.map((entry) => entry.schoolId),
   );
-  const verification = verifyAgainstStandings(data.games, standings);
+  const verification = verifyScenarioSchedule(rules.sportId, data.games, standings, {
+    coverage: data.coverage,
+    conflicts: data.conflicts,
+  });
 
   return {
     sportId: rules.sportId,

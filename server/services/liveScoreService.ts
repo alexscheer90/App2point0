@@ -1,6 +1,7 @@
 import axios from "axios";
 import { randomUUID } from "node:crypto";
 import { Game } from "@shared/schema";
+import { gameSportFamily, teamsLikelySame } from "@shared/gameMatching";
 import { espnSportPath, fetchEspnScores, inningHalf } from "./espnScoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
 import { fetchNcaaScores, hasNcaaScores } from "./ncaaScoreboardService";
@@ -282,22 +283,14 @@ async function fetchNcaaLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 
 /**
  * Find a MAC calendar game on the ESPN scoreboard. The calendar feed has its own
- * ids, so the twin game is the one with the same two teams on the same day.
+ * ids, so the twin game is the one with the same two teams at the same time.
  */
-function normalizeTeam(value?: string): string {
-  return (value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function commonPrefixLength(a: string, b: string): number {
-  let index = 0;
-  while (index < a.length && index < b.length && a[index] === b[index]) index += 1;
-  return index;
-}
 
 /**
  * How well one team of a MAC game matches one side of an ESPN game.
  * 2 = the MAC school id is the same, 1 = the names agree, 0 = no match.
- * The MAC calendar can write "IU Indy" where ESPN writes "IU Indianapolis".
+ * Shared name matching handles aliases and keeps Miami (OH), Miami (FL),
+ * Ohio and Ohio State apart.
  */
 function teamMatchScore(
   gameTeamId: string | undefined,
@@ -308,17 +301,15 @@ function teamMatchScore(
   const leftId = gameTeamId && gameTeamId !== "non-mac" ? gameTeamId : "";
   const rightId = candidateTeamId && candidateTeamId !== "non-mac" ? candidateTeamId : "";
   if (leftId && rightId && leftId === rightId) return 2;
-
-  const left = normalizeTeam(gameTeamName);
-  const right = normalizeTeam(candidateTeamName);
-  if (!left || !right) return 0;
-  if (left.includes(right) || right.includes(left)) return 1;
-  // Two long spellings of one name, e.g. "iuindy" and "iuindianapolisjaguars".
-  if (commonPrefixLength(left, right) >= 5) return 1;
+  if (teamsLikelySame(leftId, gameTeamName, rightId, candidateTeamName)) {
+    return gameTeamName && candidateTeamName ? 1 : 2;
+  }
   return 0;
 }
 
 export interface TwinIdentity {
+  id?: string;
+  sportId?: string;
   homeTeamId?: string;
   homeTeamName?: string;
   awayTeamId?: string;
@@ -326,10 +317,18 @@ export interface TwinIdentity {
   startTime?: string;
 }
 
+/** Start times farther apart than this are different games, not one game. */
+function twinWindowMs(sportId?: string): number {
+  const family = gameSportFamily(sportId);
+  const hours = family === "baseball" || family === "softball" ? 1 : 1.5;
+  return hours * 60 * 60 * 1000;
+}
+
 /**
- * Find the ESPN game that belongs to a MAC game. One exact school id match, or
- * both team names, is needed. A single name is not enough: two different
- * opponents can look alike.
+ * Find the ESPN game that belongs to a MAC game. Both teams must match. When a
+ * start time is known, the ESPN game must be within the sport's matching
+ * window, and the nearest start time wins. That keeps the two games of a
+ * doubleheader apart.
  */
 export function findEspnTwin(
   identity: TwinIdentity,
@@ -350,9 +349,11 @@ export function findEspnTwin(
     );
 
   const wantedTime = identity.startTime ? Date.parse(identity.startTime) : Number.NaN;
+  const hasWantedTime = Number.isFinite(wantedTime);
+  const maxGap = twinWindowMs(identity.sportId);
   const timeGap = (candidate: ScoreGame): number => {
     const candidateTime = Date.parse(candidate.startTime || candidate.scheduledTime || "");
-    if (!Number.isFinite(wantedTime) || !Number.isFinite(candidateTime)) return Number.POSITIVE_INFINITY;
+    if (!hasWantedTime || !Number.isFinite(candidateTime)) return Number.POSITIVE_INFINITY;
     return Math.abs(wantedTime - candidateTime);
   };
 
@@ -361,7 +362,9 @@ export function findEspnTwin(
   let found: { game: ScoreGame; swapped: boolean } | null = null;
   const consider = (candidate: ScoreGame, value: number, swapped: boolean) => {
     if (value === 0) return;
+    if (identity.id && candidate.id === identity.id) return;
     const gap = timeGap(candidate);
+    if (hasWantedTime && Number.isFinite(gap) && gap > maxGap) return;
     if (value > best || (value === best && gap < bestGap)) {
       best = value;
       bestGap = gap;
@@ -422,6 +425,8 @@ async function findTwinForGame(
   if (!day) return null;
 
   const identity = {
+    id: game.id,
+    sportId: game.sportId,
     homeTeamId: game.homeTeamId,
     homeTeamName: game.homeTeamName ?? game.homeTeam,
     awayTeamId: game.awayTeamId,

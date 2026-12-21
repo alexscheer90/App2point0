@@ -497,13 +497,20 @@ function resolveBasketballGroup(ids: string[], ctx: Context): RawSlot[] {
 
 /**
  * Official MAC football championship tiebreaker (two or more teams):
- * I. Head-to-head result among tied teams.
+ * I. Head-to-head result among tied teams (when every tied team played every
+ *    other tied team).
  * II. If not all common opponents, whoever defeated all other tied teams.
  * III. If not applicable, eliminate any team that lost to all other tied teams.
  * IV. Combined win percentage of conference opponents.
  * V. SportSource Analytics Team Rating Score.
  * VI. Commissioner draw / coin toss.
- * After an elimination, restart at Step I for the remaining teams.
+ *
+ * Restart rule: as teams are eliminated, cycle back to Step I and work through
+ * the steps for every remaining team. Every call below works only on the teams
+ * still tied. A step that puts teams in order keeps that order; only teams
+ * still level at that step go back to Step I among themselves. Advancing a
+ * Step II team or eliminating a Step III team restarts all remaining teams at
+ * Step I.
  */
 function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = []): RawSlot[] {
   const sorted = ids.slice().sort((a, b) => a.localeCompare(b));
@@ -526,42 +533,68 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
     sorted.slice(index + 1).every((b) => hasGameBetween(a, b, ctx.resolvedGames)),
   );
 
+  /** Cycle back to Step I for the teams left in a tie. */
+  const restart = (remaining: string[], nextTrail: string[]): RawSlot[] =>
+    resolveFootballGroup(remaining, ctx, nextTrail);
+
+  /**
+   * Apply a step that orders every team in the group. Singletons finish in
+   * their bucket order. A bucket with two or more teams still level at this
+   * step goes back to Step I among themselves. Returns null when the step
+   * leaves every team level, so the caller continues to the next step.
+   */
+  const slotsFromOrderedStep = (
+    values: Array<{ id: string; frac: Frac }>,
+    stepLabel: string,
+    stepText: string,
+  ): RawSlot[] | null => {
+    const buckets = groupByFraction(
+      values.map((item) => ({ teamIds: [item.id], frac: item.frac })),
+    );
+    if (buckets.length <= 1) return null;
+    const nextTrail = [...trail, stepText];
+    const slots: RawSlot[] = [];
+    for (const bucket of buckets) {
+      if (bucket.teamIds.length === 1) {
+        slots.push({
+          teamIds: bucket.teamIds,
+          resolved: true,
+          step: stepLabel,
+          explanation: nextTrail.join(" "),
+        });
+      } else {
+        slots.push(...restart(bucket.teamIds, nextTrail));
+      }
+    }
+    return slots;
+  };
+
+  let stepIApplied = false;
   if (allPairsPlayed) {
+    stepIApplied = true;
     const records = new Map(
       sorted.map((id) => {
         const opponents = new Set(sorted.filter((other) => other !== id));
         return [id, getRecordAgainst(id, opponents, ctx.resolvedGames)] as const;
       }),
     );
-    const buckets = groupByFraction(
-      sorted.map((id) => ({
-        teamIds: [id],
-        frac: fractionFromRecord(records.get(id)),
-      })),
-    );
     const stepIText = `Step I — Head-to-head among tied teams: ${sorted
       .map((id) => `${label(ctx, id)} ${recordLabel(records.get(id)!)}`)
       .join(", ")}.${pendingText}`;
-    if (buckets.length > 1) {
-      const nextTrail = [...trail, stepIText];
-      const slots: RawSlot[] = [];
-      for (const bucket of buckets) {
-        if (bucket.teamIds.length === 1) {
-          slots.push({
-            teamIds: bucket.teamIds,
-            resolved: true,
-            step: "Step I — Head-to-head",
-            explanation: nextTrail.join(" "),
-          });
-        } else {
-          slots.push(...resolveFootballGroup(bucket.teamIds, ctx, nextTrail));
-        }
-      }
-      return slots;
-    }
+    const ordered = slotsFromOrderedStep(
+      sorted.map((id) => ({ id, frac: fractionFromRecord(records.get(id)) })),
+      "Step I — Head-to-head",
+      stepIText,
+    );
+    if (ordered) return ordered;
+    // Every team is level at Step I. Steps II and III need a team that played
+    // every other tied team, which is already true, so continue to Step IV.
     trail = [...trail, stepIText];
-  } else {
-    // Step II: a tied team that defeated every other tied team advances.
+  }
+
+  if (!stepIApplied) {
+    // Step II: a tied team that defeated every other tied team advances. The
+    // remaining teams then cycle back to Step I.
     const sweepers = sorted.filter((id) =>
       sorted.every(
         (other) =>
@@ -583,15 +616,15 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
           step: "Step II — Defeated all other tied teams",
           explanation: nextTrail.join(" "),
         },
-        ...resolveFootballGroup(
+        ...restart(
           sorted.filter((id) => id !== winner),
-          ctx,
           nextTrail,
         ),
       ];
     }
 
-    // Step III: eliminate any team that lost to every other tied team.
+    // Step III: eliminate any team that lost to every other tied team. The
+    // remaining teams then cycle back to Step I; the eliminated team goes last.
     const eliminated = sorted.filter((id) =>
       sorted.every(
         (other) =>
@@ -607,9 +640,8 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
         `Step III — ${label(ctx, loser)} lost to all other tied teams and is eliminated from the tie.${pendingText}`,
       ];
       return [
-        ...resolveFootballGroup(
+        ...restart(
           sorted.filter((id) => id !== loser),
-          ctx,
           nextTrail,
         ),
         {
@@ -622,29 +654,19 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
     }
   }
 
-  // Step IV: combined conference win percentage of opponents.
+  // Step IV: combined conference win percentage of opponents. Teams level at
+  // this step go back to Step I among themselves; teams at other percentages
+  // keep the order this step gave them.
   const values = sorted.map((id) => ({ id, frac: opponentsWinPct(id, ctx) }));
-  const buckets = groupByFraction(values.map((item) => ({ teamIds: [item.id], frac: item.frac })));
   const stepIVText = `Step IV — Combined conference win percentage of opponents: ${values
     .map((item) => `${label(ctx, item.id)} ${pctLabel(item.frac)}`)
     .join(", ")}.${pendingText}`;
-  if (buckets.length > 1) {
-    const nextTrail = [...trail, stepIVText];
-    const slots: RawSlot[] = [];
-    for (const bucket of buckets) {
-      if (bucket.teamIds.length === 1) {
-        slots.push({
-          teamIds: bucket.teamIds,
-          resolved: true,
-          step: "Step IV — Opponents' conference win percentage",
-          explanation: nextTrail.join(" "),
-        });
-      } else {
-        slots.push(...resolveFootballGroup(bucket.teamIds, ctx, nextTrail));
-      }
-    }
-    return slots;
-  }
+  const ordered = slotsFromOrderedStep(
+    values,
+    "Step IV — Opponents' conference win percentage",
+    stepIVText,
+  );
+  if (ordered) return ordered;
 
   const explanation = [
     ...trail,
@@ -938,8 +960,8 @@ export function evaluateScenario(input: {
 
     const groupStart = seedCursor;
     const seededSlots: Array<RawSlot & { seedStart: number; seedEnd: number }> = [];
-    let unresolvedExplanation = "";
-    let unresolvedStep = "";
+    const unresolvedExplanations: string[] = [];
+    const unresolvedSteps: string[] = [];
     let unresolvedCount = 0;
 
     for (const slot of slots) {
@@ -956,10 +978,12 @@ export function evaluateScenario(input: {
       seedCursor = seedEnd + 1;
       if (!single) {
         unresolvedCount += teamIdsInSlot.length;
-        unresolvedExplanation = slot.explanation;
-        unresolvedStep = slot.step;
+        if (slot.explanation) unresolvedExplanations.push(slot.explanation);
+        if (slot.step && !unresolvedSteps.includes(slot.step)) unresolvedSteps.push(slot.step);
       }
     }
+    const unresolvedExplanation = uniqueSentences(unresolvedExplanations);
+    const unresolvedStep = unresolvedSteps.join(" / ");
 
     const tieGroupIndex = group.teamIds.length > 1 ? tieGroups.length : undefined;
     if (group.teamIds.length > 1) {

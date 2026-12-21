@@ -373,7 +373,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const games = await fetchEspnScores([sportId], date);
         // Same matching the live score uses, so a MAC game finds its ESPN twin
         // even when the feeds spell an opponent name differently.
-        const twin = findEspnTwin({ homeTeamName, awayTeamName }, games);
+        const twin = findEspnTwin({ sportId, homeTeamName, awayTeamName }, games);
         eventId = twin ? twin.game.id.replace(/^espn-/, "") : "";
       }
 

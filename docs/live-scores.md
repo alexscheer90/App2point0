@@ -14,6 +14,32 @@ score, and what is still needed for a native phone lock-screen widget.
 The server picks the source in `/api/espn/scores`. If ESPN has a path for the
 sport, ESPN answers. If it does not, the NCAA service answers.
 
+### Conflicts, duplicates and doubleheaders
+
+- Provider copies of the same event are merged into one game. A fresh final
+  score beats a live or scheduled copy from another provider; between two
+  finals, the stronger provider wins (ESPN, then NCAA, then Sidearm, then MAC).
+  Two scores from different providers are never mixed into one game.
+- When two providers disagree on a final score, the kept score is used and the
+  other score is stored in `scoreConflicts` so the difference is visible.
+- If one provider lists home and away teams in the opposite order, its score is
+  swapped to match before merging.
+- Two different provider ids from the same provider never merge, so two games
+  of a baseball or softball doubleheader stay separate even 30 minutes apart.
+  For baseball and softball, copies from different providers must start within
+  one hour; other sports allow up to 90 minutes. A baseball or softball record
+  with no start time is not merged by day alone.
+- Verified final scores stay final. A later live or scheduled copy from another
+  feed cannot downgrade them, and a fresh final replaces an older final copy.
+
+### Snapshots after a server restart
+
+Successful scoreboard snapshots are saved in the SQLite
+`scoreboard_snapshots` table (retained for 7 days) and loaded on the first
+scoreboard request after a restart. If a provider is down after the restart,
+unfinished games from the loaded snapshot are marked `stale` and finished games
+stay final, instead of the board going empty.
+
 Set `NCAA_API_BASE` to run your own copy of the NCAA mirror. The default is the
 public mirror at `https://ncaa-api.henrygd.me`.
 
@@ -112,6 +138,14 @@ example "7th Inning".
 
 Women's college basketball has four quarters; the men's game has two halves, so
 `wbball` and `mbball` use different words.
+
+A close-game label also depends on the sport. A tied live game shows "Tied
+game" early. "Close game" uses the final period or later and a sport-specific
+margin: football Q4/OT by 8 or fewer; men's basketball half 2/OT by 6 or fewer;
+women's basketball Q4/OT by 6 or fewer; baseball inning 8+ by 2 or fewer;
+softball inning 6+ by 2 or fewer; soccer and field hockey final period by 1;
+lacrosse Q4+ by 2 or fewer; hockey P3+ by 1. Final and non-live games have no
+close-game label.
 
 ### Game links and team logos
 
