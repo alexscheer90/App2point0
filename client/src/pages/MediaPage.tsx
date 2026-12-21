@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ChevronRight, Clock, Headphones, PenLine } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { latestFanBlogPosts } from "../data/fanBlogs";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
@@ -56,8 +55,7 @@ const mediaCards: HubCardProps[] = [
 ];
 
 export default function MediaPage() {
-  const starterPosts = latestFanBlogPosts(3);
-  const { data: feed, isLoading } = useFanBlogs();
+  const { data: feed, isLoading, isError } = useFanBlogs();
   const livePosts = (feed?.posts ?? []).slice(0, 3);
 
   return (
@@ -152,36 +150,22 @@ export default function MediaPage() {
                     <Skeleton className="mt-2 h-4 w-full" />
                   </div>
                 ))
-              : starterPosts.map((post) => (
-                  <Link
-                    key={post.slug}
-                    href={`/blogs/${post.slug}`}
-                    className="block rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                        style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
-                      >
-                        {post.schoolLabel}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                        <Clock className="h-3 w-3" aria-hidden="true" />
-                        {post.readMinutes} min
-                      </span>
-                    </div>
-                    <h3
-                      className="mt-1.5 text-base font-bold leading-snug"
-                      style={{ color: MAC_NAVY }}
-                    >
-                      {post.title}
-                    </h3>
-                    <p className="mt-1 text-sm leading-snug text-gray-600">{post.excerpt}</p>
-                    <p className="mt-2 text-xs text-gray-500">
-                      {formatDate(post.publishedAt)}
+              : (
+                  <div className="rounded-2xl border border-gray-200 bg-white p-4 text-center shadow-sm">
+                    <p className="text-sm text-muted-foreground">
+                      {isError
+                        ? "Fan blog posts did not load right now."
+                        : "No fan blog posts loaded right now."}
                     </p>
-                  </Link>
-                ))}
+                    <Link
+                      href="/blogs"
+                      className="mt-2 inline-flex text-sm font-semibold hover:underline"
+                      style={{ color: MAC_GREEN }}
+                    >
+                      Open Fan Blogs
+                    </Link>
+                  </div>
+                )}
         </div>
       </section>
     </div>

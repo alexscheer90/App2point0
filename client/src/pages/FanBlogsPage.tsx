@@ -16,12 +16,9 @@ import {
 } from "@shared/fanBlogs";
 import BackLink from "../components/BackLink";
 import { Skeleton } from "@/components/ui/skeleton";
-import { latestFanBlogPosts } from "../data/fanBlogs";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
-
-const STARTER_BLOG_ID = "mobile-maction";
 
 interface BlogOption {
   value: string;
@@ -356,70 +353,6 @@ function ExternalResults({
   );
 }
 
-function StarterPostsSection() {
-  const starterPosts = latestFanBlogPosts();
-
-  return (
-    <section className="mt-6" aria-labelledby="starter-blogs-heading">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="starter-blogs-heading" className="text-lg font-bold" style={{ color: MAC_NAVY }}>
-          From Mobile MACtion
-        </h2>
-        <span className="text-xs text-muted-foreground">Starter posts</span>
-      </div>
-      <div className="space-y-3">
-        {starterPosts.map((post) => (
-          <Link
-            key={post.slug}
-            href={`/blogs/${post.slug}`}
-            className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen hover:bg-green-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
-          >
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
-              >
-                {post.schoolLabel}
-              </span>
-              {post.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-
-            <h3 className="mt-2 text-lg font-bold leading-snug" style={{ color: MAC_NAVY }}>
-              {post.title}
-            </h3>
-            <p className="mt-1 text-sm leading-relaxed text-gray-600">{post.excerpt}</p>
-
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-2.5 text-xs text-gray-500">
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>{formatDate(post.publishedAt)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
-                  {post.readMinutes} min read
-                </span>
-              </span>
-              <span
-                className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
-                style={{ color: MAC_GREEN }}
-              >
-                Read
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export default function FanBlogsPage() {
   const search = useSearch();
   const [, setLocation] = useLocation();
@@ -427,14 +360,12 @@ export default function FanBlogsPage() {
 
   const sources = feed?.sources?.length ? feed.sources : FAN_BLOG_SOURCES;
   const externalPosts = feed?.posts ?? [];
-  const starterPostCount = latestFanBlogPosts().length;
   const requestedBlog = new URLSearchParams(search).get("blog") ?? "all";
-  const validBlogIds = new Set(["all", STARTER_BLOG_ID, ...sources.map((source) => source.id)]);
+  const validBlogIds = new Set(["all", ...sources.map((source) => source.id)]);
   const selectedBlog = validBlogIds.has(requestedBlog) ? requestedBlog : "all";
 
   const showingAll = selectedBlog === "all";
   const selectedSource = sources.find((source) => source.id === selectedBlog);
-  const showingStarter = selectedBlog === STARTER_BLOG_ID;
   const visiblePosts = selectedSource
     ? externalPosts.filter((post) => post.sourceId === selectedSource.id)
     : externalPosts;
@@ -445,15 +376,13 @@ export default function FanBlogsPage() {
     });
   };
 
-  const statusText = showingAll
+  const statusText = selectedSource
     ? isLoading
+      ? `Loading posts from ${selectedSource.name}.`
+      : `Showing ${visiblePosts.length} posts from ${selectedSource.name}.`
+    : isLoading
       ? "Loading posts from all blogs."
-      : `Showing ${externalPosts.length + starterPostCount} posts from all blogs.`
-    : selectedSource
-      ? isLoading
-        ? `Loading posts from ${selectedSource.name}.`
-        : `Showing ${visiblePosts.length} posts from ${selectedSource.name}.`
-      : `Showing ${starterPostCount} starter posts from Mobile MACtion.`;
+      : `Showing ${externalPosts.length} posts from all blogs.`;
 
   const options: BlogOption[] = [
     { value: "all", label: "All blogs" },
@@ -461,7 +390,6 @@ export default function FanBlogsPage() {
       value: source.id,
       label: `${source.name} · ${source.schoolLabel}`,
     })),
-    { value: STARTER_BLOG_ID, label: "Mobile MACtion · Starter posts" },
   ];
 
   return (
@@ -551,8 +479,6 @@ export default function FanBlogsPage() {
               ))}
             </div>
           </section>
-
-          <StarterPostsSection />
         </>
       )}
 
@@ -588,8 +514,6 @@ export default function FanBlogsPage() {
         </section>
       )}
 
-      {showingStarter && <StarterPostsSection />}
-
       <div className="mt-5 flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <PenLine
           className="mt-0.5 h-5 w-5 shrink-0"
@@ -599,8 +523,6 @@ export default function FanBlogsPage() {
         <p className="text-xs leading-relaxed text-muted-foreground">
           Posts from Ball State of the Union and BG Football Talk come from their
           public RSS feeds and open here in the app. Each post links to the original.
-          Mobile MACtion starter posts use facts from the conference history in the
-          app.
         </p>
       </div>
     </div>

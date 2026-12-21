@@ -37,7 +37,6 @@ const LegacyPage = lazyLoad(() => import("./pages/LegacyPage"), 'page');
 const GameDayPage = lazyLoad(() => import("./pages/GameDayPage"), 'page');
 const MediaPage = lazyLoad(() => import("./pages/MediaPage"), 'page');
 const FanBlogsPage = lazyLoad(() => import("./pages/FanBlogsPage"), 'page');
-const FanBlogPostPage = lazyLoad(() => import("./pages/FanBlogPostPage"), 'page');
 const ExternalFanBlogPostPage = lazyLoad(() => import("./pages/ExternalFanBlogPostPage"), 'page');
 const PodcastsPage = lazyLoad(() => import("./pages/PodcastsPage"), 'page');
 const NewsArticlePage = lazyLoad(() => import("./pages/NewsArticlePage"), 'page');
@@ -152,7 +151,6 @@ function App() {
                   <Route path="/gameday" component={GameDayPage} />
                   <Route path="/media" component={MediaPage} />
                   <Route path="/blogs" component={FanBlogsPage} />
-                  <Route path="/blogs/:slug" component={FanBlogPostPage} />
                   <Route path="/blogs/:source/:slug" component={ExternalFanBlogPostPage} />
                   <Route path="/podcasts" component={PodcastsPage} />
                   <Route path="/highlights" component={HighlightsPage} />
