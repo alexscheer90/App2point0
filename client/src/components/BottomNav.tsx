@@ -27,7 +27,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
         aria-label="Main navigation"
         className="bg-white px-2 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] pad-safe-sides flex items-center justify-around border-t border-border sticky bottom-0 z-30"
       >
-        {/* The four shortcuts are chosen in Settings; News is the default first one. */}
+        {/* The four shortcuts are chosen in Settings. */}
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (

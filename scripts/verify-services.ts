@@ -32,6 +32,11 @@ const scoreboardService = await import("../server/services/scoreboardService");
 const { closeGameLabel } = await import("../client/src/lib/liveMoments");
 const todayFavorite = await import("../client/src/lib/todayFavorite");
 const favoritePriority = await import("../client/src/lib/favoritePriority");
+const conferenceMembership = await import("../shared/conferenceMembership");
+const espnScoreboard = await import("../server/services/espnScoreboardService");
+const ncaaScoreboard = await import("../server/services/ncaaScoreboardService");
+const { macSports } = await import("../client/src/data/macSports");
+const alwaysLive: import("../server/services/gameStartAlerts").GameLiveVerifier = async () => true;
 
 try {
   // -------------------------------------------------------------------------
@@ -77,7 +82,7 @@ try {
     return "sent";
   };
 
-  const firstPass = await gameStartAlerts.runGameStartAlertCheck(now, retrySender);
+  const firstPass = await gameStartAlerts.runGameStartAlertCheck(now, retrySender, alwaysLive);
   assert.equal(firstPass.games, 1);
   assert.equal(firstPass.sent, 1, "the working device gets the alert on the first pass");
   assert.equal(
@@ -90,7 +95,7 @@ try {
   assert.equal(afterFirst?.targets[ohioSub.id]?.status, "sent");
   assert.equal(attempts[ohioSub.id], 1);
 
-  const secondPass = await gameStartAlerts.runGameStartAlertCheck(now, retrySender);
+  const secondPass = await gameStartAlerts.runGameStartAlertCheck(now, retrySender, alwaysLive);
   assert.equal(secondPass.sent, 1, "the failed device gets the alert on the retry");
   assert.equal(tempImports.wasGameAlertSent(retryGameId), true);
   const afterSecond = tempImports.getAlertDelivery(retryGameId);
@@ -147,7 +152,7 @@ try {
     return "sent";
   };
 
-  const skipPass1 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender);
+  const skipPass1 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender, alwaysLive);
   assert.equal(skipPass1.sent, 1);
   assert.equal(
     tempImports.wasGameAlertSent(skippedGameId),
@@ -156,12 +161,69 @@ try {
   );
   assert.equal(tempImports.getAlertDelivery(skippedGameId)?.targets[kentSub.id]?.status, "skipped");
 
-  const skipPass2 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender);
+  const skipPass2 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender, alwaysLive);
   assert.equal(skipPass2.sent, 1);
   assert.equal(tempImports.wasGameAlertSent(skippedGameId), true);
   assert.equal(kentCalls, 2);
   assert.equal(bgCalls, 1);
   console.log("ok - skipped alert device retries on the next check");
+
+  // -------------------------------------------------------------------------
+  // 3b. A game that is not live yet does not send a start alert.
+  // -------------------------------------------------------------------------
+  const delayedGameId = "test-alert-delayed-1";
+  gameScheduleService.cacheGames([
+    {
+      id: delayedGameId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      status: "scheduled",
+      startTime: new Date(now - 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 60 * 1000).toISOString(),
+    } as never,
+  ]);
+
+  let delayedSent = 0;
+  let delayedChecks = 0;
+  const delayedSender: import("../server/services/gameStartAlerts").GameAlertSender = async () => {
+    delayedSent += 1;
+    return "sent";
+  };
+  const notLiveVerifier: import("../server/services/gameStartAlerts").GameLiveVerifier = async (
+    game,
+  ) => {
+    if (game.id === delayedGameId) {
+      delayedChecks += 1;
+      return false;
+    }
+    return true;
+  };
+  const delayedFirst = await gameStartAlerts.runGameStartAlertCheck(
+    now,
+    delayedSender,
+    notLiveVerifier,
+  );
+  assert.equal(delayedFirst.games, 0, "a delayed game is not counted as started");
+  assert.equal(delayedFirst.sent, 0, "a delayed game sends no start alert");
+  assert.equal(delayedChecks, 1);
+  assert.equal(delayedSent, 0);
+  assert.equal(
+    tempImports.wasGameAlertSent(delayedGameId),
+    false,
+    "a game that is not live yet stays open for a later check",
+  );
+  const delayedSecond = await gameStartAlerts.runGameStartAlertCheck(
+    now,
+    delayedSender,
+    alwaysLive,
+  );
+  assert.equal(delayedSecond.games, 1, "the game alerts once the feed confirms it is live");
+  assert.equal(delayedSecond.sent, 2, "both subscribed schools get the live start alert");
+  assert.equal(tempImports.wasGameAlertSent(delayedGameId), true);
+  console.log("ok - game-start alerts wait for a verified live game");
 
   // -------------------------------------------------------------------------
   // 4. Durable store keeps alerts and errors after close/reopen, and backs up.
@@ -233,6 +295,136 @@ try {
   );
   assert.equal(gameStatus.calendarStatusFromText("" ).status, "scheduled");
   console.log("ok - status mapping keeps final, live and schedule changes honest");
+
+  // -------------------------------------------------------------------------
+  // 5b. Score feed mappings cover the MAC sport ids and the documented sports.
+  // -------------------------------------------------------------------------
+  assert.equal(espnScoreboard.espnSportPath("wsoc"), "soccer/usa.ncaa.w.1");
+  assert.equal(
+    espnScoreboard.espnSportPath("fhockey"),
+    "field-hockey/womens-college-field-hockey",
+  );
+  assert.equal(espnScoreboard.espnSportPath("wlax"), "lacrosse/womens-college-lacrosse");
+  assert.equal(ncaaScoreboard.ncaaSportSlug("wsoc"), "soccer-women");
+  assert.equal(ncaaScoreboard.ncaaSportSlug("fhockey"), "fieldhockey");
+  assert.equal(gameMatching.gameSportFamily("wsoc"), "womens-soccer");
+  const scoreCoveredSports = new Set([
+    "baseball",
+    "mbball",
+    "wbball",
+    "fhockey",
+    "football",
+    "wlax",
+    "wsoc",
+    "softball",
+    "wvball",
+  ]);
+  for (const sport of macSports) {
+    const sources = scoreboardService.scoreSourcesForSport(sport.id);
+    assert.equal(
+      sources.length > 0,
+      scoreCoveredSports.has(sport.id),
+      `${sport.id} score coverage matches the documented list`,
+    );
+  }
+  assert.deepEqual(scoreboardService.scoreSourcesForSport("wsoc").sort(), ["espn", "ncaa"]);
+  assert.deepEqual(scoreboardService.scoreSourcesForSport("fhockey").sort(), ["espn", "ncaa"]);
+  assert.deepEqual(scoreboardService.scoreSourcesForSport("softball"), ["ncaa"]);
+  assert.equal(espnScoreboard.isMacTeamId("jmu", "fhockey"), true);
+  assert.equal(espnScoreboard.isMacTeamId("jmu", "mbball"), false);
+  assert.equal(espnScoreboard.isMacTeamId("toledo", "football"), true);
+  assert.equal(espnScoreboard.isMacTeamId("ohiostate", "football"), false);
+  console.log(
+    "ok - score mappings cover women's soccer, field hockey, lacrosse and the other supported sports",
+  );
+
+  // -------------------------------------------------------------------------
+  // 5c. Conference matchups use sport-specific MAC membership, not follows.
+  // -------------------------------------------------------------------------
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "toledo",
+      awayTeamId: "buffalo",
+      sportId: "mbball",
+    }),
+    true,
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "toledo",
+      awayTeamId: "michigan",
+      sportId: "mbball",
+    }),
+    false,
+    "a non-conference opponent is not a MAC matchup",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "toledo",
+      awayTeamId: "toledo",
+      sportId: "mbball",
+    }),
+    false,
+    "a malformed self-match is not a conference matchup",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "jmu",
+      awayTeamId: "appstate",
+      sportId: "field hockey",
+    }),
+    true,
+    "field hockey affiliates count in field hockey",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "jmu",
+      awayTeamId: "toledo",
+      sportId: "football",
+    }),
+    false,
+    "a field hockey affiliate does not count as a football member",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "sacramentostate",
+      awayTeamId: "toledo",
+      sportId: "football",
+    }),
+    true,
+    "Sacramento State counts as a football affiliate",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup({
+      homeTeamId: "sacramentostate",
+      awayTeamId: "toledo",
+      sportId: "mbball",
+    }),
+    false,
+    "Sacramento State is not a MAC member in basketball",
+  );
+  const beforeDelaware = new Date("2027-06-30T12:00:00Z");
+  const afterDelaware = new Date("2027-07-01T12:00:00Z");
+  assert.equal(
+    conferenceMembership.isConferenceMatchup(
+      { homeTeamId: "delaware", awayTeamId: "jmu", sportId: "fhockey" },
+      undefined,
+      beforeDelaware,
+    ),
+    false,
+    "Delaware is not a field hockey member before July 2027",
+  );
+  assert.equal(
+    conferenceMembership.isConferenceMatchup(
+      { homeTeamId: "delaware", awayTeamId: "jmu", sportId: "fhockey" },
+      undefined,
+      afterDelaware,
+    ),
+    true,
+    "Delaware field hockey membership starts on July 1, 2027",
+  );
+  assert.equal(conferenceMembership.isMacMemberForSport("bellarmine", "field-hockey"), true);
+  console.log("ok - conference matchup detection uses sport-specific MAC membership");
 
   // -------------------------------------------------------------------------
   // 6. Shared game matching removes duplicates and keeps team names honest.

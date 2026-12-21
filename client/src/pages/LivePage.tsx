@@ -7,7 +7,7 @@ import { dedupeGames, gamesDescribeSameEvent } from "@shared/gameMatching";
 import { isAbnormalStatus } from "../lib/liveMoments";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
-import { useMacSchools } from "../hooks/useSchool";
+import { isConferenceMatchup } from "../utils/macSchoolFilters";
 import LiveGameCard from "../components/LiveGameCard";
 import ScoreListRow from "../components/ScoreListRow";
 import UpdatedAt from "../components/UpdatedAt";
@@ -28,7 +28,6 @@ const sameLocalDay = (iso: string | undefined, key: string) => {
  */
 const LivePage = () => {
   useLiveBoardScores();
-  const { data: schools } = useMacSchools();
   const {
     data: calendarGames = [],
     updatedAt: calendarUpdatedAt,
@@ -44,12 +43,6 @@ const LivePage = () => {
   } = useEspnRecentScores("all", 2);
 
   const todayKey = localDateKey();
-  const fullMemberIds = useMemo(
-    () => new Set((schools ?? []).filter((school) => !school.affiliate).map((school) => school.id)),
-    [schools],
-  );
-  const isConferenceGame = (game: { homeTeamId: string; awayTeamId: string }) =>
-    fullMemberIds.has(game.homeTeamId) && fullMemberIds.has(game.awayTeamId);
 
   const liveGames = useMemo(
     () =>
@@ -195,7 +188,7 @@ const LivePage = () => {
                 <LiveGameCard
                   key={game.id}
                   game={game}
-                  conferenceGame={isConferenceGame(game)}
+                  conferenceGame={isConferenceMatchup(game)}
                 />
               ))}
             </div>
@@ -288,7 +281,7 @@ const LivePage = () => {
                 key={game.id}
                 game={game}
                 showCloseBadge={false}
-                conferenceGame={isConferenceGame(game)}
+                conferenceGame={isConferenceMatchup(game)}
               />
             ))}
           </div>

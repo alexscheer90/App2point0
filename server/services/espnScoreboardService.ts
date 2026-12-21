@@ -1,5 +1,6 @@
 import axios from "axios";
 import { dedupeGames, type ScoreConflict } from "@shared/gameMatching";
+import { isMacMemberForSport } from "@shared/conferenceMembership";
 import { mapEspnGameStatus, mapGameStatus } from "../lib/gameStatus";
 
 /**
@@ -22,12 +23,21 @@ const ESPN_SPORT_PATHS: Record<string, string> = {
   wbball: "basketball/womens-college-basketball",
   baseball: "baseball/college-baseball",
   msoccer: "soccer/mens-college-soccer",
-  wsoccer: "soccer/womens-college-soccer",
-  soccer: "soccer/womens-college-soccer",
+  msoc: "soccer/mens-college-soccer",
+  // ESPN uses its league slug for NCAA women's soccer, not the college path
+  // used by basketball and baseball.
+  wsoccer: "soccer/usa.ncaa.w.1",
+  wsoc: "soccer/usa.ncaa.w.1",
+  "womens-soccer": "soccer/usa.ncaa.w.1",
+  soccer: "soccer/usa.ncaa.w.1",
   volleyball: "volleyball/womens-college-volleyball",
   wvball: "volleyball/womens-college-volleyball",
   lacrosse: "lacrosse/womens-college-lacrosse",
+  wlax: "lacrosse/womens-college-lacrosse",
+  "womens-lacrosse": "lacrosse/womens-college-lacrosse",
   "field-hockey": "field-hockey/womens-college-field-hockey",
+  fhockey: "field-hockey/womens-college-field-hockey",
+  "womens-field-hockey": "field-hockey/womens-college-field-hockey",
 };
 
 // Ordered so longer names (e.g. "ohio state") win against shorter aliases ("ohio").
@@ -49,15 +59,44 @@ const MAC_TEAM_ALIASES: Array<{ id: string; aliases: string[] }> = [
   { id: "ohio", aliases: ["ohio"] },
   { id: "massachusetts", aliases: ["massachusetts", "umass amherst"] },
   { id: "sacramentostate", aliases: ["sacramento state", "sacramento st", "sac state"] },
+  // Affiliate members. Membership is checked by sport in isMacTeamId.
+  { id: "appstate", aliases: ["appalachian state", "app state"] },
+  { id: "bellarmine", aliases: ["bellarmine"] },
+  { id: "delaware", aliases: ["delaware"] },
+  { id: "highpoint", aliases: ["high point"] },
+  { id: "jmu", aliases: ["james madison", "jmu"] },
+  { id: "longwood", aliases: ["longwood"] },
+  { id: "bloomsburg", aliases: ["bloomsburg"] },
+  { id: "clarion", aliases: ["clarion"] },
+  { id: "edinboro", aliases: ["edinboro"] },
+  { id: "georgemason", aliases: ["george mason"] },
+  { id: "lockhaven", aliases: ["lock haven"] },
+  { id: "rider", aliases: ["rider"] },
+  { id: "siuedwardsville", aliases: ["siu edwardsville", "siue"] },
+  { id: "detroitmercy", aliases: ["detroit mercy"] },
+  { id: "robertmorris", aliases: ["robert morris"] },
+  { id: "youngstownstate", aliases: ["youngstown state", "youngstown st", "ysu"] },
+  { id: "drake", aliases: ["drake"] },
+  { id: "omaha", aliases: ["omaha"] },
+  { id: "uic", aliases: ["uic", "illinois chicago"] },
+  { id: "temple", aliases: ["temple"] },
 ];
 
 const MAC_IDS = new Set(
   MAC_TEAM_ALIASES.map((team) => team.id).filter((id) => id !== "ohiostate"),
 );
 
-/** True for a real MAC school. Ohio State resolves as a name, but is not a member. */
-export function isMacTeamId(id: string | null | undefined): boolean {
-  return Boolean(id && MAC_IDS.has(id));
+/**
+ * True for a MAC school. Without a sport, any full or affiliate member counts.
+ * With a sport, the school must be a member in that sport (so Sacramento State
+ * counts for football only, and Delaware counts for field hockey only after its
+ * membership date).
+ */
+export function isMacTeamId(id: string | null | undefined, sportId?: string): boolean {
+  const value = (id ?? "").trim().toLowerCase();
+  if (!value) return false;
+  if (!sportId) return MAC_IDS.has(value);
+  return isMacMemberForSport(value, sportId);
 }
 
 // Mascots that may follow a single-word school name, so "Ohio Bobcats" matches
@@ -77,6 +116,26 @@ const MAC_MASCOTS = new Set([
   "minutemen",
   "minutewomen",
   "hornets",
+  "blue hens",
+  "flames",
+  "bulldogs",
+  "mavericks",
+  "owls",
+  "mountaineers",
+  "lancers",
+  "knights",
+  "bisons",
+  "titans",
+  "colonials",
+  "penguins",
+  "huskies",
+  "golden eagles",
+  "fighting scots",
+  "patriots",
+  "bald eagles",
+  "broncs",
+  "cougars",
+  "rams",
 ]);
 
 const MAC_ALIAS_PATTERNS = MAC_TEAM_ALIASES.map((team) => ({
@@ -292,10 +351,19 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
 }
 
 async function fetchOneDate(sportPath: string, date: Date, sportId: string): Promise<ScoreGame[]> {
-  // "groups" widens the feed to every Division I team. Without it ESPN returns
-  // only a short featured list, which often has no MAC games at all.
-  const group = sportPath.startsWith("football") ? "80" : "50";
-  const url = `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=${formatEspnDate(date)}&groups=${group}&limit=1000`;
+  // "groups" widens the basketball, baseball and volleyball feeds to every
+  // Division I team. Football uses its own group. Soccer, field hockey and
+  // lacrosse reject or empty the feed when a group is added, so they use the
+  // plain scoreboard request.
+  const group = sportPath.startsWith("football")
+    ? "80"
+    : sportPath.startsWith("soccer") ||
+        sportPath.startsWith("field-hockey") ||
+        sportPath.startsWith("lacrosse")
+      ? null
+      : "50";
+  const groupQuery = group ? `&groups=${group}` : "";
+  const url = `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=${formatEspnDate(date)}${groupQuery}&limit=1000`;
   const response = await axios.get(url, {
     headers: { "User-Agent": "App2point0 ESPN proxy" },
     timeout: 20000,
@@ -348,7 +416,9 @@ export async function fetchEspnScoreboard(
 
   const byId = new Map<string, ScoreGame>();
   for (const game of results.flat()) {
-    if (MAC_IDS.has(game.homeTeamId) || MAC_IDS.has(game.awayTeamId)) byId.set(game.id, game);
+    if (isMacTeamId(game.homeTeamId, sportId) || isMacTeamId(game.awayTeamId, sportId)) {
+      byId.set(game.id, game);
+    }
   }
   return dedupeGames(Array.from(byId.values()));
 }

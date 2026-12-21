@@ -2,14 +2,16 @@
 
 A reader can turn on **Game-start alerts** in Settings. When a school they
 follow starts a game in football, men's basketball, women's basketball,
-baseball or softball, the phone gets one alert. Tapping the alert opens the
-game page with `?listen=1`, so the radio stream starts as soon as the page and
-its audio source are ready.
+baseball or softball, the phone gets one alert. The server sends the alert only
+after a live score feed confirms that the game is in progress. Tapping the
+alert opens the game page with `?listen=1`, so the radio stream starts as soon
+as the page and its audio source are ready.
 
-Only real data is used. The alert time comes from the MAC calendar's scheduled
-start time. The message says "Tap to listen" only when the server finds a
-playable radio stream for that game; otherwise it says "Tap for the live
-score".
+Only real data is used. The MAC calendar gives the scheduled start time, but it
+is not enough by itself: a delayed or postponed game does not send a start
+alert until a live score feed shows it is underway. The message says "Tap to
+listen" only when the server finds a playable radio stream for that game;
+otherwise it says "Tap for the live score".
 
 While alerts are on, Settings also shows a **Send test alert** button. The
 server picks a real game near now with a playable radio stream (a followed
@@ -22,12 +24,15 @@ are limited to one every 10 seconds per device.
 ## How it works
 
 - `server/services/gameStartAlerts.ts` checks the cached MAC calendar once a
-  minute. A game counts as starting from its scheduled time until 15 minutes
-  after it, so a late tick or a quick server restart still sends the alert.
-  The server records delivery for each device. A game is complete only when
-  every target device has the alert or its token is gone. A failed or skipped
-  device is retried on the next check by itself; devices that already received
-  the alert are not sent it again.
+  minute. A game is a candidate from its scheduled start time until 15 minutes
+  after it, so a late tick or a quick server restart can still send the alert.
+  Before sending, the server reads the score board for that sport and sends the
+  alert only when the game's provider status is `live` and fresh. A delayed or
+  postponed game stays open and is checked again on the next tick. The server
+  records delivery for each device. A game is complete only when every target
+  device has the alert or its token is gone. A failed or skipped device is
+  retried on the next check by itself; devices that already received the alert
+  are not sent it again.
 - `server/services/pushStore.ts` keeps subscriptions, web push keys, the
   completion list and per-device delivery records in SQLite at
   `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it; requires Node 24

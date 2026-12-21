@@ -8,11 +8,15 @@ and what is still needed for a native phone lock-screen widget.
 | Source | Sports | Notes |
 | --- | --- | --- |
 | MAC calendar feed | every MAC sport | Schedule only. It has no scores. |
-| ESPN | football, men's and women's basketball, baseball, soccer, volleyball, field hockey, lacrosse | Full scores, live clock, stats. |
-| NCAA scoreboard | softball, baseball, field hockey, soccer, volleyball, lacrosse | Fills the gaps. Softball is no longer in the ESPN API. |
+| ESPN | football, men's and women's basketball, baseball, women's soccer (`wsoc`), volleyball, field hockey (`fhockey`), lacrosse (`wlax`) | Full scores, live clock, stats. |
+| NCAA scoreboard | softball, baseball, field hockey (`fhockey`), women's soccer (`wsoc`), volleyball, lacrosse (`wlax`) | Fills the gaps. Softball is no longer in the ESPN API. |
 
 The server picks the source in `/api/espn/scores`. If ESPN has a path for the
-sport, ESPN answers. If it does not, the NCAA service answers.
+sport, ESPN answers. If it does not, the NCAA service answers. The app's own
+sport ids (`wsoc`, `fhockey`, `wlax`, and the rest in `client/src/data/macSports.ts`)
+are mapped to each provider in `server/services/espnScoreboardService.ts` and
+`server/services/ncaaScoreboardService.ts`. Do not add a new sport id without a
+mapping and a coverage check.
 
 ### Conflicts, duplicates and doubleheaders
 
@@ -45,8 +49,15 @@ public mirror at `https://ncaa-api.henrygd.me`.
 
 ### Sports with no free score feed
 
-Gymnastics, wrestling, tennis, golf, swimming and diving, cross-country and
-track have no working public scoreboard today. I checked these:
+Nine of the 19 MAC sports have a score feed today: baseball, men's basketball,
+women's basketball, field hockey, football, lacrosse, women's soccer, softball
+and volleyball. The other ten use the schedule and standings only: cross
+country, men's golf, women's golf, gymnastics, men's swimming and diving,
+women's swimming and diving, men's tennis, women's tennis, track and field,
+and wrestling. `npm run test:services` checks this list against the provider
+mappings, so a sport id cannot silently lose its feed.
+
+These sports have no working public scoreboard today:
 
 - ESPN: `wrestling`, `gymnastics`, `tennis` and `golf` return `400` (unknown sport).
 - NCAA scoreboard: the same sports are not in the feed. Only the sports in the

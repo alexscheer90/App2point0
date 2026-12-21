@@ -1,6 +1,9 @@
 import type { Game } from "@shared/schema";
+import { gamesDescribeSameEvent } from "@shared/gameMatching";
 import { gameScheduleService } from "./gameScheduleService";
 import { resolveGameMedia } from "./gameMediaService";
+import { getScoreboard } from "./scoreboardService";
+import type { ScoreGame } from "./espnScoreboardService";
 import {
   listSubscriptions,
   markGameAlertSent,
@@ -17,14 +20,18 @@ export type GameAlertSender = (
   subscription: PushSubscriptionRecord,
   message: PushMessage,
 ) => Promise<GameAlertSendResult>;
+/** Returns true only when a live score feed confirms the game is in progress. */
+export type GameLiveVerifier = (game: Game) => Promise<boolean>;
 
 /**
  * Game-start alerts.
  *
  * A timer checks the cached MAC calendar for football, men's and women's
- * basketball, baseball and softball games that are due to start. When a game
- * starts, each alert subscription that follows either school gets one alert.
- * The alert opens /games/:id?listen=1, which starts the radio stream.
+ * basketball, baseball and softball games that are due to start. Before an
+ * alert goes out, the score feeds must confirm that the game is in progress, so
+ * a delayed game does not send a false start alert. Each alert subscription that
+ * follows either school gets one alert. The alert opens /games/:id?listen=1,
+ * which starts the radio stream.
  */
 
 const GAME_ALERT_SPORTS = ["football", "mbball", "wbball", "baseball", "softball"] as const;
@@ -73,6 +80,62 @@ function teamName(game: Game, side: "home" | "away"): string {
 
 function startTime(game: Game): number {
   return Date.parse(game.startTime || game.scheduledTime || "");
+}
+
+/** YYYYMMDD in the conference's Eastern time zone. */
+function easternDateKey(ms: number): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(ms));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}${part("month")}${part("day")}`;
+}
+
+function previousDateKey(key: string): string {
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(4, 6));
+  const day = Number(key.slice(6, 8));
+  const previous = new Date(Date.UTC(year, month - 1, day - 1));
+  return `${previous.getUTCFullYear()}${String(previous.getUTCMonth() + 1).padStart(2, "0")}${String(
+    previous.getUTCDate(),
+  ).padStart(2, "0")}`;
+}
+
+/**
+ * Build a verifier for one alert pass. It reads each needed sport board once,
+ * and only accepts a fresh game whose provider status is live. A delayed,
+ * scheduled, final or stale copy is not enough to say the game is underway.
+ */
+export function createLiveGameVerifier(): GameLiveVerifier {
+  const boardCache = new Map<string, Promise<ScoreGame[]>>();
+  const getBoard = (sportId: string, date: string) => {
+    const key = `${sportId}:${date}`;
+    let board = boardCache.get(key);
+    if (!board) {
+      board = getScoreboard([sportId], date, { fresh: true })
+        .then((result) => result.games)
+        .catch(() => [] as ScoreGame[]);
+      boardCache.set(key, board);
+    }
+    return board;
+  };
+
+  return async (game: Game) => {
+    if (!isGameAlertSport(game.sportId)) return false;
+    const start = startTime(game);
+    if (!Number.isFinite(start)) return false;
+    const day = easternDateKey(start);
+    for (const date of [day, previousDateKey(day)]) {
+      const games = await getBoard(game.sportId, date);
+      const match = games.find((candidate) => gamesDescribeSameEvent(game, candidate));
+      if (match) return match.status === "live" && !match.stale;
+    }
+    return false;
+  };
 }
 
 async function canPlayRadio(game: Game): Promise<boolean> {
@@ -130,6 +193,7 @@ let checking = false;
 export async function runGameStartAlertCheck(
   now = Date.now(),
   sendAlert: GameAlertSender = sendPushToSubscription,
+  verifyLive: GameLiveVerifier = createLiveGameVerifier(),
 ): Promise<{ games: number; sent: number }> {
   if (checking) return { games: 0, sent: 0 };
   checking = true;
@@ -139,6 +203,7 @@ export async function runGameStartAlertCheck(
       (game) => !wasGameAlertSent(game.id),
     );
     let sent = 0;
+    let liveGames = 0;
 
     for (const game of games) {
       const targets = subscriptions.filter(
@@ -151,6 +216,17 @@ export async function runGameStartAlertCheck(
         markGameAlertSent(game.id);
         continue;
       }
+
+      // Wait for a verified live status. A delayed or postponed game stays open
+      // so a later check can alert when it truly starts inside the window.
+      let live = false;
+      try {
+        live = await verifyLive(game);
+      } catch {
+        live = false;
+      }
+      if (!live) continue;
+      liveGames += 1;
 
       const message = buildMessage(game, await canPlayRadio(game));
       let pending = 0;
@@ -182,7 +258,7 @@ export async function runGameStartAlertCheck(
       if (pending === 0) markGameAlertSent(game.id);
     }
 
-    return { games: games.length, sent };
+    return { games: liveGames, sent };
   } finally {
     checking = false;
   }

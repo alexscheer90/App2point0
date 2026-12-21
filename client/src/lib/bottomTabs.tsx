@@ -53,7 +53,7 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
   { id: "scores", label: "Scores", name: "Scores", path: "/scores", icon: FileText },
   { id: "standings", label: "Standings", name: "Standings", path: "/standings", icon: ChartBar },
   { id: "news", label: "News", name: "News", path: "/news", icon: Newspaper },
-  { id: "live", label: "MACtion Live", name: "MACtion Live", path: "/live", icon: Radio },
+  { id: "live", label: "Live", name: "MACtion Live", path: "/live", icon: Radio },
   {
     id: "scenarios",
     label: "#MSCnarios",
@@ -80,7 +80,7 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
 ];
 
 export const BOTTOM_TAB_COUNT = 4;
-export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "standings", "news"];
+export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "live", "standings"];
 
 const STORAGE_KEY = "mac-bottom-tabs-v2";
 const SECTION_BY_ID = new Map<BottomTabId, BottomTabSection>(

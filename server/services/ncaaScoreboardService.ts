@@ -23,13 +23,18 @@ const NCAA_SPORT_SLUGS: Record<string, string> = {
   softball: "softball",
   "field-hockey": "fieldhockey",
   fieldhockey: "fieldhockey",
+  fhockey: "fieldhockey",
+  "womens-field-hockey": "fieldhockey",
   volleyball: "volleyball-women",
   wvball: "volleyball-women",
   msoccer: "soccer-men",
   wsoccer: "soccer-women",
+  wsoc: "soccer-women",
+  "womens-soccer": "soccer-women",
   soccer: "soccer-women",
   lacrosse: "lacrosse-women",
   wlax: "lacrosse-women",
+  "womens-lacrosse": "lacrosse-women",
   mlacrosse: "lacrosse-men",
 };
 
@@ -172,8 +177,8 @@ async function fetchOneDate(
     .map((entry) => mapGame(entry, sportId))
     .filter((game): game is ScoreGame => Boolean(game))
     // A name can resolve to a non-member (Ohio State, for example), so keep
-    // only games with a real MAC school on one side.
-    .filter((game) => isMacTeamId(game.homeTeamId) || isMacTeamId(game.awayTeamId));
+    // only games with a MAC member for this sport on at least one side.
+    .filter((game) => isMacTeamId(game.homeTeamId, sportId) || isMacTeamId(game.awayTeamId, sportId));
 
   cache.set(key, { at: Date.now(), games });
   return games;

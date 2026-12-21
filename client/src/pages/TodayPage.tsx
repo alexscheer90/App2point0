@@ -25,6 +25,7 @@ import { getSportDisplayName, resolveGameTeam } from "../components/ScoreListRow
 import { scheduledGameLabel } from "../lib/liveMoments";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { gameScores, todayFavoriteNews, todayFavoriteResult } from "../lib/todayFavorite";
+import { isConferenceMatchup } from "../utils/macSchoolFilters";
 
 const gameStart = (game: Game) => new Date(game.scheduledTime || game.startTime || "").getTime();
 
@@ -72,16 +73,10 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
   );
 }
 
-function UpcomingMatch({
-  game,
-  schoolIds,
-}: {
-  game: Game;
-  schoolIds: string[];
-}) {
+function UpcomingMatch({ game }: { game: Game }) {
   const away = resolveGameTeam(game, "away");
   const home = resolveGameTeam(game, "home");
-  const isConferencePair = schoolIds.includes(game.homeTeamId) && schoolIds.includes(game.awayTeamId);
+  const isConferencePair = isConferenceMatchup(game);
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -399,7 +394,7 @@ const TodayPage = () => {
                 )}
                 {nextGame && (
                   <div className={todayResult ? "mt-3" : undefined}>
-                    <UpcomingMatch game={nextGame} schoolIds={schoolIds} />
+                    <UpcomingMatch game={nextGame} />
                     {calendarStale && (
                       <p className="mt-2 text-xs font-medium text-amber-800" role="status">
                         The schedule feed did not answer. This is the last verified schedule.

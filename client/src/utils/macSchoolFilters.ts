@@ -1,18 +1,11 @@
 import { Game, School } from '@shared/schema';
+import { isConferenceMatchup, isMacMemberForSport } from '@shared/conferenceMembership';
 import { macSchools } from '../data/macSchools';
-import { getAffiliateSchoolIdsForSport } from '../data/macAffiliatesBySport';
 
-export function isMacSchoolForSport(schoolId: string, sportId: string): boolean {
-  const school = macSchools.find((entry) => entry.id === schoolId);
-  if (!school) {
-    return false;
-  }
+export { isConferenceMatchup };
 
-  if (!school.affiliate) {
-    return true;
-  }
-
-  return getAffiliateSchoolIdsForSport(sportId).includes(schoolId);
+export function isMacSchoolForSport(schoolId: string, sportId: string, date: Date = new Date()): boolean {
+  return isMacMemberForSport(schoolId, sportId, date);
 }
 
 export function getMacSchoolsForSport(sportId: string): School[] {

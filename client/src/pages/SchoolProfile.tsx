@@ -163,7 +163,9 @@ const SchoolProfile = () => {
     new URLSearchParams(search.replace(/^\?/, "")).get("sport") || "all";
   const [selectedNews, setSelectedNews] = useState<NewsItemType | null>(null);
   const [showNewsDialog, setShowNewsDialog] = useState(false);
-  const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(sportParam);
+  const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(
+    sportParam === "all" ? null : sportParam,
+  );
   const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(sportParam);
   const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>(sportParam);
   
@@ -178,6 +180,12 @@ const SchoolProfile = () => {
   const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId);
   const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(schoolId);
   const { data: players, isLoading: isPlayersLoading } = usePlayers(schoolId);
+  const statsSportId =
+    teamStats && teamStats.length > 0
+      ? selectedSportForStats && teamStats.some((stat) => stat.sportId === selectedSportForStats)
+        ? selectedSportForStats
+        : teamStats[0].sportId
+      : null;
 
   // The MAC calendar only lists current games, so a finished season shows
   // nothing. The school's own site has the full season, so use it to fill in.
@@ -630,9 +638,8 @@ const SchoolProfile = () => {
                 </h3>
                 
                 {teamStats.length > 1 && (
-                  <Select 
-                    defaultValue={teamStats[0].sportId} 
-                    value={selectedSportForStats || teamStats[0].sportId}
+                  <Select
+                    value={statsSportId ?? teamStats[0].sportId}
                     onValueChange={setSelectedSportForStats}
                   >
                     <SelectTrigger className="w-[180px]">
@@ -650,7 +657,7 @@ const SchoolProfile = () => {
               </div>
               
               {teamStats
-                .filter(stat => !selectedSportForStats || stat.sportId === selectedSportForStats)
+                .filter((stat) => stat.sportId === statsSportId)
                 .map(stat => (
                   <TeamStatsCard key={stat.id} stats={stat} />
                 ))}
