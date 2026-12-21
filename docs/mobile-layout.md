@@ -21,7 +21,7 @@ html[data-platform="ios"] .some-row { padding-left: 8px; }
 ```
 
 The app writes the detected platform to the page so CSS and native builds can
-read it. The pinned-score card does not show a device label in the interface.
+read it.
 
 In the native shell (Capacitor, React Native WebView) the same code runs, so the
 web layer and the native layer agree on the platform. In a native Swift or

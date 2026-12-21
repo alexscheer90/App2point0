@@ -12,10 +12,8 @@ import {
   type PlayerStatGroup,
   type TeamGameStats,
 } from '../hooks/useEspnGameStats';
-import { usePinnedGame } from '../hooks/usePinnedGame';
 import { formatGamePeriod } from '../utils/gamePeriod';
-import { Button } from '@/components/ui/button';
-import { ExternalLink, Headphones, Loader2, Pause, Pin, PinOff, Play, RefreshCw, RotateCw } from 'lucide-react';
+import { ExternalLink, Headphones, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { wsUrl, apiUrl } from '../lib/apiBase';
 import { formatDate, META_SEPARATOR } from '../lib/formatDate';
 import type { GameMedia } from '@shared/media';
@@ -32,7 +30,6 @@ const GameDetails: React.FC = () => {
   // Set by a game-start alert: start the radio stream as soon as it is ready.
   const wantsListen = new URLSearchParams(search).get('listen') === '1';
   const [activeTab, setActiveTab] = useState<string>('overview');
-  const { pinnedGameId, pin, unpin } = usePinnedGame();
   const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioPlayer();
   const queryClient = useQueryClient();
   const gameQueryKey = [`/api/games/${gameId}`];
@@ -394,17 +391,6 @@ const GameDetails: React.FC = () => {
             {[formattedDate, formattedTime].filter(Boolean).join(META_SEPARATOR)}
           </span>
           <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
-          {pinnedGameId === game.id ? (
-            <Button variant="outline" size="sm" onClick={() => unpin(game.id)}>
-              <PinOff size={14} className="mr-1" />
-              Unpin live score
-            </Button>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => pin(game.id)}>
-              <Pin size={14} className="mr-1" />
-              Pin live score
-            </Button>
-          )}
         </div>
         <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="mb-2 block" />
         {startPassedUnverified && (
@@ -428,13 +414,6 @@ const GameDetails: React.FC = () => {
               The latest update did not answer. Showing the last verified game data
               {game.lastUpdated ? ` from ${new Date(game.lastUpdated).toLocaleString()}` : ''}.
             </p>
-          </div>
-        )}
-        {pinnedGameId === game.id &&
-          (game.status === 'live' || game.status === 'delayed' || game.status === 'suspended') && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-            <RefreshCw size={12} className="animate-spin" />
-            Pinned game updates automatically while it is in progress.
           </div>
         )}
         <div className="text-sm text-muted-foreground">

@@ -39,7 +39,7 @@ Mobile MACtion App quicksheet
 - The server needs **Node 24 or newer** because its durable store uses the built-in `node:sqlite` module. Push data, feed health and recent server errors are kept in `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it). The server writes a daily backup to `data/backups`; run `npm run backup:data` for an extra copy. The old `data/push-store.json` is imported once on first start.
 - `POST /api/import` and `GET /api/import/standings/:sportId` are admin-only. Set `IMPORT_API_KEY` and send it as `x-import-key` or a Bearer token. In production they return 404 when no key is set.
 - Native iOS Live Activities and Android ongoing score notifications are not built yet. Pinning a game shows an in-app card.
-- Checks: `npm run check` (TypeScript), `npm run test:services` (followers, alert retry, status mapping, game matching, durable store, rate limits, URL allowlists, official MAC tiebreakers), `npm run smoke` (API smoke test) and `npm run build`. CI runs typecheck, service checks and build on Node 24 for pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
+- Checks: `npm run check` (TypeScript), `npm run test:services` (alert retry, status mapping, game matching, durable store, rate limits, URL allowlists, official MAC tiebreakers), `npm run smoke` (API smoke test) and `npm run build`. CI runs typecheck, service checks and build on Node 24 for pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
 
 ## NCAA data migration
 

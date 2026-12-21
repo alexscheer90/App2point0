@@ -19,11 +19,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import SportSelector from "../components/SportSelector";
 import ScoreListRow from "../components/ScoreListRow";
-import LockScreenScoreCard from "../components/LockScreenScoreCard";
 import UpdatedAt from "../components/UpdatedAt";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
-import { usePinnedGame } from "../hooks/usePinnedGame";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { useFollowing } from "../hooks/useFollowing";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
@@ -270,8 +268,6 @@ const ScoresPage = () => {
   // One switch, shared by Scores, Standings and News.
   const { filterOn, schools: followedSchools, sports: followedSports } = useFollowing();
   const favoriteSchoolId = useFavoriteSchoolId();
-  // A pinned game keeps its live score at the top of the page.
-  const { pinnedGameId, unpin } = usePinnedGame();
   // Games in progress refresh from the server's scoreboard watch, not a timer.
   useLiveBoardScores();
 
@@ -568,12 +564,6 @@ const ScoresPage = () => {
             >
               {dataNotice}
             </p>
-          </div>
-        )}
-
-        {pinnedGameId && (
-          <div className="px-4 pt-3">
-            <LockScreenScoreCard gameId={pinnedGameId} onUnpin={() => unpin()} />
           </div>
         )}
 

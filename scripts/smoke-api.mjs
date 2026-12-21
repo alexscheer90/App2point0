@@ -162,8 +162,6 @@ async function main() {
   );
 
   // POST routes change state, so the smoke test leaves them alone.
-  skip("POST", "/api/live/follow", "starts live polling for a game");
-  skip("POST", "/api/live/unfollow", "changes the followed game list");
   skip("POST", "/api/import", "writes imported data");
 
   const passed = results.filter((item) => item.ok).length;

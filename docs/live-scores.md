@@ -1,7 +1,7 @@
-# Scores and pinned live score
+# Scores and live updates
 
-This note says where each score comes from, how the app shows a pinned live
-score, and what is still needed for a native phone lock-screen widget.
+This note says where each score comes from, how live scores refresh in the app,
+and what is still needed for a native phone lock-screen widget.
 
 ## 1. Where scores come from
 
@@ -68,23 +68,16 @@ API for every sport.
 
 ## 2. Live scoring
 
-1. The user opens a game and taps **Pin live score**. The score stays at the
-top of the Scores page while the game is pinned. This is an in-app card, not a
-phone lock-screen widget yet.
-2. The app sends `POST /api/live/follow` with `{ "gameId": "...", "clientId": "..." }`.
-   `clientId` is a stable random id for this browser or device.
-3. The server polls that one game every 15 seconds:
-   - ESPN game: `summary?event=<id>`.
-   - NCAA game: the NCAA scoreboard for that date, fresh, without the cache.
-4. When a score, clock, period or status changes, the server sends a
-   `gameUpdate` message on the WebSocket (`/ws`) to every page that subscribed.
-5. The app draws the change. The card at the top of the Scores page uses the same
-   payload a phone widget would use.
+Live scores refresh in two places:
 
-Only pinned games are polled. A normal visitor costs no extra requests. The
-server counts followers for each game by `clientId`, so one reader who unpins a
-game does not stop polling for other readers who pinned it. A follower entry
-expires after 48 hours without a fresh follow.
+- **Scores list:** the server watches the whole scoreboard of each sport that
+  has a live or soon-to-start game, then sends changes over the WebSocket.
+- **Game details page:** the server refreshes that one game from its provider,
+  and the page reads it again on a timer while the game can change. The
+  WebSocket also sends scoreboard changes.
+
+The app has no pinned live score card. The old pin feature and its follow and
+unfollow routes are removed.
 
 ### The Scores list
 
@@ -99,8 +92,7 @@ the whole scoreboard of a sport instead:
 3. Changed games go out as a `scoresUpdate` message on `/ws` to every open page.
 4. `useLiveBoardScores` writes the change into the daily scores cache, so the
    list redraws with no extra request from the page.
-- A board stops after its last game is final, or after 3 empty polls. A pinned
-  game is skipped here, because the 15 second pin poller already has it.
+- A board stops after its last game is final, or after 3 empty polls.
 
 ### The game details page
 
@@ -109,8 +101,8 @@ The page opens from a score card, so its game id can be a MAC calendar id
 hours after its start, while the provider still shows it in progress.
 
 1. `GET /api/games/:gameId` asks the provider again when the game starts within
-   12 hours of now. It reuses the same ESPN twin matching as the live poller, so
-   `IU Indy` and `IU Indianapolis` count as one team.
+   12 hours of now. It reuses the same ESPN twin matching as the scoreboard
+   watch, so `IU Indy` and `IU Indianapolis` count as one team.
 2. One provider call per game per 15 seconds, however many pages ask.
 3. The page reads the game again while it is live (15 seconds) or scheduled
    (60 seconds), and for a short time after the start while a "final" label can
@@ -128,8 +120,8 @@ A live score card on the Scores page shows three things:
 
 For baseball and softball, `periodDetail` holds the half: `Top` or `Bottom`.
 ESPN sends it in `status.type.detail` ("Top 7th"), and `inningHalf` in
-`server/services/espnScoreboardService.ts` reads it for the list, the pinned
-poller and the game details page. The NCAA feed sends it as `currentPeriod`
+`server/services/espnScoreboardService.ts` reads it for the list, the
+scoreboard watch and the game details page. The NCAA feed sends it as `currentPeriod`
 ("Top 6th"). If no provider gives the half, the card shows only the inning, for
 example "7th Inning".
 2. The clock, when the sport has one. `0:00` is hidden, because the clock is
@@ -174,10 +166,7 @@ supplies both, so the app never builds a stat value itself.
 
 ### Endpoints
 
-- `POST /api/live/follow` body `{ "gameId": "espn-401927371", "clientId": "mac-client-id-v1-..." }`
-- `POST /api/live/unfollow` body `{ "gameId": "...", "clientId": "..." }`
-- `GET /api/live/score/:gameId` returns:
-- `POST /api/live/follow` and `POST /api/live/unfollow` require `clientId`. An unfollow without a client id is rejected, so one reader cannot stop another reader's live polling.
+- `GET /api/live/score/:gameId` returns the compact score object shown below.
 - `GET /api/espn/scores?sportId=all&date=YYYYMMDD` returns:
   - `games`: deduplicated games from ESPN and NCAA.
   - `updatedAt` / `lastSuccessAt`: the latest successful provider fetch, not the time of this request. Both are `null` when no provider call has succeeded yet.
@@ -185,9 +174,9 @@ supplies both, so the app never builds a stat value itself.
   - `unavailable`: true when every score feed for the request failed. An empty `games` list with `unavailable: false` means the feeds answered and there are no games.
   - `feeds`: one entry per sport and source with `status`, `lastSuccessAt` and an optional `error`. There is no cap on the number of sports.
 - A score is shown only for `live` or `final` games. A passed start time never makes a game final. Postponed, canceled, delayed and suspended statuses come from provider status or explicit calendar text and carry `statusDetail` when available.
-- `GET /api/live/score/:gameId` also includes `stale` and `statusDetail` when relevant. Finished games need no polling slot, and pinned following resumes on the next page load.
+- `GET /api/live/score/:gameId` also includes `stale` and `statusDetail` when relevant. It does not start any polling.
 - `GET /api/status` reports feed health for the MAC calendar, standings, scores, news, highlights and school schedules, plus the stored error count and whether the durable SQLite store is available. Settings shows the same data.
-- `POST /api/live/follow` returns 400 when `clientId` is missing. Follow and unfollow are limited to 90 requests per minute per caller; scores to 120, game details to 240 and stats to 60. A broad limit of 300 requests per minute covers all `/api` routes.
+- Scores are limited to 120 requests per minute per caller, game details to 240 and stats to 60. A broad limit of 300 requests per minute covers all `/api` routes.
 
 ```json
 {
@@ -214,7 +203,7 @@ A phone widget needs only this reply. It does not need the full game object.
 
 The current app does **not** include a native iOS Live Activity or an Android
 ongoing score notification. The iOS and Android projects are Capacitor shells
-around the web app. Pinning a game shows the in-app card described above.
+around the web app. There is no in-app pinned score card or native widget today.
 
 The notes below are a plan for the native work, not a description of shipped
 code.
@@ -245,8 +234,8 @@ struct GameScoreAttributes: ActivityAttributes {
 }
 ```
 
-4. Start the activity when the user pins a game, and call `update` when a new
-   score arrives:
+4. Start the activity when the user chooses a game to follow, and call `update`
+   when a new score arrives:
 
 ```swift
 let attributes = GameScoreAttributes(gameId: gameId)
@@ -266,8 +255,8 @@ await activity.update(.init(state: state, staleDate: nil))
 5. The widget view is a normal SwiftUI view with `.activityBackgroundTint` and a
    `Text(score.awayScore)`. Keep it to two rows: away team and home team.
 
-While the app is in the foreground, the 15 second poll and the WebSocket are
-enough. While the app is closed, iOS needs remote updates: send the Live Activity
+While the app is in the foreground, the game details refresh and the WebSocket
+are enough. While the app is closed, iOS needs remote updates: send the Live Activity
 push token to the server and send an `apns-push-type: liveactivity` update to
 Apple. That step needs an APNs key from your Apple Developer account.
 
@@ -296,7 +285,7 @@ while the app runs. For updates in the background, use FCM data messages.
 
 ### What the phone sends the server
 
-- `POST /api/live/follow` with `gameId` and `clientId` when the user pins a game.
-- `POST /api/live/unfollow` with the same values when the user unpins it.
-- Push device tokens are stored separately by `POST /api/push/subscribe` (see
-  `docs/push-alerts.md`). They are not part of the live-score follow request.
+- Push device tokens are stored by `POST /api/push/subscribe` (see
+  `docs/push-alerts.md`).
+- There is no follow, unfollow or unpin request. Native live-score sync is not
+  built yet.

@@ -1,6 +1,5 @@
 /**
  * Focused checks for server logic that is easy to break:
- * - live-game following is counted per client, not one shared set;
  * - game-start alerts retry only devices that did not get the alert;
  * - URL allowlists reject look-alike hosts.
  *
@@ -34,68 +33,7 @@ const { closeGameLabel } = await import("../client/src/lib/liveMoments");
 
 try {
   // -------------------------------------------------------------------------
-  // 1. Followers are counted per client. Finished games take no polling slot.
-  // -------------------------------------------------------------------------
-  const followGameId = "test-follow-active-1";
-  const finalGameId = "test-follow-final-1";
-  gameScheduleService.cacheGames([
-    {
-      id: followGameId,
-      sportId: "football",
-      homeTeamId: "toledo",
-      awayTeamId: "ohio",
-      homeTeamName: "Toledo",
-      awayTeamName: "Ohio",
-      status: "live",
-      dataSource: "espn",
-      homeTeamScore: 7,
-      awayTeamScore: 3,
-      startTime: new Date(now - 30 * 60 * 1000).toISOString(),
-      scheduledTime: new Date(now - 30 * 60 * 1000).toISOString(),
-    } as never,
-    {
-      id: finalGameId,
-      sportId: "football",
-      homeTeamId: "toledo",
-      awayTeamId: "ohio",
-      homeTeamName: "Toledo",
-      awayTeamName: "Ohio",
-      status: "final",
-      dataSource: "espn",
-      homeTeamScore: 24,
-      awayTeamScore: 21,
-      startTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
-      scheduledTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
-    } as never,
-  ]);
-
-  assert.equal(liveScore.followGame(followGameId, "client-a", { pollNow: false }), true);
-  assert.equal(liveScore.followGame(followGameId, "client-b", { pollNow: false }), true);
-  assert.equal(liveScore.getGameFollowerCount(followGameId), 2, "two clients should count as two followers");
-
-  // A request with no client id must never stop another reader's polling.
-  liveScore.unfollowGame(followGameId);
-  assert.equal(liveScore.getGameFollowerCount(followGameId), 2, "unfollow without a client id changes nothing");
-
-  assert.equal(liveScore.followGame(finalGameId, "client-a", { pollNow: false }), true);
-  assert.equal(liveScore.getGameFollowerCount(finalGameId), 0, "a final game takes no polling slot");
-  assert.equal(liveScore.getFollowedGameIds().includes(finalGameId), false);
-
-  liveScore.unfollowGame(followGameId, "client-a");
-  assert.equal(
-    liveScore.getGameFollowerCount(followGameId),
-    1,
-    "one client leaving must not stop polling for the other client",
-  );
-  assert.equal(liveScore.getFollowedGameIds().includes(followGameId), true);
-
-  liveScore.unfollowGame(followGameId, "client-b");
-  assert.equal(liveScore.getGameFollowerCount(followGameId), 0);
-  assert.equal(liveScore.getFollowedGameIds().includes(followGameId), false);
-  console.log("ok - live follow is counted per client, with no shared unfollow and no slot for final games");
-
-  // -------------------------------------------------------------------------
-  // 2. A failed device stays pending and is retried alone.
+  // 1. A failed device stays pending and is retried alone.
   // -------------------------------------------------------------------------
   const toledoSub = tempImports.upsertSubscription({
     platform: "web",

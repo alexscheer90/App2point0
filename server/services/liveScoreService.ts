@@ -1,5 +1,4 @@
 import axios from "axios";
-import { randomUUID } from "node:crypto";
 import { Game } from "@shared/schema";
 import { gameSportFamily, teamsLikelySame } from "@shared/gameMatching";
 import { espnSportPath, fetchEspnScores, inningHalf } from "./espnScoreboardService";
@@ -10,146 +9,15 @@ import { mapEspnGameStatus, statusLabel } from "../lib/gameStatus";
 import { recordError } from "./errorMonitor";
 
 /**
- * Live score polling for the games a user pins.
+ * Live score helpers.
  *
- * The app only asks the providers about games someone is watching, so a normal
- * visitor costs nothing extra. A pinned game is polled every 15 seconds and any
- * change is sent to every open page over the existing WebSocket.
+ * The Scores list watches a whole scoreboard (see the board watching section
+ * below). The game details page refreshes one game directly and receives board
+ * changes over the WebSocket. This file also builds the compact score payload
+ * used by /api/live/score/:gameId.
  */
 
 const ESPN_SUMMARY_BASE = "https://site.web.api.espn.com/apis/site/v2/sports";
-export const LIVE_POLL_MS = 15_000;
-const MAX_FOLLOWED = 50;
-
-type UpdateListener = (gameId: string, game: Game) => void;
-
-const listeners = new Set<UpdateListener>();
-/**
- * Each game keeps its own set of followers. A follower is a browser tab or a
- * phone that asked to watch that game. One reader leaving removes only their
- * entry, so other readers watching the same game keep the 15 second poller on.
- * Entries older than the TTL are dropped so a closed tab cannot hold a slot.
- */
-const FOLLOW_TTL_MS = 48 * 60 * 60 * 1000;
-const followers = new Map<string, Map<string, number>>();
-let timer: NodeJS.Timeout | null = null;
-let polling = false;
-
-export function onLiveScoreUpdate(listener: UpdateListener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function emit(gameId: string, game: Game): void {
-  for (const listener of Array.from(listeners)) {
-    try {
-      listener(gameId, game);
-    } catch (error) {
-      console.error("Live score listener failed:", error);
-    }
-  }
-}
-
-function ensureTimer(): void {
-  if (timer) return;
-  timer = setInterval(() => {
-    void pollOnce();
-  }, LIVE_POLL_MS);
-  timer.unref?.();
-}
-
-function stopTimerIfIdle(): void {
-  if (followers.size > 0 || !timer) return;
-  clearInterval(timer);
-  timer = null;
-}
-
-function pruneStaleFollowers(now = Date.now()): void {
-  for (const [gameId, watchers] of Array.from(followers.entries())) {
-    for (const [clientId, at] of Array.from(watchers.entries())) {
-      if (now - at > FOLLOW_TTL_MS) watchers.delete(clientId);
-    }
-    if (watchers.size === 0) followers.delete(gameId);
-  }
-}
-
-function activeGameCount(now: number): number {
-  let count = 0;
-  for (const watchers of Array.from(followers.values())) {
-    for (const at of Array.from(watchers.values())) {
-      if (now - at <= FOLLOW_TTL_MS) {
-        count += 1;
-        break;
-      }
-    }
-  }
-  return count;
-}
-
-/** Number of open readers watching one game. */
-export function getGameFollowerCount(gameId: string): number {
-  return followers.get(gameId)?.size ?? 0;
-}
-
-/**
- * Add one reader to a game's watch list. `clientId` identifies the tab or
- * device, so its later unfollow cannot stop polling for anyone else.
- */
-export function followGame(
-  gameId: string,
-  clientId?: string,
-  options: { pollNow?: boolean } = {},
-): boolean {
-  if (!gameId) return false;
-  pruneStaleFollowers();
-  const currentGame = gameScheduleService.getGameById(gameId);
-  // A finished, canceled or postponed game needs no polling slot. The caller can
-  // still read its last verified score through the score route.
-  if (
-    currentGame &&
-    (currentGame.status === "final" ||
-      currentGame.status === "cancelled" ||
-      currentGame.status === "postponed")
-  ) {
-    return true;
-  }
-  const key = (clientId || "").trim().slice(0, 128) || `anonymous-${randomUUID()}`;
-  let watchers = followers.get(gameId);
-  if (!watchers && activeGameCount(Date.now()) >= MAX_FOLLOWED) return false;
-  if (!watchers) {
-    watchers = new Map<string, number>();
-    followers.set(gameId, watchers);
-  }
-  watchers.set(key, Date.now());
-  ensureTimer();
-  // Answer the first request right away instead of waiting for the timer.
-  if (options.pollNow !== false) void pollOnce();
-  return true;
-}
-
-/**
- * Remove one reader from a game's watch list. A request without a client id
- * changes nothing: one old or broken client must never stop another fan's
- * live polling.
- */
-export function unfollowGame(gameId: string, clientId?: string): void {
-  const watchers = followers.get(gameId);
-  if (!watchers) {
-    stopTimerIfIdle();
-    return;
-  }
-  const key = (clientId || "").trim().slice(0, 128);
-  if (!key) return;
-  watchers.delete(key);
-  if (watchers.size === 0) followers.delete(gameId);
-  stopTimerIfIdle();
-}
-
-export function getFollowedGameIds(): string[] {
-  return Array.from(followers.keys());
-}
 
 function parseScore(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -606,72 +474,6 @@ function signature(game: Game): string {
   ].join("|");
 }
 
-const pollFailures = new Map<string, number>();
-
-function isFinishedStatus(status: Game["status"]): boolean {
-  return status === "final" || status === "cancelled" || status === "postponed";
-}
-
-function notePollMiss(gameId: string, game: Game): void {
-  const misses = (pollFailures.get(gameId) ?? 0) + 1;
-  pollFailures.set(gameId, misses);
-  if (misses >= 2 && !game.stale) {
-    const before = signature(game);
-    gameScheduleService.updateGame(gameId, { stale: true });
-    const after = gameScheduleService.getGameById(gameId);
-    if (after && signature(after) !== before) emit(gameId, after);
-  }
-}
-
-async function pollOnce(): Promise<void> {
-  pruneStaleFollowers();
-  if (polling || followers.size === 0) return;
-  polling = true;
-  try {
-    for (const gameId of Array.from(followers.keys())) {
-      const game = gameScheduleService.getGameById(gameId);
-      if (!game) {
-        followers.delete(gameId);
-        pollFailures.delete(gameId);
-        continue;
-      }
-      // A finished, canceled or postponed game needs no polling slot.
-      if (isFinishedStatus(game.status)) {
-        followers.delete(gameId);
-        pollFailures.delete(gameId);
-        continue;
-      }
-
-      try {
-        const update = await fetchLiveUpdate(game);
-        if (!update) {
-          notePollMiss(gameId, game);
-          continue;
-        }
-        pollFailures.delete(gameId);
-
-        const before = signature(game);
-        gameScheduleService.updateGame(gameId, update);
-        const after = gameScheduleService.getGameById(gameId);
-        if (after && signature(after) !== before) {
-          emit(gameId, after);
-        }
-        if (after && isFinishedStatus(after.status)) {
-          // Remove the game from active polling once its final state is sent.
-          followers.delete(gameId);
-          pollFailures.delete(gameId);
-        }
-      } catch (error: any) {
-        console.error(`Live score poll failed for ${gameId}:`, error?.message);
-        notePollMiss(gameId, game);
-      }
-    }
-  } finally {
-    polling = false;
-    stopTimerIfIdle();
-  }
-}
-
 /**
  * Live board watching.
  *
@@ -838,8 +640,6 @@ async function pollBoards(): Promise<void> {
         board.misses = 0;
 
         for (const game of games) {
-          // A pinned game is polled already at 15 seconds.
-          if (followers.has(game.id)) continue;
           const existing = gameScheduleService.getGameById(game.id);
           if (!existing || existing.status === "final" || existing.status === "cancelled") continue;
 

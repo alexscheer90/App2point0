@@ -21,9 +21,6 @@ import { gameScheduleService } from "./services/gameScheduleService";
 import { fetchNcaaBoxscore } from "./services/ncaaService";
 import { fetchEspnScores, espnSportPath } from "./services/espnScoreboardService";
 import {
-  followGame,
-  unfollowGame,
-  onLiveScoreUpdate,
   onBoardUpdate,
   watchScoreboards,
   refreshGameDetailed,
@@ -89,7 +86,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Tight limits protect outside providers as well as the server.
   const scoreLimiter = createRateLimiter({ scope: "scores", max: 120 });
-  const liveWriteLimiter = createRateLimiter({ scope: "live-write", max: 90 });
   const gameLimiter = createRateLimiter({ scope: "game", max: 240 });
   const statsLimiter = createRateLimiter({ scope: "game-stats", max: 60 });
   const newsLimiter = createRateLimiter({ scope: "news", max: 60 });
@@ -310,47 +306,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Follow one game so the live poller watches it and pushes changes over the
-  // WebSocket. The reply is the small payload a phone lock screen needs.
-  app.post("/api/live/follow", liveWriteLimiter, async (req, res) => {
-    try {
-      const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
-      if (!gameId) {
-        return res.status(400).json({ error: "gameId is required" });
-      }
-      const clientId = typeof req.body?.clientId === "string" ? req.body.clientId.trim() : "";
-      if (!clientId) {
-        return res.status(400).json({ error: "clientId is required" });
-      }
-
-      const game = gameScheduleService.getGameById(gameId);
-      if (!game) {
-        return res.status(404).json({ error: "Game not found" });
-      }
-
-      if (!followGame(gameId, clientId)) {
-        return res.status(429).json({ error: "Too many games followed" });
-      }
-
-      return res.json({ score: toLockScreenScore(game) });
-    } catch (error) {
-      console.error("Error following game:", error);
-      recordError("live-follow", error);
-      return res.status(500).json({ error: "Failed to follow game" });
-    }
-  });
-
-  app.post("/api/live/unfollow", liveWriteLimiter, (req, res) => {
-    const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
-    const clientId = typeof req.body?.clientId === "string" ? req.body.clientId.trim() : "";
-    if (!gameId || !clientId) {
-      return res.status(400).json({ error: "gameId and clientId are required" });
-    }
-    unfollowGame(gameId, clientId);
-    return res.json({ ok: true });
-  });
-
-  // Current score in the compact shape a lock screen widget can render.
+  // Current score in the compact shape a widget or notification can render.
   app.get("/api/live/score/:gameId", (req, res) => {
     const game = gameScheduleService.getGameById(req.params.gameId);
     if (!game) {
@@ -571,9 +527,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   console.log('WebSocket server initialized on path: /ws');
 
-  // Store connected clients and their subscriptions
+  // Store connected clients
   const clients = new Set<WebSocket>();
-  const gameSubscriptions = new Map<string, Set<WebSocket>>();
 
   // Helper function to broadcast to all connected clients
   const broadcast = (data: any) => {
@@ -585,37 +540,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   };
 
-  // Broadcast game update to subscribers of a specific game
-  const broadcastGameUpdate = (gameId: string, game: Game, dataSource: 'espn' | 'sidearm' | 'mac' | 'ncaa') => {
-    if (!gameSubscriptions.has(gameId)) return;
-    
-    const subscribers = gameSubscriptions.get(gameId);
-    if (!subscribers) return;
-    
-    const message = JSON.stringify({
-      type: 'gameUpdate',
-      gameId,
-      game,
-      dataSource,
-      timestamp: new Date().toISOString()
-    });
-    
-    subscribers.forEach(client => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(message);
-      }
-    });
-    
-    console.log(`Broadcasting game update for ${gameId} to ${subscribers.size} clients`);
-  };
-
   // WebSocket connection handler
   wss.on('connection', (ws) => {
     console.log('WebSocket client connected');
     clients.add(ws);
-    
-    // Keep track of the games this client is subscribed to
-    const clientSubscriptions = new Set<string>();
 
     // Handle incoming messages
     ws.on('message', (message) => {
@@ -626,61 +554,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Handle different message types
         switch (data.type) {
           case 'subscribe':
-            // Client wants to subscribe to a game's updates
+            // Confirm the subscription and send the current cached copy so a
+            // page or reconnect can draw the game at once.
             if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
-              // Create a subscription set for this game if it doesn't exist
-              if (!gameSubscriptions.has(data.gameId)) {
-                gameSubscriptions.set(data.gameId, new Set<WebSocket>());
-              }
-              
-              // Add this client to the game's subscribers
-              const gameSubscribers = gameSubscriptions.get(data.gameId);
-              if (gameSubscribers) {
-                gameSubscribers.add(ws);
-                clientSubscriptions.add(data.gameId);
-                console.log(`Client subscribed to game ${data.gameId}, total subscribers: ${gameSubscribers.size}`);
-                
-                // Send an acknowledgment
+              ws.send(JSON.stringify({
+                type: 'subscribed',
+                gameId: data.gameId
+              }));
+              const current = gameScheduleService.getGameById(data.gameId);
+              if (current) {
                 ws.send(JSON.stringify({
-                  type: 'subscribed',
-                  gameId: data.gameId
+                  type: 'gameUpdate',
+                  gameId: data.gameId,
+                  game: current,
+                  dataSource: current.dataSource ?? 'espn',
+                  timestamp: new Date().toISOString(),
                 }));
-
-                // Send the current cached copy so a reconnect recovers at once.
-                const current = gameScheduleService.getGameById(data.gameId);
-                if (current) {
-                  ws.send(JSON.stringify({
-                    type: 'gameUpdate',
-                    gameId: data.gameId,
-                    game: current,
-                    dataSource: current.dataSource ?? 'espn',
-                    timestamp: new Date().toISOString(),
-                  }));
-                }
               }
             }
             break;
             
           case 'unsubscribe':
-            // Client wants to unsubscribe from a game's updates
-            if (data.gameId && gameSubscriptions.has(data.gameId)) {
-              const gameSubscribers = gameSubscriptions.get(data.gameId);
-              if (gameSubscribers) {
-                gameSubscribers.delete(ws);
-                clientSubscriptions.delete(data.gameId);
-                console.log(`Client unsubscribed from game ${data.gameId}, remaining subscribers: ${gameSubscribers.size}`);
-                
-                // Clean up empty subscription sets
-                if (gameSubscribers.size === 0) {
-                  gameSubscriptions.delete(data.gameId);
-                }
-                
-                // Send an acknowledgment
-                ws.send(JSON.stringify({
-                  type: 'unsubscribed',
-                  gameId: data.gameId
-                }));
-              }
+            if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
+              ws.send(JSON.stringify({
+                type: 'unsubscribed',
+                gameId: data.gameId
+              }));
             }
             break;
             
@@ -700,21 +599,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Handle client disconnection
     ws.on('close', () => {
       console.log('WebSocket client disconnected');
-      
-      // Remove this client from all game subscriptions
-      clientSubscriptions.forEach(gameId => {
-        const subscribers = gameSubscriptions.get(gameId);
-        if (subscribers) {
-          subscribers.delete(ws);
-          
-          // Clean up empty subscription sets
-          if (subscribers.size === 0) {
-            gameSubscriptions.delete(gameId);
-          }
-        }
-      });
-      
-      // Remove from the clients set
       clients.delete(ws);
     });
 
@@ -730,12 +614,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       type: 'info', 
       payload: { message: 'Connected to Mobile #MACtion WebSocket server' } 
     }));
-  });
-
-  // A pinned game is polled by the live score service. Send every change to
-  // the pages that subscribed to that game over the WebSocket.
-  onLiveScoreUpdate((gameId, game) => {
-    broadcastGameUpdate(gameId, game, game.dataSource ?? 'espn');
   });
 
   // A game on a watched scoreboard changed. Every open page gets it, so its
