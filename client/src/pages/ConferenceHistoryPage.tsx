@@ -1,5 +1,6 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearch } from "wouter";
 import {
   BookOpen,
   Trophy,
@@ -522,6 +523,17 @@ function SportCard({ sport, open, onToggle }: { sport: SportStory; open: boolean
 
 export default function ConferenceHistoryPage() {
   const [openSport, setOpenSport] = useState<string | null>(null);
+  const search = useSearch();
+  const section = new URLSearchParams(search).get("section");
+
+  // Links from MAC Legacy open a specific part of this page.
+  useEffect(() => {
+    if (!section) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(section)?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [section]);
 
   return (
     <div className="p-4">
@@ -544,7 +556,7 @@ export default function ConferenceHistoryPage() {
         </p>
       </div>
 
-      <h2 className="font-semibold text-lg mb-1 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+      <h2 id="championships" className="font-semibold text-lg mb-1 flex items-center gap-2" style={{ color: MAC_NAVY }}>
         <Trophy className="h-5 w-5" style={{ color: MAC_GREEN }} /> Every sport, every era
       </h2>
       <p className="text-sm text-muted-foreground mb-3 leading-relaxed">
@@ -584,7 +596,7 @@ export default function ConferenceHistoryPage() {
         ))}
       </ol>
 
-      <h2 className="font-semibold text-lg mb-3 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+      <h2 id="moments" className="font-semibold text-lg mb-3 flex items-center gap-2" style={{ color: MAC_NAVY }}>
         <Sparkles className="h-5 w-5" style={{ color: MAC_GREEN }} /> Moments fans remember
       </h2>
       <div className="bg-white rounded-lg shadow-md border border-gray-200 divide-y divide-gray-100 mb-6">

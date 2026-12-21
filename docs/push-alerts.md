@@ -24,15 +24,16 @@ are limited to one every 10 seconds per device.
 ## How it works
 
 - `server/services/gameStartAlerts.ts` checks the cached MAC calendar once a
-  minute. A game is a candidate from its scheduled start time until 15 minutes
-  after it, so a late tick or a quick server restart can still send the alert.
-  Before sending, the server reads the score board for that sport and sends the
-  alert only when the game's provider status is `live` and fresh. A delayed or
-  postponed game stays open and is checked again on the next tick. The server
-  records delivery for each device. A game is complete only when every target
-  device has the alert or its token is gone. A failed or skipped device is
-  retried on the next check by itself; devices that already received the alert
-  are not sent it again.
+  minute. A game is a candidate from its scheduled start time until six hours
+  after it, so a game delayed by weather or a late timer tick can still send
+  the alert. Before sending, the server reads the score board for that sport
+  and sends the alert only when the game's provider status is `live` and
+  fresh. A delayed or postponed game stays open and is checked again on the
+  next tick. A game that the provider already marks `final` or `cancelled` is
+  closed without a start alert. The server records delivery for each device.
+  A game is complete only when every target device has the alert or its token
+  is gone. A failed or skipped device is retried on the next check by itself;
+  devices that already received the alert are not sent it again.
 - `server/services/pushStore.ts` keeps subscriptions, web push keys, the
   completion list and per-device delivery records in SQLite at
   `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it; requires Node 24
@@ -130,5 +131,6 @@ The AppDelegate already forwards the APNs registration callbacks to Capacitor.
   game. Website browsers may still block sound until a tap; the Listen banner
   covers that case.
 - Alerts need a server that stays up and can reach the push services. If the
-  server is asleep at kickoff, the 15-minute window gives it a chance to send
-  the alert after it wakes, as long as the game is still inside the window.
+  server is asleep at kickoff, the six-hour window gives it a chance to send
+  the alert after it wakes, and a delayed game still gets its alert when the
+  live feed confirms play has started.

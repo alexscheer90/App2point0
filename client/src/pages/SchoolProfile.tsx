@@ -45,6 +45,7 @@ import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
+import { getTicketUrl } from "../lib/ticketLinks";
 
 const SPORT_LABELS: Record<string, string> = {
   mbball: "Men's Basketball",
@@ -256,38 +257,6 @@ const SchoolProfile = () => {
     }
   };
   
-  // Function to get the ticket website URL for each school
-  const getTicketUrl = (schoolId: string): string => {
-    switch (schoolId) {
-      case "akron":
-        return "https://gozips.evenue.net/list/GS";
-      case "ballstate":
-        return "https://ballstatesports.com/sports/2015/2/23/GEN_0223151523.aspx";
-      case "bowlinggreen":
-        return "https://bgsufalcons.com/sports/2018/7/27/tickets.aspx";
-      case "buffalo":
-        return "https://ubbulls.com/sports/2018/7/24/tickets.aspx";
-      case "centralmichigan":
-        return "https://cmuchippewas.com/sports/2018/6/8/tickets-centmic-tickets-html.aspx";
-      case "easternmichigan":
-        return "https://emueagles.com/sports/2018/7/26/tickets.aspx";
-      case "kentstate":
-        return "https://kentstatesports.com/sports/2018/7/24/tickets-kenst-tickets-html.aspx";
-      case "miamioh":
-        return "https://miamiredhawks.com/sports/2018/7/24/tickets-miami-tickets-html.aspx";
-      case "sacramentostate":
-        return "https://hornetsports.com/";
-      case "ohio":
-        return "https://ohiobobcats.com/sports/2018/7/25/tickets.aspx";
-      case "toledo":
-        return "https://utrockets.com/sports/2018/7/26/tickets.aspx";
-      case "westernmichigan":
-        return "https://wmubroncos.com/sports/2018/7/26/tickets.aspx";
-      default:
-        return "";
-    }
-  };
-  
   if (isSchoolLoading) {
     return (
       <div className="p-4">
@@ -317,6 +286,8 @@ const SchoolProfile = () => {
       ...(sportParam !== "all" ? [sportParam] : []),
     ])
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
+
+  const ticketUrl = getTicketUrl(school.id);
 
   const scheduleGames = (allGames || []).filter(game =>
     selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule)
@@ -408,34 +379,38 @@ const SchoolProfile = () => {
               </div>
             </div>
             
-            <div>
-              <a 
-                href={getTicketUrl(school.id)} 
-                target="_blank" 
-                rel="noopener noreferrer"
-              >
-                <Button 
-                  size="sm" 
-                  variant="outline"
-                  className="border-2 font-medium"
-                  style={{
-                    borderColor: 
-                      school.id === "buffalo" || 
-                      school.id === "easternmichigan" || 
-                      school.id === "centralmichigan" ? 
-                        school.primaryColor : school.secondaryColor,
-                    color: 
-                      school.id === "buffalo" || 
-                      school.id === "easternmichigan" || 
-                      school.id === "centralmichigan" ? 
-                        school.primaryColor : school.secondaryColor
-                  }}
+            {ticketUrl && (
+              <div>
+                <a
+                  href={ticketUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
-                  <Ticket className="h-4 w-4 mr-1" />
-                  Buy Tickets
-                </Button>
-              </a>
-            </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-2 font-medium"
+                    style={{
+                      borderColor:
+                        school.id === "buffalo" ||
+                        school.id === "easternmichigan" ||
+                        school.id === "centralmichigan"
+                          ? school.primaryColor
+                          : school.secondaryColor,
+                      color:
+                        school.id === "buffalo" ||
+                        school.id === "easternmichigan" ||
+                        school.id === "centralmichigan"
+                          ? school.primaryColor
+                          : school.secondaryColor,
+                    }}
+                  >
+                    <Ticket className="h-4 w-4 mr-1" />
+                    Buy Tickets
+                  </Button>
+                </a>
+              </div>
+            )}
           </div>
         </CardHeader>
       </Card>

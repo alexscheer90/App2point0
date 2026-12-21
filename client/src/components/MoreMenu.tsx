@@ -9,7 +9,11 @@ import {
 } from "@/components/ui/sheet";
 
 import { useFollowing } from "../hooks/useFollowing";
-import { BOTTOM_TAB_SECTIONS, useBottomTabs } from "../lib/bottomTabs";
+import {
+  BOTTOM_TAB_SECTIONS,
+  useBottomTabs,
+  type BottomTabId,
+} from "../lib/bottomTabs";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
 import { sportIcon } from "../data/sportIcons";
@@ -19,6 +23,17 @@ interface MoreMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
+
+// Independent sections first, then the three categories that group the other
+// destinations: MAC Legacy, MACtion GameDay and MACtion Media.
+const MORE_MENU_SECTION_IDS: BottomTabId[] = [
+  "scenarios",
+  "schools",
+  "championships",
+  "legacy",
+  "gameday",
+  "media",
+];
 
 const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
   const { schools: followedSchools, sports: followedSports } = useFollowing();
@@ -37,19 +52,23 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
 
   const hasFollowing = schoolChips.length > 0 || sportChips.length > 0;
 
-  // Every section that is not already in the bottom bar stays one tap away
-  // here, so swapping a shortcut never hides a section.
+  // Independent sections and the three category hubs stay one tap away here.
+  // An earlier direct link (News, Rivalries, Local Eats and so on) still works
+  // and can still be pinned to the bottom bar; it now sits under its hub.
   const menuItems = [
-    ...BOTTOM_TAB_SECTIONS.filter((section) => !pinnedTabIds.includes(section.id)).map(
-      (section) => {
+    ...MORE_MENU_SECTION_IDS.filter((id) => !pinnedTabIds.includes(id))
+      .map((id) => BOTTOM_TAB_SECTIONS.find((section) => section.id === id))
+      .filter((section): section is (typeof BOTTOM_TAB_SECTIONS)[number] =>
+        Boolean(section),
+      )
+      .map((section) => {
         const Icon = section.icon;
         return {
           icon: <Icon className="h-5 w-5" />,
           label: section.name,
           path: section.path,
         };
-      },
-    ),
+      }),
     {
       icon: <Settings className="h-5 w-5" />,
       label: "Settings",

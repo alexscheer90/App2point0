@@ -32,6 +32,10 @@ const BeyondMacPage = lazyLoad(() => import("./pages/BeyondMacPage"), 'page');
 const ChampionshipTrackerPage = lazyLoad(() => import("./pages/ChampionshipTrackerPage"), 'page');
 const HighlightsPage = lazyLoad(() => import("./pages/HighlightsPage"), 'page');
 const HighlightPlayerPage = lazyLoad(() => import("./pages/HighlightPlayerPage"), 'page');
+const PodcastPage = lazyLoad(() => import("./pages/PodcastPage"), 'page');
+const LegacyPage = lazyLoad(() => import("./pages/LegacyPage"), 'page');
+const GameDayPage = lazyLoad(() => import("./pages/GameDayPage"), 'page');
+const MediaPage = lazyLoad(() => import("./pages/MediaPage"), 'page');
 const NewsArticlePage = lazyLoad(() => import("./pages/NewsArticlePage"), 'page');
 const SettingsPage = lazyLoad(() => import("./pages/SettingsPage"), 'page');
 const LegalPage = lazyLoad(() => import("./pages/LegalPage"), 'page');
@@ -140,8 +144,12 @@ function App() {
                   <Route path="/history" component={ConferenceHistoryPage} />
                   <Route path="/beyond" component={BeyondMacPage} />
                   <Route path="/championships" component={ChampionshipTrackerPage} />
+                  <Route path="/legacy" component={LegacyPage} />
+                  <Route path="/gameday" component={GameDayPage} />
+                  <Route path="/media" component={MediaPage} />
                   <Route path="/highlights" component={HighlightsPage} />
                   <Route path="/highlights/:videoId" component={HighlightPlayerPage} />
+                  <Route path="/podcast" component={PodcastPage} />
                   <Route path="/settings" component={SettingsPage} />
                   <Route path="/legal" component={LegalPage} />
                   <Route path="/games/:gameId" component={GameDetails} />

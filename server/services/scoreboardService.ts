@@ -1,4 +1,5 @@
 import { dedupeGames, mergeVerifiedFinals } from "@shared/gameMatching";
+import { createSingleFlight } from "../lib/singleFlight";
 import { recordFeedResult } from "./feedHealth";
 import { recordError } from "./errorMonitor";
 import { espnSportPath, fetchEspnSportScores } from "./espnScoreboardService";
@@ -46,6 +47,9 @@ const FETCH_CONCURRENCY = 4;
 
 const snapshots = new Map<string, SourceSnapshot>();
 let snapshotsHydrated = false;
+// One provider request per sport/source/date even when many readers ask at
+// the same time.
+const scoreRequests = createSingleFlight<string, SourceResult>();
 
 function hydrateSnapshots(): void {
   if (snapshotsHydrated) return;
@@ -170,62 +174,64 @@ async function getSourceScores(
     };
   }
 
-  const startedAt = Date.now();
-  const label = source === "espn" ? "Scores (ESPN)" : "Scores (NCAA)";
-  const feedId = `scores-${source}`;
-  try {
-    const freshGames =
-      source === "espn"
-        ? await fetchEspnSportScores(sportId, date)
-        : await fetchNcaaSportScores(sportId, date);
-    const successAt = Date.now();
-    const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
-    const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
-    snapshots.set(key, nextSnapshot);
-    failureCache.delete(key);
-    pruneSnapshots(successAt);
-    persistSnapshot(key, source, sportId, date, nextSnapshot);
-    recordFeedResult(feedId, label, true, { startedAt });
-    return {
-      sportId,
-      source,
-      games: merged,
-      successAt,
-      state: { sportId, source, status: "ok", lastSuccessAt: iso(successAt) },
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Score feed request failed";
-    recordFeedResult(feedId, label, false, { startedAt, error: message });
-    recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
-    if (!snapshot) {
-      failureCache.set(key, { at: Date.now(), games: [], successAt: null, error: message });
+  return scoreRequests.run(key, async () => {
+    const startedAt = Date.now();
+    const label = source === "espn" ? "Scores (ESPN)" : "Scores (NCAA)";
+    const feedId = `scores-${source}`;
+    try {
+      const freshGames =
+        source === "espn"
+          ? await fetchEspnSportScores(sportId, date)
+          : await fetchNcaaSportScores(sportId, date);
+      const successAt = Date.now();
+      const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
+      const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
+      snapshots.set(key, nextSnapshot);
+      failureCache.delete(key);
+      pruneSnapshots(successAt);
+      persistSnapshot(key, source, sportId, date, nextSnapshot);
+      recordFeedResult(feedId, label, true, { startedAt });
       return {
         sportId,
         source,
-        games: [],
-        successAt: null,
-        state: { sportId, source, status: "failed", lastSuccessAt: null, error: message },
+        games: merged,
+        successAt,
+        state: { sportId, source, status: "ok", lastSuccessAt: iso(successAt) },
       };
-    }
-    // Keep the last verified copy and mark unfinished games as stale.
-    const fallback = snapshot.games.map((game) =>
-      game.status === "final" ? game : { ...game, stale: true },
-    );
-    failureCache.set(key, { at: Date.now(), games: fallback, successAt: snapshot.lastSuccessAt, error: message });
-    return {
-      sportId,
-      source,
-      games: fallback,
-      successAt: snapshot.lastSuccessAt,
-      state: {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Score feed request failed";
+      recordFeedResult(feedId, label, false, { startedAt, error: message });
+      recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
+      if (!snapshot) {
+        failureCache.set(key, { at: Date.now(), games: [], successAt: null, error: message });
+        return {
+          sportId,
+          source,
+          games: [],
+          successAt: null,
+          state: { sportId, source, status: "failed", lastSuccessAt: null, error: message },
+        };
+      }
+      // Keep the last verified copy and mark unfinished games as stale.
+      const fallback = snapshot.games.map((game) =>
+        game.status === "final" ? game : { ...game, stale: true },
+      );
+      failureCache.set(key, { at: Date.now(), games: fallback, successAt: snapshot.lastSuccessAt, error: message });
+      return {
         sportId,
         source,
-        status: "failed",
-        lastSuccessAt: iso(snapshot.lastSuccessAt),
-        error: message,
-      },
-    };
-  }
+        games: fallback,
+        successAt: snapshot.lastSuccessAt,
+        state: {
+          sportId,
+          source,
+          status: "failed",
+          lastSuccessAt: iso(snapshot.lastSuccessAt),
+          error: message,
+        },
+      };
+    }
+  });
 }
 
 /**
@@ -271,6 +277,7 @@ export async function getScoreboard(
 export function resetScoreboardSnapshotsForTests(): void {
   snapshots.clear();
   failureCache.clear();
+  scoreRequests.clear();
   snapshotsHydrated = false;
 }
 

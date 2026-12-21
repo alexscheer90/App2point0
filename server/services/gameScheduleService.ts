@@ -1,18 +1,53 @@
 import { Game } from '@shared/schema';
+import { loadCachedGames, saveCachedGames } from './gameCacheStore';
+
+const STATE_FIELDS = new Set([
+  'id',
+  'status',
+  'statusDetail',
+  'homeTeamScore',
+  'awayTeamScore',
+  'homeScore',
+  'awayScore',
+  'clock',
+  'period',
+  'periodDetail',
+  'situation',
+  'possession',
+  'homeTimeouts',
+  'awayTimeouts',
+  'stale',
+  'lastUpdated',
+  'dataSource',
+  'scoreConflicts',
+  'links',
+]);
 
 /**
- * In-memory store of the games we have seen, keyed by game id.
+ * Store of the games we have seen, keyed by game id.
  *
  * The calendar importer hands its results to `cacheGames`, and score refreshes
- * update the same records. A schedule fetch never wipes a real score or final
- * state that a score feed already verified.
+ * update the same records. Games are also saved in SQLite, so a shared game
+ * link still opens after a server restart. A schedule fetch never wipes a real
+ * score or final state that a score feed already verified.
  */
 class GameScheduleService {
   private games: Map<string, Game> = new Map();
-  // When we last saw each game in a fresh fetch. The MAC feed drops a game
+  // When we last saw each game in a fetch. The MAC feed drops a game
   // when the calendar day changes, so this lets us keep serving that day's
   // games until the user's local clock flips.
   private lastSeen: Map<string, number> = new Map();
+  private hydrated = false;
+
+  private ensureHydrated(): void {
+    if (this.hydrated) return;
+    this.hydrated = true;
+    for (const { game, lastSeen } of loadCachedGames()) {
+      if (!game?.id || this.games.has(game.id)) continue;
+      this.games.set(game.id, game);
+      this.lastSeen.set(game.id, lastSeen);
+    }
+  }
 
   private isVerifiedSource(source: Game['dataSource'] | undefined): boolean {
     return source === 'espn' || source === 'ncaa';
@@ -23,26 +58,47 @@ class GameScheduleService {
     const existingVerified = this.isVerifiedSource(existing.dataSource);
     const incomingIsSchedule = !incomingVerified;
 
-    // A stale scoreboard snapshot must not overwrite a newer verified copy.
-    // Keep the newer status, score and lastUpdated; only fill missing fields.
     const incomingTime = Date.parse(incoming.lastUpdated || '') || 0;
     const existingTime = Date.parse(existing.lastUpdated || '') || 0;
-    if (
+
+    // Keep every field of the stronger existing record, but fill details it
+    // does not have (logos, links, venue) from the incoming copy.
+    const keepExisting = (): Game => {
+      const kept: Game = { ...existing };
+      const record = kept as Record<string, unknown>;
+      for (const [key, value] of Object.entries(incoming)) {
+        if (STATE_FIELDS.has(key)) continue;
+        if (value === undefined || value === null || value === '') continue;
+        const current = record[key];
+        if (current === undefined || current === null || current === '') record[key] = value;
+      }
+      const links: Record<string, string> = {};
+      for (const source of [incoming.links, existing.links]) {
+        for (const [key, value] of Object.entries(source ?? {})) {
+          if (typeof value === 'string' && value.trim()) links[key] = value;
+        }
+      }
+      if (Object.keys(links).length > 0) kept.links = links;
+      return kept;
+    };
+
+    // A fresh verified final replaces an older final. Any other incoming copy
+    // (live, scheduled, delayed or stale) must not overwrite a verified final.
+    const incomingFreshFinal =
+      incomingVerified && incoming.stale !== true && incoming.status === 'final';
+    const incomingCanReplaceFinal =
+      incomingFreshFinal && (!existingVerified || incomingTime >= existingTime);
+    const protectFinal = existing.status === 'final' && existingVerified && !incomingCanReplaceFinal;
+    if (protectFinal) return keepExisting();
+
+    // A stale scoreboard snapshot must not overwrite a verified live or final
+    // copy, even when the stale copy carries a newer timestamp.
+    const protectStale =
       incomingVerified &&
       incoming.stale === true &&
       existingVerified &&
-      existingTime >= incomingTime &&
-      (existing.status === 'final' || existing.status === 'live')
-    ) {
-      const kept: Game = { ...incoming };
-      for (const [key, value] of Object.entries(existing)) {
-        if (key === 'links' || value === undefined || value === null || value === '') continue;
-        (kept as Record<string, unknown>)[key] = value;
-      }
-      const links = { ...(incoming.links ?? {}), ...(existing.links ?? {}) };
-      if (Object.keys(links).length > 0) kept.links = links;
-      return kept;
-    }
+      (existing.status === 'final' || existing.status === 'live');
+    if (protectStale) return keepExisting();
 
     // A calendar refresh often carries no score state. Keep the verified state
     // from a score feed, and never downgrade a final or live game to scheduled.
@@ -68,18 +124,30 @@ class GameScheduleService {
       if (value) links[key] = value;
     }
 
-    const homeScore =
+    const keepExistingScores =
+      (existing.status === 'final' && !incomingCanReplaceFinal) ||
+      (existing.status === 'live' && incoming.status === 'scheduled') ||
+      (incomingIsSchedule && existingVerified);
+    const incomingHome =
       typeof incoming.homeTeamScore === 'number'
         ? incoming.homeTeamScore
         : typeof incoming.homeScore === 'number'
           ? incoming.homeScore
-          : existing.homeTeamScore ?? existing.homeScore;
-    const awayScore =
+          : undefined;
+    const incomingAway =
       typeof incoming.awayTeamScore === 'number'
         ? incoming.awayTeamScore
         : typeof incoming.awayScore === 'number'
           ? incoming.awayScore
-          : existing.awayTeamScore ?? existing.awayScore;
+          : undefined;
+    const existingHome = existing.homeTeamScore ?? existing.homeScore;
+    const existingAway = existing.awayTeamScore ?? existing.awayScore;
+    const homeScore = keepExistingScores
+      ? existingHome
+      : incomingHome ?? existingHome;
+    const awayScore = keepExistingScores
+      ? existingAway
+      : incomingAway ?? existingAway;
 
     const next: Game = { ...existing };
     for (const [key, value] of Object.entries(incoming)) {
@@ -101,13 +169,20 @@ class GameScheduleService {
     next.homeTeamScore = homeScore;
     next.awayTeamScore = awayScore;
     if (typeof homeScore === 'number') next.homeScore = homeScore;
+    else delete next.homeScore;
     if (typeof awayScore === 'number') next.awayScore = awayScore;
+    else delete next.awayScore;
 
     if (status === 'live') {
-      next.clock = incoming.clock ?? (preserveExistingState ? existing.clock : incoming.clock);
-      next.period = incoming.period ?? existing.period;
-      next.periodDetail = incoming.periodDetail ?? existing.periodDetail;
-      next.situation = incoming.situation ?? existing.situation;
+      const incomingIsLive = incoming.status === 'live';
+      next.clock = incomingIsLive ? incoming.clock ?? existing.clock : existing.clock;
+      next.period = incomingIsLive ? incoming.period ?? existing.period : existing.period;
+      next.periodDetail = incomingIsLive
+        ? incoming.periodDetail ?? existing.periodDetail
+        : existing.periodDetail;
+      next.situation = incomingIsLive
+        ? incoming.situation ?? existing.situation
+        : existing.situation;
     } else {
       next.clock = undefined;
       if (status === 'final') {
@@ -141,12 +216,19 @@ class GameScheduleService {
     return next;
   }
 
+  private changed(existing: Game | undefined, next: Game): boolean {
+    if (!existing) return true;
+    return JSON.stringify(existing) !== JSON.stringify(next);
+  }
+
   /**
    * Store games that have just been imported. Called by the calendar route and
    * by score routes.
    */
   cacheGames(games: Array<Partial<Game>>): void {
+    this.ensureHydrated();
     const now = Date.now();
+    const changedRecords: Array<{ game: Game; lastSeen: number }> = [];
     for (const game of games) {
       if (!game.id) continue;
       const incoming = {
@@ -155,9 +237,15 @@ class GameScheduleService {
         stale: game.stale ?? false,
       } as Game;
       const existing = this.games.get(game.id);
-      this.games.set(game.id, existing ? this.mergeGames(existing, incoming) : incoming);
+      const next = existing ? this.mergeGames(existing, incoming) : incoming;
+      const previousSeen = this.lastSeen.get(game.id) ?? 0;
+      this.games.set(game.id, next);
       this.lastSeen.set(game.id, now);
+      if (this.changed(existing, next) || now - previousSeen >= 5 * 60 * 1000) {
+        changedRecords.push({ game: next, lastSeen: now });
+      }
     }
+    if (changedRecords.length > 0) saveCachedGames(changedRecords);
   }
 
   /**
@@ -166,6 +254,7 @@ class GameScheduleService {
    * which covers the rest of the local day for every US timezone.
    */
   getRecentGames(hours = 36): Game[] {
+    this.ensureHydrated();
     const cutoff = Date.now() - hours * 60 * 60 * 1000;
     return Array.from(this.games.entries())
       .filter(([id]) => (this.lastSeen.get(id) ?? 0) >= cutoff)
@@ -177,6 +266,7 @@ class GameScheduleService {
    * lookups for a day. There is no cap on the number of sports returned.
    */
   getSportsNearDate(dateKey: string, windowHours = 24): string[] {
+    this.ensureHydrated();
     const match = /^(\d{4})(\d{2})(\d{2})$/.exec(dateKey);
     if (!match) return [];
 
@@ -205,6 +295,7 @@ class GameScheduleService {
    * never turns it into a final without a verified score.
    */
   mergeWithRecent(freshGames: Array<Partial<Game>>, hours = 36): Game[] {
+    this.ensureHydrated();
     const byId = new Map<string, Game>();
     for (const game of freshGames) {
       if (!game.id) continue;
@@ -224,11 +315,13 @@ class GameScheduleService {
 
   /** Get a game by ID from the cache. */
   getGameById(gameId: string): Game | null {
+    this.ensureHydrated();
     return this.games.get(gameId) ?? null;
   }
 
   /** Get games scheduled for today (local server date). */
   getTodaysGames(): Game[] {
+    this.ensureHydrated();
     const today = new Date();
     const isToday = (value: string | undefined): boolean => {
       if (!value) return false;
@@ -245,15 +338,40 @@ class GameScheduleService {
     );
   }
 
-  /** Update a game in memory (e.g. after receiving verified score updates). */
+  /** Update a game in memory and in the durable cache. */
   updateGame(gameId: string, gameData: Partial<Game>): void {
+    this.ensureHydrated();
     const existingGame = this.games.get(gameId);
     if (!existingGame) return;
+
+    // An explicit stale mark (a failed refresh or scoreboard watch) updates
+    // freshness only. It must not be treated as an older snapshot that loses
+    // to the current copy.
+    const keys = Object.keys(gameData);
+    if (keys.length === 1 && gameData.stale === true) {
+      if (existingGame.stale) return;
+      const next = { ...existingGame, stale: true };
+      this.games.set(gameId, next);
+      saveCachedGames([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
+      return;
+    }
+
     const incoming = {
       ...existingGame,
       ...gameData,
     } as Game;
-    this.games.set(gameId, this.mergeGames(existingGame, incoming));
+    const next = this.mergeGames(existingGame, incoming);
+    this.games.set(gameId, next);
+    if (this.changed(existingGame, next)) {
+      saveCachedGames([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
+    }
+  }
+
+  /** Clear the in-memory copy so checks can simulate a server restart. */
+  resetForTests(): void {
+    this.games.clear();
+    this.lastSeen.clear();
+    this.hydrated = false;
   }
 
   get size(): number {

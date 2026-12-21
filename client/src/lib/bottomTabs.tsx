@@ -4,9 +4,13 @@ import {
   BookOpen,
   ChartBar,
   FileText,
+  Headphones,
   Home,
+  Landmark,
   ListChecks,
+  MapPin,
   Medal,
+  Mic,
   Music,
   Newspaper,
   PlayCircle,
@@ -36,7 +40,11 @@ export type BottomTabId =
   | "championships"
   | "beyond"
   | "highlights"
-  | "sounds";
+  | "sounds"
+  | "legacy"
+  | "gameday"
+  | "media"
+  | "podcast";
 
 interface BottomTabSection {
   id: BottomTabId;
@@ -77,6 +85,10 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
   { id: "beyond", label: "Beyond the MAC", name: "Beyond the MAC", path: "/beyond", icon: Medal },
   { id: "highlights", label: "Highlights", name: "Highlights", path: "/highlights", icon: PlayCircle },
   { id: "sounds", label: "School Songs", name: "School Songs", path: "/sounds", icon: Music },
+  { id: "legacy", label: "Legacy", name: "MAC Legacy", path: "/legacy", icon: Landmark },
+  { id: "gameday", label: "GameDay", name: "MACtion GameDay", path: "/gameday", icon: MapPin },
+  { id: "media", label: "Media", name: "MACtion Media", path: "/media", icon: Headphones },
+  { id: "podcast", label: "Podcasts", name: "Podcasts", path: "/podcast", icon: Mic },
 ];
 
 export const BOTTOM_TAB_COUNT = 4;

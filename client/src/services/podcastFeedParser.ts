@@ -26,6 +26,23 @@ export interface PodcastInfo {
 // The MAC Sports Connection RSS feed URL
 export const MAC_PODCAST_FEED_URL = 'https://rss.art19.com/mac-sports-connection-podcast';
 
+/** Feed descriptions can contain HTML. Show clean text in the app. */
+function cleanDescription(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
  * Fetches and parses the MAC Sports Connection podcast RSS feed
  * @returns Promise containing podcast info and episodes
@@ -80,7 +97,7 @@ function parsePodcastFeed(xml: string): {
     
     const info: PodcastInfo = {
       title: channel.title || 'MAC Sports Connection',
-      description: channel.description || '',
+      description: cleanDescription(channel.description),
       link: channel.link || '',
       imageUrl,
       author: channel['itunes:author'] || 'MAC Sports Connection',
@@ -137,7 +154,7 @@ function parsePodcastFeed(xml: string): {
         return {
           id: id,
           title: item.title || `Episode ${index + 1}`,
-          description: item.description || item['itunes:summary'] || '',
+          description: cleanDescription(item.description || item['itunes:summary']),
           date,
           duration: duration || 'Unknown',
           // Handle itunes:image which might have different structures

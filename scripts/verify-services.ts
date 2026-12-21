@@ -29,6 +29,8 @@ const scenarioRules = await import("../shared/scenarioRules");
 const scenarioService = await import("../server/services/scenarioService");
 const scoreboardStore = await import("../server/services/scoreboardStore");
 const scoreboardService = await import("../server/services/scoreboardService");
+const gameCacheStore = await import("../server/services/gameCacheStore");
+const { createSingleFlight } = await import("../server/lib/singleFlight");
 const { closeGameLabel } = await import("../client/src/lib/liveMoments");
 const todayFavorite = await import("../client/src/lib/todayFavorite");
 const favoritePriority = await import("../client/src/lib/favoritePriority");
@@ -224,6 +226,86 @@ try {
   assert.equal(delayedSecond.sent, 2, "both subscribed schools get the live start alert");
   assert.equal(tempImports.wasGameAlertSent(delayedGameId), true);
   console.log("ok - game-start alerts wait for a verified live game");
+
+  // -------------------------------------------------------------------------
+  // 3c. A delayed game still gets its alert after the old 15-minute window.
+  // -------------------------------------------------------------------------
+  const delayed25Id = "test-alert-delayed-25m";
+  gameScheduleService.cacheGames([
+    {
+      id: delayed25Id,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      status: "scheduled",
+      startTime: new Date(now - 25 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 25 * 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  let delayed25Sent = 0;
+  const delayed25Result = await gameStartAlerts.runGameStartAlertCheck(
+    now,
+    async () => {
+      delayed25Sent += 1;
+      return "sent";
+    },
+    alwaysLive,
+  );
+  assert.equal(delayed25Result.games, 1, "a game delayed 25 minutes is still a candidate");
+  assert.equal(delayed25Result.sent, 2, "both subscribed schools get the late start alert");
+  assert.equal(delayed25Sent, 2);
+  assert.equal(tempImports.wasGameAlertSent(delayed25Id), true);
+
+  const endedAlertId = "test-alert-ended-1";
+  gameScheduleService.cacheGames([
+    {
+      id: endedAlertId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      status: "scheduled",
+      startTime: new Date(now - 5 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 5 * 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  let endedSent = 0;
+  const endedResult = await gameStartAlerts.runGameStartAlertCheck(
+    now,
+    async () => {
+      endedSent += 1;
+      return "sent";
+    },
+    async (game) => (game.id === endedAlertId ? "ended" : "pending"),
+  );
+  assert.equal(endedResult.sent, 0, "a game the feed already marks final sends no start alert");
+  assert.equal(endedSent, 0);
+  assert.equal(tempImports.wasGameAlertSent(endedAlertId), true, "an ended game stops being checked");
+
+  const oldAlertId = "test-alert-old-1";
+  gameScheduleService.cacheGames([
+    {
+      id: oldAlertId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      status: "scheduled",
+      startTime: new Date(now - 7 * 60 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 7 * 60 * 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  let oldAlertChecked = 0;
+  await gameStartAlerts.runGameStartAlertCheck(now, async () => "sent", async (game) => {
+    if (game.id === oldAlertId) oldAlertChecked += 1;
+    return "pending";
+  });
+  assert.equal(oldAlertChecked, 0, "a game more than six hours past its start is not checked");
+  console.log("ok - delayed game alerts stay open for six hours and ended games stop");
 
   // -------------------------------------------------------------------------
   // 4. Durable store keeps alerts and errors after close/reopen, and backs up.
@@ -963,7 +1045,95 @@ try {
   assert.equal(keptLive?.awayTeamScore, 10);
   assert.equal(keptLive?.stale, false);
   assert.equal(keptLive?.lastUpdated, freshTime);
-  console.log("ok - schedule refreshes keep verified state and stale snapshots do not overwrite fresh data");
+
+  // A failed refresh or a failed scoreboard poll marks the live game stale.
+  gameScheduleService.updateGame(staleGameId, { stale: true });
+  assert.equal(
+    gameScheduleService.getGameById(staleGameId)?.stale,
+    true,
+    "an explicit stale mark is applied to a live game",
+  );
+  assert.equal(gameScheduleService.getGameById(staleGameId)?.homeTeamScore, 14);
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: staleGameId,
+      dataSource: "espn",
+      status: "live",
+      homeTeamScore: 17,
+      awayTeamScore: 10,
+      stale: false,
+      lastUpdated: new Date(now + 2000).toISOString(),
+    } as never,
+  ]);
+  assert.equal(gameScheduleService.getGameById(staleGameId)?.stale, false, "fresh provider data clears stale");
+  assert.equal(gameScheduleService.getGameById(staleGameId)?.homeTeamScore, 17);
+
+  // A verified final score cannot be overwritten by a later live, scheduled or
+  // stale copy. Only a newer fresh verified final replaces it.
+  const finalGuardId = "test-final-guard-1";
+  const finalGuardTime = new Date(now - 20 * 60 * 1000).toISOString();
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: finalGuardId,
+      dataSource: "espn",
+      status: "final",
+      homeTeamScore: 24,
+      awayTeamScore: 21,
+      lastUpdated: finalGuardTime,
+    } as never,
+  ]);
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: finalGuardId,
+      dataSource: "espn",
+      status: "live",
+      homeTeamScore: 7,
+      awayTeamScore: 3,
+      lastUpdated: new Date(now - 10 * 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  let guarded = gameScheduleService.getGameById(finalGuardId);
+  assert.equal(guarded?.status, "final", "a verified final stays final when a live copy arrives");
+  assert.equal(guarded?.homeTeamScore, 24, "a live copy cannot change a verified final score");
+  assert.equal(guarded?.awayTeamScore, 21);
+  assert.equal(guarded?.lastUpdated, finalGuardTime);
+
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: finalGuardId,
+      dataSource: "ncaa",
+      status: "final",
+      homeTeamScore: 31,
+      awayTeamScore: 21,
+      stale: true,
+      lastUpdated: new Date(now + 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  guarded = gameScheduleService.getGameById(finalGuardId);
+  assert.equal(guarded?.homeTeamScore, 24, "a stale final snapshot cannot overwrite a verified final");
+  assert.equal(guarded?.dataSource, "espn");
+  assert.equal(guarded?.lastUpdated, finalGuardTime);
+
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: finalGuardId,
+      dataSource: "ncaa",
+      status: "final",
+      homeTeamScore: 28,
+      awayTeamScore: 21,
+      lastUpdated: new Date(now + 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  guarded = gameScheduleService.getGameById(finalGuardId);
+  assert.equal(guarded?.homeTeamScore, 28, "a newer fresh verified final replaces the old final");
+  assert.equal(guarded?.awayTeamScore, 21);
+  assert.equal(guarded?.dataSource, "ncaa");
+  console.log("ok - schedule refreshes keep verified state, stale marks apply and finals cannot be overwritten");
 
   // -------------------------------------------------------------------------
   // 8. Fixed-window rate limiter blocks bursts and recovers.
@@ -1109,6 +1279,57 @@ try {
   assert.equal(fb.rows[0].tieNote, "Tiebreaker: Step IV — Opponents' conference win percentage");
   assert.equal(fb.tieGroups[0].resolved, true);
   assert.equal(fb.tieGroups[0].explanation.split("Step IV").length - 1, 1, "repeated trail text is removed");
+
+  // Football Step II restart: the remaining teams restart at Step I/II for
+  // their own tie, and a second team can advance without playing the first.
+  fb = evaluate(
+    "football",
+    { alpha: [2, 2], beta: [2, 2], gamma: [2, 2], delta: [2, 2] },
+    [
+      finalGame("f12", "alpha", "beta", "alpha"),
+      finalGame("f13", "alpha", "gamma", "alpha"),
+      finalGame("f14", "alpha", "delta", "alpha"),
+      finalGame("f15", "beta", "gamma", "beta"),
+      finalGame("f16", "beta", "delta", "beta"),
+    ],
+  );
+  assert.deepEqual(
+    fb.rows.slice(0, 2).map((row) => [row.schoolId, row.seedLabel, row.tieNote]),
+    [
+      ["alpha", "1", "Tiebreaker: Step II — Defeated all other tied teams"],
+      ["beta", "2", "Tiebreaker: Step II — Defeated all other tied teams"],
+    ],
+    "after the first Step II winner, the remaining teams restart and can advance another sweeper",
+  );
+  assert.deepEqual(
+    fb.rows.slice(2).map((row) => [row.schoolId, row.seedLabel]),
+    [["delta", "T3"], ["gamma", "T3"]],
+    "teams still level after the restarts stay tied instead of using the old group order",
+  );
+
+  // Football Step I orders the tied teams, then a tied bucket restarts at Step I
+  // among itself and reaches the unresolved SportSource step.
+  fb = evaluate(
+    "football",
+    { alpha: [3, 2], beta: [3, 2], gamma: [3, 2], delta: [3, 2] },
+    [
+      finalGame("f17", "alpha", "beta", "alpha"),
+      finalGame("f18", "alpha", "gamma", "alpha"),
+      finalGame("f19", "alpha", "delta", "alpha"),
+      finalGame("f20", "beta", "gamma", "beta"),
+      finalGame("f21", "gamma", "delta", "gamma"),
+      finalGame("f22", "delta", "beta", "delta"),
+    ],
+  );
+  assert.equal(fb.rows[0].schoolId, "alpha", "the Step I leader takes the first seed");
+  assert.equal(fb.rows[0].seedLabel, "1");
+  assert.deepEqual(
+    fb.rows.slice(1).map((row) => [row.schoolId, row.seedLabel]),
+    [["beta", "T2"], ["delta", "T2"], ["gamma", "T2"]],
+    "the tied Step I bucket restarts among its own teams and reaches Step V unresolved",
+  );
+  assert.match(fb.tieGroups[0].explanation, /Step I/);
+  assert.match(fb.tieGroups[0].explanation, /Step V/);
 
   // Football round robin: all 1-1 with equal opponent records reaches Step V and is flagged.
   fb = evaluate(
@@ -1438,6 +1659,104 @@ try {
   scoreboardStore.clearScoreboardSnapshots();
   scoreboardService.resetScoreboardSnapshotsForTests();
   console.log("ok - verified scoreboard snapshots survive a server restart");
+
+  // -------------------------------------------------------------------------
+  // 13. Shared game links survive a server restart.
+  // -------------------------------------------------------------------------
+  gameCacheStore.clearCachedGames();
+  gameScheduleService.resetForTests();
+  const sharedCalendarId = "mac-shared-restart-1";
+  const sharedProviderId = "espn-shared-restart-1";
+  const sharedStart = new Date(savedAt - 2 * 60 * 60 * 1000).toISOString();
+  gameScheduleService.cacheGames([
+    {
+      id: sharedCalendarId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      startTime: sharedStart,
+      scheduledTime: sharedStart,
+      status: "scheduled",
+      dataSource: "mac",
+      links: { s_audio: "https://example.test/radio" },
+    } as never,
+    {
+      id: sharedProviderId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
+      startTime: sharedStart,
+      scheduledTime: sharedStart,
+      status: "final",
+      homeTeamScore: 24,
+      awayTeamScore: 21,
+      dataSource: "espn",
+      lastUpdated: new Date(savedAt).toISOString(),
+    } as never,
+  ]);
+  sqlite.closeDatabase();
+  gameScheduleService.resetForTests();
+  const restoredCalendar = gameScheduleService.getGameById(sharedCalendarId);
+  assert.equal(restoredCalendar?.links?.s_audio, "https://example.test/radio", "a calendar game link survives a restart");
+  assert.equal(restoredCalendar?.sportId, "football");
+  const restoredProvider = gameScheduleService.getGameById(sharedProviderId);
+  assert.equal(restoredProvider?.status, "final", "a provider game survives a restart");
+  assert.equal(restoredProvider?.homeTeamScore, 24);
+  assert.equal(restoredProvider?.awayTeamScore, 21);
+  assert.ok(
+    gameScheduleService.getRecentGames(36).some((game) => game.id === sharedProviderId),
+    "restored games appear in the recent game list",
+  );
+  gameCacheStore.clearCachedGames();
+  gameScheduleService.resetForTests();
+  console.log("ok - shared game links survive a server restart");
+
+  // -------------------------------------------------------------------------
+  // 14. Simultaneous readers share one provider call per scoreboard.
+  // -------------------------------------------------------------------------
+  const flight = createSingleFlight<string, string>();
+  let flightCalls = 0;
+  let releaseFlight!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseFlight = resolve;
+  });
+  const sharedTask = async () => {
+    flightCalls += 1;
+    await gate;
+    return "scores";
+  };
+  const simultaneous = Array.from({ length: 25 }, () =>
+    flight.run("espn:football:20261221", sharedTask),
+  );
+  assert.equal(flightCalls, 1, "25 simultaneous readers start one provider request");
+  assert.equal(flight.size, 1);
+  releaseFlight();
+  assert.ok((await Promise.all(simultaneous)).every((value) => value === "scores"));
+  await Promise.resolve();
+  assert.equal(flightCalls, 1);
+  assert.equal(flight.size, 0, "the shared request is cleared when it finishes");
+  let retries = 0;
+  await assert.rejects(
+    flight.run("retry-key", async () => {
+      retries += 1;
+      throw new Error("provider down");
+    }),
+    /provider down/,
+  );
+  await Promise.resolve();
+  assert.equal(flight.size, 0, "a failed request is cleared for the next reader");
+  assert.equal(await flight.run("retry-key", async () => "recovered"), "recovered");
+  assert.equal(retries, 1);
+  assert.equal(
+    await flight.run("other-key", async () => "other"),
+    "other",
+    "a different scoreboard is not blocked by another key",
+  );
+  console.log("ok - simultaneous readers share one provider call and retry after failure");
 
   console.log("All service checks passed.");
 } finally {

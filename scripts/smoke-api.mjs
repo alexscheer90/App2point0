@@ -87,6 +87,54 @@ function skip(method, path, reason) {
   console.log(`SKIP   ---       ---  ${method} ${path}\n        ${reason}`);
 }
 
+/** Call the same JSON route many times at once and require every answer. */
+async function checkBurst(method, path, count) {
+  const started = Date.now();
+  const responses = await Promise.all(
+    Array.from({ length: count }, async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      try {
+        const response = await fetch(url(path), {
+          method,
+          signal: controller.signal,
+          headers: { accept: "application/json" },
+        });
+        const text = await response.text();
+        let ok = response.status < 500;
+        if (ok) {
+          try {
+            JSON.parse(text);
+          } catch {
+            ok = false;
+          }
+        }
+        return { status: response.status, ok };
+      } catch {
+        return { status: 0, ok: false };
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  const ok = responses.every((response) => response.ok);
+  const statuses = responses.map((response) => response.status);
+  const status = ok ? 200 : (statuses.find((code) => code >= 500 || code === 0) ?? statuses[0] ?? 0);
+  const ms = Date.now() - started;
+  results.push({
+    method,
+    path: `${path} (x${count})`,
+    kind: "json",
+    status,
+    ms,
+    ok,
+    note: ok ? "" : `${responses.filter((response) => !response.ok).length} of ${count} failed`,
+  });
+  console.log(
+    `${ok ? "PASS" : "FAIL"}  ${String(status).padStart(3)}  ${String(ms).padStart(6)}ms  ${method} ${path} x${count}`,
+  );
+}
+
 /** Read one JSON route and return its body, or null when it failed. */
 async function readJson(path) {
   const controller = new AbortController();
@@ -142,6 +190,12 @@ async function main() {
     skip("GET", "/api/live/score/:gameId", "no game id came back from /api/import/mac-calendar");
     skip("GET", "/api/live-stats/data-sources/:gameId/:sport", "no game id came back from /api/import/mac-calendar");
     skip("GET", "/api/live-stats/game-data/:gameId/:sport", "no game id came back from /api/import/mac-calendar");
+  }
+
+  // Many readers at the same time share the server work and all get JSON.
+  await checkBurst("GET", `/api/espn/scores?sportId=${SPORT}`, 20);
+  if (game) {
+    await checkBurst("GET", `/api/games/${encodeURIComponent(game.id)}`, 12);
   }
 
   // A full article needs a real story URL from the news feed.

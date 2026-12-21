@@ -211,8 +211,13 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
     // seen in the last 36 hours so the user's current day stays complete.
     let merged = gameScheduleService.mergeWithRecent(result, 36);
     if (stale) {
-      // A schedule entry shown during an outage is the last good copy.
-      merged = merged.map((game) => (game.status === "final" ? game : { ...game, stale: true }));
+      // A schedule entry shown during an outage is the last good copy. Keep the
+      // cached copy in step so a shared game link shows the same stale warning.
+      merged = merged.map((game) => {
+        if (game.status === "final") return game;
+        gameScheduleService.updateGame(game.id, { stale: true });
+        return { ...game, stale: true };
+      });
     }
 
     if (schoolId) {

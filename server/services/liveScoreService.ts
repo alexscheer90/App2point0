@@ -1,10 +1,11 @@
 import axios from "axios";
 import { Game } from "@shared/schema";
-import { gameSportFamily, teamsLikelySame } from "@shared/gameMatching";
+import { gameSportFamily, gamesDescribeSameEvent, teamsLikelySame } from "@shared/gameMatching";
 import { espnSportPath, fetchEspnScores, inningHalf } from "./espnScoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
 import { fetchNcaaScores, hasNcaaScores } from "./ncaaScoreboardService";
 import { gameScheduleService } from "./gameScheduleService";
+import { getScoreboard } from "./scoreboardService";
 import { mapEspnGameStatus, statusLabel } from "../lib/gameStatus";
 import { recordError } from "./errorMonitor";
 
@@ -288,7 +289,6 @@ async function findTwinForGame(
   game: Game,
   fresh: boolean,
 ): Promise<{ game: ScoreGame; swapped: boolean } | null> {
-  if (!espnSportPath(game.sportId)) return null;
   const day = dateKey(game.startTime || game.scheduledTime || "");
   if (!day) return null;
 
@@ -303,8 +303,10 @@ async function findTwinForGame(
   };
 
   for (const candidateDay of [day, previousDay(day)]) {
-    const games = await fetchEspnScores([game.sportId], candidateDay, { fresh });
-    const twin = findEspnTwin(identity, games);
+    // Use the shared scoreboard path so ESPN and NCAA copies are reconciled
+    // the same way as the Scores list and the game-start alert check.
+    const result = await getScoreboard([game.sportId], candidateDay, { fresh });
+    const twin = findEspnTwin(identity, result.games);
     if (twin) return twin;
   }
   return null;
@@ -346,7 +348,7 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
   return {
     status: match.status,
     ...(match.statusDetail ? { statusDetail: match.statusDetail } : {}),
-    stale: false,
+    stale: Boolean(match.stale),
     lastUpdated: match.lastUpdated || new Date().toISOString(),
     ...(football
       ? {
@@ -400,9 +402,11 @@ function fetchLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 }
 
 // A details page can be opened more than once. Keep provider calls to one per
-// game per this window.
+// game per this window, and let readers who ask during a refresh wait for the
+// same request instead of getting the old copy.
 const REFRESH_MIN_MS = 15_000;
 const lastRefresh = new Map<string, number>();
+const inFlightRefreshes = new Map<string, Promise<RefreshResult>>();
 
 export interface RefreshResult {
   game: Game | null;
@@ -420,36 +424,47 @@ export async function refreshGameDetailed(gameId: string, force = false): Promis
   const game = gameScheduleService.getGameById(gameId);
   if (!game) return { game: null, attempted: false, refreshed: false };
 
+  const running = inFlightRefreshes.get(gameId);
+  if (running) return running;
+
   const now = Date.now();
   if (!force && now - (lastRefresh.get(gameId) ?? 0) < REFRESH_MIN_MS) {
     return { game, attempted: false, refreshed: false };
   }
   lastRefresh.set(gameId, now);
 
+  const task = (async (): Promise<RefreshResult> => {
+    try {
+      const update = await fetchLiveUpdate(game);
+      if (!update) {
+        return { game, attempted: true, refreshed: false, error: "The provider had no update for this game." };
+      }
+      gameScheduleService.updateGame(gameId, update);
+      return {
+        game: gameScheduleService.getGameById(gameId) ?? game,
+        attempted: true,
+        refreshed: true,
+      };
+    } catch (error: any) {
+      const message = error instanceof Error ? error.message : "Game refresh failed";
+      console.error(`Game refresh failed for ${gameId}:`, message);
+      recordError("game-refresh", error, { gameId });
+      if (game.status !== "final" && game.status !== "cancelled") {
+        gameScheduleService.updateGame(gameId, { stale: true });
+      }
+      return {
+        game: gameScheduleService.getGameById(gameId) ?? game,
+        attempted: true,
+        refreshed: false,
+        error: message,
+      };
+    }
+  })();
+  inFlightRefreshes.set(gameId, task);
   try {
-    const update = await fetchLiveUpdate(game);
-    if (!update) {
-      return { game, attempted: true, refreshed: false, error: "The provider had no update for this game." };
-    }
-    gameScheduleService.updateGame(gameId, update);
-    return {
-      game: gameScheduleService.getGameById(gameId) ?? game,
-      attempted: true,
-      refreshed: true,
-    };
-  } catch (error: any) {
-    const message = error instanceof Error ? error.message : "Game refresh failed";
-    console.error(`Game refresh failed for ${gameId}:`, message);
-    recordError("game-refresh", error, { gameId });
-    if (game.status !== "final" && game.status !== "cancelled") {
-      gameScheduleService.updateGame(gameId, { stale: true });
-    }
-    return {
-      game: gameScheduleService.getGameById(gameId) ?? game,
-      attempted: true,
-      refreshed: false,
-      error: message,
-    };
+    return await task;
+  } finally {
+    if (inFlightRefreshes.get(gameId) === task) inFlightRefreshes.delete(gameId);
   }
 }
 
@@ -591,7 +606,7 @@ function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
   return {
     status: game.status,
     ...(game.statusDetail ? { statusDetail: game.statusDetail } : {}),
-    stale: false,
+    stale: Boolean(game.stale),
     lastUpdated: game.lastUpdated || new Date().toISOString(),
     homeTeamScore: hasScores ? game.homeTeamScore ?? existing.homeTeamScore : existing.homeTeamScore,
     awayTeamScore: hasScores ? game.awayTeamScore ?? existing.awayTeamScore : existing.awayTeamScore,
@@ -621,17 +636,31 @@ function markBoardGamesStale(board: WatchedBoard): void {
   }
 }
 
+function findExistingBoardGame(game: ScoreGame): Game | undefined {
+  const direct = gameScheduleService.getGameById(game.id);
+  if (direct) return direct;
+  // A provider change can switch the kept id (for example from an ESPN live
+  // copy to an NCAA final copy). Keep the cached record and its shared link,
+  // and reconcile the two copies by the same matching rule used everywhere.
+  return gameScheduleService
+    .getRecentGames(48)
+    .find((candidate) => gamesDescribeSameEvent(candidate, game));
+}
+
 async function pollBoards(): Promise<void> {
   if (boardPolling || boards.size === 0) return;
   boardPolling = true;
   try {
     for (const [key, board] of Array.from(boards.entries())) {
       try {
-        const games = hasNcaaScores(board.sportId) && !espnSportPath(board.sportId)
-          ? await fetchNcaaScores([board.sportId], board.date, { fresh: true })
-          : await fetchEspnScores([board.sportId], board.date, { fresh: true });
+        // Use the same scoreboard path as the list and the alert check. It
+        // reconciles ESPN and NCAA, merges verified finals and keeps the last
+        // verified snapshot when a provider fails.
+        const result = await getScoreboard([board.sportId], board.date, { fresh: true });
+        const games = result.games;
+        const freshGames = games.filter((game) => !game.stale);
 
-        if (games.length === 0) {
+        if (result.unavailable || freshGames.length === 0) {
           board.misses += 1;
           if (board.misses >= 2) markBoardGamesStale(board);
           if (board.misses >= BOARD_MAX_MISSES) boards.delete(key);
@@ -639,14 +668,39 @@ async function pollBoards(): Promise<void> {
         }
         board.misses = 0;
 
-        for (const game of games) {
-          const existing = gameScheduleService.getGameById(game.id);
-          if (!existing || existing.status === "final" || existing.status === "cancelled") continue;
+        for (const game of freshGames) {
+          const existing = findExistingBoardGame(game);
+          if (!existing) {
+            // A game that just appeared on the board. Cache it so its shared
+            // game link can open, then update it on a later poll.
+            gameScheduleService.cacheGames([
+              {
+                ...game,
+                homeTeamScore: game.homeTeamScore ?? undefined,
+                awayTeamScore: game.awayTeamScore ?? undefined,
+              },
+            ]);
+            continue;
+          }
+          if (existing.status === "final" || existing.status === "cancelled") continue;
 
           const before = signature(existing);
-          gameScheduleService.updateGame(game.id, boardPatch(game, existing));
-          const after = gameScheduleService.getGameById(game.id);
+          gameScheduleService.updateGame(existing.id, boardPatch(game, existing));
+          const after = gameScheduleService.getGameById(existing.id);
           if (after && signature(after) !== before) emitBoard(after);
+        }
+
+        // One provider may have failed while another answered. Mark only the
+        // cached games that came back as stale from the failed feed.
+        if (result.stale) {
+          for (const staleGame of games.filter((game) => game.stale)) {
+            const existing = findExistingBoardGame(staleGame);
+            if (!existing || existing.status !== "live" || existing.stale) continue;
+            const before = signature(existing);
+            gameScheduleService.updateGame(existing.id, { stale: true });
+            const after = gameScheduleService.getGameById(existing.id);
+            if (after && signature(after) !== before) emitBoard(after);
+          }
         }
 
         if (!keepBoard(games)) boards.delete(key);

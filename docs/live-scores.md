@@ -44,6 +44,12 @@ scoreboard request after a restart. If a provider is down after the restart,
 unfinished games from the loaded snapshot are marked `stale` and finished games
 stay final, instead of the board going empty.
 
+Cached game records are also saved in SQLite (`cached_games`, retained for 7
+days) and loaded on the first game lookup after a restart. A shared
+`/games/:id` link opens from that saved copy before the calendar or score feeds
+run again. A fresh verified final can replace an older final, but no live,
+scheduled or stale copy can overwrite a verified final score.
+
 Set `NCAA_API_BASE` to run your own copy of the NCAA mirror. The default is the
 public mirror at `https://ncaa-api.henrygd.me`.
 
@@ -99,10 +105,19 @@ the whole scoreboard of a sport instead:
    notes each sport that has a game in progress, or a game that starts within
    30 minutes.
 2. Every 30 seconds it reads that scoreboard again, fresh, for those sports only.
-   One call covers every game on the board.
+   One call covers every game on the board. The watch uses the same shared
+   `getScoreboard` path as `/api/espn/scores`: ESPN and NCAA copies are
+   reconciled, verified finals are kept, and a failed provider returns its last
+   verified snapshot with stale markers. Simultaneous readers share one
+   in-flight provider request per sport, source and date.
 3. Changed games go out as a `scoresUpdate` message on `/ws` to every open page.
+   If a provider change switches the kept game id, the update is matched by
+   teams and start time so the cached row and its shared link stay the same.
 4. `useLiveBoardScores` writes the change into the daily scores cache, so the
-   list redraws with no extra request from the page.
+   list redraws with no extra request from the page. A single update does not
+   clear the feed-level stale warning; the next scores refresh clears it.
+- A failed refresh or two failed board polls mark a live game stale. The stale
+  marker is kept until fresh provider data arrives.
 - A board stops after its last game is final, or after 3 empty polls.
 
 ### The game details page
@@ -112,9 +127,12 @@ The page opens from a score card, so its game id can be a MAC calendar id
 hours after its start, while the provider still shows it in progress.
 
 1. `GET /api/games/:gameId` asks the provider again when the game starts within
-   12 hours of now. It reuses the same ESPN twin matching as the scoreboard
-   watch, so `IU Indy` and `IU Indianapolis` count as one team.
+   12 hours of now. It uses the shared scoreboard path and the same twin
+   matching as the scoreboard watch, so `IU Indy` and `IU Indianapolis` count
+   as one team and NCAA-only sports can find their twin too.
 2. One provider call per game per 15 seconds, however many pages ask.
+   Simultaneous readers wait for that same refresh instead of getting an old
+   copy.
 3. The page reads the game again while it is live (15 seconds) or scheduled
    (60 seconds), and for a short time after the start while a "final" label can
    still be wrong.

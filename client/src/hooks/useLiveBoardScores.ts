@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
+import { gamesDescribeSameEvent } from "@shared/gameMatching";
 import { wsUrl } from "../lib/apiBase";
 import type { ScoreFeedResponse } from "./useEspnDailyScores";
 
@@ -32,18 +33,33 @@ export function useLiveBoardScores() {
         (old) => {
           if (!old?.games) return old;
           let found = false;
-          const games = old.games.map((game) => {
+          let games = old.games.map((game) => {
             if (game.id !== update.id) return game;
             found = true;
-            return { ...game, ...update };
+            return { ...game, ...update, stale: Boolean(update.stale) };
           });
+          if (!found) {
+            // A provider change can switch the kept id. Match the game by its
+            // teams and time, and keep the row's existing id and shared link.
+            const index = games.findIndex((game) => gamesDescribeSameEvent(game, update));
+            if (index >= 0) {
+              found = true;
+              games = games.map((game, itemIndex) =>
+                itemIndex === index
+                  ? { ...game, ...update, id: game.id, stale: Boolean(update.stale) }
+                  : game,
+              );
+            }
+          }
           if (!found) return old;
           return {
             ...old,
             games,
             updatedAt:
               typeof data.timestamp === "string" ? data.timestamp : old.updatedAt,
-            stale: false,
+            // One changed game does not prove every feed is healthy. Leave the
+            // feed-level stale flag for the next scores refresh to clear.
+            stale: old.stale,
           };
         },
       );

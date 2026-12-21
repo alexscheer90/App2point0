@@ -20,8 +20,13 @@ export type GameAlertSender = (
   subscription: PushSubscriptionRecord,
   message: PushMessage,
 ) => Promise<GameAlertSendResult>;
-/** Returns true only when a live score feed confirms the game is in progress. */
-export type GameLiveVerifier = (game: Game) => Promise<boolean>;
+/**
+ * Returns true (or "live") only when a live score feed confirms the game is
+ * in progress. "pending" keeps checking for a delayed start; "ended" stops
+ * checking a game that is already final or cancelled.
+ */
+export type GameLiveVerifierResult = boolean | "live" | "pending" | "ended";
+export type GameLiveVerifier = (game: Game) => Promise<GameLiveVerifierResult>;
 
 /**
  * Game-start alerts.
@@ -46,9 +51,10 @@ const SPORT_LABELS: Record<string, string> = {
 
 const CHECK_INTERVAL_MS = 60 * 1000;
 const FIRST_CHECK_DELAY_MS = 20 * 1000;
-// A game still counts as starting for this long after its scheduled time. This
-// covers a late timer tick and a server restart around kickoff.
-const GAME_START_WINDOW_MS = 15 * 60 * 1000;
+// A delayed game is still a candidate for this long after its scheduled start.
+// The score feed's live status still decides when (or whether) the alert goes
+// out, so a 20-minute weather delay does not miss its start notification.
+const GAME_START_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 // A test alert picks a real game near now that has a radio stream. A followed
 // school's game comes first. The scan stops after a few tries so the button
@@ -132,9 +138,12 @@ export function createLiveGameVerifier(): GameLiveVerifier {
     for (const date of [day, previousDateKey(day)]) {
       const games = await getBoard(game.sportId, date);
       const match = games.find((candidate) => gamesDescribeSameEvent(game, candidate));
-      if (match) return match.status === "live" && !match.stale;
+      if (!match) continue;
+      if (match.status === "live" && !match.stale) return "live";
+      if (match.status === "final" || match.status === "cancelled") return "ended";
+      return "pending";
     }
-    return false;
+    return "pending";
   };
 }
 
@@ -217,15 +226,20 @@ export async function runGameStartAlertCheck(
         continue;
       }
 
-      // Wait for a verified live status. A delayed or postponed game stays open
-      // so a later check can alert when it truly starts inside the window.
-      let live = false;
+      // Wait for a verified live status. A delayed game stays open so a later
+      // check can alert when it truly starts inside the window. A game the feed
+      // already marks final or cancelled is closed without an alert.
+      let state: GameLiveVerifierResult = "pending";
       try {
-        live = await verifyLive(game);
+        state = await verifyLive(game);
       } catch {
-        live = false;
+        state = "pending";
       }
-      if (!live) continue;
+      if (state === "ended") {
+        markGameAlertSent(game.id);
+        continue;
+      }
+      if (state !== true && state !== "live") continue;
       liveGames += 1;
 
       const message = buildMessage(game, await canPlayRadio(game));
