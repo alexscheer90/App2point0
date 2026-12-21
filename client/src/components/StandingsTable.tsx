@@ -1,5 +1,6 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
 import { useLocation } from "wouter";
+import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
 import { useMacSchools } from "../hooks/useSchool";
 
@@ -119,7 +120,11 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
         className="hover:bg-gray-50 hover-lift cursor-pointer"
         onClick={() => openTeam(entry.schoolId)}
         title={`Open ${school.name}`}
-        style={isFavorite ? { backgroundColor: `${MAC_GREEN}15`, borderLeft: `3px solid ${MAC_GREEN}` } : { borderLeft: `3px solid ${school.primaryColor}` }}
+        style={
+          isFavorite
+            ? { backgroundColor: `${MAC_GREEN}18`, borderLeft: `4px solid ${MAC_GREEN}` }
+            : { borderLeft: `3px solid ${school.primaryColor}` }
+        }
       >
         <td className="px-2 py-3">
           <div className="flex items-center">
@@ -142,8 +147,16 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
                 </span>
               </div>
             )}
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-gray-900 truncate">{school.name}</span>
+            <div className="flex min-w-0 flex-col">
+              <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-900">
+                <span className="truncate">{school.name}</span>
+                {isFavorite && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+                    <Star size={9} fill="currentColor" aria-hidden="true" />
+                    Your team
+                  </span>
+                )}
+              </span>
               {school.affiliate && (
                 <span className="text-xs text-gray-500 italic">Affiliate Member</span>
               )}

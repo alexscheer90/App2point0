@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { Trophy } from "lucide-react";
+import { Star, Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
 import { getCurrentChampion, type CurrentChampion } from "../data/currentChampions";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
@@ -141,11 +141,16 @@ const StandingsPage = () => {
                   // leader that may come from last season's final table.
                   if (champion) {
                     const logo = championLogo(champion);
+                    const favoriteChampion = Boolean(
+                      favoriteSchoolId && champion.schoolId === favoriteSchoolId,
+                    );
                     return (
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className="w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
+                        className={`w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4 ${
+                          favoriteChampion ? "bg-green-50/70" : ""
+                        }`}
                         style={{ borderLeftColor: '#D97706' }}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -161,6 +166,14 @@ const StandingsPage = () => {
                             <span className="text-sm font-semibold text-gray-800">
                               {champion.schoolName}
                             </span>
+                            {favoriteChampion && (
+                              <Star
+                                role="img"
+                                aria-label="Your favorite team"
+                                size={13}
+                                className="shrink-0 fill-current text-macgreenDark"
+                              />
+                            )}
                           </div>
                           <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                             <Trophy size={10} aria-hidden="true" />
@@ -191,11 +204,16 @@ const StandingsPage = () => {
 
                   return rows.map((row) => {
                     const school = schools?.find((sc) => sc.id === row.schoolId);
+                    const favoriteLeader = Boolean(
+                      favoriteSchoolId && row.schoolId === favoriteSchoolId,
+                    );
                     return (
                       <button
                         key={`${sport.id}-${row.schoolId}`}
                         onClick={() => selectSport(sport.id)}
-                        className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
+                        className={`w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4 ${
+                          favoriteLeader ? "bg-green-50/70" : ""
+                        }`}
                         style={{ borderLeftColor: school?.primaryColor || '#9CA3AF' }}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -209,6 +227,14 @@ const StandingsPage = () => {
                               <img src={school.logoUrl} alt="" className="w-6 h-6 object-contain" />
                             ) : null}
                             <span className="text-sm font-semibold text-gray-800">{school.name}</span>
+                            {favoriteLeader && (
+                              <Star
+                                role="img"
+                                aria-label="Your favorite team"
+                                size={13}
+                                className="shrink-0 fill-current text-macgreenDark"
+                              />
+                            )}
                             <span className="text-xs text-muted-foreground">
                               {row.conference.wins}-{row.conference.losses}
                               {row.conference.ties ? `-${row.conference.ties}` : ""}
@@ -245,6 +271,12 @@ const StandingsPage = () => {
             <p className="mb-2 text-xs text-muted-foreground">
               Tap a team for its season schedule, stats and players.
             </p>
+            {favoriteSchoolId && shownStandings.some((row) => row.schoolId === favoriteSchoolId) && (
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-macgreenDark">
+                <Star size={12} fill="currentColor" aria-hidden="true" />
+                Your favorite team is marked. Standings order is unchanged.
+              </p>
+            )}
             {selectedChampion && (
               <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700">

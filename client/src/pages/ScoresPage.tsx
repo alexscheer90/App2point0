@@ -25,6 +25,7 @@ import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { useFollowing } from "../hooks/useFollowing";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
+import { favoriteFirstGames } from "../lib/favoritePriority";
 import { gameMatchesFollowing, gameMatchesSports } from "../lib/sportMatch";
 import { getMacSchoolsForSport } from "../utils/macSchoolFilters";
 import { Game } from "@shared/schema";
@@ -307,7 +308,7 @@ const ScoresPage = () => {
   // day picked in the Calendar tab, so those games get their logos too.
   const upcomingDateKeys = useMemo(() => {
     const today = localDateKey();
-    const keys = (calendarGames ?? [])
+    const upcoming = (calendarGames ?? [])
       .filter(matchesSelectedSport)
       .filter(matchesSelectedTeam)
       .filter(matchesFollowing)
@@ -315,8 +316,8 @@ const ScoresPage = () => {
       .filter((game) => {
         const time = gameStartTime(game);
         return time === 0 || time >= Date.now();
-      })
-      .sort((a, b) => gameStartTime(a) - gameStartTime(b))
+      });
+    const keys = favoriteFirstGames(upcoming, favoriteSchoolId, (a, b) => gameStartTime(a) - gameStartTime(b))
       .slice(0, upcomingLimit)
       .map((game) => {
         const time = gameStartTime(game);
@@ -330,6 +331,7 @@ const ScoresPage = () => {
     selectedSport,
     selectedTeam,
     selectedSchool,
+    favoriteSchoolId,
     filterOn,
     followedSchools,
     followedSports,
@@ -368,19 +370,22 @@ const ScoresPage = () => {
       .filter(matchesFollowing);
     const now = Date.now();
 
-    const upcomingGames = games
-      .filter((game) => game.status === "scheduled")
-      .filter((game) => {
-        const time = gameStartTime(game);
-        return time === 0 || time >= now;
-      })
-      .sort((a, b) => gameStartTime(a) - gameStartTime(b));
+    const upcomingGames = favoriteFirstGames(
+      games
+        .filter((game) => game.status === "scheduled")
+        .filter((game) => {
+          const time = gameStartTime(game);
+          return time === 0 || time >= now;
+        }),
+      favoriteSchoolId,
+      (a, b) => gameStartTime(a) - gameStartTime(b),
+    );
 
     // Results include verified finals, live games, schedule changes and games
     // whose start time passed without a verified status. A passed start time
     // never becomes a final score on its own.
-    const resultGames = games
-      .filter(
+    const resultGames = favoriteFirstGames(
+      games.filter(
         (game) =>
           game.status === "final" ||
           isAbnormalStatus(game.status) ||
@@ -388,14 +393,18 @@ const ScoresPage = () => {
             gameStartTime(game) > 0 &&
             gameStartTime(game) < now &&
             now - gameStartTime(game) <= 36 * 60 * 60 * 1000),
-      )
-      .sort((a, b) => gameStartTime(b) - gameStartTime(a));
+      ),
+      favoriteSchoolId,
+      (a, b) => gameStartTime(b) - gameStartTime(a),
+    );
 
     return {
       allGames: games,
-      liveGames: games
-        .filter((game) => game.status === "live")
-        .sort((a, b) => gameStartTime(a) - gameStartTime(b)),
+      liveGames: favoriteFirstGames(
+        games.filter((game) => game.status === "live"),
+        favoriteSchoolId,
+        (a, b) => gameStartTime(a) - gameStartTime(b),
+      ),
       upcomingGames,
       resultGames,
     };
@@ -405,6 +414,7 @@ const ScoresPage = () => {
     selectedSport,
     selectedTeam,
     teamOptions,
+    favoriteSchoolId,
     filterOn,
     followedSchools,
     followedSports,
@@ -417,11 +427,15 @@ const ScoresPage = () => {
       if (!key) return;
       (grouped[key] ??= []).push(game);
     });
-    Object.values(grouped).forEach((games) => {
-      games.sort((a, b) => gameStartTime(a) - gameStartTime(b));
+    Object.keys(grouped).forEach((key) => {
+      grouped[key] = favoriteFirstGames(
+        grouped[key],
+        favoriteSchoolId,
+        (a, b) => gameStartTime(a) - gameStartTime(b),
+      );
     });
     return grouped;
-  }, [allGames]);
+  }, [allGames, favoriteSchoolId]);
 
   const calendarDays = useMemo(
     () =>
@@ -581,7 +595,7 @@ const ScoresPage = () => {
           ) : (
             <div className="px-4 pt-1">
               {shownUpcoming.map((game) => (
-                <ScoreListRow key={game.id} game={game} />
+                <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
               ))}
               {moreUpcoming > 0 && (
                 <Button
@@ -610,10 +624,10 @@ const ScoresPage = () => {
           ) : (
             <div className="px-4 pt-1">
               {liveGames.map((game) => (
-                <ScoreListRow key={game.id} game={game} />
+                <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
               ))}
               {shownResults.map((game) => (
-                <ScoreListRow key={game.id} game={game} />
+                <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
               ))}
               {moreResults > 0 && (
                 <Button
@@ -747,7 +761,7 @@ const ScoresPage = () => {
                     ) : (
                       <div>
                         {selectedDayGames.map((game) => (
-                          <ScoreListRow key={game.id} game={game} />
+                          <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
                         ))}
                       </div>
                     )}

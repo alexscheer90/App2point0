@@ -4,13 +4,15 @@ import { formatDistanceToNow } from "date-fns";
 import ShareButton from "./ShareButton";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 import { META_SEPARATOR } from "../lib/formatDate";
+import { Star } from "lucide-react";
 
 interface NewsItemProps {
   news: NewsItemType;
   onClick: (newsItem: NewsItemType) => void;
+  isFavorite?: boolean;
 }
 
-const NewsItem = ({ news, onClick }: NewsItemProps) => {
+const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
   const { data: schools } = useMacSchools();
   
   if (!schools) {
@@ -48,7 +50,9 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
   
   return (
     <div 
-      className="bg-white rounded-lg shadow-sm p-4 mb-3 border border-gray-200 cursor-pointer hover:shadow-md transition-shadow"
+      className={`rounded-lg shadow-sm p-4 mb-3 border cursor-pointer hover:shadow-md transition-shadow ${
+        isFavorite ? "border-macgreen/50 bg-green-50/40" : "border-gray-200 bg-white"
+      }`}
       onClick={() => onClick(news)}
     >
       <div className="flex">
@@ -80,7 +84,13 @@ const NewsItem = ({ news, onClick }: NewsItemProps) => {
         )}
         <div className="flex-1">
           <div className="flex items-center justify-between mb-1">
-            <div className="flex items-center">
+            <div className="flex flex-wrap items-center gap-y-1">
+              {isFavorite && (
+                <span className="mr-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-macgreenDark">
+                  <Star size={8} fill="currentColor" aria-hidden="true" />
+                  Your team
+                </span>
+              )}
               <div className="w-4 h-4 rounded-full mr-1 flex items-center justify-center bg-white overflow-hidden">
                 {school ? (
                   <img 

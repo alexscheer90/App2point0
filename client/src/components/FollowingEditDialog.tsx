@@ -54,8 +54,10 @@ const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) =
             Edit my teams
           </DialogTitle>
           <DialogDescription>
-            Pick the schools and sports you follow. Tap the star beside a school to make it your
-            favorite school. Turn on "Show only my teams" to filter Scores and News.
+            Tap a school to follow it. Followed teams get alerts and are used by the optional
+            "Show only my teams" filter. Tap the star to pick one favorite school. The favorite
+            leads Today and stands out in Scores, Standings and News while the whole conference
+            stays visible.
           </DialogDescription>
         </DialogHeader>
 

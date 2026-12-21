@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { NewsItem } from '@shared/schema';
 import { fetchSchoolNewsFeed, fetchAllSchoolsNews, schoolFeedUrls } from '../services/newsFeedParser';
+import { favoriteFirstNews } from '../lib/favoritePriority';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 
-// Hook to fetch news items from all schools or a specific school
-export function useNews(schoolId: string = 'all', matches?: (item: NewsItem) => boolean) {
+// Hook to fetch news items from all schools or a specific school. For the all-school
+// feed, optional `prioritySchoolId` brings that school's stories to the top.
+export function useNews(
+  schoolId: string = 'all',
+  matches?: (item: NewsItem) => boolean,
+  prioritySchoolId?: string | null,
+) {
   const [displayCount, setDisplayCount] = useState(5);
 
   const { data: fetchedNews, isLoading, error } = useQuery<NewsItem[]>({
@@ -23,15 +29,19 @@ export function useNews(schoolId: string = 'all', matches?: (item: NewsItem) => 
   });
 
   // The reader's own teams and sports narrow the list before it is split.
-  const allNews = useMemo(
-    () => (fetchedNews && matches ? fetchedNews.filter(matches) : fetchedNews),
-    [fetchedNews, matches],
-  );
+  // On the all-school feed, the favorite school's stories come first; no story
+  // is removed by that priority order.
+  const allNews = useMemo(() => {
+    const list = fetchedNews && matches ? fetchedNews.filter(matches) : fetchedNews;
+    if (!list) return list;
+    if (!prioritySchoolId || schoolId !== 'all') return list;
+    return favoriteFirstNews(list, prioritySchoolId, 2);
+  }, [fetchedNews, matches, prioritySchoolId, schoolId]);
 
   // A new filter starts from the top again.
   useEffect(() => {
     setDisplayCount(5);
-  }, [matches]);
+  }, [matches, prioritySchoolId]);
 
   const { featuredNews, regularNews } = useMemo(() => {
     const list = allNews ?? [];

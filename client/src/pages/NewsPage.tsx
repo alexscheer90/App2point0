@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useMacSchools } from "../hooks/useSchool";
 import { useNews } from "../hooks/useNews";
 import { useFollowing } from "../hooks/useFollowing";
+import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { newsMatchesFollowing } from "../lib/newsFilter";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import FeaturedNewsItem from "../components/FeaturedNewsItem";
@@ -21,6 +22,7 @@ const NewsPage = () => {
   const [showNewsDialog, setShowNewsDialog] = useState(false);
 
   const { filterOn, schools: followedSchools, sports: followedSports } = useFollowing();
+  const favoriteSchoolId = useFavoriteSchoolId();
 
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
 
@@ -38,7 +40,7 @@ const NewsPage = () => {
     isLoading: isNewsLoading,
     loadMore,
     hasMore,
-  } = useNews(favoriteFilter, matches);
+  } = useNews(favoriteFilter, matches, favoriteSchoolId);
 
   const handleFilterBySchool = (value: string) => {
     setFavoriteFilter(value);
@@ -76,6 +78,13 @@ const NewsPage = () => {
             ))}
           </SelectContent>
         </Select>
+        {favoriteSchoolId && favoriteFilter === "all" && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {filterOn
+              ? "Showing your followed teams only. Your favorite team's stories come first."
+              : "Your favorite team's stories come first. All schools stay in this feed."}
+          </p>
+        )}
       </div>
 
       {/* Featured News */}
@@ -83,7 +92,11 @@ const NewsPage = () => {
         {isNewsLoading ? (
           <Skeleton className="w-full h-72" />
         ) : featuredNews.length > 0 ? (
-          <FeaturedNewsItem news={featuredNews[0]} onClick={handleNewsClick} />
+          <FeaturedNewsItem
+            news={featuredNews[0]}
+            onClick={handleNewsClick}
+            isFavorite={Boolean(favoriteSchoolId && featuredNews[0].schoolId === favoriteSchoolId)}
+          />
         ) : (
           <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 mb-4">
             <p className="text-muted-foreground">
@@ -106,7 +119,12 @@ const NewsPage = () => {
         ) : regularNews.length > 0 ? (
           <>
             {regularNews.map((item) => (
-              <NewsItem key={item.id} news={item} onClick={handleNewsClick} />
+              <NewsItem
+                key={item.id}
+                news={item}
+                onClick={handleNewsClick}
+                isFavorite={Boolean(favoriteSchoolId && item.schoolId === favoriteSchoolId)}
+              />
             ))}
 
             {hasMore && (

@@ -2,6 +2,7 @@ import { MAC_NAVY } from "../theme/brand";
 import { NewsItem } from "@shared/schema";
 import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
+import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ShareButton from "./ShareButton";
 import { META_SEPARATOR } from "../lib/formatDate";
@@ -9,9 +10,10 @@ import { META_SEPARATOR } from "../lib/formatDate";
 interface FeaturedNewsItemProps {
   news: NewsItem;
   onClick: (newsItem: NewsItem) => void;
+  isFavorite?: boolean;
 }
 
-const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
+const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsItemProps) => {
   const { data: schools } = useMacSchools();
   
   if (!schools) {
@@ -47,7 +49,11 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
   };
   
   return (
-    <div className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 mb-4">
+    <div
+      className={`bg-white rounded-lg shadow-md overflow-hidden border mb-4 ${
+        isFavorite ? "border-macgreen/50 ring-1 ring-macgreen/20" : "border-gray-200"
+      }`}
+    >
       {news.imageUrl ? (
         <img 
           src={news.imageUrl} 
@@ -66,7 +72,13 @@ const FeaturedNewsItem = ({ news, onClick }: FeaturedNewsItemProps) => {
       )}
       <div className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center">
+          <div className="flex flex-wrap items-center gap-y-1">
+            {isFavorite && (
+              <span className="mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+                <Star size={9} fill="currentColor" aria-hidden="true" />
+                Your team
+              </span>
+            )}
             {school?.logoUrl ? (
               <img 
                 src={school.logoUrl} 

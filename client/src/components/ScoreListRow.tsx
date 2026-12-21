@@ -1,7 +1,7 @@
 import { Game } from "@shared/schema";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Star } from "lucide-react";
 import { macSchools, nonMacSchools } from "../data/macSchools";
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from "../utils/teamLogo";
 import { handleImageError } from "../utils/imageOptimizer";
@@ -10,6 +10,7 @@ import { formatGamePeriod } from "../utils/gamePeriod";
 import { getPossessionSide } from "../utils/footballPossession";
 import PossessionFootball from "./PossessionFootball";
 import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
+import { involvesFavorite } from "../lib/favoritePriority";
 
 const SPORT_NAMES: Record<string, string> = {
   baseball: "Baseball",
@@ -136,6 +137,7 @@ export function resolveGameTeam(game: Game, side: "away" | "home"): TeamInfo {
 
 interface ScoreListRowProps {
   game: Game;
+  favoriteSchoolId?: string | null;
 }
 
 /**
@@ -144,7 +146,8 @@ interface ScoreListRowProps {
  * the home team. Results show the score for each team on the right; the winner
  * is bold.
  */
-export default function ScoreListRow({ game }: ScoreListRowProps) {
+export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowProps) {
+  const isFavoriteGame = involvesFavorite(game, favoriteSchoolId);
   const away = resolveGameTeam(game, "away");
   const home = resolveGameTeam(game, "home");
   const sportName = getSportDisplayName(game);
@@ -209,7 +212,7 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
   const scoreSummary = showScores
     ? `, ${away.name} ${awayScore ?? "score unavailable"}, ${home.name} ${homeScore ?? "score unavailable"}`
     : "";
-  const ariaLabel = `${sportName}: ${away.name} at ${home.name}${scoreSummary}. ${statusLabel}${
+  const ariaLabel = `${isFavoriteGame ? "Your team. " : ""}${sportName}: ${away.name} at ${home.name}${scoreSummary}. ${statusLabel}${
     game.stale ? ", stale data" : ""
   }${possessionTeam ? `, ${possessionTeam} has possession` : ""}. Game details`;
 
@@ -217,7 +220,11 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
     <Link
       href={`/games/${game.id}`}
       aria-label={ariaLabel}
-      className="block rounded-xl px-2 py-3.5 -mx-2 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 active:scale-100"
+      className={`block rounded-xl px-2 py-3.5 -mx-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 active:scale-100 ${
+        isFavoriteGame
+          ? "border-l-4 border-macgreen bg-green-50/60 pl-3 hover:bg-green-50"
+          : "hover:bg-gray-50"
+      }`}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-gray-500">
         {isLive ? (
@@ -243,7 +250,15 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
       </div>
 
       <div className="min-w-0">
-        <div className="text-[15px] font-bold leading-5 text-macnavy">{sportName}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[15px] font-bold leading-5 text-macnavy">{sportName}</span>
+          {isFavoriteGame && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+              <Star size={9} fill="currentColor" aria-hidden="true" />
+              Your team
+            </span>
+          )}
+        </div>
 
         <div className="mt-0.5 space-y-0.5 text-[15px] leading-5">
           <div className="flex items-start justify-between gap-3">

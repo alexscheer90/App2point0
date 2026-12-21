@@ -31,6 +31,7 @@ const scoreboardStore = await import("../server/services/scoreboardStore");
 const scoreboardService = await import("../server/services/scoreboardService");
 const { closeGameLabel } = await import("../client/src/lib/liveMoments");
 const todayFavorite = await import("../client/src/lib/todayFavorite");
+const favoritePriority = await import("../client/src/lib/favoritePriority");
 
 try {
   // -------------------------------------------------------------------------
@@ -617,6 +618,59 @@ try {
     "favorite stories still lead if the school feed is empty",
   );
   console.log("ok - Today gives the favorite result and up to two favorite stories priority");
+
+  // -------------------------------------------------------------------------
+  // 6d. Favorite games and stories lead without hiding other schools.
+  // -------------------------------------------------------------------------
+  const favoriteGames = [
+    { id: "other-early", homeTeamId: "ohio", awayTeamId: "buffalo", startTime: "2026-12-21T17:00:00.000Z" },
+    { id: "fav-late", homeTeamId: "kentstate", awayTeamId: "toledo", startTime: "2026-12-21T21:00:00.000Z" },
+    { id: "other-late", homeTeamId: "miami", awayTeamId: "akron", startTime: "2026-12-21T19:00:00.000Z" },
+    { id: "fav-early", homeTeamId: "toledo", awayTeamId: "ohio", startTime: "2026-12-21T15:00:00.000Z" },
+    { id: "fav-middle", homeTeamId: "buffalo", awayTeamId: "toledo", startTime: "2026-12-21T16:00:00.000Z" },
+  ];
+  const byStart = (a: { startTime: string }, b: { startTime: string }) =>
+    new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+  assert.equal(favoritePriority.involvesFavorite(favoriteGames[1], "toledo"), true);
+  assert.equal(favoritePriority.involvesFavorite(favoriteGames[0], "toledo"), false);
+  const priorityGames = favoritePriority.favoriteFirstGames(favoriteGames, "toledo", byStart);
+  assert.deepEqual(
+    priorityGames.map((game) => game.id),
+    ["fav-early", "fav-middle", "other-early", "other-late", "fav-late"],
+    "two favorite games come first, then the rest stay in time order",
+  );
+  assert.equal(priorityGames.length, favoriteGames.length, "no game is removed by favorite priority");
+  assert.deepEqual(
+    favoritePriority.favoriteFirstGames(favoriteGames, null, byStart).map((game) => game.id),
+    ["fav-early", "fav-middle", "other-early", "other-late", "fav-late"],
+    "without a favorite the original game order is kept",
+  );
+  const favoriteNewsOrder = [
+    { id: "other-a", schoolId: "ohio" },
+    { id: "fav-1", schoolId: "toledo" },
+    { id: "other-b", schoolId: "buffalo" },
+    { id: "fav-2", schoolId: "toledo" },
+    { id: "other-c", schoolId: "kentstate" },
+    { id: "fav-3", schoolId: "toledo" },
+  ];
+  const prioritizedNews = favoritePriority.favoriteFirstNews(favoriteNewsOrder, "toledo", 2);
+  assert.deepEqual(
+    prioritizedNews.map((item) => item.id),
+    ["fav-1", "fav-2", "other-a", "other-b", "other-c", "fav-3"],
+    "up to two favorite stories lead while every other story stays in order",
+  );
+  assert.equal(prioritizedNews.length, favoriteNewsOrder.length, "no story is removed by favorite priority");
+  assert.deepEqual(
+    favoritePriority.favoriteFirstNews(favoriteNewsOrder, null, 2).map((item) => item.id),
+    favoriteNewsOrder.map((item) => item.id),
+    "without a favorite the news order is unchanged",
+  );
+  assert.deepEqual(
+    favoriteNewsOrder.map((item) => item.id),
+    ["other-a", "fav-1", "other-b", "fav-2", "other-c", "fav-3"],
+    "the news priority helper does not change its input",
+  );
+  console.log("ok - favorite games and stories lead without hiding other schools");
 
   // -------------------------------------------------------------------------
   // 7. Schedule refreshes keep verified state; stale snapshots do not win.

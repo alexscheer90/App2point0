@@ -188,6 +188,26 @@ const SettingsPage = () => {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
+            <p>
+              <span className="inline-flex items-center gap-1 font-semibold text-macnavy">
+                <Star
+                  size={12}
+                  className="fill-current"
+                  style={{ color: MAC_GREEN }}
+                  aria-hidden="true"
+                />
+                Favorite school
+              </span>{" "}
+              is one school. It leads Today and stands out in Scores, Standings and News.
+            </p>
+            <p>
+              <span className="font-semibold text-macnavy">Followed teams</span> can be several
+              schools and sports. They get game alerts and are used by the optional "Show only my
+              teams" filter. A favorite school is also followed.
+            </p>
+          </div>
+
           {total === 0 ? (
             <p className="text-sm text-muted-foreground">
               No teams picked yet. Tap Edit teams to pick schools and sports.
@@ -249,7 +269,7 @@ const SettingsPage = () => {
                 <p className="text-sm text-muted-foreground">
                   {total === 0
                     ? "Pick teams to turn this on."
-                    : "Scores and News show only the teams you follow."}
+                    : "Leave it off to see the whole conference. Turn it on to show only your followed teams in Scores and News."}
                 </p>
               </div>
               <Switch
