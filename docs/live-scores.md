@@ -175,7 +175,7 @@ supplies both, so the app never builds a stat value itself.
   - `feeds`: one entry per sport and source with `status`, `lastSuccessAt` and an optional `error`. There is no cap on the number of sports.
 - A score is shown only for `live` or `final` games. A passed start time never makes a game final. Postponed, canceled, delayed and suspended statuses come from provider status or explicit calendar text and carry `statusDetail` when available.
 - `GET /api/live/score/:gameId` also includes `stale` and `statusDetail` when relevant. It does not start any polling.
-- `GET /api/status` reports feed health for the MAC calendar, standings, scores, news, highlights and school schedules, plus the stored error count and whether the durable SQLite store is available. Settings shows the same data.
+- `GET /api/status` reports feed health for the MAC calendar, standings, scores, news, highlights and school schedules, plus the stored error count and whether the durable SQLite store is available. It is for monitoring; the app does not show a feed-health panel.
 - Scores are limited to 120 requests per minute per caller, game details to 240 and stats to 60. A broad limit of 300 requests per minute covers all `/api` routes.
 
 ```json
