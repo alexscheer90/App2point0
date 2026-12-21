@@ -11,11 +11,12 @@ const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/
  * The app title: "Mobile" in italic, with the MACtion wordmark underneath.
  * The whole block is one link back to the Today home screen.
  */
+const HOME_PATH = "/today";
 const Header = () => {
   // The wordmark file may not be there yet; fall back to styled text.
   const [logoMissing, setLogoMissing] = useState(false);
   const [location] = useLocation();
-  const goBack = useGoBack("/");
+  const goBack = useGoBack(HOME_PATH);
   const isSubPage = SUBPAGE_PREFIXES.some((prefix) => location.startsWith(prefix));
 
   return (
@@ -34,9 +35,9 @@ const Header = () => {
             </button>
           )}
           <Link
-            href="/"
+            href={HOME_PATH}
             className="flex w-fit flex-col px-3 py-1.5"
-            aria-label="Mobile #MACtion — home"
+            aria-label="Mobile #MACtion — Today"
           >
           <h1 className="flex flex-col items-start">
             <span className="text-[10px] font-semibold italic tracking-wide leading-none text-white">
