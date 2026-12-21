@@ -13,12 +13,17 @@ const SECTION_TAB_IDS = new Set<string>(BOTTOM_TAB_SECTIONS.map((section) => sec
 const BottomNav = ({ activeTab }: BottomNavProps) => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const { tabs } = useBottomTabs();
+  // The Podcasts directory uses /podcasts, but its saved shortcut id is
+  // "podcast". Treat both as the same section for the active highlight.
+  const activeSectionId = activeTab === "podcasts" ? "podcast" : activeTab;
   // Settings and the legal page always live under More; legal is reached from
   // the sheet's support link. Any section that is not pinned to the bottom bar
   // also lives under More, and More takes the highlight for it.
   const moreActive =
-    !tabs.some((tab) => tab.id === activeTab) &&
-    (SECTION_TAB_IDS.has(activeTab) || activeTab === "settings" || activeTab === "legal");
+    !tabs.some((tab) => tab.id === activeSectionId) &&
+    (SECTION_TAB_IDS.has(activeSectionId) ||
+      activeSectionId === "settings" ||
+      activeSectionId === "legal");
 
   return (
     <>
@@ -36,7 +41,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
               to={tab.path}
               icon={<Icon className="h-5 w-5" />}
               label={tab.label}
-              active={activeTab === tab.id}
+              active={activeSectionId === tab.id}
             />
           );
         })}

@@ -24,12 +24,14 @@ interface MoreMenuProps {
   onOpenChange: (open: boolean) => void;
 }
 
-// Independent sections first, then the three categories that group the other
-// destinations: MAC Legacy, MACtion GameDay and MACtion Media.
+// Main sections first, including the main News feed and Highlights, then the
+// three category hubs: MAC Legacy, MACtion GameDay and MACtion Media.
 const MORE_MENU_SECTION_IDS: BottomTabId[] = [
   "scenarios",
   "schools",
   "championships",
+  "news",
+  "highlights",
   "legacy",
   "gameday",
   "media",
@@ -52,9 +54,9 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
 
   const hasFollowing = schoolChips.length > 0 || sportChips.length > 0;
 
-  // Independent sections and the three category hubs stay one tap away here.
-  // An earlier direct link (News, Rivalries, Local Eats and so on) still works
-  // and can still be pinned to the bottom bar; it now sits under its hub.
+  // Main sections and the three category hubs stay one tap away here. An
+  // earlier direct link (Rivalries, Local Eats and so on) still works and can
+  // still be pinned to the bottom bar; it now sits under its hub.
   const menuItems = [
     ...MORE_MENU_SECTION_IDS.filter((id) => !pinnedTabIds.includes(id))
       .map((id) => BOTTOM_TAB_SECTIONS.find((section) => section.id === id))

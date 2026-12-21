@@ -5,7 +5,7 @@ import { useGoBack } from "../hooks/useGoBack";
 
 // Pages reached by tapping a card. The main tab pages and the More
 // destinations are top level, so they keep the plain wordmark.
-const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/"];
+const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/"];
 
 /**
  * The app title: "Mobile" in italic, with the MACtion wordmark underneath.

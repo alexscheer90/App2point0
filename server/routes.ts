@@ -40,6 +40,7 @@ import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
 import { fetchArticle } from "./services/articleService";
 import { fetchHighlights } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
+import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
 
 function readVersion(): string {
   try {
@@ -92,6 +93,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const newsRefreshLimiter = createRateLimiter({ scope: "news-refresh", max: 3 });
   const articleLimiter = createRateLimiter({ scope: "article", max: 60 });
   const podcastLimiter = createRateLimiter({ scope: "podcast", max: 20 });
+  const fanBlogLimiter = createRateLimiter({ scope: "fan-blogs", max: 60 });
   const importLimiter = createRateLimiter({ scope: "import", max: 60 });
   const audioLimiter = createRateLimiter({ scope: "audio", max: 60 });
   const pushLimiter = createRateLimiter({ scope: "push", max: 60 });
@@ -469,6 +471,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching article:", error);
       res.status(502).json({ message: "The full story did not load." });
+    }
+  });
+
+  // Fan blogs from outside sites, read from their public RSS feeds. The list
+  // holds post details. The reader asks for one post when a fan opens it.
+  app.get("/api/fan-blogs", fanBlogLimiter, async (_req, res) => {
+    try {
+      res.json(await getFanBlogsFeed());
+    } catch (error) {
+      console.error("Error fetching fan blogs:", error);
+      res.status(502).json({ message: "Fan blogs did not load." });
+    }
+  });
+
+  app.get("/api/fan-blogs/:sourceId/:slug", fanBlogLimiter, async (req, res) => {
+    try {
+      const post = await getFanBlogPost(req.params.sourceId, req.params.slug);
+      if (!post) {
+        res.status(404).json({ message: "Fan blog post not found." });
+        return;
+      }
+      res.json({ post });
+    } catch (error) {
+      console.error("Error fetching fan blog post:", error);
+      res.status(502).json({ message: "Fan blog post did not load." });
     }
   });
 

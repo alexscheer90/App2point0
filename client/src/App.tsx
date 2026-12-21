@@ -36,6 +36,10 @@ const PodcastPage = lazyLoad(() => import("./pages/PodcastPage"), 'page');
 const LegacyPage = lazyLoad(() => import("./pages/LegacyPage"), 'page');
 const GameDayPage = lazyLoad(() => import("./pages/GameDayPage"), 'page');
 const MediaPage = lazyLoad(() => import("./pages/MediaPage"), 'page');
+const FanBlogsPage = lazyLoad(() => import("./pages/FanBlogsPage"), 'page');
+const FanBlogPostPage = lazyLoad(() => import("./pages/FanBlogPostPage"), 'page');
+const ExternalFanBlogPostPage = lazyLoad(() => import("./pages/ExternalFanBlogPostPage"), 'page');
+const PodcastsPage = lazyLoad(() => import("./pages/PodcastsPage"), 'page');
 const NewsArticlePage = lazyLoad(() => import("./pages/NewsArticlePage"), 'page');
 const SettingsPage = lazyLoad(() => import("./pages/SettingsPage"), 'page');
 const LegalPage = lazyLoad(() => import("./pages/LegalPage"), 'page');
@@ -47,7 +51,7 @@ const LegacyScheduleRedirect = () => <Redirect to="/scores" replace />;
 
 // Links that a reader may share. A cold phone launch on one of these keeps the
 // link instead of jumping to the home screen.
-const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/"];
+const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/"];
 
 function App() {
   // Reads iPhone, iPad, Android or web, and sets data-platform on <html>.
@@ -147,6 +151,10 @@ function App() {
                   <Route path="/legacy" component={LegacyPage} />
                   <Route path="/gameday" component={GameDayPage} />
                   <Route path="/media" component={MediaPage} />
+                  <Route path="/blogs" component={FanBlogsPage} />
+                  <Route path="/blogs/:slug" component={FanBlogPostPage} />
+                  <Route path="/blogs/:source/:slug" component={ExternalFanBlogPostPage} />
+                  <Route path="/podcasts" component={PodcastsPage} />
                   <Route path="/highlights" component={HighlightsPage} />
                   <Route path="/highlights/:videoId" component={HighlightPlayerPage} />
                   <Route path="/podcast" component={PodcastPage} />

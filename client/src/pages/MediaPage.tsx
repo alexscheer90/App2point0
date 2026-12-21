@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import {
-  ChevronRight,
-  Headphones,
-  Mic,
-  Newspaper,
-  PlayCircle,
-} from "lucide-react";
+import { ChevronRight, Clock, Headphones, PenLine } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { latestFanBlogPosts } from "../data/fanBlogs";
+import { useFanBlogs } from "../hooks/useFanBlogs";
+import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
 
 interface HubCardProps {
@@ -44,26 +42,24 @@ function HubCard({ href, icon, title, text }: HubCardProps) {
 
 const mediaCards: HubCardProps[] = [
   {
-    href: "/news",
-    icon: <Newspaper className="h-5 w-5" />,
-    title: "News",
-    text: "Stories from every MAC school and the conference.",
+    href: "/blogs",
+    icon: <PenLine className="h-5 w-5" />,
+    title: "Fan Blogs",
+    text: "Fan blogs from around the MAC, readable in the app.",
   },
   {
-    href: "/highlights",
-    icon: <PlayCircle className="h-5 w-5" />,
-    title: "Highlights",
-    text: "The newest videos from the conference's YouTube channel.",
-  },
-  {
-    href: "/podcast",
+    href: "/podcasts",
     icon: <Headphones className="h-5 w-5" />,
     title: "Podcasts",
-    text: "MAC Sports Connection episodes and where to subscribe.",
+    text: "MAC podcasts in ABC order, with links to each show.",
   },
 ];
 
 export default function MediaPage() {
+  const starterPosts = latestFanBlogPosts(3);
+  const { data: feed, isLoading } = useFanBlogs();
+  const livePosts = (feed?.posts ?? []).slice(0, 3);
+
   return (
     <div className="p-4 page-enter">
       <section className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
@@ -80,7 +76,7 @@ export default function MediaPage() {
           </span>
         </h1>
         <p className="mt-2 text-sm font-medium text-white/85">
-          Everything fans want to read, watch, and listen to.
+          Fan blogs and podcasts from across the MAC.
         </p>
       </section>
 
@@ -90,22 +86,104 @@ export default function MediaPage() {
         ))}
       </div>
 
-      <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-4">
-        <Mic
-          className="mt-0.5 h-5 w-5 shrink-0"
-          style={{ color: MAC_GREEN }}
-          aria-hidden="true"
-        />
-        <div>
-          <h2 className="text-sm font-bold" style={{ color: MAC_NAVY }}>
-            Interviews and press conferences
+      <section className="mt-6" aria-labelledby="latest-fan-blogs-heading">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2
+            id="latest-fan-blogs-heading"
+            className="text-lg font-bold"
+            style={{ color: MAC_NAVY }}
+          >
+            Latest fan blogs
           </h2>
-          <p className="mt-1 text-sm leading-relaxed text-gray-600">
-            These are not in the app yet. When a verified feed is added, they
-            will appear here.
-          </p>
+          <Link
+            href="/blogs"
+            className="text-sm font-semibold hover:underline"
+            style={{ color: MAC_GREEN }}
+          >
+            All blogs
+          </Link>
         </div>
-      </div>
+
+        <div className="space-y-3">
+          {livePosts.length > 0
+            ? livePosts.map((post) => (
+                <Link
+                  key={post.id}
+                  href={`/blogs/${post.sourceId}/${post.slug}`}
+                  className="block rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+                      >
+                        {post.schoolLabel}
+                      </span>
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                        {post.sourceName}
+                      </span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-gray-500">
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      {post.readMinutes} min
+                    </span>
+                  </div>
+                  <h3
+                    className="mt-1.5 text-base font-bold leading-snug"
+                    style={{ color: MAC_NAVY }}
+                  >
+                    {post.title}
+                  </h3>
+                  <p className="mt-1 text-sm leading-snug text-gray-600">{post.excerpt}</p>
+                  <p className="mt-2 text-xs text-gray-500">
+                    {formatDate(post.publishedAt)}
+                  </p>
+                </Link>
+              ))
+            : isLoading
+              ? [0, 1, 2].map((item) => (
+                  <div
+                    key={item}
+                    className="rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm"
+                  >
+                    <Skeleton className="h-5 w-28 rounded-full" />
+                    <Skeleton className="mt-2.5 h-5 w-5/6" />
+                    <Skeleton className="mt-2 h-4 w-full" />
+                  </div>
+                ))
+              : starterPosts.map((post) => (
+                  <Link
+                    key={post.slug}
+                    href={`/blogs/${post.slug}`}
+                    className="block rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+                      >
+                        {post.schoolLabel}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        {post.readMinutes} min
+                      </span>
+                    </div>
+                    <h3
+                      className="mt-1.5 text-base font-bold leading-snug"
+                      style={{ color: MAC_NAVY }}
+                    >
+                      {post.title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-snug text-gray-600">{post.excerpt}</p>
+                    <p className="mt-2 text-xs text-gray-500">
+                      {formatDate(post.publishedAt)}
+                    </p>
+                  </Link>
+                ))}
+        </div>
+      </section>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Mic,
   Music,
   Newspaper,
+  PenLine,
   PlayCircle,
   Radio,
   School,
@@ -44,7 +45,8 @@ export type BottomTabId =
   | "legacy"
   | "gameday"
   | "media"
-  | "podcast";
+  | "podcast"
+  | "blogs";
 
 interface BottomTabSection {
   id: BottomTabId;
@@ -88,7 +90,8 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
   { id: "legacy", label: "Legacy", name: "MAC Legacy", path: "/legacy", icon: Landmark },
   { id: "gameday", label: "GameDay", name: "MACtion GameDay", path: "/gameday", icon: MapPin },
   { id: "media", label: "Media", name: "MACtion Media", path: "/media", icon: Headphones },
-  { id: "podcast", label: "Podcasts", name: "Podcasts", path: "/podcast", icon: Mic },
+  { id: "podcast", label: "Podcasts", name: "Podcasts", path: "/podcasts", icon: Mic },
+  { id: "blogs", label: "Blogs", name: "Fan Blogs", path: "/blogs", icon: PenLine },
 ];
 
 export const BOTTOM_TAB_COUNT = 4;
