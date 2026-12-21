@@ -174,28 +174,33 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
     const bypassCache = req.query.refresh === "1";
 
     let result: ImportedGame[];
+    let stale = false;
+    let unavailable = false;
+    let feedError: string | undefined;
+
     if (!bypassCache && calendarCache && Date.now() - calendarCache.at < CALENDAR_TTL_MS) {
       result = calendarCache.games;
     } else {
       const startedAt = Date.now();
-      let fresh: ImportedGame[] = [];
       try {
-        fresh = await dataImporter.importMacCalendar(MAC_CALENDAR_URL);
-      } catch (error) {
-        console.error("MAC calendar import error:", error);
-      }
-      if (fresh.length > 0) {
+        // A successful empty feed means there are no events today. Only a
+        // failed request is an unavailable feed.
+        const fresh = await dataImporter.importMacCalendar(MAC_CALENDAR_URL);
         result = fresh;
         calendarCache = { at: Date.now(), games: fresh };
         recordFeedResult("mac-calendar", "MAC calendar", true, { startedAt });
-      } else {
-        // Keep the last good calendar when the feed is down. The health card
-        // reports the failed fetch, and the timestamp still shows the old copy.
+      } catch (error) {
+        feedError = error instanceof Error ? error.message : "The MAC calendar feed did not answer.";
+        console.error("MAC calendar import error:", error);
         recordFeedResult("mac-calendar", "MAC calendar", false, {
           startedAt,
-          error: "The MAC calendar returned no events.",
+          error: feedError,
         });
+        // Keep the last good calendar when the feed is down. The health card
+        // and response flags show that this is the old, verified copy.
         result = calendarCache?.games ?? [];
+        stale = true;
+        unavailable = true;
       }
     }
 
@@ -205,6 +210,10 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
     // The MAC feed drops a game when the calendar day changes. Add back games
     // seen in the last 36 hours so the user's current day stays complete.
     let merged = gameScheduleService.mergeWithRecent(result, 36);
+    if (stale) {
+      // A schedule entry shown during an outage is the last good copy.
+      merged = merged.map((game) => (game.status === "final" ? game : { ...game, stale: true }));
+    }
 
     if (schoolId) {
       merged = merged.filter(
@@ -212,12 +221,19 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
       );
     }
 
+    const updatedAt = calendarCache ? new Date(calendarCache.at).toISOString() : null;
     return res.json({
       success: true,
       data: merged,
       count: merged.length,
-      updatedAt: calendarCache ? new Date(calendarCache.at).toISOString() : null,
-      message: `Successfully imported ${merged.length} events from MAC calendar`,
+      updatedAt,
+      lastSuccessAt: updatedAt,
+      stale,
+      unavailable,
+      ...(feedError ? { error: feedError } : {}),
+      message: stale
+        ? "The MAC calendar feed is unavailable. Showing the last verified schedule."
+        : `Successfully imported ${merged.length} events from MAC calendar`,
     });
   } catch (error) {
     console.error("MAC calendar route error:", error);

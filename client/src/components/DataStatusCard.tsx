@@ -21,6 +21,9 @@ interface StatusPayload {
   now: string;
   feeds: FeedHealth[];
   broken: number;
+  errorCount?: number;
+  lastErrorAt?: string | null;
+  storage?: { durable: boolean };
 }
 
 async function fetchStatus(signal?: AbortSignal): Promise<StatusPayload> {
@@ -71,6 +74,16 @@ export default function DataStatusCard() {
           is marked down until it answers again.
         </p>
 
+        {!isLoading && data?.storage && !data.storage.durable && (
+          <p
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+            role="status"
+          >
+            Durable storage is not available on the server (Node 24 or newer is required). Alert
+            records may not survive a restart.
+          </p>
+        )}
+
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Checking data sources…</p>
         ) : isError || !data ? (
@@ -107,6 +120,7 @@ export default function DataStatusCard() {
             </ul>
             <p className="text-xs text-gray-500">
               Status checked {formatTimeAgo(dataUpdatedAt)}.
+              {typeof data.errorCount === "number" ? ` Server error log: ${data.errorCount} saved.` : ""}
             </p>
           </>
         )}

@@ -1,13 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
+import { getDatabase, getLegacyPushStorePath, type SqliteDatabase } from "../lib/sqliteDb";
 
 /**
- * Push subscriptions and server keys kept in a small JSON file.
+ * Durable push subscriptions, server keys and alert delivery records.
  *
- * The app has no accounts. A subscription is stored against an id made from
- * its push endpoint or device token, plus the schools that reader follows.
- * Nothing else about the reader is kept.
+ * Data lives in the SQLite store so subscriptions survive a restart. The old
+ * JSON file is imported once when the database is first opened, so existing
+ * devices keep their alerts.
  */
 
 export type PushPlatform = "web" | "android" | "ios";
@@ -41,88 +41,177 @@ export interface AlertDeliveryRecord {
   updatedAt: string;
 }
 
-interface PushStoreData {
+interface LegacyPushStoreData {
   vapid?: { publicKey: string; privateKey: string };
-  subscriptions: Record<string, PushSubscriptionRecord>;
-  /** Games whose alert is fully handled. Kept for old stores and quick checks. */
-  sent: Record<string, string>;
-  /** Per-device results, so a failed send is retried for that device only. */
-  deliveries: Record<string, AlertDeliveryRecord>;
+  subscriptions?: Record<string, PushSubscriptionRecord>;
+  sent?: Record<string, string>;
+  deliveries?: Record<string, AlertDeliveryRecord>;
 }
 
-const STORE_PATH =
-  process.env.PUSH_STORE_PATH?.trim() || path.join(process.cwd(), "data", "push-store.json");
 const MAX_SUBSCRIPTIONS = 50_000;
 const MAX_SCHOOLS = 60;
 const SENT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
-let store: PushStoreData | null = null;
+let schemaReady = false;
 
-function pruneSent(data: PushStoreData): void {
-  const cutoff = Date.now() - SENT_RETENTION_MS;
-  for (const [gameId, at] of Object.entries(data.sent)) {
-    const time = Date.parse(at);
-    if (!Number.isFinite(time) || time < cutoff) delete data.sent[gameId];
+function openStore(): SqliteDatabase | null {
+  const db = getDatabase();
+  if (!db) return null;
+  if (!schemaReady) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS store_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS push_vapid (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        public_key TEXT NOT NULL,
+        private_key TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id TEXT PRIMARY KEY,
+        record TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS alert_sent (
+        game_id TEXT PRIMARY KEY,
+        sent_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS alert_deliveries (
+        game_id TEXT NOT NULL,
+        subscription_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL,
+        last_attempt_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, subscription_id)
+      );
+    `);
+    schemaReady = true;
+    migrateLegacyJson(db);
   }
-  for (const [gameId, delivery] of Object.entries(data.deliveries)) {
-    const time = Date.parse(delivery.updatedAt);
-    if (!Number.isFinite(time) || time < cutoff) delete data.deliveries[gameId];
-  }
+  return db;
 }
 
-function load(): PushStoreData {
-  if (store) return store;
-  try {
-    const raw = JSON.parse(fs.readFileSync(STORE_PATH, "utf8")) as Partial<PushStoreData>;
-    store = {
-      vapid: raw.vapid,
-      subscriptions: raw.subscriptions && typeof raw.subscriptions === "object" ? raw.subscriptions : {},
-      sent: raw.sent && typeof raw.sent === "object" ? raw.sent : {},
-      deliveries:
-        raw.deliveries && typeof raw.deliveries === "object" ? raw.deliveries : {},
-    };
-  } catch {
-    store = { subscriptions: {}, sent: {}, deliveries: {} };
-  }
-  pruneSent(store);
-  return store;
-}
+function migrateLegacyJson(db: SqliteDatabase): void {
+  const done = db.prepare("SELECT value FROM store_meta WHERE key = 'legacy_migrated'").get();
+  if (done) return;
 
-function save(): void {
-  if (!store) return;
   try {
-    fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
-    const temp = `${STORE_PATH}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(store, null, 2));
-    fs.renameSync(temp, STORE_PATH);
+    const legacyPath = getLegacyPushStorePath();
+    if (fs.existsSync(legacyPath)) {
+      const raw = JSON.parse(fs.readFileSync(legacyPath, "utf8")) as LegacyPushStoreData;
+      const insertSub = db.prepare(
+        "INSERT OR IGNORE INTO push_subscriptions (id, record, created_at, updated_at) VALUES (?, ?, ?, ?)",
+      );
+      for (const [id, record] of Object.entries(raw.subscriptions ?? {})) {
+        if (!record || typeof record !== "object") continue;
+        insertSub.run(id, JSON.stringify(record), record.createdAt || new Date().toISOString(), record.updatedAt || new Date().toISOString());
+      }
+      if (raw.vapid?.publicKey && raw.vapid?.privateKey) {
+        db.prepare(
+          "INSERT OR REPLACE INTO push_vapid (id, public_key, private_key) VALUES (1, ?, ?)",
+        ).run(raw.vapid.publicKey, raw.vapid.privateKey);
+      }
+      const insertSent = db.prepare(
+        "INSERT OR IGNORE INTO alert_sent (game_id, sent_at) VALUES (?, ?)",
+      );
+      for (const [gameId, at] of Object.entries(raw.sent ?? {})) {
+        if (typeof at === "string") insertSent.run(gameId, at);
+      }
+      const insertDelivery = db.prepare(
+        `INSERT OR REPLACE INTO alert_deliveries
+         (game_id, subscription_id, status, attempts, last_attempt_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+      for (const [gameId, delivery] of Object.entries(raw.deliveries ?? {})) {
+        for (const [subscriptionId, target] of Object.entries(delivery?.targets ?? {})) {
+          insertDelivery.run(
+            gameId,
+            subscriptionId,
+            target.status,
+            target.attempts ?? 0,
+            target.lastAttemptAt || delivery.updatedAt || new Date().toISOString(),
+            delivery.updatedAt || new Date().toISOString(),
+          );
+        }
+      }
+    }
   } catch (error) {
-    console.error("Could not save the push store:", error instanceof Error ? error.message : error);
+    console.error(
+      "Could not import the legacy push store:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+
+  db.prepare("INSERT OR REPLACE INTO store_meta (key, value) VALUES ('legacy_migrated', ?)").run(
+    new Date().toISOString(),
+  );
+}
+
+function pruneSent(db: SqliteDatabase, now = Date.now()): void {
+  const cutoff = new Date(now - SENT_RETENTION_MS).toISOString();
+  try {
+    db.prepare("DELETE FROM alert_sent WHERE sent_at < ?").run(cutoff);
+    db.prepare("DELETE FROM alert_deliveries WHERE updated_at < ?").run(cutoff);
+  } catch {
+    // A failed prune must not block a live alert.
   }
 }
 
 export function getStoredVapidKeys(): { publicKey: string; privateKey: string } | null {
-  const keys = load().vapid;
-  return keys?.publicKey && keys?.privateKey ? keys : null;
+  const db = openStore();
+  if (!db) return null;
+  const row = db.prepare("SELECT public_key, private_key FROM push_vapid WHERE id = 1").get();
+  const publicKey = typeof row?.public_key === "string" ? row.public_key : "";
+  const privateKey = typeof row?.private_key === "string" ? row.private_key : "";
+  return publicKey && privateKey ? { publicKey, privateKey } : null;
 }
 
 export function setStoredVapidKeys(keys: { publicKey: string; privateKey: string }): void {
-  load().vapid = keys;
-  save();
+  const db = openStore();
+  if (!db) return;
+  db.prepare(
+    "INSERT INTO push_vapid (id, public_key, private_key) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET public_key = excluded.public_key, private_key = excluded.private_key",
+  ).run(keys.publicKey, keys.privateKey);
 }
 
 function subscriptionId(platform: PushPlatform, key: string): string {
   return crypto.createHash("sha256").update(`${platform}:${key}`).digest("hex").slice(0, 32);
 }
 
+function parseSubscription(raw: unknown): PushSubscriptionRecord | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw) as PushSubscriptionRecord;
+    return parsed && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getSubscription(
   platform: PushPlatform,
   key: string,
 ): PushSubscriptionRecord | null {
-  return load().subscriptions[subscriptionId(platform, key)] ?? null;
+  const db = openStore();
+  if (!db) return null;
+  const row = db
+    .prepare("SELECT record FROM push_subscriptions WHERE id = ?")
+    .get(subscriptionId(platform, key));
+  return parseSubscription(row?.record);
 }
 
 export function listSubscriptions(): PushSubscriptionRecord[] {
-  return Object.values(load().subscriptions);
+  const db = openStore();
+  if (!db) return [];
+  const rows = db
+    .prepare("SELECT record FROM push_subscriptions ORDER BY created_at ASC")
+    .all();
+  return rows
+    .map((row) => parseSubscription(row.record))
+    .filter((record): record is PushSubscriptionRecord => record !== null);
 }
 
 export function upsertSubscription(input: {
@@ -131,12 +220,16 @@ export function upsertSubscription(input: {
   token?: string;
   schools: string[];
 }): PushSubscriptionRecord | null {
-  const data = load();
+  const db = openStore();
+  if (!db) return null;
   const key = input.platform === "web" ? input.web?.endpoint : input.token;
   if (!key) return null;
   const id = subscriptionId(input.platform, key);
-  const existing = data.subscriptions[id];
-  if (!existing && Object.keys(data.subscriptions).length >= MAX_SUBSCRIPTIONS) return null;
+  const existing = getSubscription(input.platform, key);
+  if (!existing) {
+    const countRow = db.prepare("SELECT COUNT(*) AS count FROM push_subscriptions").get();
+    if (Number(countRow?.count ?? 0) >= MAX_SUBSCRIPTIONS) return null;
+  }
 
   const schools = Array.from(
     new Set(
@@ -157,17 +250,19 @@ export function upsertSubscription(input: {
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  data.subscriptions[id] = record;
-  save();
+  db.prepare(
+    `INSERT INTO push_subscriptions (id, record, created_at, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at`,
+  ).run(id, JSON.stringify(record), record.createdAt, now);
   return record;
 }
 
 export function removeSubscriptionById(id: string): boolean {
-  const data = load();
-  if (!data.subscriptions[id]) return false;
-  delete data.subscriptions[id];
-  save();
-  return true;
+  const db = openStore();
+  if (!db) return false;
+  const result = db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id);
+  return Number(result.changes) > 0;
 }
 
 export function removeSubscription(platform: PushPlatform, key: string): boolean {
@@ -175,27 +270,51 @@ export function removeSubscription(platform: PushPlatform, key: string): boolean
 }
 
 export function wasGameAlertSent(gameId: string): boolean {
-  const data = load();
-  if (data.sent[gameId]) return true;
-  const delivery = data.deliveries[gameId];
-  if (!delivery) return false;
+  const db = openStore();
+  if (!db) return false;
+  const sent = db.prepare("SELECT 1 AS found FROM alert_sent WHERE game_id = ?").get(gameId);
+  if (sent) return true;
+  const rows = db
+    .prepare("SELECT status FROM alert_deliveries WHERE game_id = ?")
+    .all(gameId);
+  if (rows.length === 0) return false;
   // A game is complete only when every target got the alert or its token is
   // gone. Failed and skipped targets stay open for a per-device retry.
-  return Object.values(delivery.targets).every(
-    (target) => target.status === "sent" || target.status === "gone",
-  );
+  return rows.every((row) => row.status === "sent" || row.status === "gone");
 }
 
 export function markGameAlertSent(gameId: string): void {
-  const data = load();
-  pruneSent(data);
-  data.sent[gameId] = new Date().toISOString();
-  save();
+  const db = openStore();
+  if (!db) return;
+  pruneSent(db);
+  db.prepare(
+    "INSERT INTO alert_sent (game_id, sent_at) VALUES (?, ?) ON CONFLICT(game_id) DO UPDATE SET sent_at = excluded.sent_at",
+  ).run(gameId, new Date().toISOString());
 }
 
 /** Per-device state for one game's alert, or null when none was recorded. */
 export function getAlertDelivery(gameId: string): AlertDeliveryRecord | null {
-  return load().deliveries[gameId] ?? null;
+  const db = openStore();
+  if (!db) return null;
+  const rows = db
+    .prepare(
+      "SELECT subscription_id, status, attempts, last_attempt_at, updated_at FROM alert_deliveries WHERE game_id = ?",
+    )
+    .all(gameId);
+  if (rows.length === 0) return null;
+  const targets: Record<string, AlertDeliveryTarget> = {};
+  let updatedAt = "";
+  for (const row of rows) {
+    const id = String(row.subscription_id);
+    const rowUpdated = String(row.updated_at || "");
+    targets[id] = {
+      status: String(row.status) as AlertDeliveryStatus,
+      attempts: Number(row.attempts ?? 0),
+      lastAttemptAt: String(row.last_attempt_at || ""),
+    };
+    if (rowUpdated > updatedAt) updatedAt = rowUpdated;
+  }
+  return { targets, updatedAt: updatedAt || new Date().toISOString() };
 }
 
 /** Save one device's send result and return the status for that device. */
@@ -204,23 +323,41 @@ export function recordAlertDelivery(
   subscriptionId: string,
   status: AlertDeliveryStatus,
 ): AlertDeliveryRecord {
-  const data = load();
+  const db = openStore();
+  if (!db) {
+    return {
+      targets: { [subscriptionId]: { status, attempts: 1, lastAttemptAt: new Date().toISOString() } },
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  const previous = db
+    .prepare(
+      "SELECT attempts FROM alert_deliveries WHERE game_id = ? AND subscription_id = ?",
+    )
+    .get(gameId, subscriptionId);
   const now = new Date().toISOString();
-  const delivery = data.deliveries[gameId] ?? { targets: {}, updatedAt: now };
-  const previous = delivery.targets[subscriptionId];
-  delivery.targets[subscriptionId] = {
-    status,
-    attempts: (previous?.attempts ?? 0) + 1,
-    lastAttemptAt: now,
-  };
-  delivery.updatedAt = now;
-  data.deliveries[gameId] = delivery;
-  save();
-  return delivery;
+  const attempts = Number(previous?.attempts ?? 0) + 1;
+  db.prepare(
+    `INSERT INTO alert_deliveries
+     (game_id, subscription_id, status, attempts, last_attempt_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(game_id, subscription_id) DO UPDATE SET
+       status = excluded.status,
+       attempts = excluded.attempts,
+       last_attempt_at = excluded.last_attempt_at,
+       updated_at = excluded.updated_at`,
+  ).run(gameId, subscriptionId, status, attempts, now, now);
+  return getAlertDelivery(gameId) ?? { targets: {}, updatedAt: now };
 }
 
 /** True when this device already got the alert or its token is gone. */
 export function wasAlertDeliveredTo(gameId: string, subscriptionId: string): boolean {
-  const status = load().deliveries[gameId]?.targets[subscriptionId]?.status;
-  return status === "sent" || status === "gone";
+  const db = openStore();
+  if (!db) return false;
+  const row = db
+    .prepare(
+      "SELECT status FROM alert_deliveries WHERE game_id = ? AND subscription_id = ?",
+    )
+    .get(gameId, subscriptionId);
+  return row?.status === "sent" || row?.status === "gone";
 }

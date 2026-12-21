@@ -111,6 +111,9 @@ async function main() {
   await check("GET", `/api/schools/${SCHOOL}/players?sportId=${SPORT}`);
   await check("GET", "/api/sheets/standings");
   await check("GET", `/api/sheets/standings/${SPORT}`);
+  await check("GET", "/api/scenarios/football");
+  await check("GET", "/api/scenarios/mbball");
+  await check("GET", "/api/scenarios/wbball");
   await check("GET", `/api/espn/game-stats?sportId=${SPORT}`);
 
   // Feed routes that answer with XML on purpose.

@@ -45,6 +45,35 @@ export function liveGameDetail(game: Game, periodText: string): string {
     .join(" · ");
 }
 
+/** Short label for a game that is not in progress or final. */
+export function gameStatusLabel(status: string | undefined, detail?: string | null): string {
+  const base =
+    status === "postponed"
+      ? "Postponed"
+      : status === "cancelled"
+        ? "Canceled"
+        : status === "delayed"
+          ? "Delayed"
+          : status === "suspended"
+            ? "Suspended"
+            : status === "final"
+              ? "Final"
+              : status === "live"
+                ? "Live"
+                : "Scheduled";
+  return detail ? `${base} · ${detail}` : base;
+}
+
+/** True for a status that replaces normal play with a schedule change. */
+export function isAbnormalStatus(status: string | undefined): boolean {
+  return (
+    status === "postponed" ||
+    status === "cancelled" ||
+    status === "delayed" ||
+    status === "suspended"
+  );
+}
+
 /** Short label for a scheduled game: "Today · 7:00 PM", "Dec 30 · 7:00 PM". */
 export function scheduledGameLabel(game: Game, now = new Date()): string {
   const start = new Date(game.startTime || game.scheduledTime || "");

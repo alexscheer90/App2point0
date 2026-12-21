@@ -2,8 +2,24 @@ import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
 import * as cheerio from 'cheerio';
 import { Game, NewsItem, StandingsEntry, Player, TeamStat } from '@shared/schema';
+import { dedupeGames } from '@shared/gameMatching';
 import { JSDOM } from 'jsdom';
 import RssParser from 'rss-parser';
+import { calendarStatusFromText } from '../lib/gameStatus';
+import { isAllowedImportUrl } from '../lib/urlAllowlist';
+
+/** Stop an import redirect before it can leave the allowed hosts. */
+function guardImportRedirect(options: { href?: string; protocol?: string; hostname?: string; host?: string; path?: string; pathname?: string }): void {
+  const target =
+    typeof options?.href === 'string'
+      ? options.href
+      : `${options?.protocol ?? 'https:'}//${options?.hostname ?? options?.host ?? ''}${options?.path ?? options?.pathname ?? ''}`;
+  if (!isAllowedImportUrl(target)) {
+    throw new Error('Import redirect left the allowlist.');
+  }
+}
+
+const IMPORT_REDIRECT_CHECK = { beforeRedirect: guardImportRedirect };
 
 /**
  * A broadcast link that the MAC calendar writes in the game description, for
@@ -37,7 +53,8 @@ export class DataImporter {
           'User-Agent': 'Mobile-MACtion-App/1.0',
           'Accept': 'application/xml, text/xml, */*'
         },
-        timeout: 20000
+        timeout: 20000,
+        ...IMPORT_REDIRECT_CHECK,
       });
       
       const xmlData = response.data;
@@ -121,7 +138,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
         },
-        timeout: 20000
+        timeout: 20000,
+        ...IMPORT_REDIRECT_CHECK,
       });
       
       const $ = cheerio.load(response.data);
@@ -390,7 +408,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
         },
-        timeout: 20000
+        timeout: 20000,
+        ...IMPORT_REDIRECT_CHECK,
       });
       
       const $ = cheerio.load(response.data);
@@ -555,7 +574,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
         },
-        timeout: 20000
+        timeout: 20000,
+        ...IMPORT_REDIRECT_CHECK,
       });
       
       const $ = cheerio.load(response.data);
@@ -591,16 +611,16 @@ export class DataImporter {
           const isHome = location.toLowerCase().includes('home') || 
                          !location.toLowerCase().includes('away');
           
-          // Determine game status and score
-          let status: 'scheduled' | 'live' | 'final' = 'scheduled';
-          let homeScore = 0;
-          let awayScore = 0;
+          // Determine game status and score only from a real result line.
+          let status: 'scheduled' | 'final' = 'scheduled';
+          let homeScore: number | undefined;
+          let awayScore: number | undefined;
           
           if (result) {
-            status = 'final';
             // Try to parse score from result (W 72-65 or L 65-72 format)
             const scoreMatch = result.match(/([WL])\s*(\d+)[- ](\d+)/);
             if (scoreMatch) {
+              status = 'final';
               const isWin = scoreMatch[1] === 'W';
               const score1 = parseInt(scoreMatch[2]);
               const score2 = parseInt(scoreMatch[3]);
@@ -630,7 +650,8 @@ export class DataImporter {
             homeTeamScore: homeScore,
             awayTeamScore: awayScore,
             status: status,
-            period: status === 'final' ? 4 : undefined, // For final games, assume 4 periods (for basketball/football)
+            dataSource: 'mac',
+            lastUpdated: new Date().toISOString(),
             clock: '',
             venue: location,
             location: location,
@@ -679,7 +700,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
         },
-        timeout: 20000
+        timeout: 20000,
+        ...IMPORT_REDIRECT_CHECK,
       });
       
       const parser = new (RssParser as any)({
@@ -874,57 +896,18 @@ export class DataImporter {
             Array.isArray(rawLiveStats) ? rawLiveStats[0] ?? '' : rawLiveStats ?? '',
           );
           
-          // Determine game status based on date
-          const now = new Date();
-          // This feed carries no scores and no live state, so the only honest thing we can
-          // report is whether the scheduled start has passed. Never report "live".
-          const status: 'scheduled' | 'final' = gameDate < now ? 'final' : 'scheduled';
-
-          // Try to extract scores from the description for final games.
-          // Leave them unset rather than inventing 0-0 for every game.
+          // This feed carries no scores and no live state. Only explicit words
+          // in the title or description change the status; a passed start time
+          // never makes a game final. Real scores come from score feeds.
           const description = item.description || '';
           // The feed writes the game text in <description>, which the parser puts
           // in `content`. Some games list a watch and a listen link there.
           const gameText = String(item.content || item.contentSnippet || item.description || '');
           const audioUrl = descriptionLink(gameText, 'Streaming Audio');
           const videoUrl = descriptionLink(gameText, 'Streaming Video');
-          let homeTeamScore: number | undefined;
-          let awayTeamScore: number | undefined;
-          let boxScoreUrl = '';
-          
-          // For final games, try to extract scores and box score link
-          if (status === 'final' && description) {
-            // Extract scores - look for the format "Home Team X, Away Team Y" or similar
-            // Require a real separator: without it, the URL's numeric id ("?id=136700")
-            // was being read as a two-part score.
-            const scoreRegex = /\b(\d{1,3})\s*[-–]\s*(\d{1,3})\b/;
-            const scoreMatch = description.match(scoreRegex);
-            
-            if (scoreMatch && scoreMatch.length >= 3) {
-              // Extract the two numbers found
-              // The order depends on how the teams are listed in the description
-              const firstScore = parseInt(scoreMatch[1], 10);
-              const secondScore = parseInt(scoreMatch[2], 10);
-              
-              // Determine which score belongs to which team
-              if (description.indexOf(homeTeamName) < description.indexOf(awayTeamName)) {
-                homeTeamScore = firstScore;
-                awayTeamScore = secondScore;
-              } else {
-                homeTeamScore = secondScore;
-                awayTeamScore = firstScore;
-              }
-              
-
-            }
-            
-            // Check if there's a Box Score link in the description
-            if (description.toLowerCase().includes('box score')) {
-              // Generate a default box score URL to the MAC site
-              const dateStr = gameDate.toISOString().split('T')[0].replace(/-/g, '');
-              boxScoreUrl = `https://getsomemaction.com/boxscore.aspx?path=${this.normalizeSportId(sportId)}&game=${dateStr}_${homeTeamId}_${awayTeamId}`;
-            }
-          }
+          const calendarStatus = calendarStatusFromText(`${title} ${description} ${gameText}`);
+          const status = calendarStatus.status;
+          const statusDetail = calendarStatus.statusDetail;
           
           // Create the game object with all collected information
           // Stable id: the feed's own game id, or a deterministic fallback. A Date.now()
@@ -938,9 +921,11 @@ export class DataImporter {
             // Add team names for teams that might not be in our database
             homeTeamName: homeTeamName,
             awayTeamName: awayTeamName,
-            homeTeamScore: homeTeamScore,
-            awayTeamScore: awayTeamScore,
             status,
+            ...(statusDetail ? { statusDetail } : {}),
+            dataSource: 'mac',
+            lastUpdated: new Date().toISOString(),
+            stale: false,
             clock: '',
             venue: item.evLocation || '',
             location: item.evLocation || '',
@@ -952,7 +937,6 @@ export class DataImporter {
               ...(liveStatsUrl ? { s_livestats: liveStatsUrl } : {}),
               ...(audioUrl ? { s_audio: audioUrl } : {}),
               ...(videoUrl ? { s_video: videoUrl } : {}),
-              ...(boxScoreUrl ? { s_boxscore: boxScoreUrl } : {}),
             },
             isRivalry: false // Would need additional logic to determine this
           });
@@ -963,12 +947,15 @@ export class DataImporter {
         }
       }
       
-      console.log(`Successfully imported ${games.length} games from MAC calendar`);
-      return games;
+      const deduped = dedupeGames(
+        games.filter((game): game is Partial<Game> & { id: string } => Boolean(game.id)),
+      );
+      console.log(`Successfully imported ${deduped.length} games from MAC calendar`);
+      return deduped;
       
     } catch (error) {
       console.error('Error importing MAC calendar:', error);
-      return [];
+      throw error;
     }
   }
   
@@ -980,7 +967,7 @@ export class DataImporter {
    */
   private getSchoolIdFromName(schoolName: string): string {
     // Normalize the school name
-    const normalizedName = schoolName.toLowerCase().trim();
+    const normalizedName = schoolName.toLowerCase().trim().replace(/[.'\u2019]/g, '').replace(/\s+/g, ' ');
     
     // Map of common MAC school names to our internal IDs
     const schoolNameMap: Record<string, string> = {
@@ -1063,8 +1050,30 @@ export class DataImporter {
       return 'ohio';
     }
     
-    // Exact name or alias first.
-    const directMatch = schoolNameMap[normalizedName];
+    // Exact name or alias first. Several feeds write a shortened school name,
+    // so check a punctuation-free spelling and a small alias list too.
+    const compactName = normalizedName.replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
+    const aliasNameMap: Record<string, string> = {
+      'miami oh': 'miamioh',
+      'miami ohio': 'miamioh',
+      'miami university': 'miamioh',
+      'miami university ohio': 'miamioh',
+      'umass amherst': 'massachusetts',
+      'massachusetts amherst': 'massachusetts',
+      'ball st': 'ballstate',
+      'kent st': 'kentstate',
+      'sacramento st': 'sacramentostate',
+      'appalachian st': 'appstate',
+      'youngstown st': 'youngstownstate',
+      'iu indy': 'iuindy',
+      'iu indianapolis': 'iuindy',
+      'indiana university indianapolis': 'iuindy',
+      'siu edwardsville': 'siuedwardsville',
+      'southern illinois edwardsville': 'siuedwardsville',
+      'illinois chicago': 'uic',
+      'app state': 'appstate',
+    };
+    const directMatch = schoolNameMap[normalizedName] ?? schoolNameMap[compactName] ?? aliasNameMap[compactName];
     if (directMatch) {
       return directMatch;
     }

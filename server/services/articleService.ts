@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { isAllowedNewsUrl } from "../lib/urlAllowlist";
 
 /**
  * Full text of one news story, read from the site that published it.
@@ -261,19 +262,50 @@ function readPublishedAt($: cheerio.CheerioAPI): string | undefined {
   return undefined;
 }
 
-async function loadArticle(url: string): Promise<FullArticle | null> {
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": USER_AGENT,
-      Accept: "text/html,application/xhtml+xml",
-    },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    throw new Error(`${response.status} for ${url}`);
-  }
+const MAX_ARTICLE_REDIRECTS = 3;
 
-  const html = await response.text();
+/** Fetch HTML, checking every redirect hop against the same news allowlist. */
+async function fetchAllowedHtml(startUrl: string): Promise<{ html: string; finalUrl: string }> {
+  let current = startUrl;
+  for (let hop = 0; hop <= MAX_ARTICLE_REDIRECTS; hop += 1) {
+    if (!isAllowedNewsUrl(current)) {
+      throw new Error("Article URL left the allowlist");
+    }
+    const response = await fetch(current, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "text/html,application/xhtml+xml",
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location || hop === MAX_ARTICLE_REDIRECTS) {
+        throw new Error("Too many article redirects");
+      }
+      let next: string;
+      try {
+        next = new URL(location, current).toString();
+      } catch {
+        throw new Error("Article redirect is not a valid URL");
+      }
+      if (!isAllowedNewsUrl(next)) {
+        throw new Error("Article redirect left the allowlist");
+      }
+      current = next;
+      continue;
+    }
+    if (!response.ok) {
+      throw new Error(`${response.status} for ${current}`);
+    }
+    return { html: await response.text(), finalUrl: current };
+  }
+  throw new Error("Too many article redirects");
+}
+
+async function loadArticle(url: string): Promise<FullArticle | null> {
+  const { html, finalUrl } = await fetchAllowedHtml(url);
   const $ = cheerio.load(html);
 
   for (const selector of BODY_SELECTORS) {
@@ -281,13 +313,13 @@ async function loadArticle(url: string): Promise<FullArticle | null> {
     if (nodes.length === 0) continue;
 
     const bodyHtml = nodes.map((node: any) => $(node).html() ?? "").join("\n");
-    const blocks = htmlToBlocks(bodyHtml, url);
+    const blocks = htmlToBlocks(bodyHtml, finalUrl);
     if (textLength(blocks) < MIN_TEXT_LENGTH) continue;
 
     return {
       url,
       title: readTitle($) || "News",
-      siteHost: new URL(url).host.replace(/^www\./, ""),
+      siteHost: new URL(finalUrl).host.replace(/^www\./, ""),
       publishedAt: readPublishedAt($),
       blocks,
     };
@@ -305,7 +337,7 @@ export async function fetchArticle(url: string): Promise<FullArticle | null> {
     return null;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  if (!ALLOWED_HOSTS.has(normalizeHost(parsed.hostname))) return null;
+  if (!isAllowedNewsUrl(parsed.toString())) return null;
 
   const key = parsed.toString();
   const cached = cache.get(key);

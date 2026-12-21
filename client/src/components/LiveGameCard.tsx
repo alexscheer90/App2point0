@@ -14,7 +14,13 @@ import { useAudioPlayer } from "../context/AudioPlayerContext";
 import { apiUrl } from "../lib/apiBase";
 import { formatGamePeriod } from "../utils/gamePeriod";
 import { getSportDisplayName, resolveGameTeam } from "./ScoreListRow";
-import { closeGameLabel, liveGameDetail, scheduledGameLabel } from "../lib/liveMoments";
+import {
+  closeGameLabel,
+  gameStatusLabel,
+  isAbnormalStatus,
+  liveGameDetail,
+  scheduledGameLabel,
+} from "../lib/liveMoments";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
 interface LiveGameCardProps {
@@ -62,6 +68,7 @@ export default function LiveGameCard({
   const sport = sportLabel(game);
   const isLive = game.status === "live";
   const isFinal = game.status === "final";
+  const abnormal = isAbnormalStatus(game.status);
   const hasScores = isLive || isFinal;
   const awayScore = game.awayTeamScore ?? game.awayScore;
   const homeScore = game.homeTeamScore ?? game.homeScore;
@@ -132,6 +139,19 @@ export default function LiveGameCard({
               Live
             </span>
           )}
+          {abnormal && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+              {gameStatusLabel(game.status)}
+            </span>
+          )}
+          {game.stale && (
+            <span
+              className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800"
+              title="The live feed did not answer. This is the last verified data."
+            >
+              Stale data
+            </span>
+          )}
           {closeLabel && (
             <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">
               {closeLabel}
@@ -144,9 +164,29 @@ export default function LiveGameCard({
           )}
         </div>
         <span className="text-xs font-medium text-gray-500">
-          {isLive ? liveDetail : isFinal ? "Final" : scheduledGameLabel(game)}
+          {isLive
+            ? liveDetail
+            : isFinal && game.periodDetail
+              ? `Final ${game.periodDetail}`
+              : isFinal
+                ? "Final"
+                : abnormal
+                  ? ""
+                  : scheduledGameLabel(game)}
         </span>
       </div>
+
+      {abnormal && game.statusDetail && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {game.statusDetail}
+        </p>
+      )}
+
+      {game.stale && isLive && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          The live feed did not answer. This is the last verified score. It may be out of date.
+        </p>
+      )}
 
       <div className="space-y-2">
         {(
@@ -174,6 +214,7 @@ export default function LiveGameCard({
       {isFinal && finalWhen && (
         <p className="mt-2 text-xs text-gray-500">{finalWhen}</p>
       )}
+
 
       {isLive && game.situation && (
         <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">

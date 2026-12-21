@@ -9,6 +9,7 @@ import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { formatGamePeriod } from "../utils/gamePeriod";
 import { getPossessionSide } from "../utils/footballPossession";
 import PossessionFootball from "./PossessionFootball";
+import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 
 const SPORT_NAMES: Record<string, string> = {
   baseball: "Baseball",
@@ -159,7 +160,12 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
 
   const isLive = game.status === "live";
   const isFinal = game.status === "final";
+  const abnormal = isAbnormalStatus(game.status);
   const showScores = isLive || isFinal;
+  // A scheduled start time that has passed is not a result. Say so plainly
+  // when the provider has not reported a verified status or score.
+  const startPassedUnverified =
+    game.status === "scheduled" && hasStart && start.getTime() < Date.now() - 30 * 60 * 1000;
 
   const awayScore = game.awayTeamScore ?? game.awayScore;
   const homeScore = game.homeTeamScore ?? game.homeScore;
@@ -180,8 +186,17 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
       .filter(Boolean)
       .join(META_SEPARATOR) || "In progress";
 
-  const statusLabel = isLive ? `Live ${liveDetail}` : isFinal ? finalLabel : timeLabel;
-  const metaLabel = [isLive ? "Live" : dateLabel, isLive ? "" : statusLabel].filter(Boolean).join(META_SEPARATOR);
+  const nonLiveStatus = abnormal
+    ? gameStatusLabel(game.status, game.statusDetail)
+    : startPassedUnverified
+      ? "Start time passed · status not confirmed"
+      : isFinal
+        ? finalLabel
+        : timeLabel;
+  const statusLabel = isLive ? `Live ${liveDetail}` : nonLiveStatus;
+  const metaLabel = isLive
+    ? ["Live", dateLabel].filter(Boolean).join(META_SEPARATOR)
+    : [dateLabel, nonLiveStatus].filter(Boolean).join(META_SEPARATOR);
 
   const scoreClass = (score: number | undefined, isWinner: boolean, isLoser: boolean) => {
     if (score === undefined) return "font-medium text-gray-400";
@@ -195,8 +210,8 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
     ? `, ${away.name} ${awayScore ?? "score unavailable"}, ${home.name} ${homeScore ?? "score unavailable"}`
     : "";
   const ariaLabel = `${sportName}: ${away.name} at ${home.name}${scoreSummary}. ${statusLabel}${
-    possessionTeam ? `, ${possessionTeam} has possession` : ""
-  }. Game details`;
+    game.stale ? ", stale data" : ""
+  }${possessionTeam ? `, ${possessionTeam} has possession` : ""}. Game details`;
 
   return (
     <Link
@@ -214,7 +229,17 @@ export default function ScoreListRow({ game }: ScoreListRowProps) {
         ) : (
           <span className="truncate font-medium">{metaLabel}</span>
         )}
-        <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true" />
+        <span className="flex shrink-0 items-center gap-2">
+          {game.stale && (
+            <span
+              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800"
+              title="The live feed did not answer. This is the last verified data."
+            >
+              Stale
+            </span>
+          )}
+          <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true" />
+        </span>
       </div>
 
       <div className="min-w-0">

@@ -125,10 +125,20 @@ const TodayPage = () => {
   const favoriteSchoolId = useFavoriteSchoolId();
   const { schools: followedSchools } = useFollowing();
   const { data: schools } = useMacSchools();
-  const { data: calendarGames = [], isLoading: calendarLoading, dataUpdatedAt: calendarUpdatedAt } =
-    useMacCalendar();
-  const { games: feedGames, isLoading: scoresLoading, updatedAt: scoresUpdatedAt } =
-    useEspnRecentScores("all", 2);
+  const {
+    data: calendarGames = [],
+    isLoading: calendarLoading,
+    updatedAt: calendarUpdatedAt,
+    stale: calendarStale,
+    unavailable: calendarUnavailable,
+  } = useMacCalendar();
+  const {
+    games: feedGames,
+    isLoading: scoresLoading,
+    updatedAt: scoresUpdatedAt,
+    stale: scoresStale,
+    unavailable: scoresUnavailable,
+  } = useEspnRecentScores("all", 2);
   const { featuredNews, regularNews, isLoading: newsLoading } = useNews("all");
   const { data: highlights } = useHighlights();
 
@@ -163,14 +173,23 @@ const TodayPage = () => {
     return upcoming[0] ?? null;
   }, [calendarGames, favoriteSchoolId, schoolIds]);
 
+  // Show every live game. No limit by sport or count. Favorite-school games
+  // come first, then the earliest start.
   const liveGames = useMemo(
     () =>
       feedGames
         .filter((game) => game.status === "live")
         .slice()
-        .sort((a, b) => gameStart(a) - gameStart(b))
-        .slice(0, 3),
-    [feedGames],
+        .sort((a, b) => {
+          const aFavorite = favoriteSchoolId
+            ? a.homeTeamId === favoriteSchoolId || a.awayTeamId === favoriteSchoolId
+            : false;
+          const bFavorite = favoriteSchoolId
+            ? b.homeTeamId === favoriteSchoolId || b.awayTeamId === favoriteSchoolId
+            : false;
+          return Number(bFavorite) - Number(aFavorite) || gameStart(a) - gameStart(b);
+        }),
+    [feedGames, favoriteSchoolId],
   );
 
   const latestNews = useMemo(() => {
@@ -179,14 +198,13 @@ const TodayPage = () => {
   }, [featuredNews, regularNews]);
 
   const latestVideo = highlights?.[0] ?? null;
-  const latestTimestamp = useMemo(() => {
-    const times = [scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0, calendarUpdatedAt || 0].filter(
-      (time) => Number.isFinite(time) && time > 0,
-    );
-    return times.length > 0 ? Math.max(...times) : null;
-  }, [scoresUpdatedAt, calendarUpdatedAt]);
-
   const isLoading = scoresLoading || calendarLoading;
+  const dataNotice =
+    !isLoading && (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
+      ? scoresUnavailable && calendarUnavailable
+        ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
+        : "Some data feeds did not answer. Showing the last verified scores and schedule."
+      : null;
 
   return (
     <div className="pb-4 page-enter">
@@ -206,16 +224,41 @@ const TodayPage = () => {
               className="h-10 w-10 shrink-0 rounded-full bg-white/95 p-1 object-contain"
             />
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-white/70">
-            <UpdatedAt
-              timestamp={latestTimestamp}
-              label="Scores & schedule updated"
-              className="text-xs text-white/70"
-            />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-white/70">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {scoresUpdatedAt && (
+                <UpdatedAt
+                  timestamp={scoresUpdatedAt}
+                  label="Scores updated"
+                  className="text-xs text-white/70"
+                />
+              )}
+              {calendarUpdatedAt && (
+                <UpdatedAt
+                  timestamp={calendarUpdatedAt}
+                  label="Schedule updated"
+                  className="text-xs text-white/70"
+                />
+              )}
+              {!scoresUpdatedAt && !calendarUpdatedAt && (
+                <span className="text-xs text-white/70">No successful update yet</span>
+              )}
+            </span>
             <span className="text-xs text-white/60">Real data from the MAC and schools</span>
           </div>
         </div>
       </section>
+
+      {dataNotice && (
+        <section className="px-4 pt-3" aria-label="Data notice">
+          <p
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+            role="status"
+          >
+            {dataNotice}
+          </p>
+        </section>
+      )}
 
       {/* Your teams */}
       <section className="px-4 pt-4" aria-labelledby="your-team-heading">
@@ -265,10 +308,19 @@ const TodayPage = () => {
             {isLoading ? (
               <Skeleton className="h-40 w-full rounded-2xl" />
             ) : nextGame ? (
-              <UpcomingMatch game={nextGame} schoolIds={schoolIds} />
+              <>
+                <UpcomingMatch game={nextGame} schoolIds={schoolIds} />
+                {calendarStale && (
+                  <p className="mt-2 text-xs font-medium text-amber-800" role="status">
+                    The schedule feed did not answer. This is the last verified schedule.
+                  </p>
+                )}
+              </>
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">
-                No upcoming games are listed for your teams right now.{" "}
+                {calendarUnavailable
+                  ? "The schedule feed is unavailable right now, so the app cannot confirm your team's next game. "
+                  : "No upcoming games are listed for your teams right now. "}
                 <Link href="/scores" className="font-semibold text-macgreenDark hover:underline">
                   See all scores
                 </Link>
@@ -300,11 +352,21 @@ const TodayPage = () => {
         {isLoading ? (
           <Skeleton className="h-44 w-full rounded-2xl" />
         ) : liveGames.length > 0 ? (
-          <div className="space-y-3">
-            {liveGames.map((game) => (
-              <LiveGameCard key={game.id} game={game} />
-            ))}
-          </div>
+          <>
+            {scoresStale && (
+              <p
+                className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                role="status"
+              >
+                The live score feed did not answer. Showing the last verified scores.
+              </p>
+            )}
+            <div className="space-y-3">
+              {liveGames.map((game) => (
+                <LiveGameCard key={game.id} game={game} />
+              ))}
+            </div>
+          </>
         ) : (
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex items-start gap-3">
@@ -312,10 +374,24 @@ const TodayPage = () => {
                 <Radio className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <p className="font-semibold text-macnavy">No MAC games are live right now.</p>
-                <p className="mt-1 text-sm text-gray-600">
-                  Open MACtion Live for today's schedule, radio options and close-game updates.
-                </p>
+                {scoresUnavailable ? (
+                  <>
+                    <p className="font-semibold text-macnavy">
+                      Live scores are unavailable right now.
+                    </p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      This is a data feed problem, not an empty schedule. The app cannot confirm
+                      which games are in progress.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold text-macnavy">No MAC games are live right now.</p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Open MACtion Live for today's schedule, radio options and close-game updates.
+                    </p>
+                  </>
+                )}
                 <Link
                   href="/live"
                   className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-macgreenDark hover:underline"

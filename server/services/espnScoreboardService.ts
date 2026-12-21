@@ -1,4 +1,6 @@
 import axios from "axios";
+import { dedupeGames } from "@shared/gameMatching";
+import { mapEspnGameStatus, mapGameStatus } from "../lib/gameStatus";
 
 /**
  * Public ESPN scoreboard feed.
@@ -148,7 +150,10 @@ export interface ScoreGame {
   awayTeamScore: number | null;
   startTime: string;
   scheduledTime: string;
-  status: "scheduled" | "live" | "final" | "postponed" | "cancelled";
+  status: "scheduled" | "live" | "final" | "postponed" | "cancelled" | "delayed" | "suspended";
+  statusDetail?: string;
+  stale?: boolean;
+  lastUpdated?: string;
   clock?: string;
   period?: number;
   periodDetail?: string;
@@ -162,11 +167,18 @@ export interface ScoreGame {
   links?: Record<string, string>;
 }
 
-function mapStatus(state: string | undefined, completed: boolean | undefined): ScoreGame["status"] {
-  if (completed) return "final";
-  if (state === "in") return "live";
-  if (state === "post") return "final";
-  return "scheduled";
+function mapStatus(
+  statusType: {
+    state?: string | null;
+    completed?: boolean | null;
+    name?: string | null;
+    description?: string | null;
+    detail?: string | null;
+    shortDetail?: string | null;
+  },
+  fallback: ScoreGame["status"] = "scheduled",
+): { status: ScoreGame["status"]; statusDetail?: string } {
+  return mapGameStatus(statusType, fallback);
 }
 
 /**
@@ -209,7 +221,9 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
   if (!homeId && !awayId) return null;
 
   const statusType = competition?.status?.type ?? event?.status?.type ?? {};
-  const status = mapStatus(statusType.state ?? event?.status?.type?.state, statusType.completed);
+  const mappedStatus = mapEspnGameStatus(statusType);
+  const status = mappedStatus.status;
+  const hasPlayed = status === "live" || status === "final";
 
   const startTime = event.date ? new Date(event.date).toISOString() : new Date().toISOString();
 
@@ -255,15 +269,18 @@ function mapEvent(event: any, sportId: string): ScoreGame | null {
     awayTeamSchoolName: away.team?.location || undefined,
     homeTeamLogo: home.team?.logo || home.team?.logos?.[0]?.href || undefined,
     awayTeamLogo: away.team?.logo || away.team?.logos?.[0]?.href || undefined,
-    homeTeamScore: parseScore(home.score),
-    awayTeamScore: parseScore(away.score),
+    homeTeamScore: hasPlayed ? parseScore(home.score) : null,
+    awayTeamScore: hasPlayed ? parseScore(away.score) : null,
     startTime,
     scheduledTime: startTime,
     status,
-    clock: competition?.status?.displayClock || undefined,
-    period: competition?.status?.period || undefined,
+    statusDetail: mappedStatus.statusDetail,
+    stale: false,
+    lastUpdated: new Date().toISOString(),
+    clock: status === "live" ? competition?.status?.displayClock || undefined : undefined,
+    period: hasPlayed ? competition?.status?.period || undefined : undefined,
     periodDetail: inningHalf(statusType, sportId),
-    situation: competition?.situation?.lastPlay?.text || undefined,
+    situation: status === "live" ? competition?.situation?.lastPlay?.text || undefined : undefined,
     possession,
     ...(football ? { homeTimeouts, awayTimeouts } : {}),
     venue: competition?.venue?.fullName || undefined,
@@ -311,23 +328,33 @@ export async function fetchEspnScoreboard(
     dates = [yesterday, today];
   }
 
-  const results = await Promise.all(
-    dates.map((day) =>
-      fetchOneDate(sportPath, day, sportId).catch((error) => {
-        console.error(`ESPN scoreboard failed for ${sportId} on ${formatEspnDate(day)}:`, error?.message);
-        return [] as ScoreGame[];
-      }),
-    ),
+  const settled = await Promise.allSettled(
+    dates.map((day) => fetchOneDate(sportPath, day, sportId)),
   );
+  const results = settled
+    .filter((entry): entry is PromiseFulfilledResult<ScoreGame[]> => entry.status === "fulfilled")
+    .map((entry) => entry.value);
+  if (results.length === 0) {
+    const reason = settled.find((entry): entry is PromiseRejectedResult => entry.status === "rejected")?.reason;
+    throw reason instanceof Error ? reason : new Error(`ESPN scoreboard failed for ${sportId}`);
+  }
+  settled.forEach((entry, index) => {
+    if (entry.status === "rejected") {
+      const message = entry.reason instanceof Error ? entry.reason.message : String(entry.reason);
+      console.error(`ESPN scoreboard failed for ${sportId} on ${formatEspnDate(dates[index])}:`, message);
+    }
+  });
 
-  // Deduplicate by ESPN id.
   const byId = new Map<string, ScoreGame>();
   for (const game of results.flat()) {
-    byId.set(game.id, game);
+    if (MAC_IDS.has(game.homeTeamId) || MAC_IDS.has(game.awayTeamId)) byId.set(game.id, game);
   }
-  return Array.from(byId.values()).filter(
-    (game) => MAC_IDS.has(game.homeTeamId) || MAC_IDS.has(game.awayTeamId),
-  );
+  return dedupeGames(Array.from(byId.values()));
+}
+
+/** One sport from the network, strict: an error throws instead of looking empty. */
+export async function fetchEspnSportScores(sportId: string, date?: string): Promise<ScoreGame[]> {
+  return fetchEspnScoreboard(sportId, date);
 }
 
 const scoresCache = new Map<string, { at: number; games: ScoreGame[] }>();
@@ -352,20 +379,28 @@ export async function fetchEspnScores(
     return cached.games;
   }
 
-  const results = await Promise.all(
-    uniqueSports.map((sport) =>
-      fetchEspnScoreboard(sport, date).catch((error) => {
-        console.error(`ESPN scores failed for ${sport}:`, error?.message);
-        return [] as ScoreGame[];
-      }),
-    ),
+  const settled = await Promise.allSettled(
+    uniqueSports.map((sport) => fetchEspnScoreboard(sport, date)),
   );
+  const successful = settled.filter(
+    (entry): entry is PromiseFulfilledResult<ScoreGame[]> => entry.status === "fulfilled",
+  );
+  if (successful.length === 0 && settled.length > 0) {
+    const reason = settled.find(
+      (entry): entry is PromiseRejectedResult => entry.status === "rejected",
+    )?.reason;
+    throw reason instanceof Error ? reason : new Error("ESPN scores failed");
+  }
+  settled.forEach((entry, index) => {
+    if (entry.status === "rejected") {
+      const message = entry.reason instanceof Error ? entry.reason.message : String(entry.reason);
+      console.error(`ESPN scores failed for ${uniqueSports[index]}:`, message);
+    }
+  });
 
   const byId = new Map<string, ScoreGame>();
-  for (const game of results.flat()) {
-    byId.set(game.id, game);
-  }
-  const games = Array.from(byId.values());
+  for (const game of successful.flatMap((entry) => entry.value)) byId.set(game.id, game);
+  const games = dedupeGames(Array.from(byId.values()));
   scoresCache.set(key, { at: Date.now(), games });
   return games;
 }

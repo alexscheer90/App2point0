@@ -12,6 +12,7 @@ import { macSports } from "../data/macSports";
 import { macRivalries } from "../data/macRivalries";
 import { macSchoolSounds } from "../data/macSchoolSounds";
 import { macLocalEats } from "../data/macLocalEats";
+import type { ScenarioDataResponse } from "@shared/scenarioApi";
 
 // Static reference lists that ship with the app: schools, sports, rivalries,
 // school songs and local places. Live scores, schedules, standings, news and
@@ -79,6 +80,16 @@ export async function getAllStandings(): Promise<Record<string, StandingsEntry[]
     console.error("Error fetching standings:", error);
     return {};
   }
+}
+
+// #MSCnarios data: complete regular-season conference games for one sport.
+export async function getScenarioData(sportId: string): Promise<ScenarioDataResponse> {
+  const response = await apiRequest("GET", `/api/scenarios/${encodeURIComponent(sportId)}`);
+  const result = await response.json();
+  if (!result?.success) {
+    throw new Error(result?.error || "Could not load conference game results");
+  }
+  return result as ScenarioDataResponse;
 }
 
 // Standings for one sport, from the same bulk response

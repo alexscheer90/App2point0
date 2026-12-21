@@ -143,10 +143,17 @@ supplies both, so the app never builds a stat value itself.
 - `POST /api/live/follow` body `{ "gameId": "espn-401927371", "clientId": "mac-client-id-v1-..." }`
 - `POST /api/live/unfollow` body `{ "gameId": "...", "clientId": "..." }`
 - `GET /api/live/score/:gameId` returns:
-- `GET /api/espn/scores` includes `updatedAt`, so lists can show when scores
-  were last checked.
-- `GET /api/status` reports feed health for the MAC calendar, standings,
-  scores, news, highlights and school schedules. Settings shows the same data.
+- `POST /api/live/follow` and `POST /api/live/unfollow` require `clientId`. An unfollow without a client id is rejected, so one reader cannot stop another reader's live polling.
+- `GET /api/espn/scores?sportId=all&date=YYYYMMDD` returns:
+  - `games`: deduplicated games from ESPN and NCAA.
+  - `updatedAt` / `lastSuccessAt`: the latest successful provider fetch, not the time of this request. Both are `null` when no provider call has succeeded yet.
+  - `stale`: true when at least one score feed failed and the app is showing a last verified snapshot.
+  - `unavailable`: true when every score feed for the request failed. An empty `games` list with `unavailable: false` means the feeds answered and there are no games.
+  - `feeds`: one entry per sport and source with `status`, `lastSuccessAt` and an optional `error`. There is no cap on the number of sports.
+- A score is shown only for `live` or `final` games. A passed start time never makes a game final. Postponed, canceled, delayed and suspended statuses come from provider status or explicit calendar text and carry `statusDetail` when available.
+- `GET /api/live/score/:gameId` also includes `stale` and `statusDetail` when relevant. Finished games need no polling slot, and pinned following resumes on the next page load.
+- `GET /api/status` reports feed health for the MAC calendar, standings, scores, news, highlights and school schedules, plus the stored error count and whether the durable SQLite store is available. Settings shows the same data.
+- `POST /api/live/follow` returns 400 when `clientId` is missing. Follow and unfollow are limited to 90 requests per minute per caller; scores to 120, game details to 240 and stats to 60. A broad limit of 300 requests per minute covers all `/api` routes.
 
 ```json
 {

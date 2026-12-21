@@ -1,4 +1,6 @@
 import axios from "axios";
+import { dedupeGames } from "@shared/gameMatching";
+import { mapNcaaGameStatus } from "../lib/gameStatus";
 import { espnSportPath, isMacTeamId, resolveMacTeamId } from "./espnScoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
 
@@ -27,6 +29,7 @@ const NCAA_SPORT_SLUGS: Record<string, string> = {
   wsoccer: "soccer-women",
   soccer: "soccer-women",
   lacrosse: "lacrosse-women",
+  wlax: "lacrosse-women",
   mlacrosse: "lacrosse-men",
 };
 
@@ -59,15 +62,9 @@ function todayKey(): string {
   ).padStart(2, "0")}`;
 }
 
-/** NCAA sends "FINAL", "1st", "2:14" and similar. Keep the useful parts. */
-function mapStatus(gameState: string | undefined): ScoreGame["status"] {
-  const state = (gameState || "").toLowerCase();
-  if (state === "final" || state === "complete" || state === "completed") return "final";
-  if (state === "live" || state === "in_progress" || state === "in-progress") return "live";
-  if (state === "postponed" || state === "canceled" || state === "cancelled") {
-    return state as ScoreGame["status"];
-  }
-  return "scheduled";
+/** NCAA sends "FINAL", "LIVE", "POSTPONED" and similar. Never infer final from a clock. */
+function mapStatus(gameState: string | undefined): { status: ScoreGame["status"]; statusDetail?: string } {
+  return mapNcaaGameStatus(gameState, "scheduled");
 }
 
 function parseScore(value: unknown): number | null {
@@ -112,7 +109,9 @@ function mapGame(entry: any, sportId: string): ScoreGame | null {
     ? new Date(epoch * 1000).toISOString()
     : new Date().toISOString();
 
-  const status = mapStatus(game.gameState);
+  const mappedStatus = mapStatus(game.gameState);
+  const status = mappedStatus.status;
+  const hasPlayed = status === "live" || status === "final";
   const periodText = typeof game.currentPeriod === "string" ? game.currentPeriod : "";
   const period = /^\d+$/.test(periodText) ? Number(periodText) : undefined;
 
@@ -123,13 +122,16 @@ function mapGame(entry: any, sportId: string): ScoreGame | null {
     awayTeamId: awayTeamId || awayName.toLowerCase().replace(/\s+/g, ""),
     homeTeamName: homeName,
     awayTeamName: awayName,
-    homeTeamScore: parseScore(home.score),
-    awayTeamScore: parseScore(away.score),
+    homeTeamScore: hasPlayed ? parseScore(home.score) : null,
+    awayTeamScore: hasPlayed ? parseScore(away.score) : null,
     startTime,
     scheduledTime: startTime,
     status,
+    statusDetail: mappedStatus.statusDetail,
+    stale: false,
+    lastUpdated: new Date().toISOString(),
     clock: status === "live" ? game.contestClock || undefined : undefined,
-    period,
+    period: hasPlayed ? period : undefined,
     periodDetail: status === "live" && periodText && !period ? periodText : undefined,
     situation: undefined,
     venue: undefined,
@@ -177,9 +179,18 @@ async function fetchOneDate(
   return games;
 }
 
+/** One sport from the network, strict: an error throws instead of looking empty. */
+export async function fetchNcaaSportScores(sportId: string, date?: string): Promise<ScoreGame[]> {
+  const slug = ncaaSportSlug(sportId);
+  if (!slug) return [];
+  const dateKey = date && /^\d{8}$/.test(date) ? date : todayKey();
+  return fetchOneDate(slug, sportId, dateKey, true);
+}
+
 /**
  * NCAA scores for one calendar day. `fresh` skips the 60 second cache, which
- * the live poller needs while a game is in progress.
+ * the live poller needs while a game is in progress. A feed failure throws
+ * when every requested sport failed; an empty list then means no games.
  */
 export async function fetchNcaaScores(
   sports: string[],
@@ -189,18 +200,30 @@ export async function fetchNcaaScores(
   const dateKey = date && /^\d{8}$/.test(date) ? date : todayKey();
   const uniqueSports = Array.from(new Set(sports)).filter((sport) => hasNcaaScores(sport));
 
-  const results = await Promise.all(
+  const settled = await Promise.allSettled(
     uniqueSports.map((sport) => {
       const slug = ncaaSportSlug(sport);
-      if (!slug) return [] as ScoreGame[];
-      return fetchOneDate(slug, sport, dateKey, Boolean(options.fresh)).catch((error: any) => {
-        console.error(`NCAA scores failed for ${sport} on ${dateKey}:`, error?.message);
-        return [] as ScoreGame[];
-      });
+      if (!slug) return Promise.resolve([] as ScoreGame[]);
+      return fetchOneDate(slug, sport, dateKey, Boolean(options.fresh));
     }),
   );
+  const successful = settled.filter(
+    (entry): entry is PromiseFulfilledResult<ScoreGame[]> => entry.status === "fulfilled",
+  );
+  if (successful.length === 0 && settled.length > 0) {
+    const reason = settled.find(
+      (entry): entry is PromiseRejectedResult => entry.status === "rejected",
+    )?.reason;
+    throw reason instanceof Error ? reason : new Error("NCAA scores failed");
+  }
+  settled.forEach((entry, index) => {
+    if (entry.status === "rejected") {
+      const message = entry.reason instanceof Error ? entry.reason.message : String(entry.reason);
+      console.error(`NCAA scores failed for ${uniqueSports[index]} on ${dateKey}:`, message);
+    }
+  });
 
   const byId = new Map<string, ScoreGame>();
-  for (const game of results.flat()) byId.set(game.id, game);
-  return Array.from(byId.values());
+  for (const game of successful.flatMap((entry) => entry.value)) byId.set(game.id, game);
+  return dedupeGames(Array.from(byId.values()));
 }

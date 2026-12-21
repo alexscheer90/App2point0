@@ -44,6 +44,7 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 
 const SPORT_LABELS: Record<string, string> = {
   mbball: "Men's Basketball",
@@ -98,17 +99,28 @@ function ScheduleGameRow({ game, schoolId, showSport = true }: { game: Game; sch
     ? game.awayScore ?? game.awayTeamScore
     : game.homeScore ?? game.homeTeamScore;
 
-  // The MAC calendar feed carries no scores, so never invent a 0-0.
-  const hasScore = teamScore !== undefined && opponentScore !== undefined;
+  // Only a live or final game can show a score. The calendar feed carries no
+  // verified scores, so never invent a 0-0 or a final from a start time.
+  const showsScore = game.status === "live" || game.status === "final";
+  const hasScore = showsScore && teamScore !== undefined && opponentScore !== undefined;
   const won = hasScore && (teamScore as number) > (opponentScore as number);
   const lost = hasScore && (teamScore as number) < (opponentScore as number);
   const start = new Date(game.startTime);
+  const startPassed =
+    game.status === "scheduled" && Number.isFinite(start.getTime()) && start.getTime() < Date.now() - 30 * 60 * 1000;
 
   return (
     <Link href={`/games/${game.id}`} className="mb-2 block rounded-lg border border-gray-200 bg-white p-3 hover:shadow-sm">
-      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>{format(start, "EEE, MMM d")} · {format(start, "h:mm a")}</span>
-        {showSport && <span className="font-medium">{sportLabel(game.sportId)}</span>}
+        <span className="flex items-center gap-1.5">
+          {game.stale && (
+            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+              Stale
+            </span>
+          )}
+          {showSport && <span className="font-medium">{sportLabel(game.sportId)}</span>}
+        </span>
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -124,7 +136,13 @@ function ScheduleGameRow({ game, schoolId, showSport = true }: { game: Game; sch
           ) : game.status === "final" ? (
             <span className="text-xs font-medium text-muted-foreground">Final · score N/A</span>
           ) : game.status === "live" ? (
-            <span className="text-xs font-medium text-red-600">Live</span>
+            <span className="text-xs font-medium text-red-600">Live · score N/A</span>
+          ) : isAbnormalStatus(game.status) ? (
+            <span className="text-xs font-medium text-amber-800">
+              {gameStatusLabel(game.status, game.statusDetail)}
+            </span>
+          ) : startPassed ? (
+            <span className="text-xs font-medium text-amber-800">Status not confirmed</span>
           ) : (
             <span className="text-xs font-medium text-muted-foreground">Scheduled</span>
           )}

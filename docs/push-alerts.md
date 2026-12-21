@@ -29,12 +29,18 @@ are limited to one every 10 seconds per device.
   device is retried on the next check by itself; devices that already received
   the alert are not sent it again.
 - `server/services/pushStore.ts` keeps subscriptions, web push keys, the
-  completion list and per-device delivery records in `data/push-store.json`
-  (set `PUSH_STORE_PATH` to move it). A record holds the push address or device
-  token plus the followed school ids. There are no names, emails or accounts.
-  This local JSON file is a single-server store: a multi-server deployment
-  needs a shared database so every server sees the same subscriptions and
-  delivery state.
+  completion list and per-device delivery records in SQLite at
+  `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it; requires Node 24
+  or newer). Feed health and recent server errors share this database. On first
+  start, an older `data/push-store.json` (or `PUSH_STORE_PATH`) is imported once.
+  A record holds the push address or device token plus the followed school ids.
+  There are no names, emails or accounts. This is a single-server store: a
+  multi-server deployment needs a shared database so every server sees the same
+  subscriptions and delivery state.
+- The server writes a daily backup to `data/backups` (the last seven copies are
+  kept) and shortly after startup. Run `npm run backup:data` to write one on
+  demand. To restore, stop the server and replace
+  `data/mobile-maction.sqlite` with a backup copy.
 - `server/services/pushService.ts` sends the alert:
   - Website readers: Web Push with VAPID keys.
   - Android app: Firebase Cloud Messaging (HTTP v1).

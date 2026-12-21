@@ -24,6 +24,7 @@ import PossessionFootball from '../components/PossessionFootball';
 import UpdatedAt from '../components/UpdatedAt';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
+import { gameStatusLabel, isAbnormalStatus } from '../lib/liveMoments';
 
 const GameDetails: React.FC = () => {
   const { gameId } = useParams();
@@ -37,44 +38,126 @@ const GameDetails: React.FC = () => {
   const gameQueryKey = [`/api/games/${gameId}`];
 
   // The server refreshes this game from its provider when the page opens. Ask
-  // again while the game can still change, so the status and score stay true.
-  const { data: game, isLoading, error, dataUpdatedAt } = useQuery<Game>({
+  // again only while the game can still change. A final game is never polled.
+  const { data: game, isLoading, error } = useQuery<Game>({
     queryKey: gameQueryKey,
     enabled: !!gameId,
     refetchInterval: (query) => {
       const current = query.state.data as Game | undefined;
       if (!current) return false;
-      if (current.status === 'live') return 15 * 1000;
-      if (current.status === 'scheduled' || current.status === 'postponed') return 60 * 1000;
-      // A "final" label can be wrong while a feed catches up, so check for a
-      // while after the start time and then stop.
+      if (current.status === 'live' || current.status === 'delayed' || current.status === 'suspended') {
+        return 15 * 1000;
+      }
+      if (current.status !== 'scheduled') return false;
       const start = new Date(current.startTime || current.scheduledTime || '').getTime();
-      return Number.isFinite(start) && Date.now() - start < 6 * 60 * 60 * 1000
-        ? 2 * 60 * 1000
-        : false;
+      if (!Number.isFinite(start)) return false;
+      const hoursFromStart = (Date.now() - start) / (60 * 60 * 1000);
+      // Poll shortly before and after tip-off until a provider reports a status.
+      return hoursFromStart > -3 && hoursFromStart < 3 ? 60 * 1000 : false;
     },
   });
 
   // A score change that the server already pushed for this game needs no new
-  // request. Write it into the cache so the page redraws at once.
+  // request. The socket reconnects with backoff after a drop.
   useEffect(() => {
     if (!gameId) return;
-    const socket = new WebSocket(wsUrl());
+    let stopped = false;
+    let socket: WebSocket | null = null;
+    let retry: number | undefined;
+    let heartbeat: number | undefined;
+    let attempt = 0;
+    let openedBefore = false;
 
-    socket.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        const update = data?.game as Game | undefined;
-        if (data?.type !== 'scoresUpdate' || !update || update.id !== gameId) return;
-        queryClient.setQueryData<Game>(gameQueryKey, (old) =>
-          old ? { ...old, ...update } : update,
-        );
-      } catch {
-        // A message we do not use.
+    const clearHeartbeat = () => {
+      if (heartbeat) {
+        window.clearInterval(heartbeat);
+        heartbeat = undefined;
       }
     };
 
-    return () => socket.close();
+    const connect = () => {
+      if (stopped) return;
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+      const current = new WebSocket(wsUrl());
+      socket = current;
+      current.onopen = () => {
+        if (stopped || socket !== current) return;
+        attempt = 0;
+        current.send(JSON.stringify({ type: 'subscribe', gameId }));
+        if (openedBefore) {
+          void queryClient.invalidateQueries({ queryKey: gameQueryKey });
+        }
+        openedBefore = true;
+        clearHeartbeat();
+        heartbeat = window.setInterval(() => {
+          if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify({ type: 'PING' }));
+        }, 25_000);
+      };
+      current.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          const update = data?.game as Game | undefined;
+          if ((data?.type !== 'scoresUpdate' && data?.type !== 'gameUpdate') || !update) return;
+          if (update.id !== gameId && data?.gameId !== gameId) return;
+          queryClient.setQueryData<Game>(gameQueryKey, (old) =>
+            old ? { ...old, ...update } : update,
+          );
+        } catch {
+          // A message we do not use.
+        }
+      };
+      current.onclose = () => {
+        if (socket === current) socket = null;
+        clearHeartbeat();
+        if (stopped || retry) return;
+        const delay = Math.min(30_000, 1_000 * 2 ** attempt) + Math.floor(Math.random() * 300);
+        attempt = Math.min(attempt + 1, 6);
+        retry = window.setTimeout(() => {
+          retry = undefined;
+          connect();
+        }, delay);
+      };
+      current.onerror = () => {
+        // onclose follows and handles the reconnect.
+      };
+    };
+
+    const onOnline = () => {
+      if (stopped) return;
+      if (retry) {
+        window.clearTimeout(retry);
+        retry = undefined;
+      }
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        void queryClient.invalidateQueries({ queryKey: gameQueryKey });
+        return;
+      }
+      const staleSocket = socket;
+      socket = null;
+      if (staleSocket) {
+        staleSocket.onclose = null;
+        staleSocket.close();
+      }
+      attempt = 0;
+      connect();
+    };
+
+    connect();
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      stopped = true;
+      window.removeEventListener('online', onOnline);
+      if (retry) window.clearTimeout(retry);
+      clearHeartbeat();
+      if (socket) {
+        socket.onclose = null;
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: 'unsubscribe', gameId }));
+        }
+        socket.close();
+      }
+    };
   }, [gameId, queryClient]);
   
   const { data: schools } = useMacSchools();
@@ -153,7 +236,7 @@ const GameDetails: React.FC = () => {
   const gameStats = gameStatsData?.teams ?? null;
   const playerStats = gameStatsData?.players ?? [];
   
-  if (isLoading) {
+  if (isLoading && !game) {
     return (
       <div className="flex justify-center items-center h-96">
         <Spinner size="large" />
@@ -161,9 +244,9 @@ const GameDetails: React.FC = () => {
     );
   }
   
-  // Check the failure first: when the request errors there is no game either, so a
-  // later `if (error)` would never be reached.
-  if (error) {
+  // Show the last verified copy when a refresh fails. Only show a full error
+  // when there is no game to display at all.
+  if (error && !game) {
     return (
       <Alert variant="default" className="mx-4 my-8">
         <AlertTitle>Temporarily Unavailable</AlertTitle>
@@ -211,6 +294,13 @@ const GameDetails: React.FC = () => {
     );
   }
   
+  const staleData = Boolean(game.stale) || Boolean(error);
+  const abnormal = isAbnormalStatus(game.status);
+  const scheduledStart = new Date(game.startTime || game.scheduledTime || '').getTime();
+  const startPassedUnverified =
+    game.status === 'scheduled' &&
+    Number.isFinite(scheduledStart) &&
+    scheduledStart < Date.now() - 30 * 60 * 1000;
   const findSchool = (id?: string, name?: string) => {
     if (!schools) return undefined;
     if (id) {
@@ -303,7 +393,7 @@ const GameDetails: React.FC = () => {
           <span className="text-muted-foreground">
             {[formattedDate, formattedTime].filter(Boolean).join(META_SEPARATOR)}
           </span>
-          <GameStatusBadge status={game.status} />
+          <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
           {pinnedGameId === game.id ? (
             <Button variant="outline" size="sm" onClick={() => unpin(game.id)}>
               <PinOff size={14} className="mr-1" />
@@ -316,11 +406,35 @@ const GameDetails: React.FC = () => {
             </Button>
           )}
         </div>
-        <UpdatedAt timestamp={dataUpdatedAt || undefined} label="Game data updated" className="mb-2 block" />
-        {pinnedGameId === game.id && game.status !== 'final' && (
+        <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="mb-2 block" />
+        {startPassedUnverified && (
+          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+            This game's scheduled start time has passed, but the data feed has not confirmed a
+            status or score.
+          </p>
+        )}
+        {abnormal && game.statusDetail && (
+          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span className="font-semibold">{gameStatusLabel(game.status)}:</span> {game.statusDetail}
+          </p>
+        )}
+        {staleData && (
+          <div
+            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            role="status"
+          >
+            <p className="font-semibold">Possibly out of date</p>
+            <p>
+              The latest update did not answer. Showing the last verified game data
+              {game.lastUpdated ? ` from ${new Date(game.lastUpdated).toLocaleString()}` : ''}.
+            </p>
+          </div>
+        )}
+        {pinnedGameId === game.id &&
+          (game.status === 'live' || game.status === 'delayed' || game.status === 'suspended') && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
             <RefreshCw size={12} className="animate-spin" />
-            Live score updates every 15 seconds.
+            Pinned game updates automatically while it is in progress.
           </div>
         )}
         <div className="text-sm text-muted-foreground">
@@ -408,7 +522,19 @@ const GameDetails: React.FC = () => {
                   <span>Final</span>
                 )}
                 {game.status === 'scheduled' && (
-                  <span>VS</span>
+                  <span className={startPassedUnverified ? 'px-1 text-center text-xs font-semibold text-amber-800' : ''}>
+                    {startPassedUnverified ? 'Status not confirmed' : 'VS'}
+                  </span>
+                )}
+                {abnormal && (
+                  <div className="flex flex-col items-center px-1 text-sm font-semibold text-amber-800">
+                    <span>{gameStatusLabel(game.status)}</span>
+                    {game.statusDetail && (
+                      <span className="mt-1 text-center text-xs font-normal text-amber-700">
+                        {game.statusDetail}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               
@@ -568,9 +694,13 @@ const GameDetails: React.FC = () => {
             ) : (
               <div className="py-6 px-4 bg-gray-50 rounded-lg">
                 <p className="text-center text-muted-foreground mb-4">
-                  {game.status === 'scheduled' 
-                    ? 'Statistics will be available once the game starts.'
-                    : 'Full game statistics will be available after the game.'}
+                  {game.status === 'scheduled'
+                    ? startPassedUnverified
+                      ? 'No verified status or statistics are available for this game yet.'
+                      : 'Statistics will be available once the game starts.'
+                    : isAbnormalStatus(game.status)
+                      ? `Statistics are not available because this game is ${gameStatusLabel(game.status).toLowerCase()}.`
+                      : 'Full game statistics will be available after the game.'}
                 </p>
                 
                 {game.period && (
@@ -944,14 +1074,14 @@ const FootballTimeouts: React.FC<{ teamName: string; timeoutsLeft: number }> = (
 };
 
 // Helper component to display game status
-const GameStatusBadge: React.FC<{ status: string }> = ({ status }) => {
+const GameStatusBadge: React.FC<{ status: string; startPassed?: boolean }> = ({ status, startPassed = false }) => {
   let color = '';
   let label = '';
   
   switch (status) {
     case 'scheduled':
-      color = 'bg-blue-100 text-blue-800';
-      label = 'Upcoming';
+      color = startPassed ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800';
+      label = startPassed ? 'Status not confirmed' : 'Upcoming';
       break;
     case 'live':
       color = 'bg-green-100 text-green-800';
@@ -967,7 +1097,15 @@ const GameStatusBadge: React.FC<{ status: string }> = ({ status }) => {
       break;
     case 'cancelled':
       color = 'bg-red-100 text-red-800';
-      label = 'Cancelled';
+      label = 'Canceled';
+      break;
+    case 'delayed':
+      color = 'bg-yellow-100 text-yellow-800';
+      label = 'Delayed';
+      break;
+    case 'suspended':
+      color = 'bg-orange-100 text-orange-800';
+      label = 'Suspended';
       break;
     default:
       color = 'bg-gray-100 text-gray-800';

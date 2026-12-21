@@ -34,13 +34,16 @@ Mobile MACtion App quicksheet
 
 - The app opens on **Today** (`/`): a personalized MAC homepage with a favorite-school next matchup, live games, highlights, news and links to the conference tools. The news feed is still one tap away.
 - **MACtion Live** (`/live`) groups live games, today's schedule, today's results, close-game labels and real radio and watch options. It does not label upsets because the app has no rankings feed.
-- **#MSCnarios** (`/scenarios`) projects a sport's order from current MAC standings and remaining conference games on the MAC calendar. It applies conference win percentage only. Official MAC tiebreakers, brackets and qualification rules are not applied, and the page says so.
-- Scores and standings show when they were last checked. Settings shows feed health from `GET /api/status`.
+- **#MSCnarios** (`/scenarios`) projects a sport's order from current MAC standings, complete regular-season conference games and the official MAC tiebreakers for football and men's and women's basketball. It links to each official rule page, shows the tiebreaker step that set each order, and flags ties that need SportSource ratings or a coin flip. The 2027 top-eight basketball bracket and the football championship matchup are projected. Picks are saved on the device and a link can share them. See `docs/scenarios.md`. Other sports still show conference win percentage only.
+- Scores and standings show when they were last checked. A failed score or schedule feed keeps the last verified copy and marks it stale. An unavailable feed is shown as a feed problem, not as an empty schedule. Settings shows feed health from `GET /api/status`.
+- The server needs **Node 24 or newer** because its durable store uses the built-in `node:sqlite` module. Push data, feed health and recent server errors are kept in `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it). The server writes a daily backup to `data/backups`; run `npm run backup:data` for an extra copy. The old `data/push-store.json` is imported once on first start.
 - `POST /api/import` and `GET /api/import/standings/:sportId` are admin-only. Set `IMPORT_API_KEY` and send it as `x-import-key` or a Bearer token. In production they return 404 when no key is set.
 - Native iOS Live Activities and Android ongoing score notifications are not built yet. Pinning a game shows an in-app card.
-- Checks: `npm run check` (TypeScript), `npm run test:services` (followers, alert retry, URL allowlists), `npm run smoke` (API smoke test) and `npm run build`. CI runs typecheck, service checks and build on pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
+- Checks: `npm run check` (TypeScript), `npm run test:services` (followers, alert retry, status mapping, game matching, durable store, rate limits, URL allowlists, official MAC tiebreakers), `npm run smoke` (API smoke test) and `npm run build`. CI runs typecheck, service checks and build on Node 24 for pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
 
 ## NCAA data migration
+
+See `docs/scenarios.md` for the sourced MAC tiebreaker rules, data checks and unresolved steps.
 
 See `docs/ncaa-data-migration.md` for a step-by-step guide to replacing ESPN data with NCAA data for live scoring, standings, and stats.
 
@@ -92,7 +95,8 @@ when a followed school starts a football, men's or women's basketball, baseball
 or softball game. Tapping the alert opens the game and starts the radio call.
 
 - Website alerts use Web Push and need no keys: the server creates a VAPID key
-  pair on first start and keeps it in `data/push-store.json`.
+  pair on first start and keeps it in the durable SQLite store
+  (`data/mobile-maction.sqlite`).
 - The Android app needs a Firebase `google-services.json` in `android/app/`
   and an FCM service account on the server.
 - The iPhone app needs the Push Notifications capability in Xcode and an APNs

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { wsUrl } from "../lib/apiBase";
+import type { ScoreFeedResponse } from "./useEspnDailyScores";
 
 /**
  * Live scores for the games on the Scores page.
@@ -9,7 +10,8 @@ import { wsUrl } from "../lib/apiBase";
  * The server watches the scoreboard of any sport that has a game in progress
  * (or one that starts soon) and sends each change as a `scoresUpdate` message.
  * We write the changed game into the daily scores cache, so the list redraws
- * without a new request to a provider.
+ * without a new request to a provider. The socket reconnects with backoff and
+ * catches up from the API after a drop or when the phone comes back online.
  */
 export function useLiveBoardScores() {
   const queryClient = useQueryClient();
@@ -18,49 +20,137 @@ export function useLiveBoardScores() {
     let socket: WebSocket | null = null;
     let stopped = false;
     let retry: number | undefined;
+    let heartbeat: number | undefined;
+    let attempt = 0;
+    let openedBefore = false;
+
+    const applyUpdate = (data: any) => {
+      if (data?.type !== "scoresUpdate" || !data?.game?.id) return;
+      const update = data.game as Game;
+      queryClient.setQueriesData<ScoreFeedResponse>(
+        { queryKey: ["espn-daily-scores"] },
+        (old) => {
+          if (!old?.games) return old;
+          let found = false;
+          const games = old.games.map((game) => {
+            if (game.id !== update.id) return game;
+            found = true;
+            return { ...game, ...update };
+          });
+          if (!found) return old;
+          return {
+            ...old,
+            games,
+            updatedAt:
+              typeof data.timestamp === "string" ? data.timestamp : old.updatedAt,
+            stale: false,
+          };
+        },
+      );
+    };
+
+    const clearHeartbeat = () => {
+      if (heartbeat) {
+        window.clearInterval(heartbeat);
+        heartbeat = undefined;
+      }
+    };
+
+    const scheduleRetry = () => {
+      if (stopped || retry) return;
+      const delay = Math.min(30_000, 1_000 * 2 ** attempt) + Math.floor(Math.random() * 400);
+      attempt = Math.min(attempt + 1, 6);
+      retry = window.setTimeout(() => {
+        retry = undefined;
+        connect();
+      }, delay);
+    };
 
     const connect = () => {
       if (stopped) return;
-      socket = new WebSocket(wsUrl());
+      if (
+        socket &&
+        (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+      const current = new WebSocket(wsUrl());
+      socket = current;
 
-      socket.onmessage = (event) => {
+      current.onopen = () => {
+        if (socket !== current) return;
+        attempt = 0;
+        // After a drop, ask the API once for the current scores so nothing
+        // missed during the outage stays on screen.
+        if (openedBefore) {
+          void queryClient.invalidateQueries({ queryKey: ["espn-daily-scores"] });
+        }
+        openedBefore = true;
+        clearHeartbeat();
+        heartbeat = window.setInterval(() => {
+          if (current.readyState === WebSocket.OPEN) {
+            current.send(JSON.stringify({ type: "PING" }));
+          }
+        }, 25_000);
+      };
+
+      current.onmessage = (event) => {
         try {
-          const data = JSON.parse(event.data);
-          if (data?.type !== "scoresUpdate" || !data?.game?.id) return;
-          const update = data.game as Game;
-
-          queryClient.setQueriesData<Game[]>({ queryKey: ["espn-daily-scores"] }, (old) => {
-            if (!Array.isArray(old)) return old;
-            let found = false;
-            const next = old.map((game) => {
-              if (game.id !== update.id) return game;
-              found = true;
-              return { ...game, ...update };
-            });
-            return found ? next : old;
-          });
+          applyUpdate(JSON.parse(event.data));
         } catch {
           // A message we do not use.
         }
       };
 
-      socket.onclose = () => {
-        if (stopped) return;
-        // A dropped socket must not stop the scores for the rest of the visit.
-        retry = window.setTimeout(connect, 3000);
+      current.onclose = () => {
+        if (socket === current) socket = null;
+        clearHeartbeat();
+        scheduleRetry();
       };
 
-      socket.onerror = () => {
+      current.onerror = () => {
         // onclose follows and handles the reconnect.
       };
     };
 
+    const reconnectNow = () => {
+      if (stopped) return;
+      if (retry) {
+        window.clearTimeout(retry);
+        retry = undefined;
+      }
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        void queryClient.invalidateQueries({ queryKey: ["espn-daily-scores"] });
+        return;
+      }
+      const staleSocket = socket;
+      socket = null;
+      if (staleSocket) {
+        staleSocket.onclose = null;
+        staleSocket.close();
+      }
+      attempt = 0;
+      connect();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") reconnectNow();
+    };
+
     connect();
+    window.addEventListener("online", reconnectNow);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       stopped = true;
       if (retry) window.clearTimeout(retry);
-      socket?.close();
+      clearHeartbeat();
+      window.removeEventListener("online", reconnectNow);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (socket) {
+        socket.onclose = null;
+        socket.close();
+      }
     };
   }, [queryClient]);
 }

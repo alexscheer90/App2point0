@@ -6,7 +6,9 @@ import { macPlayers } from "./data/macPlayers";
 import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
 import importerRoutes from "./routes/importer";
-import googleSheetsRoutes, { warmStandingsCache } from "./routes/googleSheets";
+import googleSheetsRoutes, { getStandingsCache, warmStandingsCache } from "./routes/googleSheets";
+import { getScenarioData } from "./services/scenarioService";
+import { getScenarioRulesForSport } from "@shared/scenarioRules";
 import liveStatsRoutes from "./routes/livestats";
 import audioProxyRoutes from "./routes/audio";
 import { registerPublicPages } from "./routes/publicPages";
@@ -18,18 +20,22 @@ import path from "path";
 import { gameScheduleService } from "./services/gameScheduleService";
 import { fetchNcaaBoxscore } from "./services/ncaaService";
 import { fetchEspnScores, espnSportPath } from "./services/espnScoreboardService";
-import { fetchNcaaScores, needsNcaaFallback } from "./services/ncaaScoreboardService";
 import {
   followGame,
   unfollowGame,
   onLiveScoreUpdate,
   onBoardUpdate,
   watchScoreboards,
-  refreshGame,
+  refreshGameDetailed,
   enrichGameFromEspn,
   findEspnTwin,
   toLockScreenScore,
 } from "./services/liveScoreService";
+import { getScoreboard } from "./services/scoreboardService";
+import { getRecentErrors, getErrorCount, recordError } from "./services/errorMonitor";
+import { isDatabaseAvailable } from "./lib/sqliteDb";
+import { createRateLimiter } from "./lib/rateLimit";
+import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
 import { dataImporter } from "./services/dataImporter";
 import { fetchNews, clearNewsCache } from "./services/newsService";
@@ -48,6 +54,10 @@ function readVersion(): string {
 }
 
 const APP_VERSION = readVersion();
+const boxscoreCache = new Map<string, { at: number; data: unknown }>();
+const BOXSCORE_CACHE_MS = 5 * 60 * 1000;
+let podcastCache: { at: number; data: string } | null = null;
+const PODCAST_CACHE_MS = 10 * 60 * 1000;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Public store-listing pages. They load without the app bundle and must be
@@ -64,20 +74,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // screen reads this to show a broken feed and its last good fetch.
   app.get("/api/status", (_req, res) => {
     const feeds = getKnownFeedHealth();
+    const recentErrors = getRecentErrors(1);
     res.json({
       ok: true,
       now: new Date().toISOString(),
       uptime: Math.round(process.uptime()),
       feeds,
       broken: feeds.filter((feed) => feed.status === "down").length,
+      errorCount: getErrorCount(),
+      lastErrorAt: recentErrors[0]?.at ?? null,
+      storage: { durable: isDatabaseAvailable() },
     });
   });
+
+  // Tight limits protect outside providers as well as the server.
+  const scoreLimiter = createRateLimiter({ scope: "scores", max: 120 });
+  const liveWriteLimiter = createRateLimiter({ scope: "live-write", max: 90 });
+  const gameLimiter = createRateLimiter({ scope: "game", max: 240 });
+  const statsLimiter = createRateLimiter({ scope: "game-stats", max: 60 });
+  const newsLimiter = createRateLimiter({ scope: "news", max: 60 });
+  const newsRefreshLimiter = createRateLimiter({ scope: "news-refresh", max: 3 });
+  const articleLimiter = createRateLimiter({ scope: "article", max: 60 });
+  const podcastLimiter = createRateLimiter({ scope: "podcast", max: 20 });
+  const importLimiter = createRateLimiter({ scope: "import", max: 60 });
+  const audioLimiter = createRateLimiter({ scope: "audio", max: 60 });
+  const pushLimiter = createRateLimiter({ scope: "push", max: 60 });
+  const scenarioLimiter = createRateLimiter({ scope: "scenarios", max: 60 });
 
   // Serve static files from the public directory
   app.use(express.static(path.join(process.cwd(), 'public')));
   
   // Register data importer routes
-  app.use('/api/import', importerRoutes);
+  app.use('/api/import', importLimiter, importerRoutes);
 
   // Rosters are large (about 4,600 players), so they stay on the server. The
   // school page asks only for the school it shows, which keeps the app bundle
@@ -121,16 +149,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Fill the standings cache in the background so the first visit does not wait.
   void warmStandingsCache();
+
+  // #MSCnarios: complete regular-season conference games and the official
+  // tiebreaker sources for the selected sport.
+  app.get("/api/scenarios/:sportId", scenarioLimiter, async (req, res) => {
+    const { sportId } = req.params;
+    const rules = getScenarioRulesForSport(sportId);
+    if (!rules) {
+      return res.status(404).json({
+        success: false,
+        error: "Official scenario rules are not loaded for this sport.",
+      });
+    }
+    const startedAt = Date.now();
+    try {
+      let cache = getStandingsCache();
+      if (!cache?.data?.[rules.sportId]?.length) {
+        await warmStandingsCache();
+        cache = getStandingsCache();
+      }
+      const standings = cache?.data?.[rules.sportId] ?? [];
+      if (standings.length === 0) {
+        return res.status(503).json({
+          success: false,
+          error: "MAC standings are not available right now.",
+        });
+      }
+      const data = await getScenarioData(rules.sportId, standings);
+      recordFeedResult("scenarios", "Conference game results", true, { startedAt });
+      return res.json({ success: true, ...data });
+    } catch (error) {
+      console.error(`Scenario data failed for ${sportId}:`, error);
+      recordError("scenarios-route", error, { sportId });
+      recordFeedResult("scenarios", "Conference game results", false, {
+        startedAt,
+        error: error instanceof Error ? error.message : "Could not load conference game results",
+      });
+      return res.status(502).json({
+        success: false,
+        error: "Could not load conference game results from the provider. Try again in a moment.",
+      });
+    }
+  });
   
   // Register live stats routes
   app.use('/api/live-stats', liveStatsRoutes);
 
   // Relay the few audio streams the browser cannot fetch directly (HTTP streams
   // and hosts that block media requests). Only allowlisted hosts are accepted.
-  app.use('/api/audio', audioProxyRoutes);
+  app.use('/api/audio', audioLimiter, audioProxyRoutes);
 
   // Game-start alert subscriptions (Web Push, FCM and APNs).
-  app.use('/api/push', pushRoutes);
+  app.use('/api/push', pushLimiter, pushRoutes);
 
   // Scores for the user's own calendar day. When the MAC feed has already
   // moved on to tomorrow, this still returns the day they are still in.
@@ -190,62 +260,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/espn/scores", async (req, res) => {
-    const startedAt = Date.now();
+  app.get("/api/espn/scores", scoreLimiter, async (req, res) => {
     try {
       const sportId = String(req.query.sportId || "all");
-      const date = typeof req.query.date === "string" ? req.query.date : undefined;
+      const date =
+        typeof req.query.date === "string" && /^\d{8}$/.test(req.query.date)
+          ? req.query.date
+          : undefined;
 
-      // For "all", only ask about sports that have a game near this date. This
-      // keeps a normal page load to a couple of calls, not every sport.
+      // For "all", ask about every sport that has a game near this date. There
+      // is no cap on the number of sports.
       let sports: string[];
       if (sportId === "all") {
         const active = date ? gameScheduleService.getSportsNearDate(date) : [];
-        sports = (active.length > 0 ? active : ["football", "mbball", "wbball"]).slice(0, 6);
+        sports = active.length > 0 ? active : ["football", "mbball", "wbball"];
       } else {
         sports = [sportId];
       }
 
-      const espnSports = sports.filter((sport) => espnSportPath(sport));
-      const ncaaSports = sports.filter((sport) => needsNcaaFallback(sport));
-
-      const [espnGames, ncaaGames] = await Promise.all([
-        espnSports.length ? fetchEspnScores(espnSports, date) : Promise.resolve([]),
-        ncaaSports.length ? fetchNcaaScores(ncaaSports, date) : Promise.resolve([]),
-      ]);
-
-      const games = [...espnGames, ...ncaaGames];
-      // Keep watching the boards that hold a live game, so the Scores list can
-      // refresh itself without the page asking again every few seconds.
-      watchScoreboards(games, date);
-      // Cache them so /api/games/:id can open the game details page. A missing
-      // score is undefined in a Game, not null.
-      gameScheduleService.cacheGames(
-        games.map((game) => ({
-          ...game,
-          homeTeamScore: game.homeTeamScore ?? undefined,
-          awayTeamScore: game.awayTeamScore ?? undefined,
-        })),
-      );
-      recordFeedResult("scores", "Scores (ESPN and NCAA)", true, { startedAt });
-      return res.json({ games, updatedAt: new Date().toISOString() });
+      const result = await getScoreboard(sports, date);
+      const games = result.games;
+      if (games.length > 0) {
+        // Keep watching the boards that hold a live game, so the Scores list can
+        // refresh itself without the page asking again every few seconds.
+        watchScoreboards(games, date);
+        // Cache them so /api/games/:id can open the game details page. A missing
+        // score is undefined in a Game, not null.
+        gameScheduleService.cacheGames(
+          games.map((game) => ({
+            ...game,
+            homeTeamScore: game.homeTeamScore ?? undefined,
+            awayTeamScore: game.awayTeamScore ?? undefined,
+          })),
+        );
+      }
+      return res.json(result);
     } catch (error) {
       console.error("Error fetching daily scores:", error);
-      recordFeedResult("scores", "Scores (ESPN and NCAA)", false, {
-        startedAt,
-        error: error instanceof Error ? error.message : "Scores request failed",
+      recordError("scores-route", error);
+      return res.status(500).json({
+        error: "Failed to fetch scores",
+        games: [],
+        updatedAt: null,
+        lastSuccessAt: null,
+        stale: true,
+        unavailable: true,
+        feeds: [],
       });
-      return res.status(500).json({ error: "Failed to fetch scores" });
     }
   });
 
   // Follow one game so the live poller watches it and pushes changes over the
   // WebSocket. The reply is the small payload a phone lock screen needs.
-  app.post("/api/live/follow", async (req, res) => {
+  app.post("/api/live/follow", liveWriteLimiter, async (req, res) => {
     try {
       const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
       if (!gameId) {
         return res.status(400).json({ error: "gameId is required" });
+      }
+      const clientId = typeof req.body?.clientId === "string" ? req.body.clientId.trim() : "";
+      if (!clientId) {
+        return res.status(400).json({ error: "clientId is required" });
       }
 
       const game = gameScheduleService.getGameById(gameId);
@@ -253,7 +328,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Game not found" });
       }
 
-      const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : undefined;
       if (!followGame(gameId, clientId)) {
         return res.status(429).json({ error: "Too many games followed" });
       }
@@ -261,14 +335,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json({ score: toLockScreenScore(game) });
     } catch (error) {
       console.error("Error following game:", error);
+      recordError("live-follow", error);
       return res.status(500).json({ error: "Failed to follow game" });
     }
   });
 
-  app.post("/api/live/unfollow", (req, res) => {
+  app.post("/api/live/unfollow", liveWriteLimiter, (req, res) => {
     const gameId = typeof req.body?.gameId === "string" ? req.body.gameId : "";
-    const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : undefined;
-    if (gameId) unfollowGame(gameId, clientId);
+    const clientId = typeof req.body?.clientId === "string" ? req.body.clientId.trim() : "";
+    if (!gameId || !clientId) {
+      return res.status(400).json({ error: "gameId and clientId are required" });
+    }
+    unfollowGame(gameId, clientId);
     return res.json({ ok: true });
   });
 
@@ -283,7 +361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Team stats for one game. The client knows the ESPN id for ESPN games; for
   // MAC games it sends the teams and date so we can find the ESPN twin.
-  app.get("/api/espn/game-stats", async (req, res) => {
+  app.get("/api/espn/game-stats", statsLimiter, async (req, res) => {
     try {
       const sportId = String(req.query.sportId || "");
       const date = typeof req.query.date === "string" ? req.query.date : undefined;
@@ -311,13 +389,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/ncaa/game/:gameId/boxscore", async (req, res) => {
+  app.get("/api/ncaa/game/:gameId/boxscore", statsLimiter, async (req, res) => {
     try {
       const { gameId } = req.params;
+      const cached = boxscoreCache.get(gameId);
+      if (cached && Date.now() - cached.at < BOXSCORE_CACHE_MS) {
+        return res.json(cached.data);
+      }
       const data = await fetchNcaaBoxscore(gameId);
+      if (boxscoreCache.size > 100) boxscoreCache.clear();
+      boxscoreCache.set(gameId, { at: Date.now(), data });
       return res.json(data);
     } catch (error) {
       console.error("Error fetching NCAA boxscore:", error);
+      recordError("ncaa-boxscore", error, { gameId: req.params.gameId });
       return res.status(500).json({ error: "Failed to fetch NCAA boxscore" });
     }
   });
@@ -340,12 +425,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // API endpoint to get a game by ID
-  app.get('/api/games/:gameId', async (req, res) => {
+  app.get('/api/games/:gameId', gameLimiter, async (req, res) => {
     try {
       const { gameId } = req.params;
       
       // For other games, check if we have it in the game schedule service
-      let game = await gameScheduleService.getGameById(gameId);
+      let game = gameScheduleService.getGameById(gameId);
 
       if (game) {
         // The cached copy is from the moment the list loaded. A game near this
@@ -353,12 +438,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // again before the details page shows a status.
         const start = new Date(game.startTime || game.scheduledTime || "").getTime();
         const nearNow = Number.isFinite(start) && Math.abs(Date.now() - start) < 12 * 60 * 60 * 1000;
+        let refreshFailed = false;
         if (game.status === "live" || nearNow) {
-          game = (await refreshGame(gameId)) ?? game;
+          const refreshed = await refreshGameDetailed(gameId);
+          if (refreshed.game) game = refreshed.game;
+          refreshFailed = refreshed.attempted && !refreshed.refreshed && Boolean(refreshed.error);
         }
         // The calendar feed has no team logos and no watch link, so take them
         // from the ESPN copy of the game.
         game = (await enrichGameFromEspn(gameId)) ?? game;
+        // A failed refresh keeps the last verified record and marks it stale.
+        if (refreshFailed && game.status !== "final" && game.status !== "cancelled") {
+          game = { ...game, stale: true };
+        }
         return res.json(game);
       }
       
@@ -366,6 +458,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(404).json({ error: 'Game not found' });
     } catch (error) {
       console.error(`Error getting game ${req.params.gameId}:`, error);
+      recordError("game-details", error, { gameId: req.params.gameId });
       res.status(500).json({ error: 'Failed to get game' });
     }
   });
@@ -380,7 +473,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Every article from every MAC athletics site, newest first.
   // The client asks for this once per school filter instead of parsing 12 feeds.
-  app.get("/api/news", async (req, res) => {
+  app.get("/api/news", newsLimiter, (req, res, next) => {
+    if (req.query.refresh === "1") return newsRefreshLimiter(req, res, next);
+    next();
+  }, async (req, res) => {
     try {
       const schoolId = typeof req.query.schoolId === "string" ? req.query.schoolId : undefined;
       if (req.query.refresh === "1") clearNewsCache();
@@ -401,9 +497,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // The full text of one story, read from the site that published it. A null
   // answer means the real text was not on the page, so the app says so.
-  app.get("/api/news/article", async (req, res) => {
+  app.get("/api/news/article", articleLimiter, async (req, res) => {
     try {
       const url = typeof req.query.url === "string" ? req.query.url : "";
+      if (!isAllowedNewsUrl(url)) {
+        res.status(403).json({ message: "This story link is not from a MAC news site." });
+        return;
+      }
       const article = await fetchArticle(url);
       if (!article) {
         res.status(422).json({ message: "The full story is not available from this site." });
@@ -417,32 +517,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // API endpoint for fetching the podcast RSS feed
-  app.get("/api/fetch-podcast-rss", async (req, res) => {
+  app.get("/api/fetch-podcast-rss", podcastLimiter, async (_req, res) => {
     try {
       const url = "https://rss.art19.com/mac-sports-connection-podcast";
-      
+      res.set('Content-Type', 'application/xml');
+      if (podcastCache && Date.now() - podcastCache.at < PODCAST_CACHE_MS) {
+        res.send(podcastCache.data);
+        return;
+      }
       console.log(`Server fetching podcast RSS from: ${url}`);
       
-      // Make the request to the podcast host
+      // Make the request to the podcast host, with a fixed timeout and response size cap.
       const response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         },
-        maxRedirects: 5, // Allow up to 5 redirects
+        timeout: 15000,
+        maxContentLength: 5 * 1024 * 1024,
+        maxBodyLength: 5 * 1024 * 1024,
+        maxRedirects: 5,
         validateStatus: function (status) {
-          return status >= 200 && status < 400; // Accept 2xx and 3xx status codes
+          return status >= 200 && status < 300;
         }
       });
-      
-      // Set the appropriate content type for XML
-      res.set('Content-Type', 'application/xml');
-      
-      // Return the XML content to the client
-      res.send(response.data);
+      const xml = typeof response.data === "string" ? response.data : String(response.data ?? "");
+      if (xml.trim()) podcastCache = { at: Date.now(), data: xml };
+      res.send(podcastCache?.data ?? xml);
     } catch (error) {
       console.error("Error fetching podcast RSS feed:", error);
+      recordError("podcast-rss", error);
+      if (podcastCache) {
+        res.set('Content-Type', 'application/xml');
+        res.send(podcastCache.data);
+        return;
+      }
       const errorMessage = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ message: "Failed to fetch podcast RSS feed", error: errorMessage });
+      res.status(502).json({ message: "Failed to fetch podcast RSS feed", error: errorMessage });
     }
   });
 
@@ -517,7 +627,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         switch (data.type) {
           case 'subscribe':
             // Client wants to subscribe to a game's updates
-            if (data.gameId) {
+            if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
               // Create a subscription set for this game if it doesn't exist
               if (!gameSubscriptions.has(data.gameId)) {
                 gameSubscriptions.set(data.gameId, new Set<WebSocket>());
@@ -535,6 +645,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   type: 'subscribed',
                   gameId: data.gameId
                 }));
+
+                // Send the current cached copy so a reconnect recovers at once.
+                const current = gameScheduleService.getGameById(data.gameId);
+                if (current) {
+                  ws.send(JSON.stringify({
+                    type: 'gameUpdate',
+                    gameId: data.gameId,
+                    game: current,
+                    dataSource: current.dataSource ?? 'espn',
+                    timestamp: new Date().toISOString(),
+                  }));
+                }
               }
             }
             break;
@@ -564,7 +686,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
           case 'PING':
             // Respond to keep-alive pings
-            ws.send(JSON.stringify({ type: 'PING' }));
+            ws.send(JSON.stringify({ type: 'PONG', timestamp: new Date().toISOString() }));
             break;
             
           default:
@@ -599,6 +721,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Handle errors
     ws.on('error', (error) => {
       console.error('WebSocket error:', error);
+      recordError('websocket', error);
       clients.delete(ws);
     });
 

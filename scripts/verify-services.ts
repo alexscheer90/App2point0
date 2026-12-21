@@ -20,12 +20,20 @@ const gameStartAlerts = await import("../server/services/gameStartAlerts");
 const liveScore = await import("../server/services/liveScoreService");
 const { gameScheduleService } = await import("../server/services/gameScheduleService");
 const allowlist = await import("../server/lib/urlAllowlist");
+const sqlite = await import("../server/lib/sqliteDb");
+const errorMonitor = await import("../server/services/errorMonitor");
+const gameStatus = await import("../server/lib/gameStatus");
+const gameMatching = await import("../shared/gameMatching");
+const { FixedWindowLimiter } = await import("../server/lib/rateLimit");
+const scenarioEngine = await import("../shared/scenarioEngine");
+const scenarioRules = await import("../shared/scenarioRules");
 
 try {
   // -------------------------------------------------------------------------
-  // 1. Followers are ref-counted per client.
+  // 1. Followers are counted per client. Finished games take no polling slot.
   // -------------------------------------------------------------------------
-  const followGameId = "test-follow-final-1";
+  const followGameId = "test-follow-active-1";
+  const finalGameId = "test-follow-final-1";
   gameScheduleService.cacheGames([
     {
       id: followGameId,
@@ -34,15 +42,40 @@ try {
       awayTeamId: "ohio",
       homeTeamName: "Toledo",
       awayTeamName: "Ohio",
+      status: "live",
+      dataSource: "espn",
+      homeTeamScore: 7,
+      awayTeamScore: 3,
+      startTime: new Date(now - 30 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 30 * 60 * 1000).toISOString(),
+    } as never,
+    {
+      id: finalGameId,
+      sportId: "football",
+      homeTeamId: "toledo",
+      awayTeamId: "ohio",
+      homeTeamName: "Toledo",
+      awayTeamName: "Ohio",
       status: "final",
-      startTime: new Date(now - 60 * 60 * 1000).toISOString(),
-      scheduledTime: new Date(now - 60 * 60 * 1000).toISOString(),
+      dataSource: "espn",
+      homeTeamScore: 24,
+      awayTeamScore: 21,
+      startTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
     } as never,
   ]);
 
-  assert.equal(liveScore.followGame(followGameId, "client-a"), true);
-  assert.equal(liveScore.followGame(followGameId, "client-b"), true);
+  assert.equal(liveScore.followGame(followGameId, "client-a", { pollNow: false }), true);
+  assert.equal(liveScore.followGame(followGameId, "client-b", { pollNow: false }), true);
   assert.equal(liveScore.getGameFollowerCount(followGameId), 2, "two clients should count as two followers");
+
+  // A request with no client id must never stop another reader's polling.
+  liveScore.unfollowGame(followGameId);
+  assert.equal(liveScore.getGameFollowerCount(followGameId), 2, "unfollow without a client id changes nothing");
+
+  assert.equal(liveScore.followGame(finalGameId, "client-a", { pollNow: false }), true);
+  assert.equal(liveScore.getGameFollowerCount(finalGameId), 0, "a final game takes no polling slot");
+  assert.equal(liveScore.getFollowedGameIds().includes(finalGameId), false);
 
   liveScore.unfollowGame(followGameId, "client-a");
   assert.equal(
@@ -55,7 +88,7 @@ try {
   liveScore.unfollowGame(followGameId, "client-b");
   assert.equal(liveScore.getGameFollowerCount(followGameId), 0);
   assert.equal(liveScore.getFollowedGameIds().includes(followGameId), false);
-  console.log("ok - live follow is counted per client");
+  console.log("ok - live follow is counted per client, with no shared unfollow and no slot for final games");
 
   // -------------------------------------------------------------------------
   // 2. A failed device stays pending and is retried alone.
@@ -187,7 +220,288 @@ try {
   console.log("ok - skipped alert device retries on the next check");
 
   // -------------------------------------------------------------------------
-  // 4. URL allowlist checks the real host, not a substring.
+  // 4. Durable store keeps alerts and errors after close/reopen, and backs up.
+  // -------------------------------------------------------------------------
+  assert.equal(sqlite.isDatabaseAvailable(), true, "the durable store opens");
+  assert.match(sqlite.getDatabasePath(), /\.sqlite$/, "the test store uses a temp SQLite file");
+  errorMonitor.recordError("test-context", new Error("test persistence error"), { step: 1 });
+  assert.equal(errorMonitor.getRecentErrors(1)[0]?.message, "test persistence error");
+  assert.ok(errorMonitor.getErrorCount() >= 1);
+
+  sqlite.closeDatabase();
+  // The next call reopens the same file. Nothing should be lost.
+  assert.equal(
+    tempImports.wasGameAlertSent(retryGameId),
+    true,
+    "a sent alert marker survives a database close and reopen",
+  );
+  assert.ok(
+    tempImports.getAlertDelivery(retryGameId)?.targets[toledoSub.id],
+    "delivery records survive a database close and reopen",
+  );
+  assert.equal(
+    errorMonitor.getRecentErrors(1)[0]?.message,
+    "test persistence error",
+    "the error log survives a database close and reopen",
+  );
+  const backup = sqlite.createDatabaseBackup(path.join(tempDir, "backups"));
+  assert.ok(backup && fs.existsSync(backup.path), "a backup file is written");
+  console.log("ok - durable store persists push data and errors, and writes a backup");
+
+  // -------------------------------------------------------------------------
+  // 5. Provider status mapping never uses the clock to guess a final.
+  // -------------------------------------------------------------------------
+  assert.deepEqual(gameStatus.mapEspnGameStatus({ state: "pre" }), { status: "scheduled" });
+  assert.equal(
+    gameStatus.mapEspnGameStatus({ state: "post", completed: true, description: "Final" }).status,
+    "final",
+  );
+  assert.equal(gameStatus.mapNcaaGameStatus("final").status, "final");
+  assert.equal(
+    gameStatus.mapEspnGameStatus({ state: "in", completed: false, description: "Final" }).status,
+    "live",
+    "text saying Final cannot override an in-progress state",
+  );
+  assert.equal(
+    gameStatus.mapEspnGameStatus({ state: "post", completed: false, description: "Final" }).status,
+    "scheduled",
+    "completed=false blocks a final designation",
+  );
+  const delayed = gameStatus.mapEspnGameStatus({
+    state: "in",
+    name: "STATUS_DELAYED",
+    description: "Delayed - Weather",
+  });
+  assert.equal(delayed.status, "delayed");
+  assert.equal(delayed.statusDetail, "Delayed - Weather");
+  assert.equal(gameStatus.mapEspnGameStatus({ state: "post", name: "STATUS_POSTPONED" }).status, "postponed");
+  assert.equal(gameStatus.mapEspnGameStatus({ state: "post", name: "STATUS_CANCELED" }).status, "cancelled");
+  assert.equal(gameStatus.mapEspnGameStatus({ state: "in", name: "STATUS_SUSPENDED" }).status, "suspended");
+  assert.equal(gameStatus.mapNcaaGameStatus("postponed").status, "postponed");
+  assert.equal(gameStatus.mapNcaaGameStatus("1st").status, "scheduled", "period text alone is not live");
+  const calendarPostponed = gameStatus.calendarStatusFromText("Football vs Ohio - Postponed - Weather");
+  assert.equal(calendarPostponed.status, "postponed");
+  assert.match(calendarPostponed.statusDetail ?? "", /^Postponed/);
+  assert.equal(
+    gameStatus.calendarStatusFromText("Toledo 24, Ohio 21").status,
+    "scheduled",
+    "a score in calendar text does not create a final",
+  );
+  assert.equal(gameStatus.calendarStatusFromText("" ).status, "scheduled");
+  console.log("ok - status mapping keeps final, live and schedule changes honest");
+
+  // -------------------------------------------------------------------------
+  // 6. Shared game matching removes duplicates and keeps team names honest.
+  // -------------------------------------------------------------------------
+  const calendarGame = {
+    id: "cal-1",
+    sportId: "football",
+    homeTeamId: "toledo",
+    awayTeamId: "unknown-miami-oh",
+    homeTeamName: "Toledo",
+    awayTeamName: "Miami (OH)",
+    startTime: "2026-12-20T17:00:00.000Z",
+    scheduledTime: "2026-12-20T17:00:00.000Z",
+    status: "scheduled" as const,
+    dataSource: "mac" as const,
+  };
+  const providerGame = {
+    id: "espn-1",
+    sportId: "football",
+    homeTeamId: "toledo",
+    awayTeamId: "miami",
+    homeTeamName: "Toledo Rockets",
+    awayTeamName: "Miami",
+    startTime: "2026-12-20T17:05:00.000Z",
+    scheduledTime: "2026-12-20T17:05:00.000Z",
+    status: "live" as const,
+    dataSource: "espn" as const,
+    homeTeamScore: 10,
+    awayTeamScore: 7,
+    lastUpdated: new Date(now).toISOString(),
+  };
+  assert.equal(gameMatching.gamesDescribeSameEvent(calendarGame, providerGame), true);
+  const deduped = gameMatching.dedupeGames([calendarGame, providerGame]);
+  assert.equal(deduped.length, 1, "two copies of one game become one row");
+  assert.equal(deduped[0].status, "live");
+  assert.equal(deduped[0].homeTeamScore, 10);
+  const swapped = {
+    ...providerGame,
+    id: "espn-2",
+    homeTeamId: "miami",
+    awayTeamId: "toledo",
+    homeTeamName: "Miami",
+    awayTeamName: "Toledo Rockets",
+  };
+  assert.equal(gameMatching.gamesDescribeSameEvent(calendarGame, swapped), true, "swapped sides still match");
+  assert.equal(gameMatching.teamsLikelySame("", "Ohio", "", "Ohio State"), false);
+  assert.equal(gameMatching.teamsLikelySame("", "Miami (OH)", "", "Miami"), true);
+  assert.equal(gameMatching.teamsLikelySame("", "UMass", "", "Massachusetts"), true);
+  assert.equal(gameMatching.teamsLikelySame("", "Purdue University", "", "Purdue Boilermakers"), true);
+  assert.equal(gameMatching.teamsLikelySame("", "Southern California", "", "USC Trojans"), true);
+  assert.equal(gameMatching.teamsLikelySame("", "Purdue Fort Wayne", "", "Purdue Boilermakers"), false);
+  assert.equal(gameMatching.teamsLikelySame("", "Central Michigan", "", "Michigan"), false);
+  assert.equal(gameMatching.teamsLikelySame("", "Miami (FL)", "", "Miami (OH)"), false);
+  const baseballGame = { ...calendarGame, id: "baseball-1", sportId: "baseball" };
+  const baseballLater = {
+    ...baseballGame,
+    id: "baseball-2",
+    startTime: "2026-12-20T20:00:00.000Z",
+    scheduledTime: "2026-12-20T20:00:00.000Z",
+  };
+  assert.equal(
+    gameMatching.gamesDescribeSameEvent(baseballGame, baseballLater),
+    false,
+    "two games between the same teams three hours apart stay separate",
+  );
+  const baseballSoon = { ...baseballGame, id: "baseball-3", startTime: "2026-12-20T17:30:00.000Z", scheduledTime: "2026-12-20T17:30:00.000Z" };
+  assert.equal(gameMatching.gamesDescribeSameEvent(baseballGame, baseballSoon), true, "a near copy of the same game matches");
+  const previousFinal = [
+    {
+      ...calendarGame,
+      id: "old-final",
+      status: "final" as const,
+      dataSource: "espn" as const,
+      homeTeamScore: 24,
+      awayTeamScore: 21,
+      lastUpdated: new Date(now - 60_000).toISOString(),
+    },
+  ];
+  assert.equal(
+    gameMatching.mergeVerifiedFinals([], previousFinal)[0]?.id,
+    "old-final",
+    "a final game stays when a live feed drops it",
+  );
+  const freshFinal = [
+    {
+      ...previousFinal[0],
+      id: "new-final",
+      homeTeamScore: 28,
+      awayTeamScore: 21,
+    },
+  ];
+  const afterFresh = gameMatching.mergeVerifiedFinals(freshFinal, previousFinal);
+  assert.equal(afterFresh.length, 1, "a fresh final replaces its old copy instead of duplicating it");
+  assert.equal(afterFresh[0].id, "new-final");
+  assert.equal(afterFresh[0].homeTeamScore, 28);
+  console.log("ok - game matching dedupes copies, keeps doubleheaders apart and retains finals");
+
+  // -------------------------------------------------------------------------
+  // 7. Schedule refreshes keep verified state; stale snapshots do not win.
+  // -------------------------------------------------------------------------
+  const scheduleId = "test-schedule-merge-1";
+  const gameFields = {
+    sportId: "football",
+    homeTeamId: "toledo",
+    awayTeamId: "ohio",
+    homeTeamName: "Toledo",
+    awayTeamName: "Ohio",
+    startTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
+    scheduledTime: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
+  };
+  const finalUpdatedAt = new Date(now - 60 * 60 * 1000).toISOString();
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: scheduleId,
+      dataSource: "espn",
+      status: "final",
+      homeTeamScore: 24,
+      awayTeamScore: 21,
+      lastUpdated: finalUpdatedAt,
+    } as never,
+  ]);
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: scheduleId,
+      dataSource: "mac",
+      status: "scheduled",
+      lastUpdated: new Date(now).toISOString(),
+    } as never,
+  ]);
+  let keptGame = gameScheduleService.getGameById(scheduleId);
+  assert.equal(keptGame?.status, "final", "a calendar refresh cannot remove a verified final");
+  assert.equal(keptGame?.homeTeamScore, 24);
+  assert.equal(keptGame?.awayTeamScore, 21);
+  assert.equal(keptGame?.dataSource, "espn", "a calendar refresh cannot take over a verified record");
+  assert.equal(keptGame?.lastUpdated, finalUpdatedAt);
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: scheduleId,
+      dataSource: "mac",
+      status: "scheduled",
+      lastUpdated: new Date(now + 1000).toISOString(),
+    } as never,
+  ]);
+  assert.equal(gameScheduleService.getGameById(scheduleId)?.status, "final", "final stays final on later refreshes");
+
+  const pastCalendarId = "test-calendar-past-1";
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: pastCalendarId,
+      dataSource: "mac",
+      status: "scheduled",
+      startTime: new Date(now - 5 * 60 * 60 * 1000).toISOString(),
+      scheduledTime: new Date(now - 5 * 60 * 60 * 1000).toISOString(),
+    } as never,
+  ]);
+  assert.equal(
+    gameScheduleService.getGameById(pastCalendarId)?.status,
+    "scheduled",
+    "a passed start time never becomes final",
+  );
+
+  const staleGameId = "test-stale-merge-1";
+  const freshTime = new Date(now - 5 * 60 * 1000).toISOString();
+  const oldTime = new Date(now - 30 * 60 * 1000).toISOString();
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: staleGameId,
+      dataSource: "espn",
+      status: "live",
+      homeTeamScore: 14,
+      awayTeamScore: 10,
+      lastUpdated: freshTime,
+    } as never,
+  ]);
+  gameScheduleService.cacheGames([
+    {
+      ...gameFields,
+      id: staleGameId,
+      dataSource: "espn",
+      status: "live",
+      homeTeamScore: 7,
+      awayTeamScore: 3,
+      stale: true,
+      lastUpdated: oldTime,
+    } as never,
+  ]);
+  const keptLive = gameScheduleService.getGameById(staleGameId);
+  assert.equal(keptLive?.homeTeamScore, 14, "an older stale snapshot cannot overwrite a newer live score");
+  assert.equal(keptLive?.awayTeamScore, 10);
+  assert.equal(keptLive?.stale, false);
+  assert.equal(keptLive?.lastUpdated, freshTime);
+  console.log("ok - schedule refreshes keep verified state and stale snapshots do not overwrite fresh data");
+
+  // -------------------------------------------------------------------------
+  // 8. Fixed-window rate limiter blocks bursts and recovers.
+  // -------------------------------------------------------------------------
+  const limiter = new FixedWindowLimiter(1000, 2);
+  assert.equal(limiter.consume("test", 1000).allowed, true);
+  assert.equal(limiter.consume("test", 1100).allowed, true);
+  const blocked = limiter.consume("test", 1200);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+  assert.equal(limiter.consume("test", 2101).allowed, true, "the window resets");
+  assert.equal(limiter.consume("other", 2101).allowed, true, "one caller does not block another");
+  console.log("ok - rate limits block bursts per caller and reset");
+
+  // -------------------------------------------------------------------------
+  // 9. URL allowlist checks the real host, not a substring.
   // -------------------------------------------------------------------------
   assert.equal(
     allowlist.isAllowedImportUrl("https://getsomemaction.com/standings.aspx?path=football"),
@@ -205,6 +519,272 @@ try {
     false,
   );
   console.log("ok - URL allowlists reject look-alike hosts");
+
+  // -------------------------------------------------------------------------
+  // 10. #MSCnarios applies the official MAC tiebreakers and sources them.
+  // -------------------------------------------------------------------------
+  const footballRules = scenarioRules.getScenarioRulesForSport("football");
+  const mbballRules = scenarioRules.getScenarioRulesForSport("mbball");
+  const wbballRules = scenarioRules.getScenarioRulesForSport("wbball");
+  assert.ok(footballRules && mbballRules && wbballRules);
+  assert.equal(
+    footballRules.rulesSource.url,
+    "https://getsomemaction.com/sports/2025/11/12/FB_1112255434.aspx",
+  );
+  assert.equal(
+    mbballRules.rulesSource.url,
+    "https://getsomemaction.com/sports/2023/2/24/BSK_0224232059.aspx",
+  );
+  assert.equal(wbballRules.rulesSource.url, mbballRules.rulesSource.url);
+  assert.equal(
+    scenarioRules.getScenarioRules("mbball", new Date("2027-07-01T00:00:00Z")),
+    null,
+    "old rules are not applied after their season window",
+  );
+
+  type TestTeam = { schoolId: string; name: string; conference: { wins: number; losses: number } };
+  const testTeams = (records: Record<string, [number, number]>): TestTeam[] =>
+    Object.entries(records).map(([schoolId, [wins, losses]]) => ({
+      schoolId,
+      name: schoolId,
+      conference: { wins, losses },
+    }));
+  const finalGame = (
+    id: string,
+    homeTeamId: string,
+    awayTeamId: string,
+    winnerId: string,
+  ): scenarioEngine.ScenarioGame => ({
+    id,
+    date: "2026-12-01T00:00:00.000Z",
+    homeTeamId,
+    awayTeamId,
+    status: "final",
+    winnerId,
+  });
+  const scheduledGame = (
+    id: string,
+    homeTeamId: string,
+    awayTeamId: string,
+  ): scenarioEngine.ScenarioGame => ({
+    id,
+    date: "2027-01-02T00:00:00.000Z",
+    homeTeamId,
+    awayTeamId,
+    status: "scheduled",
+  });
+  const evaluate = (
+    sport: "football" | "mbball" | "wbball",
+    records: Record<string, [number, number]>,
+    games: scenarioEngine.ScenarioGame[],
+    picks: Record<string, string> = {},
+  ) => {
+    const rules = scenarioRules.getScenarioRulesForSport(sport)!;
+    return scenarioEngine.evaluateScenario({ rules, teams: testTeams(records), games, picks });
+  };
+
+  // Football two-team tie: Step I head-to-head.
+  let fb = evaluate(
+    "football",
+    { alpha: [1, 0], beta: [1, 0] },
+    [finalGame("f1", "alpha", "beta", "alpha")],
+  );
+  assert.deepEqual(fb.rows.map((row) => row.schoolId), ["alpha", "beta"]);
+  assert.equal(fb.rows[0].tieNote, "Tiebreaker: Step I — Head-to-head");
+
+  // Football Step II: a sweep of all tied teams advances; the rest restart.
+  fb = evaluate(
+    "football",
+    { alpha: [1, 0], beta: [1, 0], gamma: [1, 0] },
+    [
+      finalGame("f2", "alpha", "beta", "alpha"),
+      finalGame("f3", "alpha", "gamma", "alpha"),
+    ],
+  );
+  assert.equal(fb.rows[0].schoolId, "alpha", "the team that beat every tied team advances at Step II");
+  assert.equal(fb.rows[0].tieNote, "Tiebreaker: Step II — Defeated all other tied teams");
+  assert.equal(fb.rows[1].unresolvedTie, true, "the remaining tie restarts and flags missing SportSource data");
+  assert.match(fb.tieGroups[0].explanation, /Step V/);
+
+  // Football Step III: a team that lost to every tied team is eliminated.
+  fb = evaluate(
+    "football",
+    { alpha: [1, 0], beta: [1, 0], gamma: [1, 0] },
+    [
+      finalGame("f4", "alpha", "gamma", "alpha"),
+      finalGame("f5", "beta", "gamma", "beta"),
+    ],
+  );
+  assert.equal(fb.rows[2].schoolId, "gamma", "the team that lost to both tied teams falls to the bottom");
+  assert.equal(fb.rows[2].tieNote, "Tiebreaker: Step III — Eliminated (lost to all tied teams)");
+
+  // Football Step IV: combined conference win percentage of opponents.
+  fb = evaluate(
+    "football",
+    { alpha: [2, 0], beta: [2, 0], gamma: [1, 2], delta: [0, 3] },
+    [
+      finalGame("f6", "alpha", "gamma", "alpha"),
+      finalGame("f7", "beta", "delta", "beta"),
+    ],
+  );
+  assert.deepEqual(fb.rows.map((row) => row.schoolId), ["alpha", "beta", "gamma", "delta"]);
+  assert.equal(fb.rows[0].tieNote, "Tiebreaker: Step IV — Opponents' conference win percentage");
+  assert.equal(fb.tieGroups[0].resolved, true);
+  assert.equal(fb.tieGroups[0].explanation.split("Step IV").length - 1, 1, "repeated trail text is removed");
+
+  // Football round robin: all 1-1 with equal opponent records reaches Step V and is flagged.
+  fb = evaluate(
+    "football",
+    { alpha: [1, 1], beta: [1, 1], gamma: [1, 1] },
+    [
+      finalGame("f8", "alpha", "beta", "alpha"),
+      finalGame("f9", "beta", "gamma", "beta"),
+      finalGame("f10", "gamma", "alpha", "gamma"),
+    ],
+  );
+  assert.equal(fb.tieGroups.length, 1);
+  assert.equal(fb.tieGroups[0].resolved, false);
+  assert.match(fb.tieGroups[0].step, /SportSource/);
+  assert.deepEqual(fb.rows.map((row) => row.seedLabel), ["T1", "T1", "T1"]);
+
+  // Basketball two-team tie: Step A head-to-head.
+  let bb = evaluate(
+    "mbball",
+    { alpha: [2, 0], beta: [2, 0] },
+    [finalGame("b1", "alpha", "beta", "alpha")],
+  );
+  assert.deepEqual(bb.rows.map((row) => row.schoolId), ["alpha", "beta"]);
+  assert.equal(bb.rows[0].tieNote, "Tiebreaker: Step A — Head-to-head");
+
+  // Basketball two-team tie: split head-to-head, then Step B ranked common opponents.
+  // Scaled version of the MAC's 2022 women's basketball example.
+  bb = evaluate(
+    "mbball",
+    {
+      toledo: [5, 0],
+      buffalo: [3, 2],
+      akron: [2, 3],
+      niu: [1, 4],
+      ballstate: [1, 4],
+    },
+    [
+      finalGame("b2", "niu", "ballstate", "niu"),
+      finalGame("b3", "ballstate", "niu", "ballstate"),
+      finalGame("b4", "toledo", "niu", "toledo"),
+      finalGame("b5", "toledo", "ballstate", "toledo"),
+      finalGame("b6", "niu", "buffalo", "niu"),
+      finalGame("b7", "ballstate", "buffalo", "ballstate"),
+      finalGame("b8", "niu", "akron", "niu"),
+      finalGame("b9", "akron", "ballstate", "akron"),
+    ],
+  );
+  const niuRow = bb.rows.find((row) => row.schoolId === "niu")!;
+  const ballStateRow = bb.rows.find((row) => row.schoolId === "ballstate")!;
+  assert.ok(niuRow.seedStart < ballStateRow.seedStart, "NIU wins the common-opponent tiebreaker at Step B");
+  assert.equal(niuRow.tieNote, "Tiebreaker: Step B — Ranked common opponents");
+  assert.match(bb.tieGroups[0].explanation, /vs akron/);
+
+  // Basketball multiple tie: Step E orders the tied teams by their games against each other.
+  bb = evaluate(
+    "mbball",
+    { alpha: [2, 1], beta: [2, 1], gamma: [2, 1] },
+    [
+      finalGame("b10", "alpha", "beta", "alpha"),
+      finalGame("b11", "alpha", "gamma", "alpha"),
+      finalGame("b12", "beta", "gamma", "beta"),
+    ],
+  );
+  assert.deepEqual(bb.rows.map((row) => row.schoolId), ["alpha", "beta", "gamma"]);
+  assert.ok(bb.rows.every((row) => row.tieNote === "Tiebreaker: Step E — Record among tied teams"));
+
+  // Basketball multiple tie: when Step E leaves two tied, the two-team procedure runs.
+  bb = evaluate(
+    "mbball",
+    { alpha: [3, 2], beta: [3, 2], gamma: [3, 2] },
+    [
+      finalGame("b13", "alpha", "beta", "alpha"),
+      finalGame("b14", "alpha", "gamma", "alpha"),
+      finalGame("b15", "beta", "gamma", "beta"),
+      finalGame("b16", "gamma", "beta", "gamma"),
+    ],
+  );
+  assert.equal(bb.rows[0].schoolId, "alpha");
+  assert.equal(bb.rows[0].tieNote, "Tiebreaker: Step E — Record among tied teams");
+  assert.equal(bb.rows[1].seedLabel, "T2", "Step E leaves beta and gamma tied for second");
+  assert.equal(bb.tieGroups[0].resolved, false);
+  assert.equal(bb.tieGroups[0].step, "Coin flip", "the two-team procedure runs and reaches the coin flip");
+  assert.match(bb.tieGroups[0].explanation, /Step A/);
+  assert.match(bb.tieGroups[0].explanation, /Step B/);
+
+  // Basketball multiple tie: three teams level after Step E stay flagged for the coin flip.
+  bb = evaluate(
+    "mbball",
+    { alpha: [2, 1], beta: [2, 1], gamma: [2, 1] },
+    [
+      finalGame("b17", "alpha", "beta", "alpha"),
+      finalGame("b18", "beta", "gamma", "beta"),
+      finalGame("b19", "gamma", "alpha", "gamma"),
+    ],
+  );
+  assert.equal(bb.tieGroups[0].resolved, false);
+  assert.equal(bb.tieGroups[0].step, "Coin flip");
+  assert.match(bb.tieGroups[0].explanation, /three|3 teams|teams still tied/i);
+
+  // Basketball bracket and qualification labels use the 2027 top-eight format.
+  bb = evaluate(
+    "mbball",
+    {
+      t1: [9, 1], t2: [8, 1], t3: [7, 1], t4: [6, 1], t5: [5, 1],
+      t6: [4, 1], t7: [3, 1], t8: [2, 1], t9: [1, 1], t10: [0, 1],
+    },
+    [],
+  );
+  const seed = (n: number) => bb.rows.find((row) => row.seedStart === n)!;
+  assert.equal(seed(1).qualificationLabel, "Top 8 · Semifinal bye");
+  assert.equal(seed(3).qualificationLabel, "Top 8 · Quarterfinal bye");
+  assert.equal(seed(5).qualificationLabel, "Top 8 · First round");
+  assert.equal(seed(8).qualificationLabel, "Top 8 · First round");
+  assert.equal(seed(9).qualificationLabel, "Outside top 8");
+  assert.ok(bb.bracket);
+  assert.equal(bb.bracket.firstRound[0].high.seed, 5);
+  assert.equal(bb.bracket.firstRound[0].low.seed, 8);
+  assert.equal(bb.bracket.firstRound[1].high.seed, 6);
+  assert.equal(bb.bracket.firstRound[1].low.seed, 7);
+  assert.equal(bb.bracket.quarterfinals[0].low.seed, 4);
+  assert.equal(bb.bracket.quarterfinals[1].low.seed, 3);
+  assert.equal(bb.bracket.semifinals[0].low.seed, 1);
+  assert.equal(bb.bracket.semifinals[1].low.seed, 2);
+
+  // No conference games (women's basketball before Jan. 2): no invented seeds.
+  const wb = evaluate(
+    "wbball",
+    { alpha: [0, 0], beta: [0, 0], gamma: [0, 0] },
+    [scheduledGame("w1", "alpha", "beta")],
+  );
+  assert.equal(wb.noConferenceGames, true);
+  assert.ok(wb.rows.every((row) => row.seedLabel === "—" && row.qualifies === null));
+  assert.ok(wb.bracket?.firstRound.every((game) => game.high.tbd && game.low.tbd));
+
+  // Picks add one win and one loss; picks on final games are ignored.
+  const picked = evaluate(
+    "mbball",
+    { alpha: [2, 0], beta: [1, 1], gamma: [1, 1], delta: [0, 2] },
+    [
+      finalGame("p1", "alpha", "beta", "alpha"),
+      scheduledGame("p2", "gamma", "delta"),
+      scheduledGame("p3", "alpha", "gamma"),
+    ],
+    { p1: "beta", p2: "gamma" },
+  );
+  const pickedGamma = picked.rows.find((row) => row.schoolId === "gamma")!;
+  const pickedAlpha = picked.rows.find((row) => row.schoolId === "alpha")!;
+  assert.equal(picked.pickedGames, 1);
+  assert.equal(picked.unpickedGames, 1);
+  assert.equal(pickedGamma.wins, 2, "the picked winner gains one win");
+  assert.equal(pickedGamma.losses, 1);
+  assert.equal(pickedAlpha.wins, 2, "a pick on an already-final game is ignored");
+  assert.equal(pickedAlpha.losses, 0);
+  console.log("ok - #MSCnarios applies official MAC football and basketball tiebreakers and flags unresolved steps");
 
   console.log("All service checks passed.");
 } finally {

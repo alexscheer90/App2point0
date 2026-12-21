@@ -53,6 +53,11 @@ async function loadAllStandings(): Promise<void> {
   });
 }
 
+/** The current cached tables, so other routes reuse the same MAC data. */
+export function getStandingsCache(): { at: number; data: Record<string, StandingsEntry[]> } | null {
+  return allStandingsCache;
+}
+
 /** Fill the cache on server start, so the first visitor does not wait. */
 export async function warmStandingsCache(): Promise<void> {
   if (standingsRefresh) return standingsRefresh;

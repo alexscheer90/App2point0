@@ -3,6 +3,8 @@ import { Link } from "wouter";
 import { Radio } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
+import { dedupeGames, gamesDescribeSameEvent } from "@shared/gameMatching";
+import { isAbnormalStatus } from "../lib/liveMoments";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { useMacSchools } from "../hooks/useSchool";
@@ -27,8 +29,19 @@ const sameLocalDay = (iso: string | undefined, key: string) => {
 const LivePage = () => {
   useLiveBoardScores();
   const { data: schools } = useMacSchools();
-  const { data: calendarGames = [] } = useMacCalendar();
-  const { games: feedGames, isLoading, updatedAt } = useEspnRecentScores("all", 2);
+  const {
+    data: calendarGames = [],
+    updatedAt: calendarUpdatedAt,
+    stale: calendarStale,
+    unavailable: calendarUnavailable,
+  } = useMacCalendar();
+  const {
+    games: feedGames,
+    isLoading,
+    updatedAt,
+    stale: scoresStale,
+    unavailable: scoresUnavailable,
+  } = useEspnRecentScores("all", 2);
 
   const todayKey = localDateKey();
   const fullMemberIds = useMemo(
@@ -66,26 +79,37 @@ const LivePage = () => {
     // opponents (for example omahamavericks vs omaha). Two games with the same
     // sport, a shared MAC team and a start time within an hour are the same
     // event, so keep only the score-feed copy.
-    const sameEvent = (a: { sportId: string; homeTeamId: string; awayTeamId: string }, b: typeof a) =>
-      a.sportId === b.sportId &&
-      [a.homeTeamId, a.awayTeamId].some(
-        (id) => id === b.homeTeamId || id === b.awayTeamId,
-      );
+    // Exclude a calendar copy when the score feed already has that game in any
+    // state. Otherwise a live game still marked scheduled by the calendar would
+    // appear again under today's schedule.
     const calendarUpcoming = calendarGames.filter(
       (game) =>
         game.status === "scheduled" &&
         sameLocalDay(game.startTime || game.scheduledTime, todayKey) &&
-        !feedUpcoming.some(
-          (feed) =>
-            sameEvent(feed, game) &&
-            Number.isFinite(startMs(feed)) &&
-            Math.abs(startMs(feed) - startMs(game)) <= 60 * 60 * 1000,
-        ),
+        !feedGames.some((feed) => gamesDescribeSameEvent(feed, game)),
     );
-    return [...feedUpcoming, ...calendarUpcoming]
+    return dedupeGames([...feedUpcoming, ...calendarUpcoming])
       .filter((game) => startMs(game) >= Date.now() - 10 * 60 * 1000)
       .sort((a, b) => startMs(a) - startMs(b));
   }, [calendarGames, feedGames, todayKey]);
+
+  // Postponed, cancelled, delayed and suspended games stay visible as schedule
+  // changes. They are never counted as live or final.
+  const abnormalGames = useMemo(
+    () =>
+      dedupeGames([...feedGames, ...calendarGames])
+        .filter((game) => isAbnormalStatus(game.status))
+        .filter((game) => sameLocalDay(game.startTime || game.scheduledTime, todayKey))
+        .sort((a, b) => startMs(a) - startMs(b)),
+    [calendarGames, feedGames, todayKey],
+  );
+
+  const dataNotice =
+    !isLoading && (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
+      ? scoresUnavailable && calendarUnavailable
+        ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
+        : "Some data feeds did not answer. Showing the last verified scores and schedule."
+      : null;
 
   return (
     <div className="pb-4 page-enter">
@@ -105,9 +129,34 @@ const LivePage = () => {
           <p className="mt-1 text-xs text-white/60">
             Live scores, close games, and real radio and watch options.
           </p>
-          <UpdatedAt timestamp={updatedAt} label="Scores updated" className="mt-3 text-xs text-white/70" />
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {updatedAt && (
+              <UpdatedAt timestamp={updatedAt} label="Scores updated" className="text-xs text-white/70" />
+            )}
+            {calendarUpdatedAt && (
+              <UpdatedAt
+                timestamp={calendarUpdatedAt}
+                label="Schedule updated"
+                className="text-xs text-white/70"
+              />
+            )}
+            {!updatedAt && !calendarUpdatedAt && (
+              <span className="text-xs text-white/70">No successful update yet</span>
+            )}
+          </div>
         </div>
       </section>
+
+      {dataNotice && (
+        <section className="px-4 pt-3" aria-label="Data notice">
+          <p
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+            role="status"
+          >
+            {dataNotice}
+          </p>
+        </section>
+      )}
 
       <section className="px-4 pt-6" aria-labelledby="live-now-heading">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -131,15 +180,26 @@ const LivePage = () => {
             <Skeleton className="h-52 w-full rounded-2xl" />
           </div>
         ) : liveGames.length > 0 ? (
-          <div className="space-y-3">
-            {liveGames.map((game) => (
-              <LiveGameCard
-                key={game.id}
-                game={game}
-                conferenceGame={isConferenceGame(game)}
-              />
-            ))}
-          </div>
+          <>
+            {scoresStale && (
+              <p
+                className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                role="status"
+              >
+                The live score feed did not answer. Showing the last verified scores. These games
+                may not reflect the current score.
+              </p>
+            )}
+            <div className="space-y-3">
+              {liveGames.map((game) => (
+                <LiveGameCard
+                  key={game.id}
+                  game={game}
+                  conferenceGame={isConferenceGame(game)}
+                />
+              ))}
+            </div>
+          </>
         ) : (
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex items-start gap-3">
@@ -147,16 +207,50 @@ const LivePage = () => {
                 <Radio className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <p className="font-semibold text-macnavy">No MAC games are live right now.</p>
-                <p className="mt-1 text-sm text-gray-600">
-                  Today's games and recent finals are below. Live games appear here as soon as a
-                  score feed reports them in progress.
-                </p>
+                {scoresUnavailable ? (
+                  <>
+                    <p className="font-semibold text-macnavy">
+                      Live scoring is unavailable right now.
+                    </p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      The app cannot confirm which games are in progress. This is a feed
+                      interruption, not an empty schedule.
+                    </p>
+                    {updatedAt && (
+                      <UpdatedAt
+                        timestamp={updatedAt}
+                        label="Last successful score update"
+                        className="mt-2 block"
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold text-macnavy">No MAC games are live right now.</p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Today's games and recent finals are below. Live games appear here as soon as a
+                      score feed reports them in progress.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </div>
         )}
       </section>
+
+      {abnormalGames.length > 0 && (
+        <section className="px-4 pt-6" aria-labelledby="schedule-changes-heading">
+          <h2 id="schedule-changes-heading" className="mb-2 text-xl font-bold text-macnavy">
+            Schedule changes
+          </h2>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2 shadow-sm">
+            {abnormalGames.map((game) => (
+              <ScoreListRow key={game.id} game={game} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {upcomingGames.length > 0 && (
         <section className="px-4 pt-6" aria-labelledby="upcoming-today-heading">
@@ -165,8 +259,13 @@ const LivePage = () => {
               On the schedule today
             </h2>
           </div>
+          {calendarUnavailable && (
+            <p className="mb-2 text-xs font-medium text-amber-800" role="status">
+              The schedule feed did not answer. This is the last verified schedule.
+            </p>
+          )}
           <div className="rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-sm">
-            {upcomingGames.slice(0, 8).map((game) => (
+            {upcomingGames.map((game) => (
               <ScoreListRow key={game.id} game={game} />
             ))}
           </div>

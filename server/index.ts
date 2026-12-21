@@ -1,10 +1,26 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { createRateLimiter } from "./lib/rateLimit";
+import { startBackupScheduler } from "./lib/sqliteDb";
+import { recordError } from "./services/errorMonitor";
 
 const app = express();
-app.use(express.json());
+// The hosting proxy sits in front of the app, so rate limits use the client IP.
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false }));
+
+// Broad guard for every API caller. Expensive routes add their own, tighter
+// limits inside registerRoutes.
+app.use(
+  "/api",
+  createRateLimiter({
+    scope: "api",
+    max: 300,
+    skip: (req) => req.originalUrl.split("?")[0] === "/api/health",
+  }),
+);
 
 /**
  * CORS for /api.
@@ -84,14 +100,14 @@ app.use((req, res, next) => {
 (async () => {
   const server = await registerRoutes(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
 
-    // Log it, and stop there. Re-throwing after the response is sent only hands the
-    // error to Express's default handler, which logs the same stack a second time and
-    // can tear down a response that is still streaming.
+    // Log it, save a short record, and stop there. Re-throwing after the response
+    // is sent only hands the error to Express's default handler.
     console.error("[express] unhandled route error:", err);
+    recordError("express", err, { method: req.method, path: req.path });
     res.status(status).json({ message });
   });
 
@@ -103,6 +119,10 @@ app.use((req, res, next) => {
   } else {
     serveStatic(app);
   }
+
+  // Daily backup of the durable store (subscriptions, alert records, feed
+  // health, error log). The first copy runs shortly after startup.
+  startBackupScheduler();
 
   // One process serves both the API and the client. The host sets PORT in
   // production; 3000 is the local default.
@@ -121,3 +141,14 @@ app.use((req, res, next) => {
     }
   );
 })();
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[process] unhandled rejection:", reason);
+  recordError("unhandledRejection", reason);
+});
+
+process.on("uncaughtException", (error) => {
+  console.error("[process] uncaught exception:", error);
+  recordError("uncaughtException", error);
+  process.exit(1);
+});

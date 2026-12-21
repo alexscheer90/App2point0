@@ -76,6 +76,10 @@ function playerStatTitle(table: any, teamName: string): string | undefined {
  * Team and player box-score stats for one ESPN game. An empty result means ESPN
  * has no box score for the game yet (for example, before it starts).
  */
+const statsCache = new Map<string, { at: number; value: EspnGameStats }>();
+const inFlightStats = new Map<string, Promise<EspnGameStats>>();
+const STATS_CACHE_MS = 45 * 1000;
+
 export async function fetchEspnGameStats(
   sportId: string,
   eventId: string,
@@ -84,6 +88,23 @@ export async function fetchEspnGameStats(
   const sportPath = espnSportPath(sportId);
   if (!sportPath || !eventId) return empty;
 
+  const key = `${sportId}:${eventId}`;
+  const cached = statsCache.get(key);
+  if (cached && Date.now() - cached.at < STATS_CACHE_MS) return cached.value;
+  const running = inFlightStats.get(key);
+  if (running) return running;
+  const promise = loadEspnGameStats(sportPath, eventId)
+    .then((value) => {
+      if (statsCache.size > 200) statsCache.clear();
+      statsCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => inFlightStats.delete(key));
+  inFlightStats.set(key, promise);
+  return promise;
+}
+
+async function loadEspnGameStats(sportPath: string, eventId: string): Promise<EspnGameStats> {
   const url = `${ESPN_API_BASE}/${sportPath}/summary?event=${eventId}`;
   const response = await axios.get(url, {
     headers: { "User-Agent": "App2point0 ESPN proxy" },

@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Info, RotateCcw } from "lucide-react";
+import { AlertTriangle, Check, Copy, ExternalLink, Info, RotateCcw, Share2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Game, StandingsEntry } from "@shared/schema";
+import {
+  evaluateScenario,
+  type ScenarioBracketGame,
+  type ScenarioBracketSide,
+  type ScenarioEvaluation,
+} from "@shared/scenarioEngine";
+import { getScenarioRules } from "@shared/scenarioRules";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
-import { getAllStandings } from "../lib/api";
+import { getAllStandings, getScenarioData } from "../lib/api";
 import { gameMatchesSports } from "../lib/sportMatch";
 import { resolveGameTeam } from "../components/ScoreListRow";
 import UpdatedAt from "../components/UpdatedAt";
@@ -50,24 +57,38 @@ const SPORT_NAMES: Record<string, string> = {
 
 const PAGE_SIZE = 8;
 
+type DisplayGame = {
+  id: string;
+  date: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeName: string;
+  awayName: string;
+};
+
 type ProjectedRow = {
-  entry: StandingsEntry;
+  schoolId: string;
   name: string;
   logo: string;
   currentWins: number;
   currentLosses: number;
   wins: number;
   losses: number;
-  pct: number;
-  rank: number;
+  pctText: string;
+  seedLabel: string;
   tied: boolean;
+  changed: boolean;
+  tieNote?: string;
+  unresolvedTie?: boolean;
+  qualifies?: boolean | null;
+  qualificationLabel?: string;
 };
 
-const gameStart = (game: Game) =>
-  new Date(game.scheduledTime || game.startTime || "").getTime();
+const gameTime = (game: DisplayGame | Game) =>
+  new Date(("date" in game ? game.date : game.startTime || game.scheduledTime) || "").getTime();
 
-function formatGameWhen(game: Game): string {
-  const start = new Date(game.startTime || game.scheduledTime || "");
+function formatWhen(value: string | undefined): string {
+  const start = new Date(value || "");
   if (!Number.isFinite(start.getTime())) return "Time to be announced";
   return `${start.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }
@@ -106,17 +127,44 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/**
- * #MSCnarios: a projection built from current MAC standings and remaining
- * conference games on the MAC calendar. It applies only conference win
- * percentage. Official MAC tiebreakers, brackets and qualification rules are
- * not in the data, so the page says so and marks level records as ties.
- */
+function parsePicks(raw: string): Record<string, string> {
+  const picks: Record<string, string> = {};
+  for (const part of raw.split(",")) {
+    const separator = part.indexOf(":");
+    if (separator <= 0) continue;
+    const gameId = part.slice(0, separator);
+    const winnerId = part.slice(separator + 1);
+    if (gameId && winnerId) picks[gameId] = winnerId;
+  }
+  return picks;
+}
+
+function serializePicks(picks: Record<string, string>, games: DisplayGame[]): string {
+  const parts: string[] = [];
+  for (const game of games) {
+    const winner = picks[game.id];
+    if (winner === game.homeTeamId || winner === game.awayTeamId) {
+      parts.push(`${game.id}:${winner}`);
+    }
+  }
+  return parts.join(",");
+}
+
+function storageKey(sportId: string): string {
+  return `mscnarios:picks:${sportId}`;
+}
+
+function bracketSideLabel(side: ScenarioBracketSide): string {
+  return side.label;
+}
+
 export default function ScenariosPage() {
   const search = useSearch();
   const [, setLocation] = useLocation();
   const favoriteSchoolId = useFavoriteSchoolId();
-  const querySport = new URLSearchParams(search).get("sport") ?? "";
+  const queryParams = new URLSearchParams(search);
+  const querySport = queryParams.get("sport") ?? "";
+  const urlPicksParam = queryParams.get("picks") ?? "";
   const { data: schools } = useMacSchools();
   const {
     data: calendarGames = [],
@@ -136,6 +184,7 @@ export default function ScenariosPage() {
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [copied, setCopied] = useState<"idle" | "done" | "error">("idle");
+  const [linkCopied, setLinkCopied] = useState<"idle" | "done" | "error">("idle");
 
   const schoolById = useMemo(
     () => new Map((schools ?? []).map((school) => [school.id, school])),
@@ -153,7 +202,7 @@ export default function ScenariosPage() {
     });
   }, [standings]);
 
-  const upcomingConferenceGames = useMemo(() => {
+  const upcomingCalendarGames = useMemo(() => {
     const result: Record<string, Game[]> = {};
     const now = Date.now();
     for (const sportId of availableSports) {
@@ -164,13 +213,13 @@ export default function ScenariosPage() {
           (game) =>
             game.status === "scheduled" &&
             gameMatchesSports(game, [sportId]) &&
-            Number.isFinite(gameStart(game)) &&
-            gameStart(game) >= now &&
+            Number.isFinite(gameTime(game)) &&
+            gameTime(game) >= now &&
             game.homeTeamId !== game.awayTeamId &&
             ids.has(game.homeTeamId) &&
             ids.has(game.awayTeamId),
         )
-        .sort((a, b) => gameStart(a) - gameStart(b));
+        .sort((a, b) => gameTime(a) - gameTime(b));
     }
     return result;
   }, [availableSports, calendarGames, standings]);
@@ -178,20 +227,52 @@ export default function ScenariosPage() {
   // If the address has no sport, open the first sport with remaining conference
   // games (men's basketball in December), or the first table with data.
   const fallbackSport =
-    availableSports.find((sportId) => (upcomingConferenceGames[sportId]?.length ?? 0) > 0) ??
+    availableSports.find((sportId) => (upcomingCalendarGames[sportId]?.length ?? 0) > 0) ??
     availableSports[0] ??
     "";
   const selectedSport = availableSports.includes(querySport) ? querySport : fallbackSport;
   const sportName = SPORT_NAMES[selectedSport] ?? selectedSport;
-
+  const officialRules = selectedSport ? getScenarioRules(selectedSport) : null;
   const standingsRows = standings?.[selectedSport] ?? [];
-  const conferenceGames = upcomingConferenceGames[selectedSport] ?? [];
+
+  const scenarioQuery = useQuery({
+    queryKey: ["/api/scenarios", selectedSport, officialRules?.seasonLabel],
+    queryFn: () => getScenarioData(selectedSport),
+    enabled: Boolean(officialRules),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+  const scenarioData = scenarioQuery.data?.sportId === selectedSport ? scenarioQuery.data : undefined;
 
   useEffect(() => {
-    setPicks({});
+    if (!selectedSport) return;
     setVisibleCount(PAGE_SIZE);
     setCopied("idle");
-  }, [selectedSport]);
+    setLinkCopied("idle");
+
+    let initial: Record<string, string> = {};
+    if (urlPicksParam) {
+      initial = parsePicks(urlPicksParam);
+    } else {
+      try {
+        const saved = window.localStorage.getItem(storageKey(selectedSport));
+        if (saved) initial = parsePicks(saved);
+      } catch {
+        // Private mode or storage disabled: picks still work in memory.
+      }
+    }
+    setPicks(initial);
+    if (urlPicksParam) {
+      try {
+        window.localStorage.setItem(storageKey(selectedSport), serializeRawPicks(initial));
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    // Reload picks when the sport changes or a shared link with picks opens.
+    // Editing a pick does not change the URL, so it will not reset the picks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSport, urlPicksParam]);
 
   const teamInfo = (schoolId: string, fallbackName?: string) => {
     const school = schoolById.get(schoolId);
@@ -207,19 +288,138 @@ export default function ScenariosPage() {
     setLocation(`/scenarios?sport=${encodeURIComponent(sportId)}`, { replace: true });
   };
 
+  const persistPicks = (next: Record<string, string>) => {
+    try {
+      window.localStorage.setItem(storageKey(selectedSport), serializeRawPicks(next));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+
   const pickWinner = (gameId: string, teamId: string) => {
     setCopied("idle");
+    setLinkCopied("idle");
     setPicks((current) => {
-      if (current[gameId] === teamId) {
-        const next = { ...current };
-        delete next[gameId];
-        return next;
-      }
-      return { ...current, [gameId]: teamId };
+      const next = { ...current };
+      if (next[gameId] === teamId) delete next[gameId];
+      else next[gameId] = teamId;
+      persistPicks(next);
+      return next;
     });
   };
 
+  const resetPicks = () => {
+    setPicks({});
+    persistPicks({});
+    setCopied("idle");
+    setLinkCopied("idle");
+  };
+
+  const displayGames = useMemo<DisplayGame[]>(() => {
+    if (officialRules && scenarioData) {
+      return scenarioData.games
+        .filter((game) => game.status === "scheduled")
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((game) => {
+          const home = teamInfo(game.homeTeamId);
+          const away = teamInfo(game.awayTeamId);
+          return {
+            id: game.id,
+            date: game.date,
+            homeTeamId: game.homeTeamId,
+            awayTeamId: game.awayTeamId,
+            homeName: home.name,
+            awayName: away.name,
+          };
+        });
+    }
+    if (officialRules) return [];
+    return (upcomingCalendarGames[selectedSport] ?? []).map((game) => {
+      const home = resolveGameTeam(game, "home");
+      const away = resolveGameTeam(game, "away");
+      return {
+        id: game.id,
+        date: game.startTime || game.scheduledTime || "",
+        homeTeamId: game.homeTeamId,
+        awayTeamId: game.awayTeamId,
+        homeName: home.name,
+        awayName: away.name,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [officialRules, scenarioData, upcomingCalendarGames, selectedSport, schoolById]);
+
+  const validPicks = useMemo(() => {
+    const active: Record<string, string> = {};
+    for (const game of displayGames) {
+      const winner = picks[game.id];
+      if (winner === game.homeTeamId || winner === game.awayTeamId) {
+        active[game.id] = winner;
+      }
+    }
+    return active;
+  }, [displayGames, picks]);
+
+  const scenarioTeams = useMemo(
+    () =>
+      standingsRows.map((entry) => ({
+        schoolId: entry.schoolId,
+        name: teamInfo(entry.schoolId).name,
+        conference: {
+          wins: entry.conference.wins,
+          losses: entry.conference.losses,
+          ties: entry.conference.ties,
+        },
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [standingsRows, schoolById],
+  );
+
+  const evaluation = useMemo<ScenarioEvaluation | null>(() => {
+    if (!officialRules || !scenarioData) return null;
+    return evaluateScenario({
+      rules: officialRules,
+      teams: scenarioTeams,
+      games: scenarioData.games,
+      picks: validPicks,
+    });
+  }, [officialRules, scenarioData, scenarioTeams, validPicks]);
+
   const projection = useMemo<ProjectedRow[]>(() => {
+    if (officialRules) {
+      if (!evaluation) return [];
+      const currentById = new Map(
+        standingsRows.map((entry) => [
+          entry.schoolId,
+          { wins: entry.conference.wins, losses: entry.conference.losses },
+        ]),
+      );
+      return evaluation.rows.map((row) => {
+        const info = teamInfo(row.schoolId);
+        const current = currentById.get(row.schoolId) ?? {
+          wins: row.wins,
+          losses: row.losses,
+        };
+        return {
+          schoolId: row.schoolId,
+          name: info.name,
+          logo: info.logo,
+          currentWins: current.wins,
+          currentLosses: current.losses,
+          wins: row.wins,
+          losses: row.losses,
+          pctText: row.pctLabel,
+          seedLabel: row.seedLabel,
+          tied: row.seedEnd > row.seedStart || Boolean(row.tieGroupIndex !== undefined),
+          changed: current.wins !== row.wins || current.losses !== row.losses,
+          tieNote: row.tieNote,
+          unresolvedTie: row.unresolvedTie,
+          qualifies: row.qualifies,
+          qualificationLabel: row.qualificationLabel,
+        };
+      });
+    }
+
     const records = new Map<string, { wins: number; losses: number }>();
     for (const entry of standingsRows) {
       records.set(entry.schoolId, {
@@ -227,9 +427,8 @@ export default function ScenariosPage() {
         losses: entry.conference.losses,
       });
     }
-
-    for (const game of conferenceGames) {
-      const winner = picks[game.id];
+    for (const game of displayGames) {
+      const winner = validPicks[game.id];
       if (!winner) continue;
       const home = records.get(game.homeTeamId);
       const away = records.get(game.awayTeamId);
@@ -251,18 +450,25 @@ export default function ScenariosPage() {
       const currentWins = entry.conference.wins;
       const currentLosses = entry.conference.losses;
       const played = current.wins + current.losses;
+      const pct = played > 0 ? current.wins / played : 0;
       const info = teamInfo(entry.schoolId);
       return {
-        entry,
+        schoolId: entry.schoolId,
         name: info.name,
         logo: info.logo,
         currentWins,
         currentLosses,
         wins: current.wins,
         losses: current.losses,
-        pct: played > 0 ? current.wins / played : 0,
-        rank: 1,
+        pct,
+        pctText: pctLabel(pct),
+        seedLabel: "",
         tied: false,
+        changed: current.wins !== currentWins || current.losses !== currentLosses,
+        tieNote: undefined as string | undefined,
+        unresolvedTie: false,
+        qualifies: undefined as boolean | null | undefined,
+        qualificationLabel: undefined as string | undefined,
       };
     });
 
@@ -275,33 +481,102 @@ export default function ScenariosPage() {
 
     for (let index = 0; index < unsorted.length; index += 1) {
       const row = unsorted[index];
-      const same = unsorted.filter((other) => other.pct.toFixed(4) === row.pct.toFixed(4));
+      const same = unsorted.filter((other) => other.pctText === row.pctText);
       row.tied = same.length > 1;
-      row.rank = same.length > 1
-        ? unsorted.findIndex((other) => other.pct.toFixed(4) === row.pct.toFixed(4)) + 1
-        : index + 1;
+      row.seedLabel = row.tied
+        ? "T"
+        : String(unsorted.findIndex((other) => other.pctText === row.pctText) + 1);
+      row.tieNote = row.tied ? "Tie on win percentage" : undefined;
+      row.unresolvedTie = row.tied;
     }
     return unsorted;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [standingsRows, conferenceGames, picks, schoolById]);
+  }, [officialRules, evaluation, standingsRows, displayGames, validPicks, schoolById]);
 
-  const pickedGames = conferenceGames.filter((game) => Boolean(picks[game.id]));
+  const pickedGames = displayGames.filter((game) => Boolean(validPicks[game.id]));
   const hasPicks = pickedGames.length > 0;
-  const isLoading = standingsLoading || calendarLoading;
-  const lastUpdated = Math.max(standingsUpdatedAt || 0, calendarUpdatedAt || 0) || null;
+  const isLoading =
+    standingsLoading ||
+    (officialRules ? scenarioQuery.isLoading : calendarLoading);
+  const lastUpdated = officialRules
+    ? Math.max(
+        standingsUpdatedAt || 0,
+        scenarioData?.updatedAt ? Date.parse(scenarioData.updatedAt) : 0,
+      ) || null
+    : Math.max(standingsUpdatedAt || 0, calendarUpdatedAt || 0) || null;
 
   const scenarioText = () => {
-    const lines: string[] = [
-      `#MSCnarios — ${sportName}`,
-      "Projected order (conference win percentage only; official MAC tiebreakers not applied):",
-    ];
-    projection.forEach((row, index) => {
-      const changed =
-        row.wins !== row.currentWins || row.losses !== row.currentLosses
+    const lines: string[] = [`#MSCnarios — ${sportName}`];
+    if (officialRules && evaluation) {
+      lines.push(`Season: ${officialRules.seasonLabel}`);
+      lines.push(
+        `Official rules: ${officialRules.rulesSource.title} — ${officialRules.rulesSource.url}`,
+      );
+      lines.push(
+        `${evaluation.remainingGames === 0 ? "Final order" : "Projected order"} (conference win percentage with official MAC tiebreakers):`,
+      );
+      projection.forEach((row) => {
+        const changed = row.changed
           ? ` (was ${record(row.currentWins, row.currentLosses)})`
           : "";
+        const qualifier = row.qualificationLabel ? ` · ${row.qualificationLabel}` : "";
+        const tie = row.tieNote ? ` [${row.tieNote}]` : "";
+        lines.push(
+          `${row.seedLabel}. ${row.name} — ${record(row.wins, row.losses)} (${row.pctText})${changed}${qualifier}${tie}`,
+        );
+      });
+      if (evaluation.tieGroups.length > 0) {
+        lines.push("", "Tiebreakers:");
+        for (const group of evaluation.tieGroups) {
+          const names = group.teamIds.map((id) => teamInfo(id).name).join(", ");
+          lines.push(
+            `- ${group.resolved ? "Resolved" : "Unresolved"} (${group.step}): ${names}. ${group.explanation}`,
+          );
+        }
+      }
+      if (evaluation.bracket) {
+        lines.push("", "Projected 2027 MAC Tournament bracket:");
+        const describe = (game: ScenarioBracketGame) =>
+          `${game.label}: ${bracketSideLabel(game.high)} vs ${bracketSideLabel(game.low)}`;
+        evaluation.bracket.firstRound.forEach((game) => lines.push(`- ${describe(game)}`));
+        evaluation.bracket.quarterfinals.forEach((game) => lines.push(`- ${describe(game)}`));
+        evaluation.bracket.semifinals.forEach((game) => lines.push(`- ${describe(game)}`));
+        lines.push(`- ${evaluation.bracket.championship.label}`);
+      }
+      if (evaluation.championship) {
+        lines.push(
+          "",
+          `${evaluation.championship.label}: ${bracketSideLabel(evaluation.championship.high)} vs ${bracketSideLabel(evaluation.championship.low)}`,
+        );
+      }
+      lines.push("", "My picks:");
+      if (pickedGames.length === 0) {
+        lines.push("- No winners picked yet.");
+      } else {
+        for (const game of pickedGames) {
+          const winner = validPicks[game.id];
+          const winnerName = winner === game.homeTeamId ? game.homeName : game.awayName;
+          const loserName = winner === game.homeTeamId ? game.awayName : game.homeName;
+          lines.push(`- ${formatWhen(game.date)}: ${winnerName} over ${loserName}`);
+        }
+      }
       lines.push(
-        `${row.tied ? "T" : ""}${row.rank || index + 1}. ${row.name} — ${record(row.wins, row.losses)} (${pctLabel(row.pct)})${changed}${row.tied ? " [tied on win percentage]" : ""}`,
+        "",
+        `Based on ${officialRules.seasonLabel} MAC standings and regular-season conference games.`,
+        "Unpicked games are not counted. Not an official MAC standings release.",
+      );
+      return lines.join("\n");
+    }
+
+    lines.push(
+      "Projected order (conference win percentage only; official MAC tiebreakers not loaded for this sport):",
+    );
+    projection.forEach((row) => {
+      const changed = row.changed
+        ? ` (was ${record(row.currentWins, row.currentLosses)})`
+        : "";
+      lines.push(
+        `${row.seedLabel}. ${row.name} — ${record(row.wins, row.losses)} (${row.pctText})${changed}${row.tied ? " [tied on win percentage]" : ""}`,
       );
     });
     lines.push("", "My picks:");
@@ -309,17 +584,16 @@ export default function ScenariosPage() {
       lines.push("- No winners picked yet.");
     } else {
       for (const game of pickedGames) {
-        const winner = picks[game.id];
-        const loser = winner === game.homeTeamId ? game.awayTeamId : game.homeTeamId;
-        const winnerName = teamInfo(winner, winner === game.homeTeamId ? game.homeTeamName : game.awayTeamName).name;
-        const loserName = teamInfo(loser, loser === game.homeTeamId ? game.homeTeamName : game.awayTeamName).name;
-        lines.push(`- ${formatGameWhen(game)}: ${winnerName} over ${loserName}`);
+        const winner = validPicks[game.id];
+        const winnerName = winner === game.homeTeamId ? game.homeName : game.awayName;
+        const loserName = winner === game.homeTeamId ? game.awayName : game.homeName;
+        lines.push(`- ${formatWhen(game.date)}: ${winnerName} over ${loserName}`);
       }
     }
     lines.push(
       "",
       "Based on current MAC standings and remaining conference games on the MAC calendar.",
-      "Not official standings or tiebreaker calculations.",
+      "Official MAC tiebreakers and tournament formats are not applied for this sport.",
     );
     return lines.join("\n");
   };
@@ -329,7 +603,20 @@ export default function ScenariosPage() {
     setCopied(ok ? "done" : "error");
   };
 
+  const handleShareLink = async () => {
+    const params = new URLSearchParams();
+    params.set("sport", selectedSport);
+    const serialized = serializePicks(picks, displayGames);
+    if (serialized) params.set("picks", serialized);
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    const ok = await copyText(url);
+    setLinkCopied(ok ? "done" : "error");
+  };
+
   const showInitialLoading = isLoading && !standings && calendarGames.length === 0;
+  const showScenarioLoading =
+    Boolean(officialRules) && scenarioQuery.isLoading && standingsRows.length > 0;
+  const scenarioError = officialRules && scenarioQuery.isError ? scenarioQuery.error : null;
 
   return (
     <div className="pb-6 page-enter">
@@ -340,14 +627,31 @@ export default function ScenariosPage() {
             Build your championship scenario.
           </p>
         </div>
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>
-            Interactive projection using current MAC standings and remaining conference games.
-            Order uses conference win percentage only. Official MAC tiebreakers, tournament
-            formats and qualification rules are not applied.
-          </p>
-        </div>
+        {officialRules ? (
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-950">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>
+              Official MAC tiebreakers are applied for {officialRules.seasonLabel}.{" "}
+              <a
+                href={officialRules.rulesSource.url}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold underline underline-offset-2"
+              >
+                Read the official {sportName} tiebreaker rules
+              </a>
+              . Ties that need unsourced data are flagged unresolved.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>
+              Official MAC tiebreakers are not loaded for {sportName || "this sport"}. Order uses
+              conference win percentage only. Teams level on percentage share a tie marker.
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="px-4 pt-5">
@@ -388,8 +692,50 @@ export default function ScenariosPage() {
             </Link>
           </div>
         </div>
+      ) : scenarioError ? (
+        <div className="px-4 pt-5">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950 shadow-sm">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Conference game results did not load.</p>
+                <p className="mt-1">
+                  The official tiebreakers and projected bracket need the complete conference
+                  schedule and results. Nothing is projected without them.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void scenarioQuery.refetch()}
+                    className="min-h-10 rounded-lg bg-macgreen px-3 py-1.5 text-sm font-semibold text-white hover:bg-macgreenDark"
+                  >
+                    Try again
+                  </button>
+                  <Link
+                    href={`/standings?sport=${encodeURIComponent(selectedSport)}`}
+                    className="inline-flex min-h-10 items-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-semibold text-amber-950"
+                  >
+                    View MAC standings
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
         <>
+          {officialRules && scenarioData && !scenarioData.verifiedAgainstStandings && (
+            <section className="px-4 pt-4">
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>
+                  The provider's game results do not match the current MAC standings. Check the
+                  review notes below before trusting a tiebreaker.
+                </p>
+              </div>
+            </section>
+          )}
+
           <section className="px-4 pt-5" aria-labelledby="picks-heading">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 id="picks-heading" className="text-xl font-bold text-macnavy">
@@ -398,7 +744,7 @@ export default function ScenariosPage() {
               {hasPicks && (
                 <button
                   type="button"
-                  onClick={() => setPicks({})}
+                  onClick={resetPicks}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 hover:text-macnavy"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -407,10 +753,16 @@ export default function ScenariosPage() {
               )}
             </div>
 
-            {conferenceGames.length === 0 ? (
+            {showScenarioLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-24 w-full rounded-2xl" />
+                <Skeleton className="h-24 w-full rounded-2xl" />
+              </div>
+            ) : displayGames.length === 0 ? (
               <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">
-                The MAC calendar lists no remaining conference games for {sportName}. The table
-                below shows the current conference standings only.
+                {officialRules
+                  ? `The MAC regular season is complete for ${sportName}. The table below shows the final order using the official tiebreakers.`
+                  : `The MAC calendar lists no remaining conference games for ${sportName}. The table below shows the current conference standings only.`}
               </div>
             ) : (
               <>
@@ -419,19 +771,17 @@ export default function ScenariosPage() {
                   keep the current records for that game.
                 </p>
                 <div className="space-y-3">
-                  {conferenceGames.slice(0, visibleCount).map((game) => {
-                    const away = resolveGameTeam(game, "away");
-                    const home = resolveGameTeam(game, "home");
-                    const picked = picks[game.id];
+                  {displayGames.slice(0, visibleCount).map((game) => {
+                    const picked = validPicks[game.id];
                     const pickedName =
                       picked === game.homeTeamId
-                        ? home.name
+                        ? game.homeName
                         : picked === game.awayTeamId
-                          ? away.name
+                          ? game.awayName
                           : null;
                     const options = [
-                      { id: game.awayTeamId, team: away },
-                      { id: game.homeTeamId, team: home },
+                      { id: game.awayTeamId, name: game.awayName, info: teamInfo(game.awayTeamId) },
+                      { id: game.homeTeamId, name: game.homeName, info: teamInfo(game.homeTeamId) },
                     ];
                     return (
                       <div
@@ -443,7 +793,7 @@ export default function ScenariosPage() {
                             <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                               Projected winner
                             </p>
-                            <p className="text-xs text-gray-500">{formatGameWhen(game)}</p>
+                            <p className="text-xs text-gray-500">{formatWhen(game.date)}</p>
                           </div>
                           <span
                             className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -457,7 +807,7 @@ export default function ScenariosPage() {
                         </div>
 
                         <div className="mt-3 grid grid-cols-2 gap-2">
-                          {options.map(({ id, team }) => {
+                          {options.map(({ id, info }) => {
                             const selected = picked === id;
                             return (
                               <button
@@ -479,8 +829,8 @@ export default function ScenariosPage() {
                                 >
                                   {selected && <span className="h-2 w-2 rounded-full bg-macgreen" />}
                                 </span>
-                                <img src={team.logo} alt="" className="h-6 w-6 shrink-0 object-contain" />
-                                <span className="min-w-0 leading-tight">{team.name}</span>
+                                <img src={info.logo} alt="" className="h-6 w-6 shrink-0 object-contain" />
+                                <span className="min-w-0 leading-tight">{info.name}</span>
                               </button>
                             );
                           })}
@@ -490,13 +840,13 @@ export default function ScenariosPage() {
                   })}
                 </div>
 
-                {visibleCount < conferenceGames.length && (
+                {visibleCount < displayGames.length && (
                   <button
                     type="button"
                     onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
                     className="mt-3 h-11 w-full rounded-xl border border-gray-200 bg-white text-sm font-semibold text-macnavy shadow-sm hover:bg-gray-50"
                   >
-                    Show more games ({conferenceGames.length - visibleCount} left)
+                    Show more games ({displayGames.length - visibleCount} left)
                   </button>
                 )}
               </>
@@ -506,38 +856,40 @@ export default function ScenariosPage() {
           <section className="px-4 pt-6" aria-labelledby="projection-heading">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 id="projection-heading" className="text-xl font-bold text-macnavy">
-                Projected order
+                {officialRules && evaluation?.remainingGames === 0 ? "Final order" : "Projected order"}
               </h2>
               <span className="text-xs font-medium text-gray-500">
-                {hasPicks ? `${pickedGames.length} pick${pickedGames.length === 1 ? "" : "s"}` : "Current standings"}
+                {hasPicks
+                  ? `${pickedGames.length} pick${pickedGames.length === 1 ? "" : "s"}`
+                  : "Current records"}
               </span>
             </div>
 
-            {standingsRows.length === 0 ? (
+            {showScenarioLoading ? (
+              <Skeleton className="h-64 w-full rounded-2xl" />
+            ) : standingsRows.length === 0 ? (
               <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">
                 No standings table is available for {sportName}.
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
                 {projection.map((row) => {
-                  const isFavorite = row.entry.schoolId === favoriteSchoolId;
-                  const changed =
-                    row.wins !== row.currentWins || row.losses !== row.currentLosses;
+                  const isFavorite = row.schoolId === favoriteSchoolId;
                   return (
                     <div
-                      key={row.entry.schoolId}
-                      className={`flex items-center gap-2.5 border-b border-gray-100 px-3 py-3 last:border-b-0 ${
+                      key={row.schoolId}
+                      className={`flex items-start gap-2.5 border-b border-gray-100 px-3 py-3 last:border-b-0 ${
                         isFavorite ? "bg-green-50/70" : ""
                       }`}
                     >
-                      <span className="w-7 shrink-0 text-center text-xs font-bold text-gray-500">
-                        {row.tied ? "T" : row.rank}
+                      <span className="w-9 shrink-0 pt-0.5 text-center text-xs font-bold text-gray-500">
+                        {row.seedLabel}
                       </span>
-                      <img src={row.logo} alt="" className="h-7 w-7 shrink-0 object-contain" />
+                      <img src={row.logo} alt="" className="mt-0.5 h-7 w-7 shrink-0 object-contain" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-macnavy">{row.name}</p>
                         <p className="text-xs text-gray-500">
-                          {changed ? (
+                          {row.changed ? (
                             <>
                               {record(row.currentWins, row.currentLosses)} →{" "}
                               <span className="font-semibold text-macgreenDark">
@@ -547,11 +899,24 @@ export default function ScenariosPage() {
                           ) : (
                             record(row.wins, row.losses)
                           )}
-                          {row.tied ? " · tie on win percentage" : ""}
+                          {row.tieNote ? ` · ${row.tieNote}` : ""}
                         </p>
+                        {officialRules && row.qualificationLabel && (
+                          <p
+                            className={`mt-0.5 text-[11px] font-semibold ${
+                              row.qualifies === true
+                                ? "text-macgreenDark"
+                                : row.qualifies === null || row.unresolvedTie
+                                  ? "text-amber-700"
+                                  : "text-gray-500"
+                            }`}
+                          >
+                            {row.qualificationLabel}
+                          </p>
+                        )}
                       </div>
-                      <span className="shrink-0 text-sm font-bold tabular-nums text-macnavy">
-                        {pctLabel(row.pct)}
+                      <span className="shrink-0 pt-0.5 text-sm font-bold tabular-nums text-macnavy">
+                        {row.pctText}
                       </span>
                     </div>
                   );
@@ -559,10 +924,190 @@ export default function ScenariosPage() {
               </div>
             )}
             <p className="mt-2 text-xs leading-5 text-gray-500">
-              Order is by conference win percentage. Teams level on percentage share a tie marker
-              and are listed alphabetically; official MAC tiebreakers are not applied.
+              {officialRules
+                ? "Seeds use conference winning percentage and the official MAC tiebreakers. A T marks a seed that is tied or unresolved. Unpicked games are not counted."
+                : "Order is by conference win percentage. Teams level on percentage share a tie marker and are listed alphabetically; official MAC tiebreakers are not applied for this sport."}
             </p>
           </section>
+
+          {officialRules && evaluation && evaluation.tieGroups.length > 0 && (
+            <section className="px-4 pt-6" aria-labelledby="tiebreakers-heading">
+              <h2 id="tiebreakers-heading" className="mb-1 text-xl font-bold text-macnavy">
+                Tiebreaker outlook
+              </h2>
+              <p className="mb-3 text-xs leading-5 text-gray-500">
+                The official MAC procedure applied to teams level on conference win percentage.
+                Ties that need data the app does not have stay unresolved.
+              </p>
+              <div className="space-y-3">
+                {evaluation.tieGroups.map((group, index) => {
+                  const names = group.teamIds.map((id) => teamInfo(id).name).join(", ");
+                  const seedRange =
+                    group.seedStart === group.seedEnd
+                      ? `No. ${group.seedStart}`
+                      : `No. ${group.seedStart}–${group.seedEnd}`;
+                  return (
+                    <div
+                      key={`${group.teamIds.join("-")}-${index}`}
+                      className={`rounded-2xl border p-4 shadow-sm ${
+                        group.resolved
+                          ? "border-gray-200 bg-white"
+                          : "border-amber-200 bg-amber-50"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-macnavy">{names}</p>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            group.resolved
+                              ? "bg-green-50 text-macgreenDark"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          {group.resolved ? "Resolved" : "Unresolved"} · {seedRange}
+                        </span>
+                      </div>
+                      <p
+                        className={`mt-1 text-[11px] font-semibold uppercase tracking-wide ${
+                          group.resolved ? "text-gray-500" : "text-amber-800"
+                        }`}
+                      >
+                        {group.step}
+                      </p>
+                      <p className="mt-2 text-xs leading-5 text-gray-700">{group.explanation}</p>
+                      <a
+                        href={group.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
+                      >
+                        Official MAC tiebreaker
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {officialRules && evaluation?.bracket && (
+            <section className="px-4 pt-6" aria-labelledby="bracket-heading">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="bracket-heading" className="text-xl font-bold text-macnavy">
+                  {evaluation.remainingGames === 0 ? "Projected MAC Tournament bracket" : "Projected 2027 MAC Tournament bracket"}
+                </h2>
+                <a
+                  href={officialRules.formatSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
+                >
+                  2027 format
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+              <p className="mb-3 text-xs leading-5 text-gray-500">
+                Top eight teams qualify. Seeds 1 and 2 receive semifinal byes. Seeds 3 and 4 receive
+                quarterfinal byes.
+              </p>
+              <div className="space-y-3">
+                {[
+                  { title: "First round · Wed, Mar 10", games: evaluation.bracket.firstRound },
+                  { title: "Quarterfinals · Thu, Mar 11", games: evaluation.bracket.quarterfinals },
+                  { title: "Semifinals · Fri, Mar 12", games: evaluation.bracket.semifinals },
+                ].map((round) => (
+                  <div
+                    key={round.title}
+                    className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                      {round.title}
+                    </p>
+                    <div className="mt-2 space-y-3">
+                      {round.games.map((game) => (
+                        <div key={game.label}>
+                          <p className="text-xs font-bold text-macgreenDark">{game.label}</p>
+                          <p className="text-sm font-semibold text-macnavy">
+                            {bracketSideLabel(game.high)}
+                          </p>
+                          <p className="text-xs text-gray-500">vs</p>
+                          <p className="text-sm font-semibold text-macnavy">
+                            {bracketSideLabel(game.low)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    Championship · Sat, Mar 13
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-macnavy">
+                    {evaluation.bracket.championship.label}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {officialRules && evaluation?.championship && (
+            <section className="px-4 pt-6" aria-labelledby="championship-heading">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="championship-heading" className="text-xl font-bold text-macnavy">
+                  {evaluation.remainingGames === 0 ? "Final MAC Championship matchup" : "Projected MAC Championship matchup"}
+                </h2>
+                <a
+                  href={officialRules.formatSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
+                >
+                  2026 championship
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  {evaluation.championship.label}
+                </p>
+                <p className="mt-2 text-base font-bold text-macnavy">
+                  {bracketSideLabel(evaluation.championship.high)}
+                </p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">vs</p>
+                <p className="text-base font-bold text-macnavy">
+                  {bracketSideLabel(evaluation.championship.low)}
+                </p>
+                <p className="mt-2 text-xs leading-5 text-gray-500">
+                  The top two teams in conference winning percentage play in the MAC Football
+                  Championship Game at Ford Field.
+                </p>
+              </div>
+            </section>
+          )}
+
+          {officialRules && scenarioData && (scenarioData.dataIssues.length > 0 || !scenarioData.verifiedAgainstStandings) && (
+            <section className="px-4 pt-5">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950">
+                <p className="font-semibold">Review notes</p>
+                {!scenarioData.verifiedAgainstStandings && (
+                  <ul className="mt-1 list-disc pl-4">
+                    {scenarioData.verificationMismatches.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+                {scenarioData.dataIssues.length > 0 && (
+                  <ul className="mt-1 list-disc pl-4">
+                    {scenarioData.dataIssues.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          )}
 
           <section className="px-4 pt-5">
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -578,6 +1123,18 @@ export default function ScenariosPage() {
                 )}
                 {copied === "done" ? "Copied my scenario" : "Copy my scenario"}
               </button>
+              <button
+                type="button"
+                onClick={() => void handleShareLink()}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-macnavy shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2"
+              >
+                {linkCopied === "done" ? (
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                {linkCopied === "done" ? "Link copied" : "Copy scenario link"}
+              </button>
               {standingsRows.some((row) => row.schoolId === favoriteSchoolId) && (
                 <Link
                   href={`/standings?sport=${encodeURIComponent(selectedSport)}`}
@@ -587,19 +1144,74 @@ export default function ScenariosPage() {
                 </Link>
               )}
             </div>
-            {copied === "error" && (
+            {(copied === "error" || linkCopied === "error") && (
               <p className="mt-2 text-sm text-amber-700" role="status">
-                Could not copy the scenario. Select the text in the projected order and copy it
-                from your browser.
+                Could not copy. Select the text in the projected order and copy it from your
+                browser.
+              </p>
+            )}
+            {hasPicks && (
+              <p className="mt-3 text-xs leading-5 text-gray-500">
+                Your picks are saved on this device for {sportName}. Use “Copy scenario link” to
+                share this scenario.
               </p>
             )}
             <p className="mt-3 text-xs leading-5 text-gray-500">
-              The scenario changes only in this browser tab. It is not saved and does not change
-              official standings.
+              The scenario changes only in this browser. It is not saved to an account and does not
+              change official standings.
             </p>
+            {officialRules && (
+              <div className="mt-4 space-y-1 rounded-2xl border border-gray-200 bg-white p-4 text-xs leading-5 text-gray-600 shadow-sm">
+                <p className="font-semibold text-macnavy">Rules & sources</p>
+                <a
+                  href={officialRules.rulesSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                >
+                  {officialRules.rulesSource.title}
+                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+                <p>{officialRules.rulesSource.note}</p>
+                <a
+                  href={officialRules.formatSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                >
+                  {officialRules.formatSource.title}
+                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+                <p>{officialRules.formatSource.note}</p>
+                <a
+                  href={officialRules.scheduleSource.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                >
+                  {officialRules.scheduleSource.title}
+                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+                <p>{officialRules.scheduleSource.note}</p>
+                <p>{officialRules.unresolvedNote}</p>
+                {officialRules.calculationNotes.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+                <p>
+                  Conference game results come from ESPN team schedules and are checked against
+                  the current MAC standings.
+                </p>
+              </div>
+            )}
           </section>
         </>
       )}
     </div>
   );
+}
+
+function serializeRawPicks(picks: Record<string, string>): string {
+  return Object.entries(picks)
+    .map(([gameId, winnerId]) => `${gameId}:${winnerId}`)
+    .join(",");
 }

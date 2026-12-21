@@ -1,20 +1,61 @@
 import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
+import { dedupeGames } from "@shared/gameMatching";
 import { apiUrl } from "../lib/apiBase";
+
+export interface ScoreFeedState {
+  sportId: string;
+  source: "espn" | "ncaa";
+  status: "ok" | "failed";
+  lastSuccessAt: string | null;
+  error?: string;
+}
+
+export interface ScoreFeedResponse {
+  games: Game[];
+  updatedAt: string | null;
+  lastSuccessAt: string | null;
+  stale: boolean;
+  unavailable: boolean;
+  feeds: ScoreFeedState[];
+}
+
+function parseScorePayload(payload: any): ScoreFeedResponse {
+  return {
+    games: Array.isArray(payload?.games) ? payload.games : [],
+    updatedAt: typeof payload?.updatedAt === "string" ? payload.updatedAt : null,
+    lastSuccessAt:
+      typeof payload?.lastSuccessAt === "string"
+        ? payload.lastSuccessAt
+        : typeof payload?.updatedAt === "string"
+          ? payload.updatedAt
+          : null,
+    stale: Boolean(payload?.stale),
+    unavailable: Boolean(payload?.unavailable),
+    feeds: Array.isArray(payload?.feeds) ? payload.feeds : [],
+  };
+}
 
 async function fetchEspnScores(
   sportId: string,
   date: string,
   signal?: AbortSignal,
-): Promise<Game[]> {
+): Promise<ScoreFeedResponse> {
   const params = new URLSearchParams({ sportId, date });
   const response = await fetch(apiUrl(`/api/espn/scores?${params.toString()}`), { signal });
   if (!response.ok) {
-    throw new Error(`ESPN scores request failed: ${response.status}`);
+    let detail = "";
+    try {
+      const payload = await response.json();
+      detail = typeof payload?.error === "string" ? `: ${payload.error}` : "";
+    } catch {
+      // Keep the status code message.
+    }
+    throw new Error(`Scores request failed (${response.status})${detail}`);
   }
   const payload = await response.json();
-  return Array.isArray(payload?.games) ? payload.games : [];
+  return parseScorePayload(payload);
 }
 
 /**
@@ -22,11 +63,11 @@ async function fetchEspnScores(
  *
  * The MAC calendar feed only lists games from its own "today" forward, so a
  * device that is still on yesterday's date would otherwise see no games. The
- * server turns our local date into an ESPN scoreboard lookup, which does not
- * depend on the feed's moving window.
+ * server turns our local date into a scoreboard lookup, and tells us whether a
+ * feed failed or simply had no games.
  */
 export function useEspnDailyScores(sportId: string, date: string) {
-  return useQuery<Game[]>({
+  return useQuery<ScoreFeedResponse>({
     queryKey: ["espn-daily-scores", sportId, date],
     queryFn: ({ signal }) => fetchEspnScores(sportId, date, signal),
     refetchInterval: 60 * 1000,
@@ -53,8 +94,9 @@ export function recentLocalDateKeys(days: number, end = new Date()): string[] {
 /**
  * Scores and results from the last few local days.
  *
- * These queries use the same keys as useEspnDailyScores, so a live score pushed
- * by the server's scoreboard watch updates the list with no extra request.
+ * A failed feed keeps its last verified copy on the server, so the app can show
+ * old scores with a stale marker. An empty list without that marker means the
+ * feed answered and there are no games.
  */
 export function useEspnRecentScores(sportId: string, days = 8, extraDates: string[] = []) {
   const todayKey = localDateKey();
@@ -76,25 +118,46 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
     })),
   });
 
-  const seen = new Map<string, Game>();
+  const payloads = queries
+    .map((query) => query.data)
+    .filter((payload): payload is ScoreFeedResponse => Boolean(payload));
+  const games = dedupeGames(payloads.flatMap((payload) => payload.games));
+
+  let latestTime = 0;
   for (const query of queries) {
-    for (const game of (query.data ?? []) as Game[]) {
-      if (!seen.has(game.id)) seen.set(game.id, game);
+    const payload = query.data;
+    if (payload) {
+      const serverTime = Date.parse(payload.updatedAt || payload.lastSuccessAt || "");
+      if (Number.isFinite(serverTime)) latestTime = Math.max(latestTime, serverTime);
+      else if (query.dataUpdatedAt) latestTime = Math.max(latestTime, query.dataUpdatedAt);
     }
   }
 
-  const games = Array.from(seen.values());
-  const updatedAt = queries.reduce(
-    (latest, query) => Math.max(latest, query.dataUpdatedAt ?? 0),
-    0,
-  );
+  const hasQueries = queries.length > 0;
+  const anyQueryError = queries.some((query) => query.isError);
+  const anyUnavailablePayload = payloads.some((payload) => payload.unavailable);
+  const unavailable =
+    hasQueries &&
+    (queries.every((query) => query.isError || Boolean(query.data?.unavailable)) ||
+      (payloads.length > 0 && payloads.every((payload) => payload.unavailable)));
+  const stale =
+    payloads.some((payload) => payload.stale) || anyQueryError || anyUnavailablePayload;
+
+  const feeds = payloads.flatMap((payload) => payload.feeds);
+  const updatedAt = latestTime > 0 ? new Date(latestTime).toISOString() : null;
 
   return {
     games,
-    updatedAt: updatedAt > 0 ? new Date(updatedAt).toISOString() : null,
+    updatedAt,
+    lastSuccessAt: updatedAt,
+    stale,
+    unavailable,
+    feeds,
     // More dates load when the list grows. Keep the rows on screen while those
     // dates load, so the page does not collapse and jump to the top.
     isLoading: games.length === 0 && queries.some((query) => query.isLoading),
+    isError: unavailable && games.length === 0,
+    refetch: () => Promise.all(queries.map((query) => query.refetch())),
   };
 }
 

@@ -5,6 +5,8 @@ import { espnSportPath, fetchEspnScores, inningHalf } from "./espnScoreboardServ
 import type { ScoreGame } from "./espnScoreboardService";
 import { fetchNcaaScores, hasNcaaScores } from "./ncaaScoreboardService";
 import { gameScheduleService } from "./gameScheduleService";
+import { mapEspnGameStatus, statusLabel } from "../lib/gameStatus";
+import { recordError } from "./errorMonitor";
 
 /**
  * Live score polling for the games a user pins.
@@ -94,9 +96,24 @@ export function getGameFollowerCount(gameId: string): number {
  * Add one reader to a game's watch list. `clientId` identifies the tab or
  * device, so its later unfollow cannot stop polling for anyone else.
  */
-export function followGame(gameId: string, clientId?: string): boolean {
+export function followGame(
+  gameId: string,
+  clientId?: string,
+  options: { pollNow?: boolean } = {},
+): boolean {
   if (!gameId) return false;
   pruneStaleFollowers();
+  const currentGame = gameScheduleService.getGameById(gameId);
+  // A finished, canceled or postponed game needs no polling slot. The caller can
+  // still read its last verified score through the score route.
+  if (
+    currentGame &&
+    (currentGame.status === "final" ||
+      currentGame.status === "cancelled" ||
+      currentGame.status === "postponed")
+  ) {
+    return true;
+  }
   const key = (clientId || "").trim().slice(0, 128) || `anonymous-${randomUUID()}`;
   let watchers = followers.get(gameId);
   if (!watchers && activeGameCount(Date.now()) >= MAX_FOLLOWED) return false;
@@ -107,13 +124,14 @@ export function followGame(gameId: string, clientId?: string): boolean {
   watchers.set(key, Date.now());
   ensureTimer();
   // Answer the first request right away instead of waiting for the timer.
-  void pollOnce();
+  if (options.pollNow !== false) void pollOnce();
   return true;
 }
 
 /**
- * Remove one reader from a game's watch list. With no client id, remove every
- * reader for that game (used by old clients and by broken game ids).
+ * Remove one reader from a game's watch list. A request without a client id
+ * changes nothing: one old or broken client must never stop another fan's
+ * live polling.
  */
 export function unfollowGame(gameId: string, clientId?: string): void {
   const watchers = followers.get(gameId);
@@ -122,8 +140,8 @@ export function unfollowGame(gameId: string, clientId?: string): void {
     return;
   }
   const key = (clientId || "").trim().slice(0, 128);
-  if (key) watchers.delete(key);
-  else followers.delete(gameId);
+  if (!key) return;
+  watchers.delete(key);
   if (watchers.size === 0) followers.delete(gameId);
   stopTimerIfIdle();
 }
@@ -146,12 +164,11 @@ function dateKey(iso: string): string {
   ).padStart(2, "0")}`;
 }
 
-function mapEspnStatus(statusType: any, current: Game["status"]): Game["status"] {
-  if (statusType?.completed) return "final";
-  const state = statusType?.state;
-  if (state === "in") return "live";
-  if (state === "post") return "final";
-  return current;
+function mapEspnStatus(
+  statusType: any,
+  current: Game["status"],
+): { status: Game["status"]; statusDetail?: string } {
+  return mapEspnGameStatus(statusType, current);
 }
 
 function isFootballSport(sportId: string | undefined): boolean {
@@ -180,7 +197,9 @@ async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 
   const statusType = competition?.status?.type;
   const period = Number(competition?.status?.period);
-  const status = mapEspnStatus(statusType, game.status);
+  const mapped = mapEspnStatus(statusType, game.status);
+  const status = mapped.status;
+  const hasPlayed = status === "live" || status === "final";
   const football = isFootballSport(game.sportId);
 
   // The summary marks the team with the ball with possession: true. Both are
@@ -225,12 +244,15 @@ async function fetchEspnLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 
   return {
     status,
-    homeTeamScore: parseScore(home.score) ?? game.homeTeamScore,
-    awayTeamScore: parseScore(away.score) ?? game.awayTeamScore,
-    clock: competition?.status?.displayClock || undefined,
-    period: Number.isFinite(period) && period > 0 ? period : game.period,
-    periodDetail: inningHalf(statusType, game.sportId) ?? game.periodDetail,
-    situation: competition?.situation?.lastPlay?.text || game.situation,
+    ...(mapped.statusDetail ? { statusDetail: mapped.statusDetail } : {}),
+    homeTeamScore: hasPlayed ? parseScore(home.score) ?? game.homeTeamScore : game.homeTeamScore,
+    awayTeamScore: hasPlayed ? parseScore(away.score) ?? game.awayTeamScore : game.awayTeamScore,
+    clock: status === "live" ? competition?.status?.displayClock || game.clock : undefined,
+    period: hasPlayed && Number.isFinite(period) && period > 0 ? period : hasPlayed ? game.period : undefined,
+    periodDetail: hasPlayed ? inningHalf(statusType, game.sportId) ?? game.periodDetail : undefined,
+    situation: status === "live" ? competition?.situation?.lastPlay?.text || game.situation : undefined,
+    lastUpdated: new Date().toISOString(),
+    stale: false,
     ...footballPatch,
   };
 }
@@ -244,13 +266,17 @@ async function fetchNcaaLiveUpdate(game: Game): Promise<Partial<Game> | null> {
   const match = games.find((candidate) => candidate.id === game.id);
   if (!match) return null;
 
+  const hasPlayed = match.status === "live" || match.status === "final";
   return {
     status: match.status,
-    homeTeamScore: match.homeTeamScore ?? game.homeTeamScore,
-    awayTeamScore: match.awayTeamScore ?? game.awayTeamScore,
-    clock: match.clock,
-    period: match.period ?? game.period,
-    periodDetail: match.periodDetail ?? game.periodDetail,
+    ...(match.statusDetail ? { statusDetail: match.statusDetail } : {}),
+    homeTeamScore: hasPlayed ? match.homeTeamScore ?? game.homeTeamScore : game.homeTeamScore,
+    awayTeamScore: hasPlayed ? match.awayTeamScore ?? game.awayTeamScore : game.awayTeamScore,
+    clock: match.status === "live" ? match.clock : undefined,
+    period: hasPlayed ? match.period ?? game.period : undefined,
+    periodDetail: match.status === "live" ? match.periodDetail ?? game.periodDetail : undefined,
+    lastUpdated: match.lastUpdated || new Date().toISOString(),
+    stale: false,
   };
 }
 
@@ -297,6 +323,7 @@ export interface TwinIdentity {
   homeTeamName?: string;
   awayTeamId?: string;
   awayTeamName?: string;
+  startTime?: string;
 }
 
 /**
@@ -322,19 +349,28 @@ export function findEspnTwin(
       swapped ? candidate.homeTeamName : candidate.awayTeamName,
     );
 
+  const wantedTime = identity.startTime ? Date.parse(identity.startTime) : Number.NaN;
+  const timeGap = (candidate: ScoreGame): number => {
+    const candidateTime = Date.parse(candidate.startTime || candidate.scheduledTime || "");
+    if (!Number.isFinite(wantedTime) || !Number.isFinite(candidateTime)) return Number.POSITIVE_INFINITY;
+    return Math.abs(wantedTime - candidateTime);
+  };
+
   let best = 0;
+  let bestGap = Number.POSITIVE_INFINITY;
   let found: { game: ScoreGame; swapped: boolean } | null = null;
+  const consider = (candidate: ScoreGame, value: number, swapped: boolean) => {
+    if (value === 0) return;
+    const gap = timeGap(candidate);
+    if (value > best || (value === best && gap < bestGap)) {
+      best = value;
+      bestGap = gap;
+      found = { game: candidate, swapped };
+    }
+  };
   for (const candidate of candidates) {
-    const straight = score(candidate, false);
-    if (straight > best) {
-      best = straight;
-      found = { game: candidate, swapped: false };
-    }
-    const flipped = score(candidate, true);
-    if (flipped > best) {
-      best = flipped;
-      found = { game: candidate, swapped: true };
-    }
+    consider(candidate, score(candidate, false), false);
+    consider(candidate, score(candidate, true), true);
   }
   return found && best >= 2 ? found : null;
 }
@@ -390,6 +426,7 @@ async function findTwinForGame(
     homeTeamName: game.homeTeamName ?? game.homeTeam,
     awayTeamId: game.awayTeamId,
     awayTeamName: game.awayTeamName ?? game.awayTeam,
+    startTime: game.startTime || game.scheduledTime,
   };
 
   for (const candidateDay of [day, previousDay(day)]) {
@@ -417,9 +454,9 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
   const links = { ...(game.links ?? {}) };
   if (match.links?.espn) links.espn = match.links.espn;
 
-  // Before the first whistle the ESPN copy says 0-0 and no clock. Keep the
-  // calendar game as it is until the game has started.
-  const started = match.status !== "scheduled";
+  // Before the first whistle the ESPN copy says 0-0 and no clock. Only copy
+  // scores when the feed says the game is in progress or final.
+  const hasScores = match.status === "live" || match.status === "final";
   const football = isFootballSport(game.sportId);
   const matchPossession =
     match.possession === "home" || match.possession === "away" ? match.possession : null;
@@ -435,6 +472,9 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
 
   return {
     status: match.status,
+    ...(match.statusDetail ? { statusDetail: match.statusDetail } : {}),
+    stale: false,
+    lastUpdated: match.lastUpdated || new Date().toISOString(),
     ...(football
       ? {
           possession,
@@ -442,14 +482,14 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
           awayTimeouts: swapped ? matchHomeTimeouts : matchAwayTimeouts,
         }
       : {}),
-    ...(started
+    ...(hasScores
       ? {
           homeTeamScore: (swapped ? match.awayTeamScore : match.homeTeamScore) ?? game.homeTeamScore,
           awayTeamScore: (swapped ? match.homeTeamScore : match.awayTeamScore) ?? game.awayTeamScore,
-          clock: match.clock ?? game.clock,
+          clock: match.status === "live" ? match.clock ?? game.clock : undefined,
           period: match.period ?? game.period,
           periodDetail: match.periodDetail ?? game.periodDetail,
-          situation: match.situation ?? game.situation,
+          situation: match.status === "live" ? match.situation ?? game.situation : undefined,
         }
       : {}),
     ...(homeTeamLogo ? { homeTeamLogo } : {}),
@@ -491,32 +531,64 @@ function fetchLiveUpdate(game: Game): Promise<Partial<Game> | null> {
 const REFRESH_MIN_MS = 15_000;
 const lastRefresh = new Map<string, number>();
 
+export interface RefreshResult {
+  game: Game | null;
+  attempted: boolean;
+  refreshed: boolean;
+  error?: string;
+}
+
 /**
  * Refresh one game from its provider, so the details page shows the live score
- * and the real status instead of the copy cached when the list loaded.
+ * and the real status instead of the copy cached when the list loaded. A
+ * failed refresh keeps the last verified copy and marks it stale.
  */
-export async function refreshGame(gameId: string, force = false): Promise<Game | null> {
+export async function refreshGameDetailed(gameId: string, force = false): Promise<RefreshResult> {
   const game = gameScheduleService.getGameById(gameId);
-  if (!game) return null;
+  if (!game) return { game: null, attempted: false, refreshed: false };
 
   const now = Date.now();
   if (!force && now - (lastRefresh.get(gameId) ?? 0) < REFRESH_MIN_MS) {
-    return game;
+    return { game, attempted: false, refreshed: false };
   }
   lastRefresh.set(gameId, now);
 
   try {
     const update = await fetchLiveUpdate(game);
-    if (update) gameScheduleService.updateGame(gameId, update);
+    if (!update) {
+      return { game, attempted: true, refreshed: false, error: "The provider had no update for this game." };
+    }
+    gameScheduleService.updateGame(gameId, update);
+    return {
+      game: gameScheduleService.getGameById(gameId) ?? game,
+      attempted: true,
+      refreshed: true,
+    };
   } catch (error: any) {
-    console.error(`Game refresh failed for ${gameId}:`, error?.message);
+    const message = error instanceof Error ? error.message : "Game refresh failed";
+    console.error(`Game refresh failed for ${gameId}:`, message);
+    recordError("game-refresh", error, { gameId });
+    if (game.status !== "final" && game.status !== "cancelled") {
+      gameScheduleService.updateGame(gameId, { stale: true });
+    }
+    return {
+      game: gameScheduleService.getGameById(gameId) ?? game,
+      attempted: true,
+      refreshed: false,
+      error: message,
+    };
   }
-  return gameScheduleService.getGameById(gameId) ?? game;
+}
+
+export async function refreshGame(gameId: string, force = false): Promise<Game | null> {
+  return (await refreshGameDetailed(gameId, force)).game;
 }
 
 function signature(game: Game): string {
   return [
     game.status,
+    game.statusDetail ?? "",
+    game.stale ? "stale" : "",
     game.homeTeamScore,
     game.awayTeamScore,
     game.clock,
@@ -529,6 +601,23 @@ function signature(game: Game): string {
   ].join("|");
 }
 
+const pollFailures = new Map<string, number>();
+
+function isFinishedStatus(status: Game["status"]): boolean {
+  return status === "final" || status === "cancelled" || status === "postponed";
+}
+
+function notePollMiss(gameId: string, game: Game): void {
+  const misses = (pollFailures.get(gameId) ?? 0) + 1;
+  pollFailures.set(gameId, misses);
+  if (misses >= 2 && !game.stale) {
+    const before = signature(game);
+    gameScheduleService.updateGame(gameId, { stale: true });
+    const after = gameScheduleService.getGameById(gameId);
+    if (after && signature(after) !== before) emit(gameId, after);
+  }
+}
+
 async function pollOnce(): Promise<void> {
   pruneStaleFollowers();
   if (polling || followers.size === 0) return;
@@ -537,15 +626,24 @@ async function pollOnce(): Promise<void> {
     for (const gameId of Array.from(followers.keys())) {
       const game = gameScheduleService.getGameById(gameId);
       if (!game) {
-        unfollowGame(gameId);
+        followers.delete(gameId);
+        pollFailures.delete(gameId);
         continue;
       }
-      // Nothing left to learn from a finished game.
-      if (game.status === "final") continue;
+      // A finished, canceled or postponed game needs no polling slot.
+      if (isFinishedStatus(game.status)) {
+        followers.delete(gameId);
+        pollFailures.delete(gameId);
+        continue;
+      }
 
       try {
         const update = await fetchLiveUpdate(game);
-        if (!update) continue;
+        if (!update) {
+          notePollMiss(gameId, game);
+          continue;
+        }
+        pollFailures.delete(gameId);
 
         const before = signature(game);
         gameScheduleService.updateGame(gameId, update);
@@ -553,12 +651,19 @@ async function pollOnce(): Promise<void> {
         if (after && signature(after) !== before) {
           emit(gameId, after);
         }
+        if (after && isFinishedStatus(after.status)) {
+          // Remove the game from active polling once its final state is sent.
+          followers.delete(gameId);
+          pollFailures.delete(gameId);
+        }
       } catch (error: any) {
         console.error(`Live score poll failed for ${gameId}:`, error?.message);
+        notePollMiss(gameId, game);
       }
     }
   } finally {
     polling = false;
+    stopTimerIfIdle();
   }
 }
 
@@ -632,8 +737,8 @@ function stopBoardTimerIfIdle(): void {
 }
 
 function boardWanted(game: Pick<ScoreGame, "status" | "startTime" | "scheduledTime">): boolean {
-  if (game.status !== "live" && game.status !== "scheduled") return false;
-  if (game.status === "live") return true;
+  if (game.status === "live" || game.status === "delayed" || game.status === "suspended") return true;
+  if (game.status !== "scheduled") return false;
 
   const start = new Date(game.startTime || game.scheduledTime || "").getTime();
   if (!Number.isFinite(start)) return false;
@@ -665,9 +770,9 @@ function keepBoard(games: ScoreGame[]): boolean {
   const now = Date.now();
   return games.some((game) => {
     if (boardWanted(game)) return true;
-    // A game that is late or skipped can still start, so keep its board for a
-    // while, but only while it is still a real game.
-    if (game.status !== "scheduled" && game.status !== "live") return false;
+    // A game that is late, delayed or suspended can still resume, so keep its
+    // board for a while, but only while it is still an active game.
+    if (!["scheduled", "live", "delayed", "suspended"].includes(game.status)) return false;
     const start = new Date(game.startTime || game.scheduledTime || "").getTime();
     return Number.isFinite(start) && now - start < BOARD_TAIL_MS;
   });
@@ -675,14 +780,18 @@ function keepBoard(games: ScoreGame[]): boolean {
 
 /** Only the values a scoreboard can change, so a null never wipes a real score. */
 function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
+  const hasScores = game.status === "live" || game.status === "final";
   return {
     status: game.status,
-    homeTeamScore: game.homeTeamScore ?? existing.homeTeamScore,
-    awayTeamScore: game.awayTeamScore ?? existing.awayTeamScore,
-    clock: game.clock ?? existing.clock,
-    period: game.period ?? existing.period,
-    periodDetail: game.periodDetail ?? existing.periodDetail,
-    situation: game.situation ?? existing.situation,
+    ...(game.statusDetail ? { statusDetail: game.statusDetail } : {}),
+    stale: false,
+    lastUpdated: game.lastUpdated || new Date().toISOString(),
+    homeTeamScore: hasScores ? game.homeTeamScore ?? existing.homeTeamScore : existing.homeTeamScore,
+    awayTeamScore: hasScores ? game.awayTeamScore ?? existing.awayTeamScore : existing.awayTeamScore,
+    clock: game.status === "live" ? game.clock ?? existing.clock : undefined,
+    period: hasScores ? game.period ?? existing.period : undefined,
+    periodDetail: game.status === "live" ? game.periodDetail ?? existing.periodDetail : undefined,
+    situation: game.status === "live" ? game.situation ?? existing.situation : undefined,
     ...(isFootballSport(game.sportId)
       ? {
           possession: game.status === "live" ? game.possession ?? null : null,
@@ -691,6 +800,18 @@ function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
         }
       : {}),
   };
+}
+
+function markBoardGamesStale(board: WatchedBoard): void {
+  for (const game of gameScheduleService.getRecentGames(48)) {
+    if (game.sportId !== board.sportId || game.status !== "live" || game.stale) continue;
+    const start = new Date(game.startTime || game.scheduledTime || "");
+    if (Number.isFinite(start.getTime()) && localDateKey(start) !== board.date) continue;
+    const before = signature(game);
+    gameScheduleService.updateGame(game.id, { stale: true });
+    const after = gameScheduleService.getGameById(game.id);
+    if (after && signature(after) !== before) emitBoard(after);
+  }
 }
 
 async function pollBoards(): Promise<void> {
@@ -705,6 +826,7 @@ async function pollBoards(): Promise<void> {
 
         if (games.length === 0) {
           board.misses += 1;
+          if (board.misses >= 2) markBoardGamesStale(board);
           if (board.misses >= BOARD_MAX_MISSES) boards.delete(key);
           continue;
         }
@@ -714,7 +836,7 @@ async function pollBoards(): Promise<void> {
           // A pinned game is polled already at 15 seconds.
           if (followers.has(game.id)) continue;
           const existing = gameScheduleService.getGameById(game.id);
-          if (!existing || existing.status === "final") continue;
+          if (!existing || existing.status === "final" || existing.status === "cancelled") continue;
 
           const before = signature(existing);
           gameScheduleService.updateGame(game.id, boardPatch(game, existing));
@@ -725,7 +847,9 @@ async function pollBoards(): Promise<void> {
         if (!keepBoard(games)) boards.delete(key);
       } catch (error: any) {
         console.error(`Scoreboard watch failed for ${board.sportId}:`, error?.message);
+        recordError("scoreboard-watch", error, { sportId: board.sportId, date: board.date });
         board.misses += 1;
+        if (board.misses >= 2) markBoardGamesStale(board);
         if (board.misses >= BOARD_MAX_MISSES) boards.delete(key);
       }
     }
@@ -739,6 +863,7 @@ async function pollBoards(): Promise<void> {
 export function periodLabel(game: Game): string {
   if (game.status === "final") return "Final";
   if (game.status === "scheduled") return "Scheduled";
+  if (game.status !== "live") return game.statusDetail || statusLabel(game.status);
   if (!game.period && !game.periodDetail) return "Live";
 
   const sport = (game.sportId || "").toLowerCase();
@@ -794,6 +919,8 @@ export interface LockScreenScore {
   clock?: string;
   situation?: string;
   dataSource?: string;
+  statusDetail?: string;
+  stale: boolean;
   updatedAt: string;
 }
 
@@ -811,6 +938,8 @@ export function toLockScreenScore(game: Game): LockScreenScore {
     clock: game.clock,
     situation: game.situation,
     dataSource: game.dataSource,
-    updatedAt: new Date().toISOString(),
+    statusDetail: game.statusDetail,
+    stale: Boolean(game.stale),
+    updatedAt: game.lastUpdated || new Date().toISOString(),
   };
 }

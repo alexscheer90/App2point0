@@ -9,5 +9,5 @@ scripts/*.log
 # Sidearm fetch cache used by scripts/fetch-rivalry-history.mjs
 scripts/.rivalry-cache/
 
-# Push alert subscriptions and generated web push keys for local runs
-/data/push-store.json
+# Durable local store, push keys, backups and legacy JSON data
+/data/

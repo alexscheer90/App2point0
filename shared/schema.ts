@@ -56,12 +56,22 @@ export const sportSchema = z.object({
   showInStandings: z.boolean().optional(), // Used to mark sports that should not appear in standings views
 });
 
-export const gameStatusSchema = z.enum(["scheduled", "live", "final", "postponed", "cancelled"]);
+export const gameStatusSchema = z.enum([
+  "scheduled",
+  "live",
+  "final",
+  "postponed",
+  "cancelled",
+  "delayed",
+  "suspended",
+]);
 
 export const gameSchema = z.object({
   // Additional fields for data handling
   lastUpdated: z.string().optional(),
   statusDetail: z.string().optional(),
+  /** True when a live feed failed and the app is showing the last verified copy. */
+  stale: z.boolean().optional(),
   id: z.string(),
   sportId: z.string(),
   sport: z.string().optional(), // Sport name (baseball, basketball, etc.)

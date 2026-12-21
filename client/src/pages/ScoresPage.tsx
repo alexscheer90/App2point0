@@ -30,6 +30,8 @@ import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { gameMatchesFollowing, gameMatchesSports } from "../lib/sportMatch";
 import { getMacSchoolsForSport } from "../utils/macSchoolFilters";
 import { Game } from "@shared/schema";
+import { dedupeGames, gamesDescribeSameEvent, teamsLikelySame } from "@shared/gameMatching";
+import { isAbnormalStatus } from "../lib/liveMoments";
 
 const PAGE_SIZE = 20;
 const RECENT_DAYS = 8;
@@ -65,11 +67,6 @@ const teamsMatch = (a?: string, b?: string) => {
   return shared >= 5;
 };
 
-const sameSport = (a?: string, b?: string) => {
-  if (!a || !b) return true;
-  return a === b || a.includes(b) || b.includes(a);
-};
-
 const gameStartTime = (game: Game) => {
   const time = new Date(game.scheduledTime || game.startTime || "").getTime();
   return Number.isFinite(time) ? time : 0;
@@ -81,41 +78,51 @@ const gameDayKey = (game: Game) => {
   return time ? format(new Date(time), "yyyy-MM-dd") : "";
 };
 
-/** Does a provider game describe the same matchup on the same day? */
-function providerMatchesCalendar(game: Game, candidate: Game): boolean {
-  if (!sameSport(game.sportId, candidate.sportId)) return false;
-
-  const gameTime = gameStartTime(game);
-  const candidateTime = gameStartTime(candidate);
-  if (gameTime && candidateTime && Math.abs(gameTime - candidateTime) > 30 * 60 * 60 * 1000) {
-    return false;
-  }
-
-  const gameHome = game.homeTeamName ?? game.homeTeam;
-  const gameAway = game.awayTeamName ?? game.awayTeam;
-  const candidateHome = candidate.homeTeamName ?? candidate.homeTeam;
-  const candidateAway = candidate.awayTeamName ?? candidate.awayTeam;
-
-  return (
-    (teamsMatch(gameHome, candidateHome) && teamsMatch(gameAway, candidateAway)) ||
-    (teamsMatch(gameHome, candidateAway) && teamsMatch(gameAway, candidateHome))
-  );
-}
-
-/** Copy real status, score and logo data from the score feed onto a calendar game. */
+/**
+ * Copy verified status, score and logo data from the score feed onto a calendar
+ * game. A calendar entry is the schedule; it never replaces a verified score
+ * or a provider status. The provider copy can list the teams in reverse order.
+ */
 function applyProviderData(game: Game, provider: Game | undefined): Game {
   if (!provider) return game;
 
-  const gameHome = game.homeTeamName ?? game.homeTeam;
-  const swapped = Boolean(gameHome && !teamsMatch(gameHome, provider.homeTeamName ?? provider.homeTeam));
-  const providerHasScore = provider.status === "live" || provider.status === "final";
+  const swapped =
+    !teamsLikelySame(
+      game.homeTeamId,
+      game.homeTeamName ?? game.homeTeam,
+      provider.homeTeamId,
+      provider.homeTeamName ?? provider.homeTeam,
+    ) &&
+    teamsLikelySame(
+      game.homeTeamId,
+      game.homeTeamName ?? game.homeTeam,
+      provider.awayTeamId,
+      provider.awayTeamName ?? provider.awayTeam,
+    );
 
-  const homeTeamScore = providerHasScore
-    ? (swapped ? provider.awayTeamScore : provider.homeTeamScore) ?? game.homeTeamScore
-    : game.homeTeamScore;
-  const awayTeamScore = providerHasScore
-    ? (swapped ? provider.homeTeamScore : provider.awayTeamScore) ?? game.awayTeamScore
-    : game.awayTeamScore;
+  const providerVerified = isAbnormalStatus(provider.status) || provider.status === "live" || provider.status === "final";
+  const calendarAbnormal = isAbnormalStatus(game.status);
+  // A verified provider status always wins. If the provider still says
+  // "scheduled" but the calendar says postponed, cancelled or delayed, keep
+  // the explicit schedule change until the provider confirms something newer.
+  const status = providerVerified ? provider.status : calendarAbnormal ? game.status : provider.status ?? game.status;
+  const providerHasScore = provider.status === "live" || provider.status === "final";
+  const showsScore = status === "live" || status === "final";
+
+  const providerHomeScore = swapped ? provider.awayTeamScore : provider.homeTeamScore;
+  const providerAwayScore = swapped ? provider.homeTeamScore : provider.awayTeamScore;
+  const providerHomeAlias = swapped ? provider.awayScore : provider.homeScore;
+  const providerAwayAlias = swapped ? provider.homeScore : provider.awayScore;
+  const homeTeamScore = showsScore
+    ? providerHasScore
+      ? providerHomeScore ?? providerHomeAlias ?? game.homeTeamScore
+      : (swapped ? game.awayTeamScore : game.homeTeamScore) ?? game.homeScore
+    : undefined;
+  const awayTeamScore = showsScore
+    ? providerHasScore
+      ? providerAwayScore ?? providerAwayAlias ?? game.awayTeamScore
+      : (swapped ? game.homeTeamScore : game.awayTeamScore) ?? game.awayScore
+    : undefined;
 
   // A live football scoreboard names the team with the ball. Flip the side
   // when the provider lists the two teams in the other order.
@@ -129,18 +136,28 @@ function applyProviderData(game: Game, provider: Game | undefined): Game {
         : provider.possession
       : null;
 
-  return {
+  const statusDetail = providerVerified
+    ? provider.statusDetail ?? (isAbnormalStatus(provider.status) ? game.statusDetail : undefined)
+    : calendarAbnormal
+      ? game.statusDetail
+      : undefined;
+
+  const merged: Game = {
     ...game,
-    status: provider.status ?? game.status,
+    status,
+    statusDetail,
     homeTeamScore,
     awayTeamScore,
     homeScore: homeTeamScore,
     awayScore: awayTeamScore,
-    clock: provider.clock ?? game.clock,
-    period: provider.period ?? game.period,
-    periodDetail: provider.periodDetail ?? game.periodDetail,
-    situation: provider.situation ?? game.situation,
+    clock: providerHasScore ? provider.clock ?? game.clock : undefined,
+    period: providerHasScore ? provider.period ?? game.period : undefined,
+    periodDetail: providerHasScore ? provider.periodDetail ?? game.periodDetail : undefined,
+    situation: providerHasScore ? provider.situation ?? game.situation : undefined,
     possession: football ? providerPossession : null,
+    lastUpdated: provider.lastUpdated ?? game.lastUpdated,
+    stale: Boolean(provider.stale) || Boolean(game.stale),
+    dataSource: provider.dataSource ?? game.dataSource,
     homeTeamLogo: swapped
       ? provider.awayTeamLogo ?? game.homeTeamLogo
       : provider.homeTeamLogo ?? game.homeTeamLogo,
@@ -155,6 +172,7 @@ function applyProviderData(game: Game, provider: Game | undefined): Game {
       : provider.awayTeamSchoolName ?? game.awayTeamSchoolName,
     links: { ...provider.links, ...game.links },
   };
+  return merged;
 }
 
 const LoadingRows = () => (
@@ -183,11 +201,31 @@ function EmptyState({
   tab,
   filterOn,
   hasFilters,
+  feedUnavailable = false,
+  unavailableMessage,
 }: {
   tab: ListTab;
   filterOn: boolean;
   hasFilters: boolean;
+  feedUnavailable?: boolean;
+  unavailableMessage?: string;
 }) {
+  if (feedUnavailable) {
+    return (
+      <div className="relative mx-4 my-4 flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-amber-200 bg-amber-50 px-6 py-10 text-center">
+        <div className="relative z-10">
+          <h2 className="mb-2 text-xl font-bold text-macnavy">
+            {tab === "upcoming" ? "Schedule unavailable" : "Scores unavailable"}
+          </h2>
+          <p className="text-sm font-medium text-amber-900">
+            {unavailableMessage ??
+              "A data feed did not answer. This is not an empty schedule. The app will try again shortly."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const heading = filterOn
     ? "No #MACtion for your teams"
     : hasFilters
@@ -241,7 +279,9 @@ const ScoresPage = () => {
   const {
     data: calendarGames,
     isLoading: calendarLoading,
-    dataUpdatedAt: calendarUpdatedAt,
+    updatedAt: calendarUpdatedAt,
+    stale: calendarStale,
+    unavailable: calendarUnavailable,
   } = useMacCalendar();
 
   const teamOptions = useMemo(() => getMacSchoolsForSport(selectedSport), [selectedSport]);
@@ -276,6 +316,10 @@ const ScoresPage = () => {
       .filter(matchesSelectedTeam)
       .filter(matchesFollowing)
       .filter((game) => game.status === "scheduled")
+      .filter((game) => {
+        const time = gameStartTime(game);
+        return time === 0 || time >= Date.now();
+      })
       .sort((a, b) => gameStartTime(a) - gameStartTime(b))
       .slice(0, upcomingLimit)
       .map((game) => {
@@ -302,11 +346,11 @@ const ScoresPage = () => {
     games: scoreGames,
     isLoading: scoresLoading,
     updatedAt: scoresUpdatedAt,
+    stale: scoresStale,
+    unavailable: scoresUnavailable,
   } = useEspnRecentScores(selectedSport, RECENT_DAYS, upcomingDateKeys);
-  const scoresCheckedAt = Math.max(
-    scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0,
-    calendarUpdatedAt || 0,
-  );
+  const scoresCheckedAt = scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0;
+  const scheduleCheckedAt = calendarUpdatedAt ? Date.parse(calendarUpdatedAt) : 0;
 
   const { allGames, liveGames, upcomingGames, resultGames } = useMemo(() => {
     const providers = scoreGames.filter(matchesSelectedSport);
@@ -314,27 +358,50 @@ const ScoresPage = () => {
 
     const usedProviderIds = new Set<string>();
     const mergedCalendar = calendar.map((game) => {
-      const provider = providers.find((candidate) => providerMatchesCalendar(game, candidate));
+      const provider = providers.find(
+        (candidate) =>
+          !usedProviderIds.has(candidate.id) && gamesDescribeSameEvent(game, candidate),
+      );
       if (provider) usedProviderIds.add(provider.id);
       return applyProviderData(game, provider);
     });
     const unmatchedProviders = providers.filter((game) => !usedProviderIds.has(game.id));
 
-    const games = [...mergedCalendar, ...unmatchedProviders]
+    const games = dedupeGames([...mergedCalendar, ...unmatchedProviders])
       .filter(matchesSelectedTeam)
       .filter(matchesFollowing);
+    const now = Date.now();
+
+    const upcomingGames = games
+      .filter((game) => game.status === "scheduled")
+      .filter((game) => {
+        const time = gameStartTime(game);
+        return time === 0 || time >= now;
+      })
+      .sort((a, b) => gameStartTime(a) - gameStartTime(b));
+
+    // Results include verified finals, live games, schedule changes and games
+    // whose start time passed without a verified status. A passed start time
+    // never becomes a final score on its own.
+    const resultGames = games
+      .filter(
+        (game) =>
+          game.status === "final" ||
+          isAbnormalStatus(game.status) ||
+          (game.status === "scheduled" &&
+            gameStartTime(game) > 0 &&
+            gameStartTime(game) < now &&
+            now - gameStartTime(game) <= 36 * 60 * 60 * 1000),
+      )
+      .sort((a, b) => gameStartTime(b) - gameStartTime(a));
 
     return {
       allGames: games,
       liveGames: games
         .filter((game) => game.status === "live")
         .sort((a, b) => gameStartTime(a) - gameStartTime(b)),
-      upcomingGames: games
-        .filter((game) => game.status === "scheduled")
-        .sort((a, b) => gameStartTime(a) - gameStartTime(b)),
-      resultGames: games
-        .filter((game) => game.status === "final")
-        .sort((a, b) => gameStartTime(b) - gameStartTime(a)),
+      upcomingGames,
+      resultGames,
     };
   }, [
     calendarGames,
@@ -380,6 +447,28 @@ const ScoresPage = () => {
   const selectedDayGames = selectedDay ? gamesByDay[dayKey(selectedDay)] ?? [] : [];
   const emptyDayMessage =
     filterOn || hasFilters ? "No games match these filters on this day." : "No games on this day.";
+
+  const dataNotice =
+    !isLoading && (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
+      ? scoresUnavailable && calendarUnavailable
+        ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
+        : scoresUnavailable
+          ? "The score feed is unavailable right now. Showing the last verified scores and schedule."
+          : calendarUnavailable
+            ? "The schedule feed is unavailable right now. Showing the last verified schedule."
+            : "Some data feeds did not answer. Showing the last verified data."
+      : null;
+  const upcomingUnavailable =
+    !isLoading &&
+    calendarUnavailable &&
+    (calendarGames?.length ?? 0) === 0 &&
+    shownUpcoming.length === 0;
+  const resultsUnavailable =
+    !isLoading &&
+    scoresUnavailable &&
+    scoreGames.length === 0 &&
+    liveGames.length === 0 &&
+    shownResults.length === 0;
 
   const resetLimits = () => {
     setUpcomingLimit(PAGE_SIZE);
@@ -462,9 +551,23 @@ const ScoresPage = () => {
           </Select>
         </div>
 
-        {scoresCheckedAt > 0 && (
+        {(scoresCheckedAt > 0 || scheduleCheckedAt > 0) && (
+          <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-2">
+            {scoresCheckedAt > 0 && <UpdatedAt timestamp={scoresCheckedAt} label="Scores updated" />}
+            {scheduleCheckedAt > 0 && (
+              <UpdatedAt timestamp={scheduleCheckedAt} label="Schedule updated" />
+            )}
+          </div>
+        )}
+
+        {dataNotice && (
           <div className="px-4 pt-2">
-            <UpdatedAt timestamp={scoresCheckedAt} label="Scores checked" />
+            <p
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+              role="status"
+            >
+              {dataNotice}
+            </p>
           </div>
         )}
 
@@ -478,7 +581,13 @@ const ScoresPage = () => {
           {isLoading ? (
             <LoadingRows />
           ) : shownUpcoming.length === 0 ? (
-            <EmptyState tab="upcoming" filterOn={filterOn} hasFilters={hasFilters} />
+            <EmptyState
+              tab="upcoming"
+              filterOn={filterOn}
+              hasFilters={hasFilters}
+              feedUnavailable={upcomingUnavailable}
+              unavailableMessage="The MAC schedule feed did not answer. This is not an empty schedule. The app will try again shortly."
+            />
           ) : (
             <div className="px-4 pt-1">
               {shownUpcoming.map((game) => (
@@ -501,7 +610,13 @@ const ScoresPage = () => {
           {isLoading ? (
             <LoadingRows />
           ) : liveGames.length === 0 && shownResults.length === 0 ? (
-            <EmptyState tab="results" filterOn={filterOn} hasFilters={hasFilters} />
+            <EmptyState
+              tab="results"
+              filterOn={filterOn}
+              hasFilters={hasFilters}
+              feedUnavailable={resultsUnavailable}
+              unavailableMessage="The score feed did not answer. The app cannot confirm results right now. This is not the same as having no games."
+            />
           ) : (
             <div className="px-4 pt-1">
               {liveGames.map((game) => (
