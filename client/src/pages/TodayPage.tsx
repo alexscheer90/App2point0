@@ -24,6 +24,7 @@ import UpdatedAt from "../components/UpdatedAt";
 import { getSportDisplayName, resolveGameTeam } from "../components/ScoreListRow";
 import { scheduledGameLabel } from "../lib/liveMoments";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
+import { gameScores, todayFavoriteNews, todayFavoriteResult } from "../lib/todayFavorite";
 
 const gameStart = (game: Game) => new Date(game.scheduledTime || game.startTime || "").getTime();
 
@@ -35,11 +36,13 @@ function newsMeta(item: NewsItem): string {
   return [item.source, formatDate(item.publishedAt)].filter(Boolean).join(META_SEPARATOR);
 }
 
-function NewsRow({ item }: { item: NewsItem }) {
+function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: boolean }) {
   return (
     <Link
       href={articleHref(item)}
-      className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
+      className={`flex items-start gap-3 rounded-xl border p-3 shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+        highlight ? "border-macgreen/40 bg-green-50/40" : "border-gray-200 bg-white"
+      }`}
     >
       {item.imageUrl ? (
         <img
@@ -55,7 +58,14 @@ function NewsRow({ item }: { item: NewsItem }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 text-sm font-semibold leading-5 text-macnavy">{item.title}</p>
-        <p className="mt-1 line-clamp-1 text-xs text-gray-500">{newsMeta(item)}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+          {highlight && (
+            <span className="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+              Your team
+            </span>
+          )}
+          <span className="line-clamp-1">{newsMeta(item)}</span>
+        </div>
       </div>
       <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
     </Link>
@@ -120,6 +130,54 @@ function UpcomingMatch({
   );
 }
 
+function FavoriteResult({ game }: { game: Game }) {
+  const away = resolveGameTeam(game, "away");
+  const home = resolveGameTeam(game, "home");
+  const scores = gameScores(game);
+  const rows = [
+    { label: "Away", team: away, score: scores?.away },
+    { label: "Home", team: home, score: scores?.home },
+  ];
+
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          Today's result · {getSportDisplayName(game)}
+        </p>
+        <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">
+          Final
+        </span>
+      </div>
+
+      <div className="mt-3 space-y-2">
+        {rows.map(({ label, team, score }) => (
+          <div key={label} className="flex items-center gap-2.5">
+            <img src={team.logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
+            <div className="min-w-0 flex-1">
+              <span className="sr-only">{label}: </span>
+              <span className="block text-[15px] font-semibold leading-5 text-macnavy">
+                {team.name}
+              </span>
+            </div>
+            <span className="shrink-0 text-xl font-bold tabular-nums text-macnavy">
+              {typeof score === "number" ? score : "–"}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <Link
+        href={`/games/${game.id}`}
+        className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-macgreenDark hover:underline"
+      >
+        Game details
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
 const TodayPage = () => {
   useLiveBoardScores();
   const favoriteSchoolId = useFavoriteSchoolId();
@@ -140,6 +198,7 @@ const TodayPage = () => {
     unavailable: scoresUnavailable,
   } = useEspnRecentScores("all", 2);
   const { featuredNews, regularNews, isLoading: newsLoading } = useNews("all");
+  const favoriteNewsQuery = useNews(favoriteSchoolId ?? "all");
   const { data: highlights } = useHighlights();
 
   const schoolIds = useMemo(
@@ -192,10 +251,29 @@ const TodayPage = () => {
     [feedGames, favoriteSchoolId],
   );
 
-  const latestNews = useMemo(() => {
-    const all = [...featuredNews, ...regularNews];
-    return all.slice(0, 3);
-  }, [featuredNews, regularNews]);
+  // Today's favorite result comes before the next matchup. The result uses the
+  // verified score feed; the schedule feed has no final scores.
+  const todayResult = useMemo(
+    () => todayFavoriteResult(feedGames, favoriteSchoolId),
+    [feedGames, favoriteSchoolId],
+  );
+
+  const allNewsList = useMemo(() => [...featuredNews, ...regularNews], [featuredNews, regularNews]);
+  const favoriteNewsList = useMemo(
+    () =>
+      favoriteSchoolId
+        ? [...favoriteNewsQuery.featuredNews, ...favoriteNewsQuery.regularNews]
+        : [],
+    [favoriteSchoolId, favoriteNewsQuery.featuredNews, favoriteNewsQuery.regularNews],
+  );
+  // Up to two favorite stories come first, then MAC-wide news. The rest of the
+  // page never filters out other schools.
+  const latestNews = useMemo(
+    () => todayFavoriteNews(allNewsList, favoriteSchoolId, favoriteNewsList, 3),
+    [allNewsList, favoriteSchoolId, favoriteNewsList],
+  );
+  const newsStillLoading = newsLoading || (Boolean(favoriteSchoolId) && favoriteNewsQuery.isLoading);
+  const leadNews = latestNews[0] ?? null;
 
   const latestVideo = highlights?.[0] ?? null;
   const isLoading = scoresLoading || calendarLoading;
@@ -307,13 +385,27 @@ const TodayPage = () => {
 
             {isLoading ? (
               <Skeleton className="h-40 w-full rounded-2xl" />
-            ) : nextGame ? (
+            ) : todayResult || nextGame ? (
               <>
-                <UpcomingMatch game={nextGame} schoolIds={schoolIds} />
-                {calendarStale && (
-                  <p className="mt-2 text-xs font-medium text-amber-800" role="status">
-                    The schedule feed did not answer. This is the last verified schedule.
-                  </p>
+                {todayResult && (
+                  <>
+                    <FavoriteResult game={todayResult} />
+                    {todayResult.stale && (
+                      <p className="mt-2 text-xs font-medium text-amber-800" role="status">
+                        The score feed did not answer. This is the last verified result.
+                      </p>
+                    )}
+                  </>
+                )}
+                {nextGame && (
+                  <div className={todayResult ? "mt-3" : undefined}>
+                    <UpcomingMatch game={nextGame} schoolIds={schoolIds} />
+                    {calendarStale && (
+                      <p className="mt-2 text-xs font-medium text-amber-800" role="status">
+                        The schedule feed did not answer. This is the last verified schedule.
+                      </p>
+                    )}
+                  </div>
                 )}
               </>
             ) : (
@@ -485,36 +577,45 @@ const TodayPage = () => {
           </Link>
         </div>
 
-        {newsLoading ? (
+        {newsStillLoading ? (
           <div className="space-y-3">
             <Skeleton className="h-24 w-full rounded-xl" />
             <Skeleton className="h-24 w-full rounded-xl" />
           </div>
         ) : latestNews.length > 0 ? (
           <div className="space-y-3">
-            {latestNews[0] && (
+            {leadNews && (
               <Link
-                href={articleHref(latestNews[0])}
-                className="block overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
+                href={articleHref(leadNews.item)}
+                className={`block overflow-hidden rounded-2xl border shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+                  leadNews.isFavorite
+                    ? "border-macgreen/40 bg-green-50/40"
+                    : "border-gray-200 bg-white"
+                }`}
               >
-                {latestNews[0].imageUrl && (
+                {leadNews.item.imageUrl && (
                   <img
-                    src={latestNews[0].imageUrl}
+                    src={leadNews.item.imageUrl}
                     alt=""
                     loading="lazy"
                     className="h-36 w-full object-cover"
                   />
                 )}
                 <div className="p-3.5">
+                  {leadNews.isFavorite && (
+                    <span className="mb-1.5 inline-flex rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+                      Your team
+                    </span>
+                  )}
                   <p className="text-base font-bold leading-snug text-macnavy">
-                    {latestNews[0].title}
+                    {leadNews.item.title}
                   </p>
-                  <p className="mt-1 text-xs text-gray-500">{newsMeta(latestNews[0])}</p>
+                  <p className="mt-1 text-xs text-gray-500">{newsMeta(leadNews.item)}</p>
                 </div>
               </Link>
             )}
-            {latestNews.slice(1).map((item) => (
-              <NewsRow key={item.id} item={item} />
+            {latestNews.slice(1).map(({ item, isFavorite }) => (
+              <NewsRow key={item.id} item={item} highlight={isFavorite} />
             ))}
           </div>
         ) : (

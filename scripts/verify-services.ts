@@ -30,6 +30,7 @@ const scenarioService = await import("../server/services/scenarioService");
 const scoreboardStore = await import("../server/services/scoreboardStore");
 const scoreboardService = await import("../server/services/scoreboardService");
 const { closeGameLabel } = await import("../client/src/lib/liveMoments");
+const todayFavorite = await import("../client/src/lib/todayFavorite");
 
 try {
   // -------------------------------------------------------------------------
@@ -493,6 +494,129 @@ try {
   assert.equal(closeGameLabel(liveGame("wbball", 2, 20, 20)), "Tied game");
   assert.equal(closeGameLabel({ ...liveGame("wbball", 4, 60, 60), status: "final" }), null);
   console.log("ok - close-game labels use sport-specific periods and margins");
+
+  // -------------------------------------------------------------------------
+  // 6c. The Today page puts the favorite team's result and news first.
+  // -------------------------------------------------------------------------
+  const todayNow = new Date(2026, 11, 21, 18, 0, 0);
+  const atLocal = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0).toISOString();
+  const resultGame = (overrides: Record<string, unknown>) => ({
+    id: "result",
+    sportId: "mbball",
+    homeTeamId: "toledo",
+    awayTeamId: "ohio",
+    homeTeamName: "Toledo Rockets",
+    awayTeamName: "Ohio Bobcats",
+    startTime: atLocal(21, 14),
+    scheduledTime: atLocal(21, 14),
+    status: "final",
+    homeTeamScore: 70,
+    awayTeamScore: 65,
+    dataSource: "espn",
+    ...overrides,
+  });
+  const todayGames = [
+    resultGame({
+      id: "yesterday",
+      startTime: atLocal(20, 19),
+      scheduledTime: atLocal(20, 19),
+      homeTeamScore: 80,
+      awayTeamScore: 60,
+    }),
+    resultGame({
+      id: "today-early",
+      startTime: atLocal(21, 12),
+      scheduledTime: atLocal(21, 12),
+      homeTeamScore: 66,
+      awayTeamScore: 64,
+    }),
+    resultGame({
+      id: "today-late",
+      startTime: atLocal(21, 16),
+      scheduledTime: atLocal(21, 16),
+      homeTeamId: "buffalo",
+      awayTeamId: "toledo",
+      homeTeamScore: 75,
+      awayTeamScore: 80,
+    }),
+    resultGame({ id: "today-other", homeTeamId: "kentstate", awayTeamId: "ohio", homeTeamScore: 70, awayTeamScore: 60 }),
+    resultGame({ id: "today-live", status: "live", homeTeamScore: 50, awayTeamScore: 48 }),
+    resultGame({ id: "today-no-score", homeTeamScore: undefined, awayTeamScore: undefined }),
+  ] as never;
+  assert.equal(
+    todayFavorite.todayFavoriteResult(todayGames, "toledo", todayNow)?.id,
+    "today-late",
+    "the favorite's latest final from today comes first",
+  );
+  assert.equal(todayFavorite.todayFavoriteResult(todayGames, null, todayNow), null, "no favorite gives no result card");
+  assert.equal(
+    todayFavorite.todayFavoriteResult(todayGames, "bowlinggreen", todayNow),
+    null,
+    "another school's final is not the favorite's result",
+  );
+
+  const newsItem = (id: string, schoolId: string, url = `https://example.test/${id}`) => ({
+    id,
+    schoolId,
+    title: `Story ${id}`,
+    summary: "",
+    publishedAt: "2026-12-21T12:00:00.000Z",
+    url,
+  });
+  const fav1 = newsItem("fav-1", "toledo");
+  const fav2 = newsItem("fav-2", "toledo");
+  const fav3 = newsItem("fav-3", "toledo");
+  const other1 = newsItem("other-1", "ohio");
+  const other2 = newsItem("other-2", "buffalo");
+  const other3 = newsItem("other-3", "kentstate");
+  const orderedNews = todayFavorite.todayFavoriteNews(
+    [fav1, other1, fav2, other2, other3],
+    "toledo",
+    [fav1, fav2, fav3],
+    3,
+  );
+  assert.deepEqual(
+    orderedNews.map((entry) => [entry.item.id, entry.isFavorite]),
+    [["fav-1", true], ["fav-2", true], ["other-1", false]],
+    "up to two favorite stories lead, then other schools fill the list",
+  );
+  const oneFavorite = todayFavorite.todayFavoriteNews(
+    [fav3, other1, other2, other3],
+    "toledo",
+    [fav3],
+    3,
+  );
+  assert.deepEqual(
+    oneFavorite.map((entry) => [entry.item.id, entry.isFavorite]),
+    [["fav-3", true], ["other-1", false], ["other-2", false]],
+    "a single favorite story is followed by MAC-wide news",
+  );
+  const noFavorite = todayFavorite.todayFavoriteNews([other1, other2, other3], null, [], 3);
+  assert.deepEqual(
+    noFavorite.map((entry) => [entry.item.id, entry.isFavorite]),
+    [["other-1", false], ["other-2", false], ["other-3", false]],
+    "without a favorite the latest MAC stories stay in order",
+  );
+  const sameLink = newsItem("fav-url", "toledo", "https://example.test/shared");
+  const duplicate = newsItem("other-same-url", "ohio", "https://example.test/shared");
+  const dedupedNews = todayFavorite.todayFavoriteNews(
+    [fav1, duplicate, other1, other2],
+    "toledo",
+    [sameLink],
+    3,
+  );
+  assert.deepEqual(
+    dedupedNews.map((entry) => entry.item.id),
+    ["fav-url", "other-1", "other-2"],
+    "a story is not shown twice when two feeds share a link",
+  );
+  const fallbackNews = todayFavorite.todayFavoriteNews([fav1, other1, other2], "toledo", [], 3);
+  assert.deepEqual(
+    fallbackNews.map((entry) => [entry.item.id, entry.isFavorite]),
+    [["fav-1", true], ["other-1", false], ["other-2", false]],
+    "favorite stories still lead if the school feed is empty",
+  );
+  console.log("ok - Today gives the favorite result and up to two favorite stories priority");
 
   // -------------------------------------------------------------------------
   // 7. Schedule refreshes keep verified state; stale snapshots do not win.
