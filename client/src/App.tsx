@@ -14,6 +14,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
 import { listenForAlertGameLinks } from "./lib/appDeepLink";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
+import { runSecurityChecksOnLaunch } from "./lib/securityChecks";
 
 // Every page loads on demand, so the first screen ships less code.
 const TodayPage = lazyLoad(() => import("./pages/TodayPage"), 'page');
@@ -77,6 +78,11 @@ function App() {
   // Watch for alert taps in the phone app and keep its push token fresh.
   useEffect(() => {
     void initGameAlertsOnLaunch();
+  }, []);
+
+  // Check the phone for signs of a jailbreak, root or an attached debugger.
+  useEffect(() => {
+    void runSecurityChecksOnLaunch();
   }, []);
 
   // A cold start on a phone opens Today, unless an alert sends the reader to a

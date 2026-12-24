@@ -36,6 +36,7 @@ const todayFavorite = await import("../client/src/lib/todayFavorite");
 const favoritePriority = await import("../client/src/lib/favoritePriority");
 const conferenceMembership = await import("../shared/conferenceMembership");
 const espnScoreboard = await import("../server/services/espnScoreboardService");
+const securityFlags = await import("../server/services/securityFlagStore");
 const ncaaScoreboard = await import("../server/services/ncaaScoreboardService");
 const { macSports } = await import("../client/src/data/macSports");
 const alwaysLive: import("../server/services/gameStartAlerts").GameLiveVerifier = async () => true;
@@ -1757,6 +1758,84 @@ try {
     "a different scoreboard is not blocked by another key",
   );
   console.log("ok - simultaneous readers share one provider call and retry after failure");
+
+  // -------------------------------------------------------------------------
+  // 15. Security flags save one row per failed check, clamp future times,
+  //     drop expired rows before reads and rebuild the table after a reopen.
+  // -------------------------------------------------------------------------
+  const futureTime = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const savedFlags = securityFlags.recordSecurityFlags({
+    deviceId: "test-device-security-1",
+    platform: "android",
+    appVersion: "1.0",
+    findings: [
+      { check: "root", detectedAt: futureTime },
+      { check: "debugger", detectedAt: futureTime },
+    ],
+  });
+  assert.equal(savedFlags?.ids.length, 2, "one row is saved for each failed check");
+  const listedFlags = securityFlags
+    .getRecentSecurityFlags(200)
+    .filter((flag) => flag.deviceId === "test-device-security-1");
+  assert.equal(listedFlags.length, 2);
+  assert.ok(
+    listedFlags.every((flag) => flag.detectedAt === savedFlags?.receivedAt),
+    "a future check time is stored as the time the server received the flag",
+  );
+
+  securityFlags.recordSecurityFlags({
+    deviceId: "test-device-security-1",
+    platform: "android",
+    findings: [
+      { check: "root", detectedAt: new Date().toISOString() },
+      { check: "root", detectedAt: new Date().toISOString() },
+    ],
+  });
+  const afterRepeat = securityFlags
+    .getRecentSecurityFlags(200)
+    .filter((flag) => flag.deviceId === "test-device-security-1");
+  assert.equal(afterRepeat.length, 3, "a repeated check in one request is saved once");
+  assert.equal(securityFlags.getSecurityFlagSummary().devices, 1);
+  assert.ok(securityFlags.getSecurityFlagSummary().total >= 3);
+
+  const securityDb = sqlite.getDatabase();
+  assert.ok(securityDb, "the durable store is open for the security flag check");
+  const oldFlagTime = new Date(Date.now() - 181 * 24 * 60 * 60 * 1000).toISOString();
+  securityDb
+    .prepare(
+      "INSERT INTO security_flags (device_id, platform, check_name, app_version, detected_at, received_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .run("test-device-security-old", "ios", "jailbreak", null, oldFlagTime, oldFlagTime);
+  assert.equal(
+    securityFlags
+      .getRecentSecurityFlags(200)
+      .some((flag) => flag.deviceId === "test-device-security-old"),
+    false,
+    "an expired flag is not listed",
+  );
+  assert.equal(
+    securityFlags.getSecurityFlagSummary().devices,
+    1,
+    "an expired flag is not counted",
+  );
+
+  sqlite.closeDatabase();
+  process.env.DATA_DB_PATH = path.join(tempDir, "fresh-security.sqlite");
+  assert.equal(
+    securityFlags.getSecurityFlagSummary().total,
+    0,
+    "the flag table is created again on a fresh database after a reopen",
+  );
+  assert.equal(
+    securityFlags.recordSecurityFlags({
+      deviceId: "test-device-security-2",
+      platform: "ios",
+      findings: [{ check: "jailbreak", detectedAt: new Date().toISOString() }],
+    })?.ids.length,
+    1,
+    "a flag can be saved on a fresh database after a reopen",
+  );
+  console.log("ok - security flags save, clamp, expire and rebuild the table");
 
   console.log("All service checks passed.");
 } finally {

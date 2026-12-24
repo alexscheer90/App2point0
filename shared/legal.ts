@@ -22,7 +22,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "1. What the app stores on your device",
     paragraphs: [
-      "The app saves your favorite school, the schools and sports you follow, your filter choice, and the four shortcuts you pick for the bottom bar in the app's local storage on your device. These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone, except when you turn on game alerts as described below.",
+      "The app saves your favorite school, the schools and sports you follow, your filter choice, and the four shortcuts you pick for the bottom bar in the app's local storage on your device. If a device security check fails, the app also creates and keeps a random device ID there (section 4). These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone, except when you turn on game alerts or when the app sends a security flag, as described below.",
       "Game alerts are off unless you turn them on in Settings. When you turn them on, the app sends a push address for your device (a web push endpoint from your browser, or a device token from Apple or Google) and the list of schools you follow to our data service. The service stores only those two items, so it can send you an alert when one of those schools starts a football, men's or women's basketball, baseball or softball game. It does not store your name, email address or account, because the app has none. You can turn game alerts off in Settings at any time; that removes the push address and school list from the service. If you remove the app without turning alerts off, the push address stops working and is removed when the push service reports it as no longer valid.",
       "The app does not ask for your name, email address, password, phone number, contacts, photos, precise location, health data or advertising identifier. The app has no account and no sign-in.",
       "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it. If game alerts are on, turn them off in Settings first to remove the stored alert details from the service.",
@@ -31,7 +31,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "2. What the app does not collect",
     paragraphs: [
-      "The app includes no analytics, crash reporting, advertising, profiling or tracking tools. It does not follow you across other apps or websites. We do not sell, rent or share personal information, because the app does not collect it.",
+      "The app includes no analytics, crash reporting, advertising, profiling or tracking tools. It does not follow you across other apps or websites. We do not sell, rent or share personal information. The only data the app sends about your device is the game-alert details you choose to turn on (section 1) and, when a device check fails, the security flag described in section 4.",
     ],
   },
   {
@@ -42,7 +42,15 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     ],
   },
   {
-    title: "4. Content from other sources",
+    title: "4. Device security checks",
+    paragraphs: [
+      "When the iPhone or Android app starts, it checks for signs that the phone is jailbroken or rooted and for a debugger or tracing tool attached to the app. These checks run on your device and send nothing by themselves. The website does not run these checks.",
+      "If a check finds a sign, the app sends a flag to our data service. The flag holds a random device ID that the app creates and keeps in its local storage, the platform (iPhone or Android), the name of the failed check (jailbreak, root or debugger), the app version and the time of the check. Our service also records the time it received the flag. The device ID is not a phone identifier, hardware identifier or advertising identifier. It is not linked to your name, because the app has no account.",
+      "We use these flags only to spot misuse of the app, such as tampering with it or copying its code. A flag does not block you from using the app and does not change what you see in it. We keep each flag for up to 180 days. The checks are a safeguard, not a guarantee: they can miss some kinds of tampering and can be wrong on a phone that was changed for another reason.",
+    ],
+  },
+  {
+    title: "5. Content from other sources",
     paragraphs: [
       "Scores, schedules, standings, statistics, team pages, images and stories come from public sources. These include ESPN, the NCAA scoreboard, and the Mid-American Conference and member-school websites. Some sports may also use other public sources, such as FloWrestling, TFRRS and Swimcloud.",
       "These sources and their marks belong to their owners. The pages are public, and the app links to the source for an item when a link is available. When you follow a link, the publisher's own privacy policy applies to what happens there.",
@@ -50,32 +58,32 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     ],
   },
   {
-    title: "5. Children",
+    title: "6. Children",
     paragraphs: [
       "The app is general athletic news and is not directed to children under 13. We do not knowingly collect personal information from children. If you believe a child has provided personal information to us, contact us so we can act on it.",
     ],
   },
   {
-    title: "6. Security",
+    title: "7. Security",
     paragraphs: [
       "The favorite school and followed teams stay on your device, so they are only as protected as that device. Requests to the data service are encrypted in transit when the service is reached over HTTPS. No method of storage or transmission is completely secure, so we cannot promise absolute security.",
     ],
   },
   {
-    title: "7. Retention and your choices",
+    title: "8. Retention and your choices",
     paragraphs: [
-      "Your saved teams and favorite school stay on the device until you delete them. If you turn on game alerts, the push address and the list of schools you follow stay on the server until you turn alerts off in Settings, or until the push service reports the address as no longer valid. Server request logs are kept only as long as needed to run and protect the service, and the hosting provider's retention period applies to its own logs.",
+      "Your saved teams and favorite school stay on the device until you delete them. If you turn on game alerts, the push address and the list of schools you follow stay on the server until you turn alerts off in Settings, or until the push service reports the address as no longer valid. Security flags described in section 4 are kept for up to 180 days and then deleted. Server request logs are kept only as long as needed to run and protect the service, and the hosting provider's retention period applies to its own logs.",
       "You can use the app without saving any team. To turn filtering off, remove every followed team in Settings. To remove all local data, clear the app's data or uninstall the app.",
     ],
   },
   {
-    title: "8. Changes to this policy",
+    title: "9. Changes to this policy",
     paragraphs: [
       "We may update this policy when the app changes. The date at the top of this page shows the current version. Continuing to use the app after a change means you accept the updated policy.",
     ],
   },
   {
-    title: "9. Contact",
+    title: "10. Contact",
     paragraphs: [
       "Questions about this policy, or a request about content that belongs to you, can be sent to the support contact below.",
     ],

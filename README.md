@@ -105,3 +105,27 @@ progress. Tapping the alert opens the game and starts the radio call.
   key on the server.
 
 See `docs/push-alerts.md` for the steps and the server environment variables.
+
+### Device security checks
+
+The iPhone and Android apps run basic checks at launch for signs of a
+jailbreak, root access and an attached debugger. When a check fails, the app
+sends a flag to the server with the time and a random app device ID (kept in
+the app's local storage; not a phone or advertising ID). When all checks pass,
+nothing is sent. The website does not run these checks. A flag is a hint for
+review; it does not block the app.
+
+- `POST /api/security/flags` stores one row per failed check in the
+  `security_flags` table of `data/mobile-maction.sqlite` and writes a
+  `[security-flag]` line to the server log. Flags are kept for up to 180 days.
+- `GET /api/security/flags` lists recent flags for an admin. It uses the same
+  `IMPORT_API_KEY` (`x-import-key` or a Bearer token) as the import routes and
+  stays closed in production when no key is set. In local development, with no
+  key set, the list is open.
+- `GET /api/status` shows counts only (`securityFlags.total`, `.devices`,
+  `.lastFlagAt`).
+- The privacy policy in `shared/legal.ts` (section 4) covers the checks and
+  the flag details.
+
+See `docs/security-checks.md` for the check list, flag format, limits and how
+to test the checks on Android and iOS.

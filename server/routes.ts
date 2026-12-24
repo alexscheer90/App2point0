@@ -13,6 +13,7 @@ import liveStatsRoutes from "./routes/livestats";
 import audioProxyRoutes from "./routes/audio";
 import { registerPublicPages } from "./routes/publicPages";
 import pushRoutes from "./routes/push";
+import securityRoutes from "./routes/security";
 import { startGameStartAlertsWatcher } from "./services/gameStartAlerts";
 import { resolveGameMedia } from "./services/gameMediaService";
 import express from "express";
@@ -41,6 +42,7 @@ import { fetchArticle } from "./services/articleService";
 import { fetchHighlights } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
+import { getSecurityFlagSummary } from "./services/securityFlagStore";
 
 function readVersion(): string {
   try {
@@ -82,6 +84,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       errorCount: getErrorCount(),
       lastErrorAt: recentErrors[0]?.at ?? null,
       storage: { durable: isDatabaseAvailable() },
+      securityFlags: getSecurityFlagSummary(),
     });
   });
 
@@ -97,6 +100,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const importLimiter = createRateLimiter({ scope: "import", max: 60 });
   const audioLimiter = createRateLimiter({ scope: "audio", max: 60 });
   const pushLimiter = createRateLimiter({ scope: "push", max: 60 });
+  const securityLimiter = createRateLimiter({ scope: "security-flags", max: 30 });
   const scenarioLimiter = createRateLimiter({ scope: "scenarios", max: 60 });
 
   // Serve static files from the public directory
@@ -199,6 +203,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Game-start alert subscriptions (Web Push, FCM and APNs).
   app.use('/api/push', pushLimiter, pushRoutes);
+
+  // Flags from the phone apps' jailbreak, root and debugger checks.
+  app.use('/api/security', securityLimiter, securityRoutes);
 
   // Scores for the user's own calendar day. When the MAC feed has already
   // moved on to tomorrow, this still returns the day they are still in.
