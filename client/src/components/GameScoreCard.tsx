@@ -1,4 +1,5 @@
 import { MAC_NAVY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { Game } from "@shared/schema";
 import { Link } from "wouter";
 import { findSchoolByName } from "../utils/findSchoolByName";
@@ -148,15 +149,11 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center min-w-0">
                 <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <img 
-                    src={
-                      game.awayTeamLogo ||
-                      awayTeam?.logoUrl || 
-                      getOptimizedImagePath(awayTeamLabel || "", false)
-                    } 
-                    alt={awayTeamLabel ?? "Away team"} 
+                  <SafeImage
+                    src={game.awayTeamLogo || awayTeam?.logoUrl}
+                    teamName={awayTeam?.name ?? awayTeamLabel ?? ""}
+                    alt={awayTeamLabel ?? "Away team"}
                     className="object-contain w-full h-full p-1"
-                    onError={handleImageError}
                     loading="lazy"
                   />
                 </div>
@@ -173,15 +170,11 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             <div className="flex items-center justify-between">
               <div className="flex items-center min-w-0">
                 <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <img 
-                    src={
-                      game.homeTeamLogo ||
-                      homeTeam?.logoUrl || 
-                      getOptimizedImagePath(homeTeamLabel || "", false)
-                    } 
-                    alt={homeTeamLabel ?? "Home team"} 
+                  <SafeImage
+                    src={game.homeTeamLogo || homeTeam?.logoUrl}
+                    teamName={homeTeam?.name ?? homeTeamLabel ?? ""}
+                    alt={homeTeamLabel ?? "Home team"}
                     className="object-contain w-full h-full p-1"
-                    onError={handleImageError}
                     loading="lazy"
                   />
                 </div>

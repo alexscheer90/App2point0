@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { readableText } from "../lib/colorContrast";
 import React, { useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
@@ -111,9 +112,10 @@ const SoundsPage = () => {
                   <div className="flex items-center">
                     {school.logoUrl && (
                       <div className="w-5 h-5 mr-2">
-                        <img 
-                          src={school.logoUrl} 
-                          alt={`${school.name} logo`} 
+                        <SafeImage
+                          src={school.logoUrl}
+                          teamName={school.name}
+                          alt={`${school.name} logo`}
                           className="w-full h-full object-contain"
                         />
                       </div>
@@ -197,10 +199,11 @@ const SoundsPage = () => {
                 <h2 className="text-xl font-semibold">
                   <div className="flex items-center">
                     {school.logoUrl ? (
-                      <img 
-                        src={school.logoUrl} 
-                        alt={`${school.name} logo`} 
-                        className="w-8 h-8 mr-2 object-contain" 
+                      <SafeImage
+                        src={school.logoUrl}
+                        teamName={school.name}
+                        alt={`${school.name} logo`}
+                        className="w-8 h-8 mr-2 object-contain"
                       />
                     ) : (
                       <div 

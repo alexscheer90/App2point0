@@ -1,4 +1,5 @@
 import { Game } from "@shared/schema";
+import SafeImage from "@/components/SafeImage";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useStandings";
 import { format } from "date-fns";
@@ -112,14 +113,11 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
             {game.homeTeamLogo || (homeTeam && homeTeam.logoUrl) ? (
               // When logo is available
               <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
-                <img 
+                <SafeImage
                   src={game.homeTeamLogo || homeTeam?.logoUrl}
-                  alt={`${homeTeam?.name ?? 'Home team'} logo`} 
+                  teamName={homeTeam?.name ?? game.homeTeamName ?? ""}
+                  alt={`${homeTeam?.name ?? 'Home team'} logo`}
                   className="max-h-full max-w-full object-contain"
-                  onError={(e) => {
-                    e.currentTarget.src = getOptimizedImagePath(homeTeam?.name ?? '', true);
-                    handleImageError(e);
-                  }}
                   loading="lazy"
                 />
               </div>
@@ -155,14 +153,11 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
             {game.awayTeamLogo || (awayTeam && awayTeam.logoUrl) ? (
               // When logo is available
               <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
-                <img 
+                <SafeImage
                   src={game.awayTeamLogo || awayTeam?.logoUrl}
-                  alt={`${awayTeam?.name ?? 'Away team'} logo`} 
+                  teamName={awayTeam?.name ?? game.awayTeamName ?? ""}
+                  alt={`${awayTeam?.name ?? 'Away team'} logo`}
                   className="max-h-full max-w-full object-contain"
-                  onError={(e) => {
-                    e.currentTarget.src = getOptimizedImagePath(awayTeam?.name ?? '', true);
-                    handleImageError(e);
-                  }}
                   loading="lazy"
                 />
               </div>

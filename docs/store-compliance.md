@@ -31,7 +31,7 @@ filled accurately.
 | Apple data category | Collected? | When | Purpose | Linked to the user? | Used for tracking? | Retention |
 | --- | --- | --- | --- | --- | --- | --- |
 | Usage Data → Product Interaction | Yes, optional | Only when **Share anonymous beta diagnostics** is on | Analytics / App functionality | No — random beta ID, stored as a one-way hash; no account | No | Up to 120 days |
-| Diagnostics → Crash Data | Yes, optional | Only when beta diagnostics is on and a script/WebView error occurs | App functionality | No — no ID attached | No | Up to 90 days |
+| Diagnostics → Crash Data | Yes, optional | Only when beta diagnostics is on and a script/WebView error occurs | App functionality | No — no ID attached; sensitive text redacted before storage | No | Up to 90 days |
 | User Content → Other User Content | Yes, optional | Only when the reader submits the in-app beta feedback form | App functionality / customer support | No — no ID or email stored with the form | No | Up to 90 days |
 | Identifiers → Device ID | Yes, conditional | Random app device ID only when a jailbreak/root/debugger check fails; push token only when game alerts are turned on | Security / App functionality | No — random app ID or push address, no account or advertising ID | No | Security flags up to 180 days; push data until alerts are off or the token is invalid |
 | Email address | Not collected by the app | Only when the reader chooses **Send feedback** and sends from their own email app | Support | n/a — arrives by email, not from an app account | No | Handled in the support mailbox |
@@ -53,7 +53,7 @@ Notes for the form:
 | Play data type | Collected | Shared | Optional? | Purpose | Notes |
 | --- | --- | --- | --- | --- | --- |
 | App activity → App interactions | Yes, if diagnostics opted in | No | Yes, off by default | Analytics | Broad screen categories and app opens; hashed random beta ID; 120 days |
-| App info and performance → Crash logs | Yes, if diagnostics opted in and a script error occurs | No | Yes | App functionality | Error message/stack, no device ID; 90 days |
+| App info and performance → Crash logs | Yes, if diagnostics opted in and a script error occurs | No | Yes | App functionality | Error message/stack with emails, tokens, query strings, UUIDs and IP addresses redacted; no device ID; 90 days |
 | App info and performance → Diagnostics | No separate performance data beyond crash logs and API request timings held by the server | No | n/a | n/a | API timings are server-side and have no user identifier |
 | Personal info → Email | No | No | n/a | n/a | Only received if the reader emails support outside the app |
 | User content → Other in-app messages | Yes, if submitted | No | Yes, user action | App functionality / support | Beta feedback form; no ID/email attached; 90 days |
@@ -113,20 +113,33 @@ Status and items to confirm before wide release:
 
 ## 5. Icons, screenshots and store listing text
 
-### Icons present in the repository
+### Icons and splash screens present in the repository
+
+The previous native assets were still the default Capacitor placeholder
+(blue X on white). They were replaced on December 24, 2026 with the existing
+MAC shield (`public/mac-logo.png`) on the existing MAC navy (`#0B213E`). No new
+branding was designed.
 
 - iOS: `ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`
-  (1024×1024 PNG, checked) and `Contents.json`.
-- Android: adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml`),
-  `ic_launcher_foreground` / `ic_launcher_background` and density mipmaps in
-  `android/app/src/main/res/mipmap-*` (xxxhdpi launcher 192×192, foreground
-  432×432, checked), plus splash images.
+  (1024×1024 opaque RGB PNG, no alpha; checked) and `Contents.json`.
+- iOS splash: `ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732*.png`
+  (2732×2732 RGB, navy background with the centered MAC shield; checked).
+- Android: adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` and
+  `ic_launcher_round.xml`) with navy background (`#0B213E`) and transparent
+  `ic_launcher_foreground` in each density (shield kept inside the adaptive
+  safe zone), plus legacy/round `ic_launcher` mipmaps (xxxhdpi 192×192,
+  foreground 432×432; checked).
+- Android splash: all `android/app/src/main/res/drawable*/splash.png` files
+  (portrait and landscape densities) use the navy background with the centered
+  MAC shield; checked.
+- Play Console listing icon: `store-assets/play-icon-512.png` (512×512 RGB
+  PNG, checked).
 - Brand artwork: `public/maction-logo.svg`, `public/mac-logo*.png`.
 
-Still needed for stores: export the Android Play listing icon at 512×512 from
-the existing brand artwork and verify safe-zone/transparency rules; confirm the
-iOS icon has no alpha and meets current App Store icon rules; check splash and
-icon appearance on a real device. No new branding was designed here.
+Still needed for stores: verify icon safe zones, splash appearance and colors
+on real iOS and Android devices (including Android themed icons if the
+launcher applies one). No device was available here, so native appearance was
+not viewed on hardware.
 
 ### Screenshots
 

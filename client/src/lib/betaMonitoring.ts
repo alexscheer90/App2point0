@@ -1,5 +1,12 @@
 import { Capacitor } from "@capacitor/core";
-import { betaFeatureForPath, type BetaPlatform, type BetaScreenFeature } from "@shared/beta";
+import {
+  betaDayKey,
+  betaFeatureForPath,
+  betaNeedsNewSessionDay,
+  redactBetaText,
+  type BetaPlatform,
+  type BetaScreenFeature,
+} from "@shared/beta";
 import { apiUrl } from "./apiBase";
 
 /**
@@ -19,6 +26,8 @@ const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev
 
 const trackedThisSession = new Set<string>();
 let appOpenSent = false;
+let activeDay = betaDayKey(new Date());
+let inBackground = false;
 
 function storage(): Storage | null {
   try {
@@ -50,6 +59,23 @@ function makeInstallId(): string {
   }
   const random = () => Math.random().toString(36).slice(2, 10);
   return `beta-${Date.now().toString(36)}-${random()}-${random()}`;
+}
+
+/**
+ * Start a new session when a resumed app is on a new UTC day. A reader who
+ * leaves the app open overnight then counts as active again the next day, and
+ * the screen shown on resume counts for that day too.
+ */
+function beginNewDayIfNeeded(now = new Date()): boolean {
+  if (!betaNeedsNewSessionDay(activeDay, now)) return false;
+  activeDay = betaDayKey(now);
+  resetSession();
+  return true;
+}
+
+function resetSession(): void {
+  trackedThisSession.clear();
+  appOpenSent = false;
 }
 
 function post(path: string, body: unknown, keepalive = true): Promise<Response | null> {
@@ -87,15 +113,16 @@ export function setBetaConsent(enabled: boolean): void {
     if (enabled) {
       store.setItem(CONSENT_KEY, "on");
       installId();
-      trackedThisSession.clear();
-      appOpenSent = false;
+      activeDay = betaDayKey(new Date());
+      inBackground = false;
+      resetSession();
       trackAppOpen();
       trackFeature(typeof window !== "undefined" ? window.location.pathname : "/");
     } else {
       store.setItem(CONSENT_KEY, "off");
       store.removeItem(INSTALL_ID_KEY);
-      trackedThisSession.clear();
-      appOpenSent = false;
+      inBackground = false;
+      resetSession();
     }
   } catch {
     // Storage can be full or blocked; diagnostics simply stay off.
@@ -103,6 +130,7 @@ export function setBetaConsent(enabled: boolean): void {
 }
 
 export function trackAppOpen(): void {
+  beginNewDayIfNeeded();
   const id = installId();
   if (!id || appOpenSent) return;
   appOpenSent = true;
@@ -115,6 +143,10 @@ export function trackAppOpen(): void {
 }
 
 export function trackFeature(pathname: string): void {
+  if (beginNewDayIfNeeded()) {
+    // A route change after midnight should also record the new day's app open.
+    trackAppOpen();
+  }
   const id = installId();
   if (!id) return;
   const feature = betaFeatureForPath(pathname);
@@ -129,6 +161,52 @@ export function trackFeature(pathname: string): void {
   });
 }
 
+/**
+ * Track foreground and background transitions. Going to the background marks
+ * the session; coming back starts a fresh session and sends app_open and the
+ * current screen category again. Staying visible across midnight UTC also
+ * starts a new day's session. Listens for WebView visibility, pause, resume,
+ * focus, blur and page events, and checks once a minute. Call the returned
+ * function to stop listening.
+ */
+export function installBetaSessionTracking(): () => void {
+  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
+  const onBackground = () => {
+    inBackground = true;
+  };
+  const onResume = () => {
+    const returning = inBackground;
+    const dayChanged = beginNewDayIfNeeded();
+    inBackground = false;
+    if (!returning && !dayChanged) return;
+    if (returning) resetSession();
+    trackAppOpen();
+    trackFeature(currentScreen());
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") onResume();
+    else onBackground();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("pause", onBackground);
+  document.addEventListener("resume", onResume);
+  window.addEventListener("focus", onResume);
+  window.addEventListener("blur", onBackground);
+  window.addEventListener("pageshow", onResume);
+  window.addEventListener("pagehide", onBackground);
+  const timer = window.setInterval(onResume, 60_000);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pause", onBackground);
+    document.removeEventListener("resume", onResume);
+    window.removeEventListener("focus", onResume);
+    window.removeEventListener("blur", onBackground);
+    window.removeEventListener("pageshow", onResume);
+    window.removeEventListener("pagehide", onBackground);
+    window.clearInterval(timer);
+  };
+}
+
 export function reportBetaCrash(input: { message: string; stack?: string; pathname?: string }): void {
   const id = installId();
   if (!id) return;
@@ -136,8 +214,9 @@ export function reportBetaCrash(input: { message: string; stack?: string; pathna
     platform: currentPlatform(),
     appVersion: APP_VERSION,
     screen: betaFeatureForPath(input.pathname ?? (typeof window !== "undefined" ? window.location.pathname : "/")),
-    message: String(input.message || "Unknown error").slice(0, 500),
-    stack: input.stack ? String(input.stack).slice(0, 4000) : undefined,
+    // Remove emails, tokens, query strings and other sensitive text before sending.
+    message: redactBetaText(input.message || "Unknown error").slice(0, 500),
+    stack: input.stack ? redactBetaText(input.stack).slice(0, 4000) : undefined,
   });
 }
 
@@ -193,6 +272,7 @@ export async function submitBetaFeedback(
 
 /** Test hook: reset the in-memory per-session event guards. */
 export function resetBetaTrackingForTests(): void {
-  trackedThisSession.clear();
-  appOpenSent = false;
+  resetSession();
+  inBackground = false;
+  activeDay = betaDayKey(new Date());
 }

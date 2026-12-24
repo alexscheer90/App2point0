@@ -1,4 +1,5 @@
 import { School } from "@shared/schema";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 import { readableText } from "../lib/colorContrast";
@@ -23,14 +24,11 @@ const SchoolCard = ({ school }: SchoolCardProps) => {
         {school.logoUrl ? (
           // When logo is available
           <div className="h-16 w-16 flex items-center justify-center">
-            <img 
+            <SafeImage
               src={school.logoUrl}
-              alt={`${school.name} logo`} 
+              teamName={school.name}
+              alt={`${school.name} logo`}
               className="max-h-full max-w-full object-contain"
-              onError={(e) => {
-                e.currentTarget.src = getOptimizedImagePath(school.name, true);
-                handleImageError(e);
-              }}
               loading="lazy"
             />
           </div>

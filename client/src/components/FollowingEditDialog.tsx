@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { Check, Star } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ const FollowingEditDialog = ({ open, onOpenChange }: FollowingEditDialogProps) =
                     aria-pressed={on}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                   >
-                    <img src={school.logoUrl} alt="" className="h-8 w-8 shrink-0 object-contain" />
+                    <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-8 w-8 shrink-0 object-contain" />
                     <span className="flex-1 min-w-0 truncate text-sm font-medium">{school.name}</span>
                     {on && <Check className="h-4 w-4 shrink-0" style={{ color: MAC_GREEN }} />}
                   </button>

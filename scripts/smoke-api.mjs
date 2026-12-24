@@ -272,6 +272,8 @@ async function main() {
       expectObject(body, "body") ??
       (body.ok === true ? null : "ok is not true") ??
       expectArray(body.feeds, "feeds") ??
+      expectString(body.playersUpdatedAt, "playersUpdatedAt") ??
+      (Number.isNaN(Date.parse(body.playersUpdatedAt)) ? "playersUpdatedAt is not a date" : null) ??
       expectObject(body.storage, "storage") ??
       expectObject(body.securityFlags, "securityFlags") ??
       (typeof body.securityFlags.total === "number" ? null : "securityFlags.total is not a number") ??
@@ -283,7 +285,11 @@ async function main() {
   // --- Rosters, standings and scenarios ------------------------------------
   await check("GET", `/api/schools/${SCHOOL}/players?sportId=${SPORT}`, {
     statuses: [200],
-    validate: (body) => {
+    validate: (body, { headers }) => {
+      const updatedAt = headers.get("x-players-updated-at") || "";
+      if (!updatedAt || Number.isNaN(Date.parse(updatedAt))) {
+        return "X-Players-Updated-At header is missing or not a date";
+      }
       const arrayError = expectArray(body, "players");
       if (arrayError) return arrayError;
       if (body.length === 0) return "no players came back for Toledo football";
@@ -723,6 +729,21 @@ async function main() {
     validate: expectErrorBody,
   });
 
+  // A crash report must not keep sensitive text. The server redacts it even
+  // when the app already did.
+  await check("POST", "/api/beta/crash", {
+    statuses: [202],
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      platform: "web",
+      appVersion: "smoke",
+      screen: "settings",
+      message: "smoke-redaction-check user tester@example.com token=abc123 https://example.com/path?secret=1",
+      stack: "Error: smoke-redaction-check\n at https://example.com/app.js?token=xyz 10.0.0.1",
+    }),
+    validate: (body) => expectObject(body, "body") ?? (body.ok === true ? null : "ok is not true"),
+  });
+
   const betaAdminHeaders = { "x-import-key": ADMIN_KEY };
   if (ADMIN_KEY) {
     await check("GET", "/api/beta/metrics", {
@@ -756,10 +777,50 @@ async function main() {
     await check("GET", "/api/beta/crashes", {
       statuses: [200],
       headers: betaAdminHeaders,
+      validate: (body) => {
+        const shape =
+          expectObject(body, "body") ??
+          (body.ok === true ? null : "ok is not true") ??
+          expectArray(body.crashes, "crashes");
+        if (shape) return shape;
+        const crash = body.crashes.find((row) => String(row?.message || "").includes("smoke-redaction-check"));
+        if (!crash) return "the smoke crash report was not stored";
+        if (String(crash.message).includes("tester@example.com")) return "crash message kept an email address";
+        if (!String(crash.message).includes("[email]")) return "crash message did not mark the email";
+        if (String(crash.message).includes("secret=1") || String(crash.message).includes("abc123")) {
+          return "crash message kept a token or query value";
+        }
+        if (String(crash.stack || "").includes("10.0.0.1") || String(crash.stack || "").includes("token=xyz")) {
+          return "crash stack kept an IP address or token";
+        }
+        return null;
+      },
+    });
+    await check("GET", "/api/beta/summary", {
+      statuses: [403],
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/beta/summary", {
+      statuses: [200],
+      headers: betaAdminHeaders,
       validate: (body) =>
         expectObject(body, "body") ??
         (body.ok === true ? null : "ok is not true") ??
-        expectArray(body.crashes, "crashes"),
+        expectObject(body.engagement, "engagement") ??
+        (typeof body.engagement?.activeToday === "number" ? null : "engagement.activeToday is not a number") ??
+        (typeof body.engagement?.monthlyActive === "number" ? null : "engagement.monthlyActive is not a number") ??
+        expectObject(body.engagement?.retention, "engagement.retention") ??
+        expectArray(body.engagement?.featureUsage, "engagement.featureUsage") ??
+        expectObject(body.errors, "errors") ??
+        (typeof body.errors?.crashCount === "number" ? null : "errors.crashCount is not a number") ??
+        expectArray(body.errors?.recentCrashes, "errors.recentCrashes") ??
+        expectObject(body.feedback, "feedback") ??
+        (typeof body.feedback?.feedbackCount === "number" ? null : "feedback.feedbackCount is not a number") ??
+        expectArray(body.feedback?.recentFeedback, "feedback.recentFeedback") ??
+        expectArray(body.feeds, "feeds") ??
+        expectObject(body.feedSummary, "feedSummary") ??
+        (typeof body.feedSummary?.ok === "number" ? null : "feedSummary.ok is not a number") ??
+        expectObject(body.api, "api"),
     });
     await check("GET", "/api/beta/feedback", {
       statuses: [200],
@@ -773,6 +834,7 @@ async function main() {
     skip("GET", "/api/beta/metrics", "set SMOKE_IMPORT_KEY to run the admin beta metrics check");
     skip("GET", "/api/beta/crashes", "set SMOKE_IMPORT_KEY to run the admin crash report check");
     skip("GET", "/api/beta/feedback", "set SMOKE_IMPORT_KEY to run the admin feedback check");
+    skip("GET", "/api/beta/summary", "set SMOKE_IMPORT_KEY to run the admin beta summary check");
   }
 
   // --- Security flags -------------------------------------------------------

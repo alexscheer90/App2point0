@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import SafeImage from "@/components/SafeImage";
 import { Rivalry, School } from '@shared/schema';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { useSchool } from '@/hooks/useSchool';
@@ -76,14 +77,11 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
     <div className="flex min-w-0 w-full flex-col items-center text-center">
       {team.logoUrl ? (
         <div className={`${logoClassName} mb-2 flex shrink-0 items-center justify-center`}>
-          <img 
+          <SafeImage
             src={team.logoUrl}
+            teamName={team.name}
             alt={`${team.name} logo`}
             className="max-h-full max-w-full object-contain"
-            onError={(e) => {
-              e.currentTarget.src = getOptimizedImagePath(team.name, true);
-              handleImageError(e);
-            }}
             loading="lazy"
           />
         </div>

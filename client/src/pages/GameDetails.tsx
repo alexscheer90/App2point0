@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import SafeImage from "@/components/SafeImage";
 import { useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
@@ -459,10 +460,11 @@ const GameDetails: React.FC = () => {
             <div className="flex justify-between items-center mb-2">
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{awayName}</div>
-                <img 
-                  src={awayLogo} 
-                  alt={`${awayName} logo`} 
-                  className="h-24 mx-auto object-contain" 
+                <SafeImage
+                  src={awayLogo}
+                  teamName={awayName}
+                  alt={`${awayName} logo`}
+                  className="mx-auto h-24 w-24 object-contain"
                 />
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
@@ -519,10 +521,11 @@ const GameDetails: React.FC = () => {
               
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{homeName}</div>
-                <img 
-                  src={homeLogo} 
-                  alt={`${homeName} logo`} 
-                  className="h-24 mx-auto object-contain" 
+                <SafeImage
+                  src={homeLogo}
+                  teamName={homeName}
+                  alt={`${homeName} logo`}
+                  className="mx-auto h-24 w-24 object-contain"
                 />
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
@@ -627,7 +630,7 @@ const GameDetails: React.FC = () => {
 
             {statsLoading && <Skeleton className="h-40 w-full" />}
 
-            {!statsLoading && gameStats && <GameStatsComparison teams={gameStats} />}
+            {!statsLoading && gameStats && <GameStatsComparison teams={gameStats} sportId={game.sportId} />}
 
             {!statsLoading && <PlayerStats groups={playerStats} />}
 
@@ -724,8 +727,15 @@ const STAT_LABELS: Record<string, string> = {
   'freeThrowsMade-freeThrowsAttempted': 'Free Throws',
   freeThrowPct: 'Free Throw %',
   totalRebounds: 'Rebounds',
+  avgRebounds: 'Rebounds',
   offensiveRebounds: 'Off. Rebounds',
   defensiveRebounds: 'Def. Rebounds',
+  avgPoints: 'Points',
+  avgAssists: 'Assists',
+  avgSteals: 'Steals',
+  avgBlocks: 'Blocks',
+  avgTeamTurnovers: 'Team Turnovers',
+  avgTotalTurnovers: 'Total Turnovers',
   assists: 'Assists',
   steals: 'Steals',
   blocks: 'Blocks',
@@ -734,30 +744,111 @@ const STAT_LABELS: Record<string, string> = {
   pointsInPaint: 'Points in Paint',
   fastBreakPoints: 'Fast Break Points',
   totalYards: 'Total Yards',
+  netPassingYards: 'Passing Yards',
   passingYards: 'Passing Yards',
   rushingYards: 'Rushing Yards',
+  rushingAttempts: 'Rushing Attempts',
+  completionAttempts: 'Completions / Attempts',
+  yardsPerPass: 'Yards Per Pass',
+  yardsPerRushAttempt: 'Yards Per Rush',
   firstDowns: 'First Downs',
   thirdDownEff: 'Third Down',
   fourthDownEff: 'Fourth Down',
+  totalPenaltiesYards: 'Penalties / Yards',
   penalties: 'Penalties',
+  fumblesLost: 'Fumbles Lost',
+  interceptions: 'Interceptions',
   possessionTime: 'Possession Time',
+  shots: 'Shots',
+  shotsOnGoal: 'Shots On Goal',
+  cornerKicks: 'Corner Kicks',
+  saves: 'Saves',
+  yellowCards: 'Yellow Cards',
+  redCards: 'Red Cards',
+  records: 'Record',
 };
 
 function statLabel(name: string): string {
   if (STAT_LABELS[name]) return STAT_LABELS[name];
   return name
     .replace(/-/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+// Sport-specific order for the team comparison table. Stats ESPN sends that are
+// not listed here follow the known ones, so a new feed field is not hidden.
+const GAME_STAT_ORDER: Record<string, string[]> = {
+  football: [
+    'firstDowns',
+    'totalYards',
+    'netPassingYards',
+    'completionAttempts',
+    'yardsPerPass',
+    'rushingYards',
+    'rushingAttempts',
+    'yardsPerRushAttempt',
+    'thirdDownEff',
+    'fourthDownEff',
+    'turnovers',
+    'fumblesLost',
+    'interceptions',
+    'totalPenaltiesYards',
+    'possessionTime',
+  ],
+  mbball: [
+    'fieldGoalPct',
+    'threePointFieldGoalPct',
+    'freeThrowPct',
+    'avgPoints',
+    'avgRebounds',
+    'avgAssists',
+    'avgSteals',
+    'avgBlocks',
+    'turnovers',
+    'avgTotalTurnovers',
+    'fouls',
+    'pointsInPaint',
+    'fastBreakPoints',
+  ],
+  wbball: [
+    'fieldGoalPct',
+    'threePointFieldGoalPct',
+    'freeThrowPct',
+    'avgPoints',
+    'avgRebounds',
+    'avgAssists',
+    'avgSteals',
+    'avgBlocks',
+    'turnovers',
+    'avgTotalTurnovers',
+    'fouls',
+    'pointsInPaint',
+    'fastBreakPoints',
+  ],
+  baseball: ['hits', 'runs', 'errors', 'leftOnBase', 'walks', 'strikeouts', 'homeRuns', 'stolenBases'],
+  softball: ['hits', 'runs', 'errors', 'leftOnBase', 'walks', 'strikeouts', 'homeRuns', 'stolenBases'],
+  wsoc: ['shots', 'shotsOnGoal', 'cornerKicks', 'fouls', 'saves', 'offsides', 'yellowCards', 'redCards'],
+  wvball: ['kills', 'errors', 'totalAttempts', 'hittingPercentage', 'assists', 'serviceAces', 'digs', 'blocks'],
+  fhockey: ['shots', 'shotsOnGoal', 'penaltyCorners', 'fouls', 'saves', 'greenCards', 'yellowCards'],
+  wlax: ['shots', 'shotsOnGoal', 'groundBalls', 'drawControls', 'causedTurnovers', 'saves', 'fouls'],
+};
+
+/** Blank, "--" and "N/A" mean the feed has no number, not zero. */
+function isMissingStatValue(value: string | undefined | null): boolean {
+  if (value === undefined || value === null) return true;
+  const text = String(value).trim();
+  return text === '' || /^(?:-+|—|N\/A|NA|null|undefined)$/i.test(text);
+}
+
 // Side-by-side team stats for one game.
-const GameStatsComparison: React.FC<{ teams: TeamGameStats[] }> = ({ teams }) => {
+const GameStatsComparison: React.FC<{ teams: TeamGameStats[]; sportId?: string }> = ({ teams, sportId }) => {
   const home = teams.find((team) => team.homeAway === 'home') ?? teams[0];
   const away = teams.find((team) => team.homeAway === 'away') ?? teams[1];
   if (!home || !away) return null;
 
   const awayValues = new Map(away.stats.map((stat) => [stat.name, stat.value]));
+  const homeValues = new Map(home.stats.map((stat) => [stat.name, stat.value]));
   const skip = new Set([
     'teamTurnovers',
     'totalTurnovers',
@@ -767,9 +858,23 @@ const GameStatsComparison: React.FC<{ teams: TeamGameStats[] }> = ({ teams }) =>
     'leadChanges',
     'leadPercentage',
   ]);
-  const rows = home.stats
-    .filter((stat) => awayValues.has(stat.name) && !skip.has(stat.name))
-    .slice(0, 14);
+  const order = (sportId && GAME_STAT_ORDER[sportId]) || [];
+  const rank = (name: string) => {
+    const index = order.indexOf(name);
+    return index === -1 ? order.length : index;
+  };
+  const names = Array.from(new Set([...order, ...home.stats.map((stat) => stat.name)])).filter(
+    (name) =>
+      !skip.has(name) &&
+      (homeValues.has(name) || awayValues.has(name)) &&
+      !(isMissingStatValue(homeValues.get(name)) && isMissingStatValue(awayValues.get(name))),
+  );
+  names.sort((a, b) => rank(a) - rank(b));
+  const rows = names.slice(0, 18).map((name) => ({
+    name,
+    home: homeValues.get(name),
+    away: awayValues.get(name),
+  }));
 
   if (rows.length === 0) return null;
 
@@ -784,15 +889,22 @@ const GameStatsComparison: React.FC<{ teams: TeamGameStats[] }> = ({ teams }) =>
           </tr>
         </thead>
         <tbody>
-          {rows.map((stat) => (
-            <tr key={stat.name} className="border-b border-gray-100">
-              <td className="py-1.5 pr-2 text-muted-foreground">{statLabel(stat.name)}</td>
-              <td className="py-1.5 text-center">{awayValues.get(stat.name)}</td>
-              <td className="py-1.5 text-center font-medium">{stat.value}</td>
+          {rows.map((row) => (
+            <tr key={row.name} className="border-b border-gray-100">
+              <td className="py-1.5 pr-2 text-muted-foreground">{statLabel(row.name)}</td>
+              <td className="py-1.5 text-center">
+                {isMissingStatValue(row.away) ? '—' : row.away}
+              </td>
+              <td className="py-1.5 text-center font-medium">
+                {isMissingStatValue(row.home) ? '—' : row.home}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <p className="mt-2 text-xs text-muted-foreground">
+        A dash means the feed did not report that number.
+      </p>
     </div>
   );
 };
@@ -1003,7 +1115,7 @@ const PlayerStats: React.FC<{ groups: PlayerStatGroup[] }> = ({ groups }) => {
                       </td>
                       {player.values.map((value, index) => (
                         <td key={index} className="py-1.5 px-2 text-center whitespace-nowrap">
-                          {value}
+                          {isMissingStatValue(value) ? '—' : value}
                         </td>
                       ))}
                     </tr>

@@ -1,4 +1,5 @@
 import { NewsItem as NewsItemType } from "@shared/schema";
+import SafeImage from "@/components/SafeImage";
 import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
 import ShareButton from "./ShareButton";
@@ -57,23 +58,20 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
     >
       <div className="flex">
         {news.imageUrl ? (
-          <img 
+          <SafeImage
             src={news.imageUrl}
-            alt={news.title} 
-            className="w-20 h-20 rounded object-cover mr-3"
-            onError={handleImageError}
+            alt={news.title}
+            fallbackKind="brand"
+            className="w-20 h-20 shrink-0 rounded object-cover mr-3"
             loading="lazy"
           />
         ) : school ? (
           <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-white">
-            <img 
+            <SafeImage
               src={school.logoUrl}
-              alt={school.name} 
+              teamName={school.name}
+              alt={`${school.name} logo`}
               className="w-16 h-16 object-contain"
-              onError={(e) => {
-                e.currentTarget.src = getOptimizedImagePath(school.name, true);
-                handleImageError(e);
-              }}
               loading="lazy"
             />
           </div>
@@ -93,14 +91,11 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
               )}
               <div className="w-4 h-4 rounded-full mr-1 flex items-center justify-center bg-white overflow-hidden">
                 {school ? (
-                  <img 
+                  <SafeImage
                     src={school.logoUrl}
-                    alt={school.name} 
+                    teamName={school.name}
+                    alt={`${school.name} logo`}
                     className="w-3 h-3 object-contain"
-                    onError={(e) => {
-                      e.currentTarget.src = getOptimizedImagePath(school.name, true);
-                      handleImageError(e);
-                    }}
                     loading="lazy"
                   />
                 ) : (

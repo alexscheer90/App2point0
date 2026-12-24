@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Play, ExternalLink, ChevronDown, Search } from "lucide-react";
@@ -156,9 +157,10 @@ export default function HighlightsPage() {
               className="block bg-white rounded-lg shadow-md border border-gray-200 overflow-hidden"
             >
               <div className="relative">
-                <img
+                <SafeImage
                   src={video.thumbnailUrl}
                   alt={video.title}
+                  fallbackKind="brand"
                   className="w-full aspect-video object-cover bg-gray-100"
                   loading="lazy"
                 />
@@ -226,7 +228,7 @@ export default function HighlightsPage() {
                 aria-expanded={isOpen}
               >
                 {school.logoUrl && (
-                  <img src={school.logoUrl} alt="" className="h-7 w-7 object-contain" />
+                  <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-7 w-7 object-contain" />
                 )}
                 <span className="flex-1 text-sm font-medium" style={{ color: MAC_NAVY }}>
                   {school.name} {school.mascot}

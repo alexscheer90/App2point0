@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -178,10 +179,12 @@ const NewsPage = () => {
           {selectedNews && (
             <div>
               {selectedNews.imageUrl && (
-                <img
+                <SafeImage
                   src={selectedNews.imageUrl}
                   alt={selectedNews.title}
+                  fallbackKind="brand"
                   className="w-full h-48 object-cover rounded-md mb-4"
+                  loading="lazy"
                 />
               )}
 

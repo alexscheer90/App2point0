@@ -122,15 +122,16 @@ export function handleImageError(event: React.SyntheticEvent<HTMLImageElement>):
   const img = event.currentTarget;
   const src = img.src;
   
-  // Don't fall back more than once
-  if (src.includes('generic-logo.png')) return;
-  
-  // Try fixed filename for Northern Kentucky (specific case)
-  if (src.includes('northernkentucky') || src.toLowerCase().includes('northern kentucky')) {
-    img.src = '/school-logos/non-mac/northernkentucky.png';
+  // Don't fall back more than once.
+  if (src.includes('/maction-logo.svg') || src.includes('generic-logo.png')) return;
+
+  // Use the local logo library when the name is known.
+  const libraryLogo = resolveTeamLogo(img.alt || '');
+  if (libraryLogo && !src.endsWith(libraryLogo)) {
+    img.src = libraryLogo;
     return;
   }
-  
-  // Try general fallback (a file that exists in public/)
-  img.src = '/ncaa-logo.png';
+
+  // Final branded placeholder.
+  img.src = '/maction-logo.svg';
 }

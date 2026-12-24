@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import React, { useMemo, useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
 import { useLocalEats } from '../hooks/useLocalEats';
@@ -130,7 +131,7 @@ const LocalEatsPage = () => {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {school.logoUrl ? (
-                        <img src={school.logoUrl} alt="" className="w-7 h-7 object-contain shrink-0" />
+                        <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="w-7 h-7 object-contain shrink-0" />
                       ) : (
                         <div
                           className="w-7 h-7 rounded-full shrink-0"

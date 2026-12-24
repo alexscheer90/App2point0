@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type IncomingMessage, type Server } from "http";
 import { readFileSync } from "fs";
 import { Game, NewsItem, Player } from "@shared/schema";
-import { macPlayers } from "./data/macPlayers";
+import { macPlayers, macPlayersUpdatedAt } from "./data/macPlayers";
 import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
 import importerRoutes, { getMacCalendarSnapshot } from "./routes/importer";
@@ -90,6 +90,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         now: new Date().toISOString(),
         uptime: Math.round(process.uptime()),
         feeds,
+        playersUpdatedAt: macPlayersUpdatedAt,
         broken: feeds.filter((feed) => feed.status === "down").length,
         errorCount,
         lastErrorAt: recentErrors[0]?.at ?? null,
@@ -140,6 +141,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (sportId && sportId !== "all") {
       players = players.filter((player) => player.sportId === sportId);
     }
+    // Time of the last successful roster/statistics data generation.
+    res.setHeader("X-Players-Updated-At", macPlayersUpdatedAt);
     res.json(players);
   });
 

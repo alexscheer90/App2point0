@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Copy, ExternalLink, Info, RotateCcw, Share2 } from "lucide-react";
@@ -842,7 +843,7 @@ export default function ScenariosPage() {
                                 >
                                   {selected && <span className="h-2 w-2 rounded-full bg-macgreen" />}
                                 </span>
-                                <img src={info.logo} alt="" className="h-6 w-6 shrink-0 object-contain" />
+                                <SafeImage src={info.logo} teamName={info.name} alt="" className="h-6 w-6 shrink-0 object-contain" />
                                 <span className="min-w-0 leading-tight">{info.name}</span>
                               </button>
                             );
@@ -898,7 +899,7 @@ export default function ScenariosPage() {
                       <span className="w-9 shrink-0 pt-0.5 text-center text-xs font-bold text-gray-500">
                         {row.seedLabel}
                       </span>
-                      <img src={row.logo} alt="" className="mt-0.5 h-7 w-7 shrink-0 object-contain" />
+                      <SafeImage src={row.logo} teamName={row.name} alt="" className="mt-0.5 h-7 w-7 shrink-0 object-contain" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-macnavy">{row.name}</p>
                         <p className="text-xs text-gray-500">

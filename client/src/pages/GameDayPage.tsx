@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import {
   ChevronRight,
@@ -134,8 +135,9 @@ export default function GameDayPage() {
                     className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                   >
                     {school.logoUrl ? (
-                      <img
+                      <SafeImage
                         src={school.logoUrl}
+                        teamName={school.name}
                         alt=""
                         className="h-8 w-8 shrink-0 object-contain"
                       />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, RefreshCw, Star, Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
@@ -244,7 +245,7 @@ const StandingsPage = () => {
                         <div className="flex flex-col items-end flex-shrink-0">
                           <div className="flex items-center gap-2">
                             {logo ? (
-                              <img src={logo} alt="" className="w-6 h-6 object-contain" />
+                              <SafeImage src={logo} teamName={champion.schoolName} alt="" className="w-6 h-6 object-contain" />
                             ) : null}
                             <span className="text-sm font-semibold text-gray-800">
                               {champion.schoolName}
@@ -309,7 +310,7 @@ const StandingsPage = () => {
                         {school ? (
                           <div className="flex items-center gap-2 flex-shrink-0">
                             {school.logoUrl ? (
-                              <img src={school.logoUrl} alt="" className="w-6 h-6 object-contain" />
+                              <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="w-6 h-6 object-contain" />
                             ) : null}
                             <span className="text-sm font-semibold text-gray-800">{school.name}</span>
                             {favoriteLeader && (

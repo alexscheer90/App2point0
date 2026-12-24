@@ -5,6 +5,7 @@ import { createRateLimiter } from "./lib/rateLimit";
 import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
+import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
 import { recordRequestMetric } from "./lib/requestMetrics";
 
 const app = express();
@@ -57,6 +58,7 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
+    res.setHeader("Access-Control-Expose-Headers", "X-Players-Updated-At");
     res.setHeader("Access-Control-Max-Age", "86400");
   }
   res.setHeader("Vary", "Origin");
@@ -135,6 +137,10 @@ app.use((req, res, next) => {
   // Drop expired security flags and cap the table every six hours, off the
   // request path.
   startSecurityFlagMaintenanceScheduler();
+
+  // Remove expired opt-in beta usage, crash and feedback rows after startup
+  // and every six hours, even when no new beta events arrive.
+  startBetaRetentionScheduler();
 
   // One process serves both the API and the client. The host sets PORT in
   // production; 3000 is the local default.

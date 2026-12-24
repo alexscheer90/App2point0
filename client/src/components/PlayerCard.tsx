@@ -1,51 +1,26 @@
 import { MAC_NAVY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import React, { useState } from 'react';
 import { Player } from '@shared/schema';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { ChevronRight, User, MapPin, School, BarChart, Info, History } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
+import { buildStatEntries, formatSeason } from '@shared/statPresentation';
 
 interface PlayerCardProps {
   player: Player;
   compact?: boolean;
 }
 
-// Abbreviations that read better in capitals than as words
-const ACRONYMS: Record<string, string> = { ops: 'OPS', whip: 'WHIP', era: 'ERA' };
-
-// Format stat key for display
-const formatStatKey = (key: string) => {
-  if (ACRONYMS[key]) return ACRONYMS[key];
-  // Convert camelCase to separate words
-  const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
-  // Capitalize first letter of each word
-  return words
-    .split(' ')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-};
-
-// Format the stat value based on its type
-const formatStatValue = (key: string, value: number) => {
-  if (key.toLowerCase().includes('percentage')) {
-    return `${value.toFixed(1)}%`;
-  }
-  // Per-game and per-set rates keep a decimal; personalFouls is not a rate.
-  if (/per(game|set|rush|attempt|minute|9)/i.test(key)) {
-    return value.toFixed(1);
-  }
-  return value.toLocaleString();
-};
-
 /**
  * Season-by-season numbers. The first entry is the current season; earlier ones
  * come from the school's own season archive, so every year the player spent
- * there is listed with the numbers they actually put up.
+ * there is listed with the numbers they actually put up. A season with no
+ * reported numbers says so instead of showing zeros.
  */
 const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
   const seasons = player.seasonStats || [];
@@ -59,24 +34,31 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
         Season by Season
       </h4>
       <div className="space-y-2">
-        {seasons.map(season => (
-          <div key={season.season} className="rounded-md border p-2">
-            <div className="mb-1 flex items-center justify-between text-xs font-semibold">
-              <span>{season.season} season</span>
-              {season.season === seasons[0]?.season && (
-                <Badge variant="outline" className="text-[10px]">Current</Badge>
+        {seasons.map(season => {
+          const entries = buildStatEntries(season.stats);
+          return (
+            <div key={season.season} className="rounded-md border p-2">
+              <div className="mb-1 flex items-center justify-between text-xs font-semibold">
+                <span>{season.season} season</span>
+                {season.season === seasons[0]?.season && (
+                  <Badge variant="outline" className="text-[10px]">Current</Badge>
+                )}
+              </div>
+              {entries.length > 0 ? (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                  {entries.map(entry => (
+                    <div key={entry.key} className="flex justify-between text-xs">
+                      <span className="text-muted-foreground">{entry.label}</span>
+                      <span className="font-medium">{entry.formatted}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No statistics reported for this season.</p>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-              {Object.entries(season.stats).map(([key, value]) => (
-                <div key={key} className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">{formatStatKey(key)}</span>
-                  <span className="font-medium">{formatStatValue(key, value)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {historical.length === 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -116,6 +98,8 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
   const measurables = [player.height, player.weight ? `${player.weight} lbs` : null]
     .filter(Boolean)
     .join(' · ');
+  const currentSeason = player.seasonStats?.[0]?.season;
+  const statEntries = buildStatEntries(player.stats);
   
   // Compact version (for list views)
   if (compact) {
@@ -124,15 +108,16 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
         <CardContent className="p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <Avatar className="h-12 w-12">
-                {player.imageUrl ? (
-                  <AvatarImage src={player.imageUrl} alt={player.name} />
-                ) : (
-                  <AvatarFallback style={{ backgroundColor: getBgColor(primaryColor, 0.2), color: primaryColor }}>
-                    {getNameInitials(player.name)}
-                  </AvatarFallback>
-                )}
-              </Avatar>
+              <SafeImage
+                src={player.imageUrl}
+                alt={`${player.name} headshot`}
+                fallbackLabel={getNameInitials(player.name)}
+                fallbackKind="initials"
+                className="h-12 w-12 shrink-0 rounded-full object-cover"
+                fallbackClassName="rounded-full text-sm"
+                fallbackStyle={{ backgroundColor: getBgColor(primaryColor, 0.2), color: primaryColor }}
+                loading="lazy"
+              />
               <div>
                 <div className="flex items-center">
                   {player.number && (
@@ -204,17 +189,17 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                     </div>
                   )}
                   
-                  {player.stats && Object.keys(player.stats).length > 0 && (
+                  {statEntries.length > 0 && (
                     <div className="mt-4">
                       <h4 className="text-sm font-medium mb-2 flex items-center gap-1">
                         <BarChart className="h-4 w-4" />
-                        Statistics
+                        Statistics{currentSeason ? ` · ${formatSeason(currentSeason)}` : ''}
                       </h4>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                        {Object.entries(player.stats).map(([key, value]) => (
-                          <div key={key} className="text-sm flex justify-between">
-                            <span className="text-muted-foreground">{formatStatKey(key)}:</span>
-                            <span className="font-medium">{formatStatValue(key, value)}</span>
+                        {statEntries.map((entry) => (
+                          <div key={entry.key} className="text-sm flex justify-between">
+                            <span className="text-muted-foreground">{entry.label}:</span>
+                            <span className="font-medium">{entry.formatted}</span>
                           </div>
                         ))}
                       </div>
@@ -237,15 +222,16 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
       <CardHeader className="pb-3" style={{ backgroundColor: getBgColor(primaryColor, 0.1) }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Avatar className="h-14 w-14">
-              {player.imageUrl ? (
-                <AvatarImage src={player.imageUrl} alt={player.name} />
-              ) : (
-                <AvatarFallback style={{ backgroundColor: getBgColor(primaryColor, 0.2), color: primaryColor }}>
-                  {getNameInitials(player.name)}
-                </AvatarFallback>
-              )}
-            </Avatar>
+            <SafeImage
+              src={player.imageUrl}
+              alt={`${player.name} headshot`}
+              fallbackLabel={getNameInitials(player.name)}
+              fallbackKind="initials"
+              className="h-14 w-14 shrink-0 rounded-full object-cover"
+              fallbackClassName="rounded-full text-base"
+              fallbackStyle={{ backgroundColor: getBgColor(primaryColor, 0.2), color: primaryColor }}
+              loading="lazy"
+            />
             <div>
               <CardTitle className="text-xl flex items-center gap-2">
                 {player.number && (
@@ -305,30 +291,32 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
           </div>
         )}
         
-        {player.stats && Object.keys(player.stats).length > 0 && (
+        {statEntries.length > 0 && (
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold flex items-center gap-1">
                 <BarChart className="h-4 w-4" />
-                Statistics
+                Statistics{currentSeason ? ` · ${formatSeason(currentSeason)}` : ''}
               </h3>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => setShowDetails(!showDetails)}
-                className="text-xs"
-              >
-                {showDetails ? 'Show Less' : 'Show All'}
-              </Button>
+              {statEntries.length > 6 && (
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => setShowDetails(!showDetails)}
+                  className="text-xs"
+                >
+                  {showDetails ? 'Show Less' : 'Show All'}
+                </Button>
+              )}
             </div>
             
             <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-              {Object.entries(player.stats)
+              {statEntries
                 .slice(0, showDetails ? undefined : 6)
-                .map(([key, value]) => (
-                  <div key={key} className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">{formatStatKey(key)}</span>
-                    <span className="font-medium">{formatStatValue(key, value)}</span>
+                .map((entry) => (
+                  <div key={entry.key} className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">{entry.label}</span>
+                    <span className="font-medium">{entry.formatted}</span>
                   </div>
               ))}
             </div>

@@ -1,4 +1,5 @@
 import { Game } from "@shared/schema";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { ChevronRight, Star } from "lucide-react";
@@ -263,11 +264,11 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
         <div className="mt-0.5 space-y-0.5 text-[15px] leading-5">
           <div className="flex items-start justify-between gap-3">
             <span className="flex min-w-0 flex-1 items-start gap-1.5">
-              <img
+              <SafeImage
                 src={away.logo}
+                teamName={away.name}
                 alt=""
                 className="h-5 w-5 shrink-0 object-contain"
-                onError={handleImageError}
                 loading="lazy"
               />
               <span className="min-w-0 flex-1 font-medium text-gray-800">
@@ -286,11 +287,11 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
           <div className="flex items-start justify-between gap-3">
             <span className="flex min-w-0 flex-1 items-start gap-1.5">
               <span className="shrink-0 font-normal text-gray-400">at</span>
-              <img
+              <SafeImage
                 src={home.logo}
+                teamName={home.name}
                 alt=""
                 className="h-5 w-5 shrink-0 object-contain"
-                onError={handleImageError}
                 loading="lazy"
               />
               <span className="min-w-0 flex-1 font-medium text-gray-800">

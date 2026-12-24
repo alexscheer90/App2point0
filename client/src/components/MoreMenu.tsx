@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import SafeImage from "@/components/SafeImage";
 import { ChevronRight, Info, Settings, X } from "lucide-react";
 import {
   Sheet,
@@ -121,7 +122,7 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
                     onClick={() => onOpenChange(false)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-macnavy transition-colors hover:border-macgreen hover:bg-green-50"
                   >
-                    <img src={school.logoUrl} alt="" className="h-5 w-5 shrink-0 object-contain" />
+                    <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-5 w-5 shrink-0 object-contain" />
                     <span className="max-w-[9rem] truncate">{school.name}</span>
                   </Link>
                 ))}

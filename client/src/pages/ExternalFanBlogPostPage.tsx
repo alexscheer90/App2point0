@@ -1,4 +1,5 @@
 import { Link, useParams } from "wouter";
+import SafeImage from "@/components/SafeImage";
 import { ChevronLeft, Clock, ExternalLink, RefreshCw } from "lucide-react";
 import { FAN_BLOG_SOURCES, type FanBlogBlock } from "@shared/fanBlogs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,12 +38,13 @@ function Block({ block }: { block: FanBlogBlock }) {
     case "image":
       return (
         <figure className="py-1">
-          <img
+          <SafeImage
             src={block.src}
             alt={block.alt ?? ""}
+            fallbackKind="brand"
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="w-full rounded-xl border border-gray-200"
+            className="w-full min-h-40 rounded-xl border border-gray-200 object-contain"
           />
           {block.caption && (
             <figcaption className="mt-1.5 text-center text-xs leading-relaxed text-gray-500">

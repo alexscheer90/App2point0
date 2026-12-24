@@ -7,6 +7,48 @@ even when the marketing version stays the same.
 
 ## [1.0.0] - 2026-12-24 (beta candidate)
 
+### Final beta development priorities
+
+- Roster ingestion now skips coach/staff bio links and Team IMPACT honorary
+  members, and rejects staff-like rows and known staff names in validation.
+- All rosters and team stats were regenerated from the sources; player rows
+  keep season lines, eligibility years, positions, numbers and finite stats.
+- Team and player statistics use sport-specific categories. Baseball no longer
+  shows a Yardage category, empty categories are hidden, and missing values
+  are omitted instead of shown as zero.
+- Team and player stat screens show the season and last successful data update.
+  `/api/status` and the `X-Players-Updated-At` roster header expose the player
+  data update time.
+- External and school images now use `SafeImage`, which falls back through the
+  local logo library, the ESPN logo list and a branded MACtion or initials
+  placeholder so failed images do not leave broken icons or blank boxes.
+- Beta monitoring tracks foreground/background transitions, crash reports are
+  redacted on the client and server (emails, tokens, query strings, UUIDs, IP
+  addresses and similar sensitive text), and a combined
+  `GET /api/beta/summary` endpoint plus `npm run beta:summary` gives one
+  readable report of engagement, errors, feedback and feed reliability.
+- Native app icons and splash screens now use the existing MAC shield on MAC
+  navy instead of the default Capacitor placeholder; the 512×512 Play listing
+  icon is in `store-assets/play-icon-512.png`.
+- The scheduled GitHub production check also fails and opens an issue when any
+  feed reports `status: "down"`.
+- The README now describes the current app, checks, data pipeline and blockers.
+
+### Beta release directive
+
+- Count a reader as active on a new UTC day when the app stays open past
+  midnight or resumes on a later day. The resumed session sends `app_open` and
+  the current screen category again.
+- Add a scheduled beta retention task that deletes expired usage, crash and
+  feedback rows 90 seconds after startup and every six hours, even without new
+  writes. Failed runs retry after 15 minutes. Add indexes for the retention
+  columns.
+- Raise the Render Blueprint service to the `1c-2g` plan (1 CPU, 2 GB RAM) to
+  meet the 1 GB memory minimum for the initial beta.
+- Add a scheduled GitHub production health check workflow (`uptime-check.yml`)
+  that runs once `PRODUCTION_API_URL` is set, and opens or updates an issue on
+  failure.
+
 ### Reliability and data
 
 - Move SQLite access to a worker thread with an async queue, bounded retries

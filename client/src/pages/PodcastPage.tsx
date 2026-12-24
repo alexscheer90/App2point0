@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import React, { useState, useRef, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -226,19 +227,13 @@ const PodcastPage = () => {
                 }}>
                   <div className="flex items-center mb-4">
                     <div className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center mr-4 shrink-0">
-                      {featuredEpisode.imageUrl ? (
-                        <img 
-                          src={featuredEpisode.imageUrl} 
-                          alt="Episode artwork" 
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <img 
-                          src={podcastLogoImg} 
-                          alt="MAC Sports Connection" 
-                          className="w-full h-full object-cover"
-                        />
-                      )}
+                      <SafeImage
+                        src={featuredEpisode.imageUrl || podcastLogoImg}
+                        alt={featuredEpisode.imageUrl ? "Episode artwork" : "MAC Sports Connection"}
+                        fallbackKind="brand"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
                     </div>
                     <div>
                       <h3 className="text-xl font-semibold">{featuredEpisode.title}</h3>
@@ -402,9 +397,10 @@ const PodcastPage = () => {
           <Card className="p-6">
             <div className="flex items-center mb-4">
               <div className="w-16 h-16 overflow-hidden mr-4 shrink-0">
-                <img 
-                  src={podcastLogoImg} 
-                  alt="MAC Sports Connection" 
+                <SafeImage
+                  src={podcastLogoImg}
+                  alt="MAC Sports Connection"
+                  fallbackKind="brand"
                   className="w-full h-full object-contain"
                 />
               </div>

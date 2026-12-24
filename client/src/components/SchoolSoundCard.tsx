@@ -1,4 +1,5 @@
 import { MAC_NAVY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { useId, useState } from "react";
 import { SchoolSound } from "@shared/schema";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -61,14 +62,11 @@ const SchoolSoundCard = ({ sound }: SchoolSoundCardProps) => {
         >
           {school?.logoUrl && (
             <span className="w-8 h-8 flex-shrink-0">
-              <img
+              <SafeImage
                 src={school.logoUrl}
+                teamName={school.name}
                 alt={`${school.name} logo`}
                 className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.currentTarget.src = getOptimizedImagePath(school.name, true);
-                  handleImageError(e);
-                }}
                 loading="lazy"
               />
             </span>

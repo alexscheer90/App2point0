@@ -53,10 +53,69 @@ export const EXPECTED_TEAM_STAT_SPORTS = [
 export const EXPECTED_PLAYER_SPORTS = EXPECTED_TEAM_STAT_SPORTS;
 
 // Absolute floors. The current verified counts are 124 team stat blocks and
-// 4,609 players, so these block an empty or badly broken run.
+// about 3,700 athletes, so these block an empty or badly broken run.
 export const MIN_TEAM_STAT_COUNT = 90;
 export const MIN_PLAYER_COUNT = 2500;
 export const MIN_PLAYERS_PER_SCHOOL = 25;
+
+// Roster staff who were previously stored as athletes. They must never come
+// back; the roster parser rejects staff cards by their bio link.
+const KNOWN_STAFF = new Set([
+  "toledo|brandon hannum",
+  "toledo|carrie schonter-cherry",
+]);
+
+const ATHLETE_FIELDS = [
+  "position",
+  "year",
+  "number",
+  "height",
+  "weight",
+  "hometown",
+  "previousSchool",
+];
+
+function hasStats(stats) {
+  return isPlainObject(stats) && Object.keys(stats).length > 0;
+}
+
+/**
+ * A roster card with no athlete fields and no stats at all is a coach or
+ * support-staff card, not an athlete. Athletes on a roster card carry at least
+ * one of position, year, jersey number, height, weight, hometown or last
+ * school, or have a stat line.
+ */
+export function looksLikeStaffRow(player) {
+  if (!isPlainObject(player)) return false;
+  if (ATHLETE_FIELDS.some((field) => isNonEmptyString(player[field]))) return false;
+  if (hasStats(player.stats)) return false;
+  const lines = Array.isArray(player.seasonStats) ? player.seasonStats : [];
+  if (lines.some((line) => hasStats(line?.stats))) return false;
+  return true;
+}
+
+/** True for a known roster staff member stored as a player. */
+export function isKnownStaffPlayer(player) {
+  if (!isPlainObject(player)) return false;
+  const name = String(player.name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return KNOWN_STAFF.has(`${player.schoolId}|${name}`);
+}
+
+/** True for Team IMPACT honorary team members, who are not varsity athletes. */
+export function isTeamImpactRow(player) {
+  if (!isPlainObject(player)) return false;
+  const name = String(player.name ?? "");
+  const position = String(player.position ?? "");
+  return /\(\s*team impact\s*\)/i.test(name) || /team impact/i.test(position);
+}
+
+/** Only real athlete rows from a previous file are used for keep-ratio checks. */
+function previousAthletes(players) {
+  if (!Array.isArray(players)) return [];
+  return players.filter(
+    (player) => !looksLikeStaffRow(player) && !isKnownStaffPlayer(player) && !isTeamImpactRow(player),
+  );
+}
 
 // A normal run must keep at least this share of the existing verified rows.
 // Overall 80%; per school and per sport 70% (small groups can lose a few rows
@@ -184,6 +243,15 @@ function checkPlayers(players, errors, warnings) {
     if (!schools.has(player.schoolId)) errors.push(`${where}.schoolId "${player.schoolId}" is not a MAC school.`);
     if (!sports.has(player.sportId)) errors.push(`${where}.sportId "${player.sportId}" is not a supported player sport.`);
     if (!isNonEmptyString(player.name)) errors.push(`${where}.name is missing.`);
+    if (isKnownStaffPlayer(player)) {
+      errors.push(`${where} "${player.name}" is roster staff, not an athlete.`);
+    } else if (isTeamImpactRow(player)) {
+      errors.push(`${where} "${player.name}" is a Team IMPACT honorary member, not a varsity athlete.`);
+    } else if (looksLikeStaffRow(player)) {
+      errors.push(
+        `${where} "${player.name}" has no athlete profile fields and no stats; it looks like a roster staff card.`,
+      );
+    }
     checkStatValues(player.stats ?? {}, `${where}.stats`, errors);
     if (!Array.isArray(player.seasonStats) || player.seasonStats.length === 0) {
       errors.push(`${where}.seasonStats is empty.`);
@@ -299,11 +367,14 @@ export function validateGeneratedData({ teamStats, players, previous = null }) {
       );
     }
     if (Array.isArray(players)) {
-      checkAgainstPrevious(players, previous.players, "macPlayers", "sportId", errors);
-      checkAgainstPrevious(players, previous.players, "macPlayers", "schoolId", errors);
+      // Previous files may hold roster staff rows from before the parser skip;
+      // compare athletes only, so removing staff does not look like data loss.
+      const baseline = previousAthletes(previous.players);
+      checkAgainstPrevious(players, baseline, "macPlayers", "sportId", errors);
+      checkAgainstPrevious(players, baseline, "macPlayers", "schoolId", errors);
       checkAgainstPreviousGroups(
         players,
-        previous.players,
+        baseline,
         "macPlayers",
         (player) => `${player?.schoolId}/${player?.sportId}`,
         errors,

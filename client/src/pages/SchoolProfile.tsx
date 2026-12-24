@@ -1,4 +1,5 @@
 import { useParams, Link, useSearch } from "wouter";
+import SafeImage from "@/components/SafeImage";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
+import { formatDataUpdateTime } from "@shared/statPresentation";
 import { useState } from "react";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -215,7 +217,9 @@ const SchoolProfile = () => {
   const { data: schoolSounds, isLoading: isSchoolSoundsLoading } = useSchoolSounds(schoolId);
   const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId);
   const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(schoolId);
-  const { data: players, isLoading: isPlayersLoading } = usePlayers(schoolId);
+  const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId);
+  const players = playersResult?.players;
+  const playersUpdatedAt = playersResult?.updatedAt ?? null;
   const statsSportId =
     teamStats && teamStats.length > 0
       ? selectedSportForStats && teamStats.some((stat) => stat.sportId === selectedSportForStats)
@@ -397,9 +401,11 @@ const SchoolProfile = () => {
                 }}
               >
                 {getSchoolLogo(school.id) ? (
-                  <img 
-                    src={getSchoolLogo(school.id)} 
-                    alt={`${school.name} logo`} 
+                  <SafeImage
+                    src={getSchoolLogo(school.id)}
+                    teamName={school.name}
+                    fallbackLabel={school.shortName.charAt(0)}
+                    alt={`${school.name} logo`}
                     className="w-full h-full object-contain"
                   />
                 ) : (
@@ -812,6 +818,11 @@ const SchoolProfile = () => {
                 } 
                 title={`${school.name} ${selectedSportForPlayers && selectedSportForPlayers !== "all" ? sportLabel(selectedSportForPlayers) : ""} Players`}
               />
+              <p className="mt-3 text-right text-xs text-muted-foreground">
+                {playersUpdatedAt
+                  ? `Last successful data update: ${formatDataUpdateTime(playersUpdatedAt)}`
+                  : "Last successful data update: not recorded"}
+              </p>
             </>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
@@ -927,10 +938,12 @@ const SchoolProfile = () => {
           {selectedNews && (
             <div>
               {selectedNews.imageUrl && (
-                <img 
-                  src={selectedNews.imageUrl} 
-                  alt={selectedNews.title} 
-                  className="w-full h-48 object-cover rounded-md mb-4" 
+                <SafeImage
+                  src={selectedNews.imageUrl}
+                  alt={selectedNews.title}
+                  fallbackKind="brand"
+                  className="w-full h-48 object-cover rounded-md mb-4"
+                  loading="lazy"
                 />
               )}
               
@@ -943,9 +956,11 @@ const SchoolProfile = () => {
                   }}
                 >
                   {getSchoolLogo(school.id) ? (
-                    <img 
-                      src={getSchoolLogo(school.id)} 
-                      alt={`${school.name} logo`} 
+                    <SafeImage
+                      src={getSchoolLogo(school.id)}
+                      teamName={school.name}
+                      fallbackLabel={school.shortName.charAt(0)}
+                      alt={`${school.name} logo`}
                       className="w-full h-full object-contain"
                     />
                   ) : (

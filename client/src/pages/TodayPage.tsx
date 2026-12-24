@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import {
   ArrowRight,
@@ -47,9 +48,10 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
       }`}
     >
       {item.imageUrl ? (
-        <img
+        <SafeImage
           src={item.imageUrl}
           alt=""
+          fallbackKind="brand"
           loading="lazy"
           className="h-16 w-16 shrink-0 rounded-lg object-cover"
         />
@@ -104,7 +106,7 @@ function UpcomingMatch({ game }: { game: Game }) {
           { label: "Home", team: home },
         ].map(({ label, team }) => (
           <div key={label} className="flex items-center gap-2.5">
-            <img src={team.logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
+            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-8 w-8 shrink-0 object-contain" />
             <div className="min-w-0">
               <span className="sr-only">{label}: </span>
               <span className="block text-[15px] font-semibold leading-5 text-macnavy">
@@ -156,7 +158,7 @@ function FavoriteResult({ game }: { game: Game }) {
       <div className="mt-3 space-y-2">
         {rows.map(({ label, team, score }) => (
           <div key={label} className="flex items-center gap-2.5">
-            <img src={team.logo} alt="" className="h-8 w-8 shrink-0 object-contain" />
+            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-8 w-8 shrink-0 object-contain" />
             <div className="min-w-0 flex-1">
               <span className="sr-only">{label}: </span>
               <span className="block text-[15px] font-semibold leading-5 text-macnavy">
@@ -389,7 +391,7 @@ const TodayPage = () => {
                 <h2 id="your-team-heading" className="flex items-center gap-2 text-xl font-bold text-macnavy">
                   {primarySchool ? (
                     <>
-                      <img src={primarySchool.logoUrl} alt="" className="h-7 w-7 object-contain" />
+                      <SafeImage src={primarySchool.logoUrl} teamName={primarySchool.name} alt="" className="h-7 w-7 object-contain" />
                       {primarySchool.name}
                     </>
                   ) : (
@@ -557,9 +559,10 @@ const TodayPage = () => {
             className="relative flex min-h-[116px] flex-col justify-end overflow-hidden rounded-2xl bg-macnavy p-3.5 text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
           >
             {latestVideo ? (
-              <img
+              <SafeImage
                 src={latestVideo.thumbnailUrl}
                 alt=""
+                fallbackKind="brand"
                 loading="lazy"
                 className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-300 group-hover:scale-105"
               />
@@ -636,9 +639,10 @@ const TodayPage = () => {
                 }`}
               >
                 {leadNews.item.imageUrl && (
-                  <img
+                  <SafeImage
                     src={leadNews.item.imageUrl}
                     alt=""
+                    fallbackKind="brand"
                     loading="lazy"
                     className="h-36 w-full object-cover"
                   />

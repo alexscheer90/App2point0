@@ -23,8 +23,10 @@ saved snapshot data is served stale and verified again in the background.
 ## 1. Create the backend service (Render)
 
 A Render persistent disk needs a paid service plan; Render free web services
-cannot attach a disk. `render.yaml` uses the `0.5c-512mb` plan (legacy name
-`starter`) with a 1 GB disk, which Render prices separately.
+cannot attach a disk. `render.yaml` uses the `1c-2g` plan (legacy name
+`standard`; 1 CPU and 2 GB RAM) with a 1 GB disk, which Render prices
+separately. Render has no 1 GB web-service plan; `1c-2g` is the smallest plan
+that meets the 1 GB memory minimum for the beta.
 
 1. Create a Render account and connect the GitHub repository
    `alexscheer90/App2point0`.
@@ -44,9 +46,9 @@ cannot attach a disk. `render.yaml` uses the `0.5c-512mb` plan (legacy name
    - `/api/health` returns `{ "ok": true, ... }`;
    - `/api/status` returns feed health and `storage.durable: true`;
    - `/privacy` and `/support` load without the app bundle;
-   - `/api/beta/metrics` with the admin key returns
+   - `/api/beta/metrics` and `/api/beta/summary` with the admin key return
      `{ "ok": true, ... }`;
-   - `/api/beta/metrics` without the key returns 403.
+   - `/api/beta/metrics` and `/api/beta/summary` without the key return 403.
 
 If the Blueprint tool reports an error, the following dashboard settings match
 `render.yaml`:
@@ -55,6 +57,7 @@ If the Blueprint tool reports an error, the following dashboard settings match
 | --- | --- |
 | Type | Web Service |
 | Runtime | Node |
+| Compute plan | `1c-2g` (1 CPU, 2 GB RAM) |
 | Build command | `npm ci --no-audit --no-fund && npm run build` |
 | Start command | `npm start` |
 | Health check path | `/api/health` |
@@ -120,6 +123,9 @@ release steps in `docs/release-process.md`.
 - The backup scheduler writes a consistent copy about one minute after startup,
   then once every 24 hours. It keeps the last seven copies and removes expired
   security flags first.
+- The beta retention task removes expired beta usage, crash and feedback rows
+  90 seconds after startup and every six hours. It retries after 15 minutes
+  if a run fails. This runs even when no new beta events arrive.
 - Run a backup on demand from a Render shell or locally:
 
   ```bash
@@ -187,14 +193,36 @@ Existing server endpoints:
 - `GET /api/beta/metrics` (admin key) — daily/monthly active beta users,
   retention, feature use, crash and feedback counts, plus in-memory API route
   counts, average/max duration and 4xx/5xx counts since process start.
+- `GET /api/beta/summary` (admin key) — one summary with engagement, errors,
+  feedback, feed reliability and API timings. `npm run beta:summary` prints it
+  as readable Markdown.
 - `GET /api/beta/crashes` and `GET /api/beta/feedback` (admin key) — recent
-  opt-in error reports and in-app beta feedback.
+  opt-in error reports (sensitive text redacted) and in-app beta feedback.
+
+### Scheduled GitHub uptime check (prepared)
+
+`.github/workflows/uptime-check.yml` runs every 10 minutes. After the backend
+is deployed, add the repository variable `PRODUCTION_API_URL` (Settings →
+Secrets and variables → Actions → Variables) with the public HTTPS origin, for
+example `https://mobile-maction-api.onrender.com`. The job then:
+
+- requests `/api/health` up to three times and expects HTTP 200 with `ok: true`;
+- requests `/api/status` and fails when it is not HTTP 200 or when any feed has
+  `status: "down"` (the log lists the down feeds and their last success time).
+
+On failure, the workflow fails and opens or comments on the issue
+`Production health check failed` with the failed run link. GitHub sends
+failed-workflow email according to each user's notification settings. Until
+the variable is set, the job skips without error. This check runs outside
+Render, so it can report a full service outage or a feed failure. Render's own
+health check restarts an unhealthy service.
 
 Still needs an external account or destination (not configured here):
 
-- an uptime monitor with alerts to the support mailbox (Render's own health
-  check restarts a failed service, but does not notify a person by itself);
-- Render deploy-failure, disk-usage and service alerts;
+- the Render account and deployed URL, then setting `PRODUCTION_API_URL` for
+  the scheduled uptime check above;
+- Render deploy-failure, disk-usage and service alert recipients in the Render
+  dashboard (and an external uptime service if one is preferred);
 - a log retention/drain destination if logs must be kept longer than Render's
   default.
 
@@ -219,7 +247,11 @@ After each production deploy or host restart:
 ## Current blockers
 
 - A Render account (or another host with a persistent disk) and its API key are
-  needed to create the public service.
+  needed to create the public service. No Render credential exists in this
+  workspace yet.
 - After deployment, the production API URL is needed for functional native
-  test builds and for App Store/Play submission URLs.
-- Off-site backup storage and an uptime alert destination need accounts.
+  test builds, the `PRODUCTION_API_URL` uptime variable and App Store/Play
+  submission URLs.
+- Off-site backup storage and any external uptime alert destination need
+  accounts. Render's own service alerts are enabled in its dashboard after the
+  service exists.

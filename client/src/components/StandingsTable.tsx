@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { readableText } from "../lib/colorContrast";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
@@ -133,10 +134,11 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
             <span className="w-5 text-xs font-bold text-gray-400 mr-1 tabular-nums">{medal || rank}</span>
             {school.logoUrl ? (
               <div className="w-6 h-6 mr-2 flex-shrink-0 flex items-center justify-center">
-                <img 
-                  src={school.logoUrl} 
-                  alt={`${school.name} logo`} 
-                  className="max-h-full max-w-full object-contain" 
+                <SafeImage
+                  src={school.logoUrl}
+                  teamName={school.name}
+                  alt={`${school.name} logo`}
+                  className="max-h-full max-w-full object-contain"
                 />
               </div>
             ) : (

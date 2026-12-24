@@ -39,6 +39,13 @@ import {
   parseTeamStatsFile,
   validateGeneratedData,
 } from "./lib/generatedDataValidation.mjs";
+import {
+  decodeHtmlEntities,
+  normalizeName,
+  playersFromSidearmRoster,
+  stripTags,
+  toClass,
+} from "./lib/rosterParsing.mjs";
 
 const BASE = "https://ncaa-api.henrygd.me";
 const REQUEST_GAP_MS = 240;
@@ -484,40 +491,6 @@ async function getText(url) {
   return null;
 }
 
-/** Turn HTML entities from school roster pages back into plain text. */
-function decodeHtmlEntities(value) {
-  const named = {
-    amp: "&",
-    quot: '"',
-    apos: "'",
-    lt: "<",
-    gt: ">",
-    nbsp: " ",
-    rsquo: "\u2019",
-    lsquo: "\u2018",
-    ldquo: "\u201c",
-    rdquo: "\u201d",
-    ndash: "\u2013",
-    mdash: "\u2014",
-  };
-  return String(value || "")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
-    .replace(/&([a-zA-Z]+);/g, (match, name) => named[name] ?? match);
-}
-
-function normalizeName(name) {
-  return decodeHtmlEntities(name)
-    .toLowerCase()
-    .replace(/[.'\u2019,]/g, "")
-    // Keep what is inside the brackets: "Miami (OH)" must not collide with
-    // "Miami (FL)", and ncaa.com prints MAC Miami as "Miami (OH)".
-    .replace(/[()]/g, " ")
-    .replace(/[^a-z ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 const NAME_TO_SCHOOL = new Map();
 for (const school of SCHOOLS) {
   for (const alias of school.names) NAME_TO_SCHOOL.set(normalizeName(alias), school.id);
@@ -554,36 +527,6 @@ function toNumber(raw) {
   if (raw === undefined || raw === null) return undefined;
   const value = Number(String(raw).replace(/[%,]/g, "").trim());
   return Number.isFinite(value) ? value : undefined;
-}
-
-const CLASS_MAP = {
-  fr: "FR",
-  freshman: "FR",
-  "redshirt freshman": "FR",
-  "r-fr": "FR",
-  so: "SO",
-  sophomore: "SO",
-  "redshirt sophomore": "SO",
-  "r-so": "SO",
-  jr: "JR",
-  junior: "JR",
-  "redshirt junior": "JR",
-  "r-jr": "JR",
-  sr: "SR",
-  senior: "SR",
-  "redshirt senior": "SR",
-  "r-sr": "SR",
-  gr: "GR",
-  graduate: "GR",
-  "graduate student": "GR",
-  "5th": "GR",
-  "5th yr": "GR",
-};
-
-function toClass(raw) {
-  if (!raw) return undefined;
-  const key = String(raw).toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
-  return CLASS_MAP[key];
 }
 
 /**
@@ -783,148 +726,6 @@ async function fetchMacStandings(path) {
 }
 
 /* ------------------------------------------------------------------ rosters */
-
-const ENTITIES = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&apos;": "'",
-  "&#x27;": "'",
-  "&lt;": "<",
-  "&gt;": ">",
-};
-
-function stripTags(html) {
-  return String(html || "")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " | ")
-    .replace(/&nbsp;|&amp;|&quot;|&#39;|&apos;|&#x27;|&lt;|&gt;/g, (entity) => ENTITIES[entity])
-    .replace(/\s*\|\s*(\|\s*)+/g, " | ")
-    .replace(/[ \t]+/g, " ")
-    .trim();
-}
-
-/** `6' 3''` / `6-3` -> `6-3`, `5'10"` -> `5-10`. */
-function normalizeHeight(raw) {
-  if (!raw) return undefined;
-  const text = String(raw).replace(/[^0-9'-]/g, "").trim();
-  const feetInches = text.match(/^(\d)\s*['-]\s*(\d{1,2})/);
-  if (feetInches) return `${feetInches[1]}-${feetInches[2]}`;
-  return text || undefined;
-}
-
-function normalizeWeight(raw) {
-  if (!raw) return undefined;
-  const match = String(raw).match(/(\d{2,3})/);
-  return match ? match[1] : undefined;
-}
-
-function imageFromSidearmUrl(encoded) {
-  if (!encoded) return undefined;
-  try {
-    return decodeURIComponent(encoded);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Field/value pairs from a tag-stripped next-gen Sidearm roster card. */
-function readLabel(text, label) {
-  const match = text.match(new RegExp(`${label}\\s*\\|\\s*([^|]+?)\\s*(?=\\||$)`));
-  return match ? match[1].trim() : undefined;
-}
-
-function parseNextGenRoster(html) {
-  const players = [];
-  const chunks = html.split('data-test-id="s-person-card-list__root"').slice(1);
-  for (const chunk of chunks) {
-    // Coach and staff cards share the roster layout. Skip them so a page that
-    // has flipped to next season (players not posted yet) adds no staff names.
-    if (/\/roster\/(?:coaches|staff)\//.test(chunk)) continue;
-    const label = chunk.match(/aria-label="([^"]+?)(?: jersey number \d+)? full bio"/);
-    const text = stripTags(chunk);
-    const clean = (value) => (value === undefined ? undefined : decodeHtmlEntities(value).trim());
-    const name = clean(label?.[1]?.trim() || readLabel(text, "Name"));
-    if (!name) continue;
-
-    // Prefer the uncropped school image behind Sidearm's resize proxy.
-    const crop = chunk.match(/images\.sidearmdev\.com\/crop\?url=([^&"]+)/);
-    const original = chunk.match(/src="(https?:\/\/[^"]+\.(?:jpg|jpeg|png|webp))"/i);
-    const imageUrl = imageFromSidearmUrl(crop?.[1]) || original?.[1];
-
-    players.push({
-      name,
-      number: clean(readLabel(text, "Jersey Number")),
-      position: clean(readLabel(text, "Position")),
-      year: toClass(clean(readLabel(text, "Academic Year"))),
-      height: normalizeHeight(clean(readLabel(text, "Height"))),
-      weight: normalizeWeight(clean(readLabel(text, "Weight"))),
-      hometown: clean(readLabel(text, "Hometown")),
-      previousSchool: clean(readLabel(text, "Last School")),
-      imageUrl,
-    });
-  }
-  return players;
-}
-
-/** Older Sidearm roster markup still used by some affiliate schools. */
-function classValues(chunk, cls) {
-  const pattern = new RegExp(`class="[^"]*\\b${cls}\\b[^"]*"[^>]*>\\s*([^<]*)<`, "g");
-  return [...chunk.matchAll(pattern)].map((match) => match[1].trim()).filter(Boolean);
-}
-
-function parseLegacyRoster(html) {
-  const players = [];
-  const seen = new Set();
-  const linkPattern = /href="\/sports\/[a-z0-9-]+\/roster\/[a-z0-9-]+\/(\d+)"[^>]*?aria-label="([^"]+?) - View Full Bio"/g;
-
-  for (const match of html.matchAll(linkPattern)) {
-    const [, id, rawName] = match;
-    if (seen.has(id)) continue;
-    seen.add(id);
-
-    // Heights, weights, jersey and position sit above the name link for a row;
-    // academic year, hometown and last school sit below it.
-    const before = html.slice(Math.max(0, match.index - 2400), match.index);
-    const after = html.slice(match.index, match.index + 2600);
-    const above = (cls) => {
-      const values = classValues(before, cls);
-      return values.length ? values[values.length - 1] : undefined;
-    };
-    const below = (cls) => {
-      const values = classValues(after, cls);
-      return values.length ? values[0] : undefined;
-    };
-
-    const positions = classValues(before, "sidearm-roster-player-position-long-short");
-    const position = positions.find((value) => value.length <= 4) || positions[positions.length - 1];
-    const images = before.match(/(?:data-src|src)="([^"]*\/images\/[^"]+\.(?:jpg|jpeg|png|webp))"/i);
-
-    players.push({
-      name: decodeHtmlEntities(rawName.trim()),
-      number: above("sidearm-roster-player-jersey-number"),
-      position: position ? decodeHtmlEntities(position) : undefined,
-      year: toClass(below("sidearm-roster-player-academic-year")),
-      height: normalizeHeight(above("sidearm-roster-player-height")),
-      weight: normalizeWeight(above("sidearm-roster-player-weight")),
-      hometown: below("sidearm-roster-player-hometown")
-        ? decodeHtmlEntities(below("sidearm-roster-player-hometown"))
-        : undefined,
-      previousSchool: decodeHtmlEntities(
-        below("sidearm-roster-player-previous-school") || below("sidearm-roster-player-highschool") || "",
-      ) || undefined,
-      imageUrl: images?.[1],
-    });
-  }
-  return players;
-}
-
-function playersFromSidearmRoster(html) {
-  return html.includes("s-person-card-list__root")
-    ? parseNextGenRoster(html)
-    : parseLegacyRoster(html);
-}
 
 /**
  * Read a school's Sidearm roster. If the current roster page has no players
@@ -1664,6 +1465,7 @@ async function main() {
   const playersContent =
     header(`${players.length} players from season leaderboards, generated ${updated}.`) +
       `import { Player } from "@shared/schema";\n\n` +
+      `export const macPlayersUpdatedAt = ${JSON.stringify(updated)};\n\n` +
       `export const macPlayers = ${JSON.stringify(players, null, 2)} as unknown as Player[];\n`;
 
   // Check the new data before it can replace the verified files. A partial run

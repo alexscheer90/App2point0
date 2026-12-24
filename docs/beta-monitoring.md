@@ -17,8 +17,8 @@ sends:
 - `installId`: random beta ID (UUID-like, generated on the device);
 - `platform`: `ios`, `android`, `web` or `other`;
 - `appVersion`: the version string built into the app (`__APP_VERSION__`);
-- `event`: `app_open` once per app session, or `screen_view` for a broad screen
-  category, once per category per session;
+- `event`: `app_open` once per foreground session per UTC day, or `screen_view`
+  for a broad screen category, once per category per session per UTC day;
 - `feature`: one of `today`, `scores`, `standings`, `live`, `scenarios`,
   `schools`, `news`, `highlights`, `blogs`, `podcasts`, `settings`, `legal`,
   `gameday`, `media`, `legacy`, `games`, `other`.
@@ -31,6 +31,16 @@ Privacy limits:
   monitoring does not reveal them.
 - The server hashes the beta ID with SHA-256 and stores only the first 32 hex
   characters. The raw beta ID is never stored.
+- Foreground and background transitions are tracked from WebView
+  `visibilitychange`, `pause`/`resume`, `focus`/`blur` and
+  `pagehide`/`pageshow` events. Going to the background marks the session;
+  coming back to the foreground starts a fresh session, sends `app_open` and
+  the current screen category, and lets each category count once in the new
+  session. A reader who returns several times in one UTC day still counts once
+  in daily active users.
+- If the app stays open past midnight UTC, or resumes on a later day, it starts
+  a new session for that UTC day. It sends `app_open` and the current screen
+  category again so the reader counts as active and returning on the new day.
 - The beta ID is not a phone ID, hardware ID, advertising ID or account.
 - Turning the switch off stops new reports and deletes the local beta ID. The
   existing hashed rows expire under the retention limits below.
@@ -45,9 +55,18 @@ Only sent when beta diagnostics are on. Each report holds:
 
 The client listens for `window.error` and `unhandledrejection` and sends a
 report. Reports hold no beta ID, device ID, account, email or full URL.
-Error messages can sometimes contain text from a failing request; the app does
-not intentionally attach personal data, and the screen path is reduced to a
-category. Reports expire after 90 days.
+Error messages can sometimes contain text from a failing request, so both the
+app and the server redact the message and stack before storage:
+
+- URLs keep only scheme, host and path (query strings and fragments are cut);
+- email addresses become `[email]`;
+- `Authorization`/`Bearer` values and `password`, `secret`, `token`, `key`,
+  `api_key` and similar `name=value` or `name: value` pairs are masked;
+- UUIDs, IP addresses, phone numbers and long mixed letter/digit tokens are
+  masked;
+- the screen path is reduced to a broad category.
+
+Reports expire after 90 days.
 
 Limitation: this captures JavaScript errors in the web app/WebView. It does
 not capture native iOS or Android process crashes that happen outside the
@@ -81,9 +100,12 @@ email app. This path is unchanged.
 | Crash reports | `beta_crashes` | 90 days | None |
 | Beta feedback | `beta_feedback` | 90 days | None |
 
-Expired rows are removed on beta writes at most every six hours. Database
-backups keep the last seven days, so deleted rows can remain in a backup for
-up to seven days before that copy rotates out.
+Expired rows are removed by a scheduled server task 90 seconds after startup
+and every six hours, even when no new beta events arrive. If a cleanup run
+fails (for example, because the database is busy), it retries after 15
+minutes. Beta writes also check for expired rows at most every six hours.
+Database backups keep the last seven copies, so deleted rows can remain in
+backups for up to seven days before the copies rotate out.
 
 Usage rows are one row per install, UTC day and feature, with a count. A second
 open on the same day increments the count rather than adding a row.
@@ -125,7 +147,8 @@ open on the same day increments the count rather than adding a row.
 | `POST /api/beta/crash` | Public, rate-limited | Opt-in JavaScript error report | 202 `{ ok: true }` |
 | `POST /api/beta/feedback` | Public, rate-limited | In-app beta feedback | 201 `{ ok: true, id }` |
 | `GET /api/beta/metrics` | Admin key | Usage, retention, crashes/feedback counts, API metrics | 200 |
-| `GET /api/beta/crashes` | Admin key | Recent crash reports (default 50, max 200) | 200 `{ ok, crashes }` |
+| `GET /api/beta/summary` | Admin key | One summary: engagement, errors, feedback, feed reliability and API timings | 200 |
+| `GET /api/beta/crashes` | Admin key | Recent crash reports, redacted on write (default 50, max 200) | 200 `{ ok, crashes }` |
 | `GET /api/beta/feedback` | Admin key | Recent feedback (default 50, max 200) | 200 `{ ok, feedback }` |
 
 Admin access uses `IMPORT_API_KEY` as `x-import-key` or a Bearer token, in the
@@ -137,8 +160,18 @@ Example admin read (never paste a real key into a ticket or build):
 
 ```bash
 curl -H "x-import-key: $IMPORT_API_KEY" \
-  https://your-service.onrender.com/api/beta/metrics
+  https://your-service.onrender.com/api/beta/summary
 ```
+
+For a readable Markdown report covering engagement, errors, feedback, feed
+reliability and API timings, run:
+
+```bash
+IMPORT_API_KEY=... BETA_API_URL=https://your-service.onrender.com npm run beta:summary
+```
+
+The script prints the report and never prints the key. Without a deployed
+server, run it against a local server started with an admin key.
 
 Invalid bodies return 400 and save nothing. Beta routes share a limit of 180
 requests per minute per IP and sit behind the general API limit of 300 requests
@@ -167,13 +200,22 @@ release build, not copied blindly from this file.
 - `scripts/verify-services.ts` checks that:
   - active today, monthly active, daily buckets and feature counts are right;
   - D1 and D7 retention count only returning installs and only when eligible;
+  - a resumed app needs a new session on a new UTC day and not on the same day,
+    and a return from the background starts a new session;
+  - scheduled cleanup removes expired usage, crash and feedback rows while
+    keeping rows inside the retention window, and is safe to run again;
   - the raw beta ID is not stored; only a 32-character hash is saved;
   - crash reports and feedback hold no install id;
+  - crash text redaction removes emails, tokens, query strings, UUIDs and IP
+    addresses on the client and again on the server;
+  - the readable summary formatter covers engagement, errors, feedback, feed
+    reliability and API timings, including empty data;
   - request metrics group dynamic ids into one route and count 5xx errors,
     average and max duration;
   - hidden screens map to `other`.
-- `scripts/smoke-api.mjs` checks invalid public bodies (400), admin rejection
-  (403) and admin response shapes (200) for metrics, crashes and feedback.
+- `scripts/smoke-api.mjs` checks invalid public bodies (400), crash write
+  redaction, admin rejection (403) and admin response shapes (200) for metrics,
+  crashes, feedback and the combined summary.
 - `npm run check`, `npm run test:services` and `npm run build` cover the client
   hook and server route code.
 
@@ -181,8 +223,12 @@ release build, not copied blindly from this file.
 
 - Ask beta testers to turn on diagnostics in Settings if they agree. It is not
   required to use the app.
-- Check `/api/beta/metrics` and `/api/beta/feedback` during the beta, and read
-  `/api/beta/crashes` after a reported problem.
+- Run `npm run beta:summary` during the beta for one readable report of
+  engagement, errors, feedback, feed reliability and API timings. Use
+  `/api/beta/metrics`, `/api/beta/crashes` and `/api/beta/feedback` for detail.
+- The server logs `Beta retention cleanup removed N expired rows.` when the
+  scheduled task deletes rows. A clean log with no message means nothing was
+  expired at that run.
 - Do not add a persistent identifier, email field or third-party tracker
   without updating `shared/legal.ts`, both store privacy forms, and this file.
 - Native crash capture is still a known gap. Store-provided crash reports

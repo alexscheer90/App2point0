@@ -5,6 +5,7 @@ import {
   BETA_REPORT_RETENTION_DAYS,
   BETA_RETENTION_DAYS,
   BETA_SCREEN_FEATURES,
+  redactBetaText,
   type BetaPlatform,
   type BetaScreenFeature,
 } from "@shared/beta";
@@ -60,10 +61,24 @@ export interface BetaFeedbackRow {
   message: string;
 }
 
+const PRUNE_THROTTLE_MS = 6 * 60 * 60 * 1000;
+const RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const FIRST_RETENTION_RUN_MS = 90 * 1000;
+const RETENTION_RETRY_MS = 15 * 60 * 1000;
 let schemaPromise: Promise<void> | null = null;
 let schemaGeneration = -1;
 let lastPruneAt = 0;
 let prunedGeneration = -1;
+let retentionTimer: NodeJS.Timeout | null = null;
+let retentionFirstTimer: NodeJS.Timeout | null = null;
+let retentionRetryTimer: NodeJS.Timeout | null = null;
+
+export interface BetaPruneResult {
+  activity: number;
+  crashes: number;
+  feedback: number;
+  total: number;
+}
 
 async function ensureSchema(): Promise<void> {
   const currentGeneration = getDatabaseGeneration();
@@ -103,6 +118,9 @@ async function ensureSchema(): Promise<void> {
           message TEXT NOT NULL
         );
       `);
+      await dbExec(`CREATE INDEX IF NOT EXISTS beta_activity_day ON beta_activity (day);`);
+      await dbExec(`CREATE INDEX IF NOT EXISTS beta_crashes_occurred_at ON beta_crashes (occurred_at);`);
+      await dbExec(`CREATE INDEX IF NOT EXISTS beta_feedback_created_at ON beta_feedback (created_at);`);
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -123,31 +141,98 @@ function shiftDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
-async function pruneOldRows(now: Date): Promise<void> {
-  const stamp = now.getTime();
-  if (lastPruneAt && stamp - lastPruneAt < 6 * 60 * 60 * 1000) return;
-  lastPruneAt = stamp;
+async function deleteExpiredRows(now: Date): Promise<BetaPruneResult> {
   const usageCutoff = dayKey(shiftDays(now, -BETA_RETENTION_DAYS));
   const reportCutoff = shiftDays(now, -BETA_REPORT_RETENTION_DAYS).toISOString();
-  await Promise.all([
-    dbRun("DELETE FROM beta_activity WHERE day < ?", [usageCutoff], {
-      retries: 0,
-      busyTimeoutMs: 20,
-      timeoutMs: 1500,
-    }),
-    dbRun("DELETE FROM beta_crashes WHERE occurred_at < ?", [reportCutoff], {
-      retries: 0,
-      busyTimeoutMs: 20,
-      timeoutMs: 1500,
-    }),
-    dbRun("DELETE FROM beta_feedback WHERE created_at < ?", [reportCutoff], {
-      retries: 0,
-      busyTimeoutMs: 20,
-      timeoutMs: 1500,
-    }),
-  ]).catch(() => {
-    // Older rows can be removed on a later write.
-  });
+  const options = { retries: 0, busyTimeoutMs: 20, timeoutMs: 1500 } as const;
+  const [activity, crashes, feedback] = await Promise.all([
+    dbRun("DELETE FROM beta_activity WHERE day < ?", [usageCutoff], options),
+    dbRun("DELETE FROM beta_crashes WHERE occurred_at < ?", [reportCutoff], options),
+    dbRun("DELETE FROM beta_feedback WHERE created_at < ?", [reportCutoff], options),
+  ]);
+  const result = {
+    activity: Number(activity.changes ?? 0),
+    crashes: Number(crashes.changes ?? 0),
+    feedback: Number(feedback.changes ?? 0),
+    total: 0,
+  };
+  result.total = result.activity + result.crashes + result.feedback;
+  return result;
+}
+
+async function pruneOldRows(now: Date): Promise<void> {
+  const stamp = now.getTime();
+  if (lastPruneAt && stamp - lastPruneAt < PRUNE_THROTTLE_MS) return;
+  lastPruneAt = stamp;
+  try {
+    await deleteExpiredRows(now);
+  } catch {
+    // Older rows can be removed by the scheduled cleanup or a later write.
+  }
+}
+
+/**
+ * Delete expired beta diagnostic rows now. Called by the scheduled cleanup
+ * task and by tests. Returns the number of rows removed from each table.
+ */
+export async function pruneExpiredBetaData(now = new Date()): Promise<BetaPruneResult> {
+  await ensureSchema();
+  const result = await deleteExpiredRows(now);
+  lastPruneAt = now.getTime();
+  return result;
+}
+
+/**
+ * Remove expired usage, crash and feedback rows 90 seconds after startup and
+ * every six hours after that, even when no new beta event arrives. A failed
+ * run (for example, a busy database) retries after 15 minutes. Timers do not
+ * keep the process alive. Safe to call more than once.
+ */
+export function startBetaRetentionScheduler(intervalMs = RETENTION_INTERVAL_MS): () => void {
+  if (retentionTimer) return () => {};
+  let running = false;
+  const run = () => {
+    if (running) return;
+    running = true;
+    void pruneExpiredBetaData()
+      .then((result) => {
+        if (retentionRetryTimer) {
+          clearTimeout(retentionRetryTimer);
+          retentionRetryTimer = null;
+        }
+        if (result.total > 0) {
+          console.log(`Beta retention cleanup removed ${result.total} expired rows.`);
+        }
+      })
+      .catch((error) => {
+        console.error(
+          "Beta retention cleanup failed:",
+          error instanceof Error ? error.message : error,
+        );
+        if (retentionTimer && !retentionRetryTimer) {
+          retentionRetryTimer = setTimeout(() => {
+            retentionRetryTimer = null;
+            run();
+          }, RETENTION_RETRY_MS);
+          retentionRetryTimer.unref?.();
+        }
+      })
+      .finally(() => {
+        running = false;
+      });
+  };
+  retentionFirstTimer = setTimeout(run, FIRST_RETENTION_RUN_MS);
+  retentionFirstTimer.unref?.();
+  retentionTimer = setInterval(run, Math.max(60_000, intervalMs));
+  retentionTimer.unref?.();
+  return () => {
+    if (retentionFirstTimer) clearTimeout(retentionFirstTimer);
+    if (retentionTimer) clearInterval(retentionTimer);
+    if (retentionRetryTimer) clearTimeout(retentionRetryTimer);
+    retentionFirstTimer = null;
+    retentionTimer = null;
+    retentionRetryTimer = null;
+  };
 }
 
 function installHash(installId: string): string {
@@ -185,6 +270,10 @@ export async function recordBetaEvent(input: BetaEventInput, now = new Date()): 
 
 export async function recordBetaCrash(input: BetaCrashInput, now = new Date()): Promise<number> {
   await ensureSchema();
+  // The app redacts before sending; redact again here so a direct caller cannot
+  // store emails, tokens, query strings, IP addresses or device ids.
+  const message = redactBetaText(input.message).slice(0, 500);
+  const stack = input.stack ? redactBetaText(input.stack).slice(0, 4000) : null;
   const result = await dbRun(
     `INSERT INTO beta_crashes
        (occurred_at, platform, app_version, screen, message, stack)
@@ -194,8 +283,8 @@ export async function recordBetaCrash(input: BetaCrashInput, now = new Date()): 
       input.platform,
       input.appVersion.slice(0, 32),
       input.screen,
-      input.message.slice(0, 500),
-      input.stack ? input.stack.slice(0, 4000) : null,
+      message,
+      stack,
     ],
     { retries: 2, timeoutMs: 4000 },
   );

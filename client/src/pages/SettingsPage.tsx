@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SafeImage from "@/components/SafeImage";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
 import { Bell, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
@@ -249,7 +250,7 @@ const SettingsPage = () => {
                   className="flex items-center gap-1 rounded-full border pl-1 pr-1.5 py-0.5 text-xs"
                   style={{ borderColor: `${school.primaryColor}66`, backgroundColor: `${school.primaryColor}0F` }}
                 >
-                  <img src={school.logoUrl} alt="" className="h-4 w-4 object-contain" />
+                  <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-4 w-4 object-contain" />
                   {school.id === favoriteSchoolId && (
                     <Star
                       role="img"

@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { useMemo } from "react";
 import { Link, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,11 +34,12 @@ function Block({ block }: { block: ArticleBlock }) {
       );
     case "image":
       return (
-        <img
+        <SafeImage
           src={block.src}
           alt={block.alt ?? ""}
+          fallbackKind="brand"
           loading="lazy"
-          className="my-4 w-full rounded-md border border-gray-200"
+          className="my-4 w-full min-h-40 rounded-md border border-gray-200 object-contain"
         />
       );
     default:

@@ -3,6 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { z } from "zod";
 import { BETA_PLATFORMS, BETA_SCREEN_FEATURES } from "@shared/beta";
 import { getRequestMetrics } from "../lib/requestMetrics";
+import { getKnownFeedHealth } from "../services/feedHealth";
 import {
   getBetaMetrics,
   getRecentBetaCrashes,
@@ -22,8 +23,10 @@ import {
  *
  * Admin routes (IMPORT_API_KEY, closed in production without a key):
  *   GET /api/beta/metrics    DAU, MAU, retention, feature use and API timings
- *   GET /api/beta/crashes    recent crash reports
+ *   GET /api/beta/crashes    recent crash reports (sensitive text redacted)
  *   GET /api/beta/feedback   recent feedback
+ *   GET /api/beta/summary    one readable summary: engagement, errors, feedback,
+ *                            feed reliability and API timings
  */
 
 const router = Router();
@@ -145,6 +148,50 @@ router.get("/metrics", requireBetaAdmin, async (_req, res) => {
       ok: true,
       ...metrics,
       api: getRequestMetrics(),
+    });
+  } catch (error) {
+    await handleStoreFailure(res, error);
+  }
+});
+
+router.get("/summary", requireBetaAdmin, async (_req, res) => {
+  try {
+    const [metrics, crashes, feedback, feeds] = await Promise.all([
+      getBetaMetrics(),
+      getRecentBetaCrashes(10),
+      getRecentBetaFeedback(10),
+      getKnownFeedHealth(),
+    ]);
+    res.json({
+      ok: true,
+      generatedAt: metrics.generatedAt,
+      today: metrics.today,
+      engagement: {
+        activeToday: metrics.activeToday,
+        monthlyActive: metrics.monthlyActive,
+        dailyActive: metrics.dailyActive,
+        retention: metrics.retention,
+        featureUsage: metrics.featureUsage,
+        platforms: metrics.platforms,
+        retentionDays: metrics.retentionDays,
+      },
+      errors: {
+        crashCount: metrics.crashCount,
+        recentCrashes: crashes,
+      },
+      feedback: {
+        feedbackCount: metrics.feedbackCount,
+        recentFeedback: feedback,
+      },
+      feeds,
+      feedSummary: {
+        ok: feeds.filter((feed) => feed.status === "ok").length,
+        degraded: feeds.filter((feed) => feed.status === "degraded").length,
+        down: feeds.filter((feed) => feed.status === "down").length,
+        unknown: feeds.filter((feed) => feed.status === "unknown").length,
+      },
+      api: getRequestMetrics(),
+      privacy: metrics.privacy,
     });
   } catch (error) {
     await handleStoreFailure(res, error);

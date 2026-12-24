@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { useState } from "react";
 import { useMacSchools } from "../hooks/useSchool";
 import SchoolCard from "../components/SchoolCard";
@@ -71,9 +72,10 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
         {school.logoUrl ? (
           // When logo is available
           <div className="h-16 w-16 flex items-center justify-center">
-            <img 
-              src={school.logoUrl} 
-              alt={`${school.name} logo`} 
+            <SafeImage
+              src={school.logoUrl}
+              teamName={school.name}
+              alt={`${school.name} logo`}
               className="max-h-full max-w-full object-contain"
             />
           </div>

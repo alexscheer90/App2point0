@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import SafeImage from "@/components/SafeImage";
 import { useQuery } from "@tanstack/react-query";
 import {
   ExternalLink,
@@ -197,7 +198,7 @@ export default function LiveGameCard({
         ).map(({ side, team, score, won, lost }) => (
           <div key={side} className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <img src={team.logo} alt="" className="h-7 w-7 shrink-0 object-contain" loading="lazy" />
+              <SafeImage src={team.logo} teamName={team.name} alt="" className="h-7 w-7 shrink-0 object-contain" loading="lazy" />
               <span className="min-w-0 text-[15px] font-semibold leading-5 text-macnavy">
                 {team.name}
               </span>

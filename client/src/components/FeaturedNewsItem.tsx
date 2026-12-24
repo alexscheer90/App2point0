@@ -1,4 +1,5 @@
 import { MAC_NAVY } from "../theme/brand";
+import SafeImage from "@/components/SafeImage";
 import { NewsItem } from "@shared/schema";
 import { readableText } from "../lib/colorContrast";
 import { useMacSchools } from "../hooks/useSchool";
@@ -58,10 +59,12 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
       }`}
     >
       {news.imageUrl ? (
-        <img 
-          src={news.imageUrl} 
-          alt={news.title} 
-          className="w-full h-48 object-cover" 
+        <SafeImage
+          src={news.imageUrl}
+          alt={news.title}
+          fallbackKind="brand"
+          className="w-full h-48 object-cover"
+          loading="lazy"
         />
       ) : (
         <div 
@@ -83,10 +86,13 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
               </span>
             )}
             {school?.logoUrl ? (
-              <img 
-                src={school.logoUrl} 
-                alt={`${school.name} logo`} 
-                className="w-5 h-5 mr-2 object-contain" 
+              <SafeImage
+                src={school.logoUrl}
+                teamName={school.name}
+                fallbackLabel={school.shortName.charAt(0)}
+                alt={`${school.name} logo`}
+                className="w-5 h-5 mr-2 shrink-0 rounded-full object-contain"
+                loading="lazy"
               />
             ) : (
               <div 

@@ -346,3 +346,35 @@ Not covered by this harness:
   200 with live videos; the external feed can still return 503 at any time.
 - Production WebSocket defaults (30 s heartbeat, 300 s idle timeout) were not
   waited out in this harness; the same code ran with 1 s / 4 s test settings.
+
+## Repeat run after final beta priorities (December 24, 2026)
+
+Working tree based on `b454543` plus the final beta fixes (roster data
+regenerated to 3,617 players, beta monitoring/redaction, safe images, native
+icons/splash). Command:
+
+```bash
+node scripts/stress-test.mjs --skip-build --out=/tmp/maction-stress-final.json
+```
+
+Result: completed in 128.6 seconds with 0 harness errors (`errors: []` in the
+JSON report). Environment: Node v24.22.1, 2 vCPUs, 3911 MB RAM, production
+bundle `dist/index.js`, loopback, fresh temporary databases. All correctness
+checks passed; absolute throughput was lower than the main run on this shared
+VM, and no request failed.
+
+| Check | Repeat run (final beta working tree) |
+| --- | --- |
+| HTTP `/api/health` ramp | All 200: c=10 1,510.4 req/s p95 14.24 ms; c=50 1,694.6 req/s p95 59.99 ms; c=100 1,534.6 req/s p95 132.98 ms; c=250 1,746.4 req/s p95 231.41 ms; c=500 1,526.5 req/s p95 1,645.55 ms |
+| Roster / status loads | Roster 800×200, 748.7 req/s, p95 107.93 ms; status 300×200, 1,166.9 req/s, p95 47.26 ms |
+| Security flag writes | 400×201, 37.8 writes/s, p95 851.59 ms |
+| SQLite write lock | POST 503 after 660.15 ms; health probe max 20.64 ms; recovery write 201 |
+| Request body limit | 80 KiB JSON → 201; 130 KiB → 413; malformed JSON → 400 |
+| Rate limits | Global `/api` first 429 at 301; game-stats at 61; security flags at 31 |
+| WebSocket capacity and limits | 1,000/1,000 connected; per-IP 100/102 and attempt cap 180/200; small flood 50 rate-limit errors and 50 closes 1008; large flood 6,000 PONG, 100 rate-limit errors, health max 111.5 ms; idle 0/1000 open, kept-alive socket open; 1/16/101 MiB rejected 1009; RSS 469.6 MB after payload tests |
+| Fast 502 provider outage | 40 score requests all 200, 1 provider call shared |
+| Hanging provider outage | Groups finished in 15.3 s with 0 client timeouts: standings 503 p95 11.2 s, scenarios 503 p95 11.2 s, scores 200 p95 12.3 s, news 503 p95 12.2 s, MAC calendar 503 p95 10.2 s, school schedule 502 p95 5.3 s, podcast 502 15.3 s, highlights 503 8.3 s, fan blogs 200 12.3 s |
+
+These results are from the local loopback harness, not from a deployed Render
+service. A deployed-environment repeat run is still blocked until the backend
+is deployed.

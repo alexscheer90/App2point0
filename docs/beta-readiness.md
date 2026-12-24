@@ -23,31 +23,46 @@ Xcode, so physical device testing is still needed (see the list below).
   crash cannot leave a half-written file. `npm run verify:data` also runs
   negative guard checks (dropping one school/sport group or one team block must
   fail).
-- School roster pages: coach and staff cards are skipped. When a school's
+- School roster pages: coach and staff cards (bio links under `/roster/coaches/`
+  or `/roster/staff/`) are skipped, and Team IMPACT honorary members (name with
+  `(Team IMPACT)` or position `Team IMPACT Player`) are skipped. When a school's
   current roster page has no players (it has flipped to next season and shows
   only coaches), the fetch reads that season's roster archive instead, for
   example `gozips.com/sports/football/roster/2026`.
+- `scripts/verify-roster-ingestion.mjs` checks next-gen and legacy parser
+  fixtures (athletes kept; coach, staff and Team IMPACT cards dropped), rejects
+  known staff names (Toledo's Brandon Hannum and Carrie Schonter-Cherry),
+  staff-like rows with no athlete fields and Team IMPACT rows, and checks the
+  committed file for those rows plus season lines, eligibility years, positions,
+  numbers and finite statistics. It runs in `npm run test:services`.
 - `.github/workflows/refresh-data.yml` runs on Node 24, runs
   `node scripts/verify-generated-data.mjs` after the fetches, fails if any file
   outside the three generated files changed, and commits
   `client/src/data/espnTeamLogos.ts`, `client/src/data/macTeamStats.ts` and
   `server/data/macPlayers.ts`.
-- Regenerated on December 24, 2026: 124 team stat blocks and 4,551 players
-  after merging duplicate rows (was 4,609 before the roster fixes). The fetch
-  run wrote both files first. During that run Akron's football roster page
-  showed only 2027 coaches, so the Akron football block had 19 players. The
-  roster fallback above was added, and the Akron football block was rebuilt
-  with the fetch script's own roster functions from Akron's 2026 roster
-  archive (117 players, was 120). The remaining difference is normal roster
-  movement (for example Central Michigan football 147 to 129, Eastern Michigan
-  football 135 to 123, Kent State volleyball 23 to 17).
+- Regenerated all rosters and team statistics on December 24, 2026 at
+  20:52:55 UTC: 124 team stat blocks and 3,617 players across 14 sports and 13
+  schools (was 4,551 rows; 934 coach, staff, Team IMPACT and no-field rows were
+  removed). The data file exports `macPlayersUpdatedAt`
+  (`2026-12-24T20:52:55.507Z`), shown on team and player screens and exposed by
+  `/api/status` and the roster response header `X-Players-Updated-At`.
+- Data audit of the regenerated file: 0 rows matching known staff, staff-like
+  rows or Team IMPACT; seasons 3,617/3,617; position 92%; eligibility year 90%
+  (FR 898, SO 711, JR 777, SR 661, GR 211, not listed 359); jersey number 85%;
+  image 88%; 325 players have numeric statistics. Two same-school names appear
+  in two sports (Kent State lacrosse/soccer and Ohio football/wrestling), which
+  are real dual-sport athletes, not staff duplicates. The fetch logged that
+  `wmubroncos.com` roster pages for wrestling, gymnastics and women's swimming
+  could not be read; those groups were also absent from the previous file, so
+  no verified players were lost.
 - `scripts/fetch-mac-stats.mjs` now decodes HTML entities in roster names and
   fields before building player IDs. The two duplicate ID rows
   (`Payton O'Malley` and `D'Shawntae Jones`) were merged into single entries
   with their full stats and roster fields. `generatedDataValidation.mjs` now
   treats duplicate player IDs as errors, not warnings.
-- `npm run verify:data` passes (124 blocks, 4,551 players, 14 sports, 0
-  duplicate player IDs).
+- `npm run verify:data` passes (124 blocks, 3,617 players, 14 sports, 0
+  duplicate player IDs); `verify-roster-ingestion.mjs` and
+  `verify-stats-presentation.ts` pass in `npm run test:services`.
 
 ### #MSCnarios championship logic
 
@@ -469,11 +484,15 @@ Android
   documented.
 - [ ] Legal clearance of third-party marks, feed terms, audio streams and
   highlight embedding is not completed; owner/counsel review is needed.
-- [x] App icons are present and checked: iOS 1024×1024; Android xxxhdpi
-  launcher 192×192 and foreground 432×432 with adaptive icon files.
+- [x] App icons and splash screens are finalized from existing brand artwork:
+  iOS 1024×1024 opaque icon; Android adaptive icon with navy background and
+  foreground shield, legacy and round mipmaps 48–192 px; iOS and Android splash
+  images on MAC navy; and `store-assets/play-icon-512.png` (512×512). On-device
+  appearance and adaptive safe zones were not checked on hardware.
 - [x] Store listing descriptions and keywords are drafted in
   `docs/store-compliance.md`.
-- [ ] Play 512×512 icon export and real store screenshots are not created.
+- [ ] Real store screenshots are not created (need a functional build with the
+  production API on device sizes).
 - [x] Support contact is set to `Mobilemaction@gmail.com` by default with
   environment overrides, and in-app feedback routes exist. The owner still
   needs to confirm the mailbox is monitored.
@@ -525,3 +544,163 @@ Android
   `npm run verify:data`, the smoke test or the CI workflow.
 - No scores, stats, links or blog posts were invented. When a source has no
   data, the app says so or marks it stale.
+
+## Final Beta Development Priorities — December 24, 2026
+
+Status of the eight-section "Final Beta Development Priorities" list. `[x]`
+items were checked locally; `[ ]` items need an external account, signing key,
+physical device or live event.
+
+### 1. Player data accuracy
+
+- [x] Roster ingestion excludes coaches, administrators and support staff:
+  next-gen cards with `/roster/coaches/` or `/roster/staff/` bio links are
+  skipped, and legacy parser links to coach/staff slugs are rejected. Team
+  IMPACT honorary members (name `(Team IMPACT)` or position
+  `Team IMPACT Player`) are also skipped as non-varsity entries.
+- [x] Toledo staff Brandon Hannum and Carrie Schonter-Cherry are absent from
+  all sports in the regenerated file; the validator rejects those names and
+  any staff-like row with no athlete fields.
+- [x] All schools and sports regenerated and audited: 3,617 players, 124 team
+  stat blocks, 14 sports, 0 staff rows, 0 Team IMPACT rows, 0 duplicate IDs;
+  seasons/positions/years/numbers/stats checked by
+  `scripts/verify-roster-ingestion.mjs` and `npm run verify:data`.
+- [x] Automated regression fixtures for next-gen/legacy parsing, staff-like
+  rows, known staff names, Team IMPACT rows and committed-file checks are part
+  of `npm run test:services`.
+
+### 2. Statistics presentation
+
+- [x] Sport-specific categories are defined in `shared/statPresentation.ts`;
+  empty categories are hidden and an unknown key is kept under "Other".
+- [x] Baseball and softball no longer show a Yardage (football) category;
+  `verify-stats-presentation.ts` checks every committed team block.
+- [x] Missing values are omitted (team cards) or shown as "—" with a note
+  (game comparisons), not as zero; a real zero still shows as zero.
+- [x] Season and last successful data update are shown on team stat cards and
+  player stat headings; the generated player update time is exported as
+  `macPlayersUpdatedAt`, sent in `/api/status` and the `X-Players-Updated-At`
+  header, and shown in the school Players tab.
+
+### 3. Image handling
+
+- [x] `SafeImage` provides one fallback chain for external images: source →
+  optimized fallback source → local team logo library → ESPN logo list →
+  initials or the branded `/maction-logo.svg` placeholder. It is used by
+  player, news, game, score, standings, school, podcast, highlights, sounds,
+  settings and other screens that display remote images.
+- [x] Local bundled/public logos remain as before. Broken external images do
+  not leave broken icons or empty boxes because the fallback keeps the same
+  container size. The screens were not viewed in a browser during this
+  final pass.
+
+### 4. Production infrastructure
+
+- [x] `render.yaml` uses the `1c-2g` plan (1 CPU, 2 GB RAM, above the 1 GB
+  minimum) with a 1 GB disk at `/var/data`.
+- [ ] Deploy the production backend: blocked, no Render account or API key in
+  this workspace. See `docs/deployment.md`.
+- [ ] Configure production API endpoints for iOS and Android: blocked until
+  the public HTTPS URL exists; the native workflow and `VITE_API_BASE_URL`
+  steps are ready.
+- [x] Uptime and feed-failure alert workflow prepared in
+  `.github/workflows/uptime-check.yml`: checks `/api/health` (3 tries) and
+  `/api/status` (fails when any feed is `down`), then fails the workflow and
+  opens/comments on the issue `Production health check failed`. It skips
+  until the repository variable `PRODUCTION_API_URL` is set after deployment.
+- [x] Automated local backups (daily, seven copies) and restore procedure are
+  implemented and were verified locally with `RESTART_RESTORE_OK`.
+- [ ] Off-site backup copies are not configured: backups currently sit on the
+  same Render disk. Needs Render disk snapshots or separate storage credentials.
+- [x] Local restart persistence verified; production restart verification is
+  blocked until deployment.
+- [x] Stress harness repeated locally on the final production bundle: 128.6 s,
+  0 harness errors, 503 during the 15 s database lock after 660 ms while health
+  probe max was 20.64 ms, 40 cold-outage score requests shared 1 provider call,
+  WebSocket limits and rate limits held. Deployed-environment stress testing
+  is blocked until deployment.
+
+### 5. Beta monitoring
+
+- [x] Foreground/background tracking: WebView `visibilitychange`,
+  `pause`/`resume`, `focus`/`blur` and `pagehide`/`pageshow` mark the session
+  in background and start a fresh session (with `app_open` and current screen
+  category) when it returns. Daily active users remain unique per hashed
+  install per UTC day.
+- [x] DAU/MAU and D1/D7 retention checks pass, including new sessions on
+  return from background and on a new UTC day.
+- [x] Scheduled retention cleanup runs 90 s after startup and every 6 h, with
+  a 15-minute retry on failure; covered by service checks.
+- [x] Crash reports exclude sensitive information: client and server redact
+  emails, Authorization/Bearer values, password/secret/token/key pairs, URL
+  query strings/fragments, UUIDs, IP addresses, phone numbers and long mixed
+  tokens. Unit checks and smoke checks confirm redaction.
+- [x] Accessible summary: admin-only `GET /api/beta/summary` combines
+  engagement, errors, feedback, feed reliability and API timings; the
+  `README` documents `npm run beta:summary`, which prints a readable Markdown
+  report. Checked against a local production-mode server (exit 0; redacted
+  crash visible in the output). `docs/beta-monitoring.md` is updated.
+
+### 6. Native application testing
+
+- [x] Android debug APK and unsigned iOS Simulator app builds compile in
+  GitHub Actions (final run IDs recorded below after push).
+- [ ] Signed iOS release build/archive and signed Android App Bundle: blocked
+  (no Apple Developer or Google Play signing credentials, keystore or store
+  records).
+- [ ] Physical-device installation, push notifications in foreground,
+  background and terminated states, poor connectivity/offline recovery, deep
+  links, external links, sharing and saved preferences, and live-event score/
+  schedule/standings validation: all blocked on physical hardware and push
+  credentials. The detailed checklist is earlier in this file.
+
+### 7. App Store and beta distribution
+
+- [x] Branded app icons and splash screens replace the default Capacitor
+  placeholder using the existing MAC shield on MAC navy: iOS 1024×1024 opaque
+  icon, Android adaptive/legacy/round mipmaps, iOS and Android splash images,
+  and `store-assets/play-icon-512.png` (512×512). Checked by file inspection;
+  not viewed on a device.
+- [ ] Apple Developer/App Store Connect and Google Play signing configuration,
+  store records and TestFlight/Play closed-testing releases: blocked on
+  accounts and signing material; steps are in `docs/release-process.md`.
+- [ ] Real store screenshots: blocked on a functional build with the
+  production API and device sizes.
+- [x] Privacy disclosures, support links, listing drafts and retention text
+  are documented in `shared/legal.ts` and `docs/store-compliance.md`; public
+  URLs await deployment.
+- [ ] Content/branding permissions and legal clearance remain owner/counsel
+  decisions; no new branding was designed here.
+- [ ] Initial controlled beta of about 15 testers: blocked until signed builds
+  and a deployed API exist.
+
+### 8. Final quality assurance
+
+- [x] All automated service and API tests repeated: see the verified results
+  table below.
+- [x] Critical/high-priority defects in this list fixed (staff rows, stat
+  categories/missing values, image fallbacks, monitoring gaps, placeholder
+  icons/splash).
+- [x] Outdated README quicksheet replaced with current setup, checks, data
+  pipeline, monitoring, phone build and blocker documentation.
+- [x] Existing branding, navigation, screens and intentionally hidden
+  features preserved.
+
+### Verified results on the final working tree (December 24, 2026)
+
+| Check | Result |
+| --- | --- |
+| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 3,617 players; overwrite guards passed |
+| `npm run check` (`tsc`) | passed (exit 0) |
+| `npm run test:services` | passed (exit 0): 68 service `ok` lines plus scenarios, standings, live scores, fan blogs, security, roster ingestion and stats presentation scripts |
+| `npm run build` | passed: web bundle and `dist/index.js` built |
+| `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` on a fresh production-mode database (port 3299) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/beta/summary`, crash redaction, `playersUpdatedAt` on `/api/status` and `X-Players-Updated-At` |
+| `npm run beta:summary` against that server | passed (exit 0): Markdown summary printed; crash email/token redacted |
+| `node scripts/stress-test.mjs --skip-build --out=/tmp/maction-stress-final.json` | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
+| Native icon/splash files | generated and inspected: iOS 1024×1024 RGB no alpha; Android mipmaps 48–192 px plus 108–432 px adaptive foregrounds on navy background; iOS 2732×2732 splash; Play icon 512×512 |
+
+Still blocked outside this workspace: Render deployment and public URL,
+production API configuration, external alert destination activation
+(`PRODUCTION_API_URL`), off-site backup storage, Apple/Google signing accounts
+and store records, physical devices, push credentials, real store screenshots,
+live-event validation and legal clearance.

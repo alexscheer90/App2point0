@@ -44,6 +44,7 @@ const { latestScoreSuccessAt } = await import("../client/src/lib/scoreFeedTime")
 const betaStore = await import("../server/services/betaMonitorStore");
 const requestMetrics = await import("../server/lib/requestMetrics");
 const betaShared = await import("../shared/beta");
+const betaSummaryFormat = await import("../shared/betaSummary");
 const { macSports } = await import("../client/src/data/macSports");
 const alwaysLive: import("../server/services/gameStartAlerts").GameLiveVerifier = async () => true;
 
@@ -2042,6 +2043,145 @@ try {
   const feedbackRows = await betaStore.getRecentBetaFeedback();
   assert.equal(feedbackRows[0]?.message, "The beta feedback form works.");
   assert.equal("installId" in (feedbackRows[0] ?? {}), false, "feedback holds no install id");
+
+  // Crash reports strip personal and secret text before storage.
+  const sensitiveMessage =
+    "Crash for jane@example.com Bearer abcdef1234567890 key=supersecret https://example.com/game?id=42 550e8400-e29b-41d4-a716-446655440000 192.168.1.20";
+  const redactedText = betaShared.redactBetaText(sensitiveMessage);
+  for (const secret of ["jane@example.com", "abcdef1234567890", "supersecret", "id=42", "550e8400", "192.168.1.20"]) {
+    assert.equal(redactedText.includes(secret), false, `redaction removes ${secret}`);
+  }
+  assert.ok(redactedText.includes("[email]"));
+  assert.ok(redactedText.includes("https://example.com/game"));
+  assert.ok(redactedText.includes("[ip]"));
+  assert.ok(redactedText.includes("[id]"));
+  await betaStore.recordBetaCrash(
+    {
+      platform: "ios",
+      appVersion: "1.0.0",
+      screen: "settings",
+      message: sensitiveMessage,
+      stack: "Error: crash\n at https://cdn.example.com/app.js?token=xyz\n at 10.0.0.5",
+    },
+    dayTwo,
+  );
+  const redactedCrashes = await betaStore.getRecentBetaCrashes();
+  const redactedCrash = redactedCrashes[0];
+  assert.ok(redactedCrash?.message.includes("[email]"), "stored crash message is redacted");
+  assert.equal(redactedCrash?.message.includes("jane@example.com"), false);
+  assert.equal(redactedCrash?.message.includes("supersecret"), false);
+  assert.equal(redactedCrash?.stack?.includes("token=xyz"), false, "stored crash stack drops query values");
+  assert.equal(redactedCrash?.stack?.includes("10.0.0.5"), false, "stored crash stack drops IP addresses");
+
+  // A resumed app on a new UTC day starts a fresh session; the same day does not.
+  assert.equal(betaShared.betaDayKey(new Date("2026-12-24T23:59:59.000Z")), "2026-12-24");
+  assert.equal(
+    betaShared.betaNeedsNewSessionDay("2026-12-24", new Date("2026-12-25T00:00:01.000Z")),
+    true,
+    "a new UTC day needs a new beta session",
+  );
+  assert.equal(
+    betaShared.betaNeedsNewSessionDay("2026-12-25", new Date("2026-12-25T23:59:59.000Z")),
+    false,
+    "the same UTC day keeps the current beta session",
+  );
+  assert.equal(
+    betaShared.betaShouldStartSession("2026-12-25", new Date("2026-12-25T12:00:00.000Z"), false),
+    false,
+    "staying visible on the same day keeps the session",
+  );
+  assert.equal(
+    betaShared.betaShouldStartSession("2026-12-25", new Date("2026-12-25T12:00:00.000Z"), true),
+    true,
+    "returning from the background starts a new beta session",
+  );
+  assert.equal(
+    betaShared.betaShouldStartSession("2026-12-24", new Date("2026-12-25T00:00:01.000Z"), false),
+    true,
+    "a new UTC day starts a new beta session even without a background event",
+  );
+
+  // The readable summary covers engagement, errors, feedback and feed health.
+  const summaryText = betaSummaryFormat.formatBetaSummary({
+    generatedAt: "2026-12-27T18:00:00.000Z",
+    today: "2026-12-27",
+    engagement: {
+      activeToday: 3,
+      monthlyActive: 12,
+      dailyActive: [{ day: "2026-12-26", users: 2 }, { day: "2026-12-27", users: 3 }],
+      retention: { d1: { eligibleUsers: 4, retainedUsers: 2, rate: 50 }, d7: { eligibleUsers: 0, retainedUsers: 0, rate: null } },
+      featureUsage: [{ feature: "scores", users: 2, events: 4 }],
+      platforms: [{ platform: "ios", users: 2 }],
+    },
+    errors: {
+      crashCount: 1,
+      recentCrashes: [{ occurredAt: "2026-12-26T10:00:00.000Z", platform: "ios", appVersion: "1.0.0", screen: "scores", message: "Test crash" }],
+    },
+    feedback: {
+      feedbackCount: 1,
+      recentFeedback: [{ createdAt: "2026-12-26T11:00:00.000Z", platform: "ios", appVersion: "1.0.0", screen: "settings", message: "Looks good" }],
+    },
+    feeds: [{ id: "espn", label: "ESPN scores", status: "ok", lastSuccessAt: "2026-12-27T17:00:00.000Z", consecutiveFailures: 0 }],
+    feedSummary: { ok: 1, degraded: 0, down: 0, unknown: 0 },
+    api: { totalRequests: 10, totalServerErrors: 0, totalClientErrors: 1 },
+  });
+  for (const heading of ["## Engagement", "## Errors", "## Feedback", "## Feed reliability", "## API requests"]) {
+    assert.ok(summaryText.includes(heading), `summary includes ${heading}`);
+  }
+  assert.ok(summaryText.includes("Active today (2026-12-27): 3"));
+  assert.ok(summaryText.includes("D1 retention: 50%"));
+  assert.ok(summaryText.includes("Test crash"));
+  assert.ok(summaryText.includes("Looks good"));
+  assert.ok(summaryText.includes("ESPN scores"));
+  const emptySummary = betaSummaryFormat.formatBetaSummary({});
+  assert.ok(emptySummary.includes("Recent crashes: none"), "an empty summary is still readable");
+  assert.ok(emptySummary.includes("not enough data yet"));
+
+  // Scheduled retention removes expired usage, crash and feedback rows without
+  // needing a new write, and keeps rows inside the retention window.
+  await betaStore.clearBetaMonitoringForTests();
+  const cleanupNow = new Date("2026-12-27T18:00:00.000Z");
+  const keepInstall = "beta-test-install-0003";
+  await betaStore.recordBetaEvent(
+    { installId: keepInstall, platform: "web", appVersion: "1.0.0", event: "app_open" },
+    dayOne,
+  );
+  await betaStore.recordBetaCrash(
+    { platform: "web", appVersion: "1.0.0", screen: "today", message: "Recent crash" },
+    dayOne,
+  );
+  await betaStore.submitBetaFeedback(
+    { platform: "web", appVersion: "1.0.0", screen: "settings", message: "Recent feedback" },
+    dayOne,
+  );
+  // Older timestamps are below the last cleanup time, so the write-time
+  // throttle leaves them in place for pruneExpiredBetaData to remove.
+  await betaStore.recordBetaEvent(
+    { installId: "beta-test-install-old", platform: "web", appVersion: "1.0.0", event: "app_open" },
+    new Date("2026-07-01T12:00:00.000Z"),
+  );
+  await betaStore.recordBetaCrash(
+    { platform: "web", appVersion: "1.0.0", screen: "today", message: "Old crash" },
+    new Date("2026-08-01T12:00:00.000Z"),
+  );
+  await betaStore.submitBetaFeedback(
+    { platform: "web", appVersion: "1.0.0", screen: "settings", message: "Old feedback" },
+    new Date("2026-08-01T12:00:00.000Z"),
+  );
+  const pruned = await betaStore.pruneExpiredBetaData(cleanupNow);
+  assert.deepEqual(
+    pruned,
+    { activity: 1, crashes: 1, feedback: 1, total: 3 },
+    "scheduled cleanup removes expired usage, crash and feedback rows",
+  );
+  const keptActivity = await sqlite.dbAll<{ day: string }>("SELECT day FROM beta_activity");
+  assert.equal(keptActivity.length, 1, "recent usage rows stay after cleanup");
+  assert.equal(keptActivity[0]?.day, "2026-12-20");
+  const metricsAfterPrune = await betaStore.getBetaMetrics(cleanupNow);
+  assert.equal(metricsAfterPrune.crashCount, 1, "recent crash rows stay after cleanup");
+  assert.equal(metricsAfterPrune.feedbackCount, 1, "recent feedback rows stay after cleanup");
+  const secondPrune = await betaStore.pruneExpiredBetaData(cleanupNow);
+  assert.equal(secondPrune.total, 0, "a second cleanup removes nothing");
   await betaStore.clearBetaMonitoringForTests();
 
   assert.equal(betaShared.betaFeatureForPath("/"), "today");

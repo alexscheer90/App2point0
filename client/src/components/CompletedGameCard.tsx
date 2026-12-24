@@ -1,4 +1,5 @@
 import { Game } from "@shared/schema";
+import SafeImage from "@/components/SafeImage";
 import { Link } from "wouter";
 import { findSchoolByName } from "../utils/findSchoolByName";
 import { MAC_NAVY } from "../theme/brand";
@@ -512,15 +513,11 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center min-w-0">
                 <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <img 
-                    src={
-                      game.awayTeamLogo ||
-                      awayTeam?.logoUrl || 
-                      getOptimizedImagePath(awayTeamInfo.name, false)
-                    } 
-                    alt={awayTeamInfo.name} 
+                  <SafeImage
+                    src={game.awayTeamLogo || awayTeam?.logoUrl}
+                    teamName={awayTeamInfo.name}
+                    alt={awayTeamInfo.name}
                     className={`object-contain w-full h-full p-1 ${awayWinner ? 'ring-2 ring-yellow-400' : ''}`}
-                    onError={handleImageError}
                     loading="lazy"
                   />
                 </div>
@@ -538,15 +535,11 @@ export default function CompletedGameCard({ game, showType = "card" }: Completed
             <div className="flex items-center justify-between">
               <div className="flex items-center min-w-0">
                 <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <img 
-                    src={
-                      game.homeTeamLogo ||
-                      homeTeam?.logoUrl || 
-                      getOptimizedImagePath(homeTeamInfo.name, false)
-                    } 
-                    alt={homeTeamInfo.name} 
+                  <SafeImage
+                    src={game.homeTeamLogo || homeTeam?.logoUrl}
+                    teamName={homeTeamInfo.name}
+                    alt={homeTeamInfo.name}
                     className={`object-contain w-full h-full p-1 ${homeWinner ? 'ring-2 ring-yellow-400' : ''}`}
-                    onError={handleImageError}
                     loading="lazy"
                   />
                 </div>
