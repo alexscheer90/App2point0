@@ -8,10 +8,14 @@
  *   2. HTTP capacity under increasing concurrency (health checks, rosters,
  *      SQLite-backed status reads).
  *   3. SQLite write throughput and a real cross-process write lock.
- *   4. WebSocket connection count, message floods, malformed messages,
- *      subscribe floods, large payloads, and idle connection lifetime.
+ *   4. WebSocket connection and attempt limits, message floods, malformed
+ *      messages, subscribe limits, large payloads, and idle cleanup.
  *   5. Provider outages (fast 502 failures and hanging connections) through a
- *      local outbound proxy. The app code is not changed for these tests.
+ *      local outbound proxy, including stale data and backoff behavior.
+ *
+ * The main server lowers the WebSocket heartbeat and idle limits so idle
+ * cleanup is visible inside the run: heartbeat 1000 ms, idle timeout 4000 ms.
+ * Production defaults are 30 s and 5 minutes.
  *
  * Nothing is sent to a real provider by the outage servers: their outbound
  * traffic goes to a local proxy that returns 502 or holds the connection.
@@ -1170,6 +1174,7 @@ async function testWebSocket(main, runTag) {
     pong: 0,
     scoresUpdate: 0,
     other: 0,
+    errorCodes: {},
   };
   const clients = [];
   const extraClients = [];
@@ -1178,13 +1183,14 @@ async function testWebSocket(main, runTag) {
     counters,
   };
 
-  function openClient(timeoutMs = 8000) {
+  function openClient(timeoutMs = 8000, ip = null) {
     return new Promise((resolve, reject) => {
-      const client = { ws: null, msgCount: 0 };
+      const client = { ws: null, msgCount: 0, closeCode: null, closeReason: "" };
       const ws = new WebSocket(wsUrl, {
         perMessageDeflate: false,
         handshakeTimeout: timeoutMs,
         maxPayload: 256 * 1024 * 1024,
+        ...(ip ? { headers: { "x-forwarded-for": ip } } : {}),
       });
       client.ws = ws;
       let settled = false;
@@ -1194,6 +1200,16 @@ async function testWebSocket(main, runTag) {
         ws.terminate();
         reject(new Error("websocket open timeout"));
       }, timeoutMs);
+      ws.on("unexpected-response", (_request, response) => {
+        client.closeCode = response.statusCode;
+        response.resume();
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const error = new Error(`rejected with HTTP ${response.statusCode}`);
+        error.statusCode = response.statusCode;
+        reject(error);
+      });
       ws.on("message", (raw) => {
         try {
           const data = JSON.parse(raw.toString());
@@ -1209,7 +1225,10 @@ async function testWebSocket(main, runTag) {
           else if (data?.type === "unsubscribed") counters.unsubscribed += 1;
           else if (data?.type === "PONG") counters.pong += 1;
           else if (data?.type === "scoresUpdate") counters.scoresUpdate += 1;
-          else counters.other += 1;
+          else if (data?.type === "error") {
+            const code = String(data?.code || "error");
+            counters.errorCodes[code] = (counters.errorCodes[code] || 0) + 1;
+          } else counters.other += 1;
         } catch {
           counters.other += 1;
         }
@@ -1220,13 +1239,69 @@ async function testWebSocket(main, runTag) {
         clearTimeout(timer);
         reject(new Error(error?.message || "websocket error"));
       });
-      ws.on("close", (code) => {
+      ws.on("close", (code, reason) => {
+        client.closeCode = code;
+        client.closeReason = reason?.toString().slice(0, 120) || "";
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         reject(new Error(`websocket closed before welcome (code ${code})`));
       });
     });
+  }
+
+  async function createFreshClients(count, ipPrefix, startAt = 0) {
+    const list = [];
+    let next = startAt;
+    await Promise.all(
+      Array.from({ length: Math.min(count, 20) }, async () => {
+        while (true) {
+          const index = next++;
+          if (index >= startAt + count) return;
+          const octet = ipPrefix.split(".");
+          const suffix = `${octet[3]}.${index + 1}`;
+          const ip = `${octet[0]}.${octet[1]}.${octet[2]}.${suffix}`;
+          try {
+            const client = await openClient(8000, ip);
+            list.push(client);
+            extraClients.push(client);
+          } catch {
+            // A failed open is counted by the caller when it matters.
+          }
+        }
+      }),
+    );
+    return list;
+  }
+
+  async function closeClients(list) {
+    await Promise.all(list.map((client) => closeClient(client)));
+  }
+
+  function summarizeClientOutcomes(list, errorCodes, beforeCounts) {
+    const errorDelta = {};
+    for (const [code, value] of Object.entries(errorCodes)) {
+      const delta = value - (beforeCounts[code] || 0);
+      if (delta > 0) errorDelta[code] = delta;
+    }
+    return {
+      closeCodes: countBy(list.map((client) => client.closeCode ?? "open")),
+      closeReasons: countBy(list.map((client) => client.closeReason || "none")),
+      errorCodes: errorDelta,
+    };
+  }
+
+  async function waitForStormOutcomes(target, countOutcomes, sockets, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (countOutcomes() >= target) break;
+      if (sockets.length > 0 && sockets.every((client) => client.ws.readyState === WebSocket.CLOSED)) {
+        break;
+      }
+      await sleep(20);
+    }
+    await sleep(200);
+    return countOutcomes() >= target;
   }
 
   function sendProbe(ws, payload, { timeoutMs = 30000, expectPong = true } = {}) {
@@ -1306,11 +1381,15 @@ async function testWebSocket(main, runTag) {
         while (true) {
           const index = next++;
           if (index >= WS_CLIENT_COUNT) return;
+          // Spread clients so each source IP stays below the per-IP cap:
+          // 100 clients per IP, 10 IPs for 1000 clients.
+          const ip = `10.${60 + Math.floor(index / 100)}.${(index % 100) + 1}.1`;
           try {
-            clients.push(await openClient(8000));
+            clients.push(await openClient(8000, ip));
           } catch (error) {
             failed += 1;
-            connectErrors[error.message] = (connectErrors[error.message] || 0) + 1;
+            const key = error.statusCode ? `HTTP ${error.statusCode}` : error.message;
+            connectErrors[key] = (connectErrors[key] || 0) + 1;
           }
         }
       }),
@@ -1335,61 +1414,76 @@ async function testWebSocket(main, runTag) {
       healthProbe: connectProbeSummary,
     };
 
-    // Keep the first 100 for active tests; leave the rest idle.
-    const active = clients.slice(0, Math.min(100, clients.length));
-    const idle = clients.slice(active.length);
+    // All 1000 initial clients stay idle; storms use fresh sockets so a
+    // rate-limited close in one test does not affect the next one.
+    const idle = clients;
     const idleStartedAt = Date.now();
 
-    // --- Small PING flood ------------------------------------------------
-    const smallSockets = active.slice(0, Math.min(50, active.length));
-    const smallPerSocket = smallSockets.length ? Math.ceil(5000 / smallSockets.length) : 0;
-    const smallTargetMessages = smallSockets.length * smallPerSocket;
+    // --- Connection limits ------------------------------------------------
     {
-      const beforeRss = readRssMb(main.child.pid);
-      const beforeLog = readFileSize(main.logPath);
-      const probe = startHealthProbe(main.base, 100);
-      const pongBefore = counters.pong;
-      const started = performance.now();
-      let sendErrors = 0;
-      for (const client of smallSockets) {
-        for (let i = 0; i < smallPerSocket; i += 1) {
-          try {
-            client.ws.send('{"type":"PING"}');
-          } catch {
-            sendErrors += 1;
+      // Per-IP connection cap: 102 simultaneous attempts from one address.
+      const ip = "10.55.10.10";
+      const opened = [];
+      const failures = [];
+      let nextCap = 0;
+      await Promise.all(
+        Array.from({ length: 20 }, async () => {
+          while (true) {
+            const index = nextCap++;
+            if (index >= 102) return;
+            try {
+              opened.push(await openClient(8000, ip));
+            } catch (error) {
+              failures.push(error.statusCode ? `HTTP ${error.statusCode}` : error.message);
+            }
           }
+        }),
+      );
+      await sleep(150);
+      const stillOpen = opened.filter((client) => client.ws.readyState === WebSocket.OPEN).length;
+      await closeClients(opened);
+
+      // Connection-attempt cap: sequential open/close from one address.
+      const attemptIp = "10.56.10.10";
+      let attemptOpened = 0;
+      const attemptFailures = [];
+      for (let i = 0; i < 200; i += 1) {
+        try {
+          const client = await openClient(8000, attemptIp);
+          attemptOpened += 1;
+          await closeClient(client);
+        } catch (error) {
+          attemptFailures.push(error.statusCode ? `HTTP ${error.statusCode}` : error.message);
         }
       }
-      const reached = await waitForPongs(pongBefore + smallTargetMessages, 30000);
-      const elapsedMs = performance.now() - started;
-      const health = await probe.stop(500);
-      const acked = counters.pong - pongBefore;
-      out.pingFloodSmall = {
-        sockets: smallSockets.length,
-        messagesSent: smallTargetMessages - sendErrors,
-        messagesAcknowledged: acked,
-        messagesNotAcknowledged: smallTargetMessages - sendErrors - acked,
-        sendErrors,
-        allAcknowledged: reached,
-        elapsedMs: round(elapsedMs),
-        messagesPerSecond: elapsedMs > 0 ? round(acked / (elapsedMs / 1000), 1) : null,
-        serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
-        logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
-        healthProbe: health,
+      out.connectionLimits = {
+        perIp: {
+          requested: 102,
+          opened: opened.length,
+          stillOpen,
+          failures: countBy(failures),
+        },
+        attemptsPerIp: {
+          requested: 200,
+          opened: attemptOpened,
+          failures: countBy(attemptFailures),
+        },
       };
     }
 
-    // --- Large PING flood ------------------------------------------------
+    // --- Small PING flood ------------------------------------------------
     {
+      const sockets = await createFreshClients(50, "10.70.0.0");
+      const perSocket = sockets.length ? Math.ceil(5000 / sockets.length) : 0;
+      const total = sockets.length * perSocket;
       const beforeRss = readRssMb(main.child.pid);
       const beforeLog = readFileSize(main.logPath);
       const probe = startHealthProbe(main.base, 100);
       const pongBefore = counters.pong;
-      const perSocket = Math.ceil(50000 / Math.max(1, active.length));
-      const total = active.length * perSocket;
+      const errorBefore = { ...counters.errorCodes };
       const started = performance.now();
       let sendErrors = 0;
-      for (const client of active) {
+      for (const client of sockets) {
         for (let i = 0; i < perSocket; i += 1) {
           try {
             client.ws.send('{"type":"PING"}');
@@ -1398,76 +1492,155 @@ async function testWebSocket(main, runTag) {
           }
         }
       }
-      const reached = await waitForPongs(pongBefore + total - sendErrors, 45000);
+      await waitForStormOutcomes(
+        total,
+        () =>
+          counters.pong -
+          pongBefore +
+          ((counters.errorCodes.rate_limited || 0) - (errorBefore.rate_limited || 0)),
+        sockets,
+        30000,
+      );
       const elapsedMs = performance.now() - started;
       const health = await probe.stop(500);
       const acked = counters.pong - pongBefore;
-      out.pingFloodLarge = {
-        sockets: active.length,
+      const outcomes = summarizeClientOutcomes(sockets, counters.errorCodes, errorBefore);
+      out.pingFloodSmall = {
+        sockets: sockets.length,
+        perSocketSent: perSocket,
         messagesSent: total - sendErrors,
         messagesAcknowledged: acked,
-        messagesNotAcknowledged: Math.max(0, total - sendErrors - acked),
+        messagesNotAcknowledged: total - sendErrors - acked,
+        rateLimitErrors: outcomes.errorCodes.rate_limited || 0,
         sendErrors,
-        allAcknowledged: reached,
+        allAcknowledged: acked >= total - sendErrors,
+        ...outcomes,
         elapsedMs: round(elapsedMs),
         messagesPerSecond: elapsedMs > 0 ? round(acked / (elapsedMs / 1000), 1) : null,
         serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
         logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
         healthProbe: health,
       };
+      await closeClients(sockets);
     }
 
-    // --- Malformed JSON storm -------------------------------------------
+    // --- Large PING flood ------------------------------------------------
     {
-      const sockets = active.slice(0, Math.min(20, active.length));
-      const perSocket = 100;
+      const sockets = await createFreshClients(100, "10.71.0.0");
+      const perSocket = 500;
       const total = sockets.length * perSocket;
       const beforeRss = readRssMb(main.child.pid);
       const beforeLog = readFileSize(main.logPath);
       const probe = startHealthProbe(main.base, 100);
       const pongBefore = counters.pong;
+      const errorBefore = { ...counters.errorCodes };
+      const started = performance.now();
+      let sendErrors = 0;
+      for (const client of sockets) {
+        for (let i = 0; i < perSocket; i += 1) {
+          try {
+            client.ws.send('{"type":"PING"}');
+          } catch {
+            sendErrors += 1;
+          }
+        }
+      }
+      await waitForStormOutcomes(
+        total,
+        () =>
+          counters.pong -
+          pongBefore +
+          ((counters.errorCodes.rate_limited || 0) - (errorBefore.rate_limited || 0)),
+        sockets,
+        45000,
+      );
+      const elapsedMs = performance.now() - started;
+      const health = await probe.stop(500);
+      const acked = counters.pong - pongBefore;
+      const outcomes = summarizeClientOutcomes(sockets, counters.errorCodes, errorBefore);
+      out.pingFloodLarge = {
+        sockets: sockets.length,
+        perSocketSent: perSocket,
+        messagesSent: Math.max(0, total - sendErrors),
+        messagesAcknowledged: acked,
+        messagesNotAcknowledged: Math.max(0, total - sendErrors - acked),
+        rateLimitErrors: outcomes.errorCodes.rate_limited || 0,
+        sendErrors,
+        allAcknowledged: acked >= total - sendErrors,
+        ...outcomes,
+        elapsedMs: round(elapsedMs),
+        messagesPerSecond: elapsedMs > 0 ? round(acked / (elapsedMs / 1000), 1) : null,
+        serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
+        logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
+        healthProbe: health,
+      };
+      await closeClients(sockets);
+    }
+
+    // --- Malformed JSON storm -------------------------------------------
+    {
+      const sockets = await createFreshClients(20, "10.72.0.0");
+      const perSocket = 100;
+      const total = sockets.length * perSocket;
+      const beforeRss = readRssMb(main.child.pid);
+      const beforeLog = readFileSize(main.logPath);
+      const probe = startHealthProbe(main.base, 100);
+      const errorBefore = { ...counters.errorCodes };
       const started = performance.now();
       for (const client of sockets) {
         for (let i = 0; i < perSocket; i += 1) {
           try {
             client.ws.send('{"type":');
           } catch {
-            // Ignore a closed socket here; the next PING checks the server.
+            // Ignore a closed socket here; a fresh socket checks the server.
           }
         }
       }
-      await sleep(1500);
-      const checkClient = active[0];
+      await waitForStormOutcomes(
+        total,
+        () => (counters.errorCodes.invalid_json || 0) - (errorBefore.invalid_json || 0),
+        sockets,
+        10000,
+      );
+      await sleep(500);
+      const checkSocket = await openClient(8000, "10.72.10.1");
       let alivePong = false;
-      if (checkClient && checkClient.ws.readyState === WebSocket.OPEN) {
-        try {
-          checkClient.ws.send('{"type":"PING"}');
-          alivePong = await waitForPongs(pongBefore + 1, 5000);
-        } catch {
-          alivePong = false;
-        }
+      const pongBefore = counters.pong;
+      try {
+        checkSocket.ws.send('{"type":"PING"}');
+        alivePong = await waitForPongs(pongBefore + 1, 5000);
+      } catch {
+        alivePong = false;
       }
+      await closeClient(checkSocket);
       const health = await probe.stop(500);
+      const outcomes = summarizeClientOutcomes(sockets, counters.errorCodes, errorBefore);
       out.malformedJsonStorm = {
         sockets: sockets.length,
+        perSocketSent: perSocket,
         messagesSent: total,
         elapsedMs: round(performance.now() - started),
         stillAnswersPing: alivePong,
+        ...outcomes,
         serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
         logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
         healthProbe: health,
       };
+      await closeClients(sockets);
     }
 
-    // --- Subscribe storm -------------------------------------------------
+    // --- Subscribe limit -------------------------------------------------
     {
-      const sockets = active.slice(0, Math.min(10, active.length));
-      const perSocket = sockets.length ? Math.ceil(5000 / sockets.length) : 0;
+      // 25 subscriptions per socket: above the cap of 20, below the 60
+      // messages per 10 s rate limit, so this isolates the subscription cap.
+      const sockets = await createFreshClients(10, "10.73.0.0");
+      const perSocket = 25;
       const total = sockets.length * perSocket;
       const beforeRss = readRssMb(main.child.pid);
       const beforeLog = readFileSize(main.logPath);
       const probe = startHealthProbe(main.base, 100);
       const subBefore = counters.subscribed;
+      const errorBefore = { ...counters.errorCodes };
       const started = performance.now();
       for (let s = 0; s < sockets.length; s += 1) {
         for (let i = 0; i < perSocket; i += 1) {
@@ -1480,67 +1653,78 @@ async function testWebSocket(main, runTag) {
           }
         }
       }
-      const deadline = Date.now() + 30000;
-      while (counters.subscribed < subBefore + total && Date.now() < deadline) await sleep(20);
+      await waitForStormOutcomes(
+        total,
+        () =>
+          counters.subscribed -
+          subBefore +
+          ((counters.errorCodes.subscription_limit || 0) -
+            (errorBefore.subscription_limit || 0)),
+        sockets,
+        15000,
+      );
       const elapsedMs = performance.now() - started;
       const acked = counters.subscribed - subBefore;
       const health = await probe.stop(500);
+      const outcomes = summarizeClientOutcomes(sockets, counters.errorCodes, errorBefore);
       out.subscribeStorm = {
         sockets: sockets.length,
+        perSocketSent: perSocket,
         messagesSent: total,
         acknowledged: acked,
+        rejected: outcomes.errorCodes.subscription_limit || 0,
         notAcknowledged: total - acked,
+        ...outcomes,
         elapsedMs: round(elapsedMs),
         acknowledgementsPerSecond: elapsedMs > 0 ? round(acked / (elapsedMs / 1000), 1) : null,
         serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
         logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
         healthProbe: health,
       };
+      await closeClients(sockets);
     }
 
-    // --- Large payloads --------------------------------------------------
+    // --- Payload limits --------------------------------------------------
     const payloadTests = [];
-    for (const payloadMb of [1, 16]) {
-      const client = await openClient(8000);
+    // A small payload under the 16 KiB cap is answered normally.
+    {
+      const client = await openClient(8000, "10.74.0.1");
       extraClients.push(client);
       const beforeRss = readRssMb(main.child.pid);
       const beforeLog = readFileSize(main.logPath);
-      const payload = JSON.stringify({ type: "PING", pad: "x".repeat(payloadMb * 1024 * 1024) });
-      const result = await sendProbe(client.ws, payload, {
-        timeoutMs: 45000,
-        expectPong: true,
-      });
-      const rssAfter = readRssMb(main.child.pid);
+      const payload = JSON.stringify({ type: "PING", pad: "x".repeat(4096) });
+      const result = await sendProbe(client.ws, payload, { timeoutMs: 15000, expectPong: true });
       const health = await requestJson(main.base, "/api/health", { timeoutMs: 5000 });
       payloadTests.push({
-        payloadMb,
+        label: "4 KiB",
+        payloadMb: round(Buffer.byteLength(payload) / 1024 / 1024, 3),
         payloadBytes: Buffer.byteLength(payload),
         accepted: result.outcome === "pong",
         result,
-        serverRssMb: { before: beforeRss, after: rssAfter },
+        serverRssMb: { before: beforeRss, after: readRssMb(main.child.pid) },
         logBytesDelta: (readFileSize(main.logPath) ?? 0) - (beforeLog ?? 0),
         healthAfter: { status: health.status, ms: health.ms },
       });
       await closeClient(client);
     }
-    // Push one payload just above the ws library's default 100 MiB cap.
-    {
-      const client = await openClient(8000);
+    for (const payloadMb of [1, 16, 101]) {
+      const client = await openClient(8000, `10.74.1.${payloadMb === 101 ? 3 : payloadMb}`);
       extraClients.push(client);
       const beforeRss = readRssMb(main.child.pid);
       const beforeLog = readFileSize(main.logPath);
       const started = performance.now();
-      let payload = JSON.stringify({ type: "PING", pad: "x".repeat(101 * 1024 * 1024) });
+      let payload = JSON.stringify({ type: "PING", pad: "x".repeat(payloadMb * 1024 * 1024) });
       const buildMs = performance.now() - started;
       const result = await sendProbe(client.ws, payload, {
         timeoutMs: 45000,
         expectPong: false,
       });
       const rssAfter = readRssMb(main.child.pid);
-      await sleep(300);
+      await sleep(200);
       const health = await requestJson(main.base, "/api/health", { timeoutMs: 10000 });
       payloadTests.push({
-        payloadMb: 101,
+        label: `${payloadMb} MiB`,
+        payloadMb,
         payloadBytes: Buffer.byteLength(payload),
         accepted: result.outcome === "pong",
         result,
@@ -1555,20 +1739,39 @@ async function testWebSocket(main, runTag) {
     }
     out.largePayloads = payloadTests;
 
-    // --- Idle connection lifetime ---------------------------------------
+    // --- Idle connection cleanup ----------------------------------------
+    // One socket keeps sending application PINGs while the 1000 initial
+    // sockets send nothing. With the lowered heartbeat (1 s) and idle timeout
+    // (4 s) settings the idle sockets must close and the active one must stay.
+    const keepAlive = await openClient(8000, "10.57.10.10");
+    extraClients.push(keepAlive);
+    const keepAliveTimer = setInterval(() => {
+      try {
+        if (keepAlive.ws.readyState === WebSocket.OPEN) keepAlive.ws.send('{"type":"PING"}');
+      } catch {
+        // Ignore send errors; the open state is checked below.
+      }
+    }, 2000);
     const idleDeadline = idleStartedAt + WS_IDLE_MS;
     const remaining = idleDeadline - Date.now();
     if (remaining > 0) await sleep(remaining);
+    clearInterval(keepAliveTimer);
     const idleCheck = {
       requestedIdleMs: WS_IDLE_MS,
       actualIdleMs: round(Date.now() - idleStartedAt),
+      serverHeartbeatIntervalMs: 1000,
+      serverIdleTimeoutMs: 4000,
       idleConnections: idle.length,
       stillOpen: idle.filter((client) => client.ws.readyState === WebSocket.OPEN).length,
       closed: idle.filter((client) => client.ws.readyState === WebSocket.CLOSED).length,
       withOnlyWelcomeMessage: idle.filter((client) => client.msgCount === 1).length,
+      closeCodes: countBy(idle.map((client) => client.closeCode ?? "open")),
+      closeReasons: countBy(idle.map((client) => client.closeReason || "none")),
+      keptAliveSocketOpen: keepAlive.ws.readyState === WebSocket.OPEN,
       serverRssMb: { afterConnect: connectAfter.rssMb, atIdleCheck: readRssMb(main.child.pid) },
     };
     out.idleConnections = idleCheck;
+    await closeClient(keepAlive);
   } finally {
     for (const client of [...clients, ...extraClients]) {
       try {
@@ -1915,16 +2118,22 @@ function printSummary(results) {
   const ws = tests.webSocket;
   if (ws) {
     console.log(
-      `WebSocket: ${ws.connections?.connected}/${ws.connections?.requested} connected, ` +
-        `small flood ${ws.pingFloodSmall?.messagesAcknowledged}/${ws.pingFloodSmall?.messagesSent} ` +
-        `at ${ws.pingFloodSmall?.messagesPerSecond} msg/s (health max ` +
+      `WebSocket: ${ws.connections?.connected}/${ws.connections?.requested} connected; ` +
+        `per-IP cap ${JSON.stringify(ws.connectionLimits?.perIp)}; ` +
+        `attempt cap ${JSON.stringify(ws.connectionLimits?.attemptsPerIp)}.`,
+    );
+    console.log(
+      `  small flood ${ws.pingFloodSmall?.messagesAcknowledged}/${ws.pingFloodSmall?.messagesSent} ` +
+        `acked, rate-limit errors ${ws.pingFloodSmall?.rateLimitErrors}, ` +
+        `close codes ${JSON.stringify(ws.pingFloodSmall?.closeCodes)} (health max ` +
         `${ws.pingFloodSmall?.healthProbe?.latencyMs?.maxMs}ms).`,
     );
     console.log(
       `  large flood ${ws.pingFloodLarge?.messagesAcknowledged}/${ws.pingFloodLarge?.messagesSent} ` +
-        `at ${ws.pingFloodLarge?.messagesPerSecond} msg/s (health max ` +
+        `acked, rate-limit errors ${ws.pingFloodLarge?.rateLimitErrors} (health max ` +
         `${ws.pingFloodLarge?.healthProbe?.latencyMs?.maxMs}ms); ` +
-        `idle open ${ws.idleConnections?.stillOpen}/${ws.idleConnections?.idleConnections}.`,
+        `idle open ${ws.idleConnections?.stillOpen}/${ws.idleConnections?.idleConnections}, ` +
+        `kept-alive open ${ws.idleConnections?.keptAliveSocketOpen}.`,
     );
     for (const item of ws.largePayloads || []) {
       console.log(
@@ -1992,12 +2201,15 @@ async function main() {
       settings: {
         wsClientCount: WS_CLIENT_COUNT,
         wsIdleMs: WS_IDLE_MS,
+        wsHeartbeatIntervalMs: 1000,
+        wsIdleTimeoutMs: 4000,
         httpHealthConcurrency: [10, 50, 100, 250, 500],
       },
       notes: [
         "Loopback test on one machine; client and server share the same CPU.",
         "Outage servers send outbound requests to a local fault proxy, not real providers.",
         "The harness changes no app code; all DBs, logs and backups are in a temp directory.",
+        "The main server lowers WebSocket heartbeat (1 s) and idle timeout (4 s) for the idle check; production defaults are 30 s and 300 s.",
       ],
     },
     tests: {},
@@ -2026,6 +2238,11 @@ async function main() {
       port: mainPort,
       dbPath: path.join(mainDir, "data.sqlite"),
       logPath: path.join(mainDir, "server.log"),
+      // Short limits so idle cleanup is visible in the 65 s idle check.
+      envExtra: {
+        WS_HEARTBEAT_INTERVAL_MS: "1000",
+        WS_IDLE_TIMEOUT_MS: "4000",
+      },
     });
     await waitForHealth(mainServer.base, 20000);
     results.tests.baseline = await testBaseline(mainServer);

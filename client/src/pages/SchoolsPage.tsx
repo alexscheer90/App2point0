@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { School } from "@shared/schema";
 import { ExternalLink } from "lucide-react";
+import { readableText } from "../lib/colorContrast";
 
 // MAC colors
 
@@ -43,8 +44,20 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
   const handleClick = () => {
     window.open(getSchoolUrl(school), '_blank');
   };
-  // The link icon is white, so it needs a dark colour on a white card.
-  const isLightCard = ["highpoint", "temple", "drake", "omaha", "buffalo", "easternmichigan", "lockhaven"].includes(school.id);
+  const headerBackground =
+    school.id === "bowlinggreen" ? school.secondaryColor :
+    school.id === "centralmichigan" ? school.secondaryColor :
+    school.id === "georgemason" ? school.primaryColor :
+    school.id === "lockhaven" ? "#f5f3f0" :  // Slightly off-white for Lock Haven
+    school.id === "drake" ? school.secondaryColor :  // Gray from the Drake mark
+    school.id === "highpoint" ||
+    school.id === "temple" ||
+    school.id === "omaha" ? "white" :
+    school.id === "buffalo" ||
+    school.id === "easternmichigan" ?
+      "white" : school.primaryColor;
+  // The link icon is white, so it needs dark ink on a light card colour.
+  const isLightCard = readableText(headerBackground, "#FFFFFF") !== "#FFFFFF";
   
   return (
     <div 
@@ -53,20 +66,7 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
     >
       <div 
         className="h-24 flex items-center justify-center relative"
-        style={{ 
-          backgroundColor: 
-            school.id === "bowlinggreen" ? school.secondaryColor :
-            school.id === "centralmichigan" ? school.secondaryColor :
-            school.id === "georgemason" ? school.primaryColor :
-            school.id === "lockhaven" ? "#f5f3f0" :  // Slightly off-white for Lock Haven
-            school.id === "drake" ? school.secondaryColor :  // Gray from the Drake mark
-            school.id === "highpoint" ||
-            school.id === "temple" ||
-            school.id === "omaha" ? "white" :
-            school.id === "buffalo" || 
-            school.id === "easternmichigan" ? 
-              "white" : school.primaryColor
-        }}
+        style={{ backgroundColor: headerBackground }}
       >
         {school.logoUrl ? (
           // When logo is available
@@ -85,7 +85,7 @@ const AffiliateSchoolCard = ({ school }: { school: School }) => {
           >
             <span 
               className="text-2xl font-bold"
-              style={{ color: school.primaryColor }}
+              style={{ color: readableText(school.secondaryColor, school.primaryColor) }}
             >
               {school.shortName.charAt(0)}
             </span>

@@ -1,13 +1,19 @@
 # Stress test report
 
 Run date: December 24, 2026
-Code: `bc1ed6c` (production bundle `dist/index.js`)
+Code: working tree on `ea60608` (uncommitted changes), production bundle `dist/index.js`
 Harness: `scripts/stress-test.mjs` (`npm run stress`)
 
 The harness builds the production bundle, starts the production server with an
 isolated SQLite database, and measures HTTP load, WebSocket storms, database
-contention and provider outages. It changes no app code. The full run took
-134.7 seconds and had 0 harness errors.
+contention and provider outages. It changes no app code. The final run took
+116.8 seconds and had 0 harness errors. The previous run (`bc1ed6c`, before the
+stability work) is included for comparison.
+
+The main server runs with lower WebSocket limits so idle cleanup is visible in
+the 65-second idle check: heartbeat every 1000 ms and idle timeout 4000 ms.
+Production defaults are 30 s and 300 s (`WS_HEARTBEAT_INTERVAL_MS`,
+`WS_IDLE_TIMEOUT_MS`).
 
 ## Environment
 
@@ -17,38 +23,27 @@ contention and provider outages. It changes no app code. The full run took
 | CPU / RAM | 2 vCPU, 3911 MB total |
 | Server | `dist/index.js`, `NODE_ENV=production`, loopback `127.0.0.1` |
 | Database | fresh temporary SQLite file per server |
-| WebSocket run | 1000 clients, 65 second idle check |
+| WebSocket run | 1000 clients across 10 source IPs, 65 second idle check |
 | Provider outage | local outbound proxy: fast 502 or held connection |
 
 The client and server shared the same two CPUs. Absolute throughput will differ
 on production hardware. The provider outage tests were fault injection through
 the server's proxy settings. No real provider was called by the outage servers.
 
-## What fails first
+## Results against the previous run
 
-1. **Normal API flood:** the first hard limit is the per-IP rate limiter. The
-   301st `/api` request in one minute gets HTTP 429. A fresh IP is allowed
-   again. The server stayed healthy; the limiter answered the remaining
-   requests with 429.
-2. **Slow database writer:** an external write lock freezes the whole process
-   for about 10 seconds. A flag write returns HTTP 500 after 10.07 seconds. A
-   waiting read gets a connection reset after 9.67 seconds. Health checks stall
-   for 10.03 seconds. The server recovers as soon as the lock is released.
-3. **Hanging provider:** provider-dependent routes wait 12 to 21 seconds, then
-   return 503 or an empty 200. `/api/schools/toledo/site-schedule` does not
-   answer inside a 30 second client timeout. Concurrent single-sport standings
-   (`/api/sheets/standings/football`) and calendar (`/api/import/mac-calendar`)
-   requests each start their own upstream call (1:1 fan-out).
-4. **WebSocket storm:** no message is rejected at 50,000 messages. The first
-   visible damage is HTTP latency: `/api/health` takes 2.27 seconds while the
-   flood runs. A single 101 MiB message is rejected with close code 1009.
-5. **Plain HTTP load:** `/api/health` returned 200 for every request up to 500
-   concurrent clients. Throughput peaked at about 1.9k requests per second;
-   at 500 clients it fell to 905 requests per second and p95 latency was
-   1.26 seconds. Latency grows before errors appear.
-
-The server stayed alive after every test. It ended with 645.3 MB RSS and a
-5.69 MB log file (mostly one log line per WebSocket message).
+| Area | Previous run (`bc1ed6c`) | Final run |
+| --- | --- | --- |
+| SQLite write lock | POST 500 after 10.07 s; waiting `/api/status` ECONNRESET at 9.67 s; health blocked 10.03 s | POST 503 `The store is busy` after 642.9 ms; `/api/status` 200 in 242.8 ms; health probe max 13.55 ms during the lock; recovery write 201 in 35.0 ms |
+| WebSocket large flood | 50,000 PONG, health max 2,271.6 ms, log +1,750,093 bytes | 6,000 PONG (60 per socket), 100 `rate_limited` errors, 100 closes 1008, health max 161.89 ms, log +279 bytes |
+| WebSocket malformed storm | 2,000 bad messages accepted; log +1,949,337 bytes | 20 sockets closed 1008 after 10 invalid messages; server still answers PING; health max 68.94 ms, log +651 bytes |
+| WebSocket idle sockets | 900/900 still open after 65 s | 1000/1000 closed with code 1000 reason `Idle timeout`; kept-alive socket stayed open |
+| WebSocket payload | 101 MiB rejected 1009; 16 MiB accepted and raised RSS 48 MB | max payload 16 KiB: 4 KiB accepted, 1/16/101 MiB rejected 1009; RSS 511.8 to 519.9 MB across the 101 MiB reject |
+| First-launch standings RSS | 410.7 MB after warmup, 645.3 MB after all main tests | 359.2 MB after warmup, 508.0 MB after all main tests |
+| Server log after main tests | 5.69 MB | 1.58 MB |
+| Hanging school schedule | 30 s client timeout, 2 attempts | 5.19 s, 502 with Retry-After |
+| Hanging standings/calendar/news | 12 to 21 s waits, 1:1 provider fan-out on standings and calendar | 10.2 to 12.2 s bounded waits, shared provider calls |
+| Fast 502 empty 200s | news, calendar and highlights answered empty 200 | news, calendar and highlights answer structured 503; scores 200 carries `stale`, `unavailable` and `lastSuccessAt` |
 
 ## HTTP limits
 
@@ -77,39 +72,52 @@ Each level ran for 1.5 seconds.
 
 | Concurrency | Requests | Req/s | p50 | p95 | p99 | Max | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 2,858 | 1,897.5 | 4.2 ms | 11.6 ms | 20.3 ms | 46.0 ms | all 200 |
-| 50 | 2,833 | 1,860.8 | 22.3 ms | 57.3 ms | 75.3 ms | 222.3 ms | all 200 |
-| 100 | 2,679 | 1,732.1 | 41.4 ms | 126.6 ms | 597.5 ms | 997.8 ms | all 200 |
-| 250 | 2,012 | 1,156.8 | 182.9 ms | 346.1 ms | 552.3 ms | 1,689.1 ms | all 200 |
-| 500 | 1,611 | 904.9 | 262.7 ms | 1,263.9 ms | 1,641.3 ms | 1,701.4 ms | all 200 |
+| 10 | 2,845 | 1,891.9 | 4.09 ms | 12.36 ms | 25.08 ms | 41.28 ms | all 200 |
+| 50 | 2,142 | 1,384.6 | 28.87 ms | 69.22 ms | 149.7 ms | 169.64 ms | all 200 |
+| 100 | 2,464 | 1,578.9 | 34.36 ms | 136.81 ms | 930.09 ms | 1,280.63 ms | all 200 |
+| 250 | 3,080 | 1,887.3 | 92.8 ms | 232.81 ms | 966.51 ms | 1,084.78 ms | all 200 |
+| 500 | 3,778 | 2,238.0 | 161.22 ms | 392.36 ms | 1,486.14 ms | 1,595.46 ms | all 200 |
+
+The previous run peaked at 1,897.5 req/s (c=10), 1,156.8 req/s at c=250 and
+904.9 req/s at c=500 with p95 1,263.9 ms. Absolute numbers vary with shared VM
+load; both runs answered every health request with 200.
 
 ### Data routes
 
 | Test | Result |
 | --- | --- |
-| 800 roster requests, 50 concurrent, unique test IPs | 800 x 200, 515.3 req/s, p95 150.2 ms; 58,862 bytes each |
-| 300 status requests, 25 concurrent, unique test IPs | 300 x 200, 515.5 req/s, p95 103.9 ms; 1,592 bytes each |
-| 400 flag writes, 25 concurrent, unique test IPs | 400 x 201, 197.8 writes/s, p95 196.4 ms, max 343.5 ms |
+| 800 roster requests, 50 concurrent, unique test IPs | 800 x 200, 622.7 req/s, p95 435.19 ms; 58,858 bytes each |
+| 300 status requests, 25 concurrent, unique test IPs | 300 x 200, 1,831.2 req/s, p95 24.49 ms; 1,631 bytes each |
+| 400 flag writes, 25 concurrent, unique test IPs | 400 x 201, 218.5 writes/s, p95 190.09 ms, max 265.08 ms |
+
+The previous run measured 197.8 writes/s, p95 196.4 ms. The roster p95 was
+150.2 ms in the previous run and 435.19 ms here; every request still passed.
+These tests share the same two CPUs with the harness and the new SQLite worker.
 
 ### Server memory growth
 
 | Point | RSS |
 | --- | --- |
-| After standings warmup (14 tables, 3.13 s, status ok) | 410.7 MB |
-| After rate-limit tests | 466.1 MB |
-| After health ramp | 602.6 MB |
-| After roster and status loads | 610.9 MB |
-| Before WebSocket tests | 614.6 MB |
-| After all main tests (after WebSockets) | 645.3 MB |
+| After standings warmup (14 tables, 1.11 s, status ok) | 359.2 MB |
+| After rate-limit tests (before health ramp) | 380.6 MB |
+| After health ramp | 490.5 MB |
+| After roster and status loads | 514.5 MB |
+| Before WebSocket tests | 515.8 MB |
+| After all main tests (after WebSockets and idle wait) | 508.0 MB |
+| Peak during WebSocket payload tests | 519.9 MB |
 
-The standings warmup alone left the process above 400 MB. Each of the 14
-standings pages is parsed with jsdom at the same time.
+The previous run was 410.7 MB after warmup and 645.3 MB after all main tests.
+The final 101 MiB WebSocket message was rejected with close code 1009 and
+raised RSS from 511.8 MB to 519.9 MB (the previous run's 16 MiB accepted
+payload alone raised RSS from 626.0 MB to 674.0 MB).
 
 ## Database contention
 
 A second SQLite connection in the harness held `BEGIN IMMEDIATE` on the
 server's database for 15 seconds. This models a backup script, an overlapping
-deploy or another process writing to the same file.
+deploy or another process writing to the same file. Database calls now run in
+`server/lib/dbWorker.mjs`; the main event loop handles HTTP while the worker
+uses a serialized write queue, `busy_timeout` and bounded retries with backoff.
 
 Timeline:
 
@@ -117,120 +125,151 @@ Timeline:
 | --- | --- |
 | 0.0 s | External connection takes the write lock |
 | ~0.0 s | `POST /api/security/flags` starts |
-| ~5.0 s | First insert gives up after the 5 s `busy_timeout` |
-| ~5.0 s | Error handling tries to write `operational_errors` and waits 5 s again |
-| ~9.67 s | Waiting `GET /api/status` fails with `ECONNRESET` |
-| ~10.03 s | Health probe finishes after being blocked 10.03 s |
-| ~10.07 s | `POST /api/security/flags` returns 500 `{"message":"database is locked"}` |
+| ~0.24 s | `GET /api/status` probe (started at 0.4 s) returns 200 |
+| ~0.64 s | POST returns 503 `The store is busy. Try again in a moment.` after bounded retries |
 | 15.0 s | Lock released |
-| +4.6 ms | `/api/health` returns 200 (4.64 ms) |
-| +9.7 ms | Recovery flag write returns 201 (9.73 ms) |
+| +6.6 ms | `/api/health` returns 200 |
+| +35 ms | Recovery `POST /api/security/flags` returns 201 |
 
 Observed details:
 
-- The event loop is blocked for about 10 seconds. `busy_timeout = 5000` waits
-  synchronously in the request handler and again in the error writer.
-- Health probe: 6 samples, p50 5.5 ms, max 10,027.8 ms, one `ECONNRESET`.
-- Server log had three `database is locked` lines.
+- Health probe during the lock: 150 samples, p50 1.84 ms, p95 7.42 ms, max
+  13.55 ms, all 200, no connection resets. Whole-lock probe max was 44.5 ms.
+- `GET /api/status` during the lock returned 200 with feeds and last-success
+  timestamps; reads were not blocked by the writer.
+- Server log had two `database is locked` lines in the last 200 lines (the
+  game-start alert timer also logged one), not three, and stayed responsive.
 - The server stayed alive and worked normally after the lock was released.
 
 ## WebSocket limits
 
-Server settings: `/ws`, no explicit `maxPayload`, no heartbeat and no
-application message rate limit.
+Server settings (`server/routes.ts`, environment overrides capped):
+
+| Limit | Default | Allowed range |
+| --- | --- | --- |
+| Maximum payload | 16 KiB | 256 B to 1 MiB |
+| Global connections | 2,000 | 1 to 10,000 |
+| Connections per IP | 100 | 1 to 1,000 |
+| Connect attempts per IP | 180 per 10 s | 1 to 5,000 |
+| Application messages | 60 per 10 s per socket | 1 to 10,000 |
+| Subscriptions per socket | 20 | 1 to 500 |
+| Invalid messages before close | 10 | 1 to 1,000 |
+| Heartbeat interval | 30 s | 0.5 s to 300 s |
+| Idle timeout (no application messages) | 300 s | 1 s to 3,600 s |
+
+A rate-limited socket receives an error code, then closes with code 1008
+(`rate_limited` or `invalid_json`). The server does not log every message
+payload. Errors are stored at most once per minute under a connection storm.
 
 | Test | Messages | Time | Result | Health during test |
 | --- | --- | --- | --- | --- |
-| Connect 1000 clients (50 at a time) | - | 1.03 s | 1000 connected, 0 failed; 970.6 connections/s | p95 173.7 ms, max 173.7 ms |
-| Small flood: 50 sockets | 5,000 PING | 398.9 ms (12,533.6 msg/s) | 5,000 PONG, 0 lost | 352.5 ms (one sample) |
-| Large flood: 100 sockets | 50,000 PING | 2,327.3 ms (21,484.4 msg/s) | 50,000 PONG, 0 lost | 2,271.6 ms (one sample) |
-| Malformed JSON: 20 sockets | 2,000 bad messages | 1,632.6 ms | Server still answered a valid PING | max 147.7 ms, p95 147.7 ms |
-| Subscribe flood: 10 sockets | 5,000 subscribes | 564.7 ms (8,853.7 acks/s) | 5,000 `subscribed` replies | 406.8 ms |
-| 1 MiB PING | 1 | 11.5 ms | Accepted, PONG | 4.75 ms after |
-| 16 MiB PING | 1 | 171.5 ms | Accepted, PONG | 3.9 ms after |
-| 101 MiB PING | 1 (105,906,200 bytes) | 469.7 ms | Rejected, close code 1009 | 2.19 ms after |
-| Idle connections | 900 sockets | 65.0 s | 900/900 still open; only welcome message received | - |
+| Connect 1000 clients across 10 IPs (50 at a time) | - | 1.32 s | 1000 connected, 0 failed; 758.3 connections/s; log +930 bytes | p95 309.22 ms, max 309.22 ms |
+| Per-IP connection cap (102 at once from one IP) | - | - | 100 opened, 2 rejected HTTP 429 | - |
+| Per-IP connect-attempt cap (200 open/close in sequence) | - | - | 180 opened, 20 rejected HTTP 429 | - |
+| Small flood: 50 sockets | 5,000 PING | 372.99 ms | 3,000 PONG (60 per socket), 50 `rate_limited` errors, 50 closes 1008; 8,043.1 acked/s; log +186 bytes | 127.1 ms max |
+| Large flood: 100 sockets | 50,000 PING | 567.7 ms | 6,000 PONG (60 per socket), 100 `rate_limited` errors, 100 closes 1008; 10,569 acked/s; log +279 bytes | 161.89 ms max |
+| Malformed JSON: 20 sockets | 2,000 bad messages | 874.28 ms | 20 closes 1008 after 10 invalid messages; 40 `invalid_json` error replies; fresh socket answered PING; log +651 bytes | 68.94 ms max |
+| Subscribe limit: 10 sockets | 250 subscribes | 226.03 ms | 200 `subscribed` (20 per socket), 50 `subscription_limit` errors; log +186 bytes | 67.71 ms max |
+| 4 KiB PING | 1 | 1.81 ms | Accepted, PONG; log +93 bytes | 4.55 ms after |
+| 1 MiB PING | 1 | 9.42 ms | Rejected, close code 1009; log +93 bytes | 1.1 ms after |
+| 16 MiB PING | 1 | 62.66 ms | Rejected, close code 1009; log +93 bytes | 1.78 ms after |
+| 101 MiB PING | 1 (105,906,200 bytes) | 412.2 ms | Rejected, close code 1009; RSS 511.8 to 519.9 MB; log +93 bytes | 1.97 ms after |
+| Idle connections | 1000 sockets | 65.0 s | 1000/1000 closed with code 1000 `Idle timeout`; all had only the welcome message | Health stayed 200 |
+| Kept-alive socket during idle wait | 1 socket, PING every 2 s | 65.0 s | Still open | - |
 
-Memory and log effects:
-
-- Large PING flood added about 8.4 MB RSS and 1,750,093 log bytes (about 35
-  bytes per message).
-- Malformed JSON added 1,949,337 log bytes for 2,000 messages (about 975 bytes
-  each, including stack traces). RSS changed little (624.4 to 624.9 MB).
-- Subscribe flood added 388,993 log bytes. RSS did not grow (624.9 to 625.0 MB)
-  because the server does not store subscriptions.
-- The 16 MiB PING raised RSS from 626.0 MB to 674.0 MB. RSS was 674.0 MB before
-  the rejected 101 MiB message and 642.6 MB after it closed.
-- After the 65 second idle check RSS was 645.3 MB. The server sends no
-  WebSocket pings and closes no idle connections.
-- The 1000-client test did not reach the process file-descriptor limit (4096).
-  The real connection limit was not found.
+RSS stayed at 516.4 to 511.8 MB through the floods (the previous large flood
+added 8.4 MB RSS and 1.75 MB of log). After the idle wait RSS was 508.0 MB.
 
 ## Provider outage 1: fast 502
 
 All outbound requests from this server went to the local proxy, which answered
 HTTP 502 or closed `CONNECT` with 502. The standings warmup made 14 proxy calls
-in 135 ms and reported `14 of 14 standings tables did not load`.
+in 61 ms and reported `14 of 14 standings tables did not load`.
 
 | Endpoint | Status | Time | Body summary |
 | --- | --- | --- | --- |
-| `/api/sheets/standings` | 503 | 55.4 ms | `success:false`, 14 unavailable sports |
-| `/api/sheets/standings/football` | 503 | 15.8 ms | `success:false`, no rows |
-| `/api/scenarios/football` | 503 | 44.6 ms | `success:false`, standings unavailable |
-| `/api/espn/scores?sportId=football` | 200 | 57.7 ms | `games:0`, `stale:true`, `unavailable:true`, `lastSuccessAt:null` |
-| `/api/news?schoolId=toledo` | 200 | 53.4 ms | `[]` |
-| `/api/news` | 200 | 141.7 ms | `[]` |
-| `/api/schools/toledo/site-schedule?sportId=football` | 200 | 18.2 ms | `games:0`; no `stale` or `error` field |
-| `/api/import/mac-calendar` | 200 | 18.1 ms | `stale:true`, `unavailable:true`, `count:0`, `lastSuccessAt:null` |
-| `/api/highlights` | 200 | 13.2 ms | `videos:0`, `updatedAt` set to the current time |
-| `/api/fetch-podcast-rss` | 502 | 13.0 ms | JSON error, `502` from provider |
-| `/api/fan-blogs` | 200 | 11.0 ms | 2 sources, both `unavailable`; `stale:false` |
-| `/api/health` | 200 | 1.8 ms | `ok:true` |
+| `/api/sheets/standings` | 503 | 4.44 ms | `success:false`, 14 unavailable sports |
+| `/api/sheets/standings/football` | 503 | 2.24 ms | `success:false`, no rows |
+| `/api/scenarios/football` | 503 | 19.86 ms | `success:false`, standings unavailable |
+| `/api/espn/scores?sportId=football` | 200 | 10.6 ms | `games:0`, `stale:true`, `unavailable:true`, `lastSuccessAt:null` |
+| `/api/news?schoolId=toledo` | 503 | 24.84 ms | `unavailable:true`, Retry-After 15 |
+| `/api/news` | 503 | 101.27 ms | `unavailable:true`, Retry-After 15 |
+| `/api/schools/toledo/site-schedule?sportId=football` | 502 | 9.16 ms | `stale:false`, `unavailable:true`, Retry-After 15 |
+| `/api/import/mac-calendar` | 503 | 14.42 ms | `success:false`, `stale:true`, `unavailable:true`, `lastSuccessAt:null` |
+| `/api/highlights` | 503 | 6.79 ms | `stale:true`, `unavailable:true`, `updatedAt:null`, Retry-After 15 |
+| `/api/fetch-podcast-rss` | 502 | 8.89 ms | JSON error, `502` from provider |
+| `/api/fan-blogs` | 200 | 35.58 ms | `stale:true`, 2 sources both `unavailable` |
+| `/api/health` | 200 | 0.93 ms | `ok:true` |
 
 Score burst: 40 concurrent requests to `/api/espn/scores?sportId=football&date=20261224`
-all returned 200 with `stale:true`, `unavailable:true`, `games:0`, p95 52.8 ms.
+all returned 200 with `stale:true`, `unavailable:true`, `games:0`, p95 35.05 ms.
 The proxy saw **1** provider call for all 40 requests. The request path shares
 one in-flight provider call and remembers the failure for 15 seconds.
 
 Feed status after the probes: standings, ESPN scores and news `down`; calendar,
-highlights and school schedule `degraded`. The server stayed responsive.
+highlights and school schedule `degraded`; NCAA scores `unknown` (not called).
+The server stayed responsive; the proxy saw 73 calls in total and `/api/status`
+reported 23 stored errors.
 
 ## Provider outage 2: hanging connections
 
 All outbound requests went to the local proxy, which accepted the connection
-and never answered. Most app calls ended at their own 15 to 20 second timeouts.
-The school schedule request was still pending when the 30 second client timeout
-in the harness ended the test request.
+and never answered. Requests ended at their own timeouts instead of holding a
+30 second client timeout. All test groups started together. Wall time was
+15.25 s, set by the 15 s podcast RSS timeout.
 
-- Health probe: 190 samples, all 200, p50 2.13 ms, p95 9.07 ms, max 548.3 ms.
+- Health probe: 98 samples, all 200, p50 2.16 ms, p95 11.5 ms, max 166.43 ms.
   Slow providers did not block the event loop.
-- Startup standings warmup opened 14 provider connections and stayed pending.
-- All test groups started together. Wall time was 30.04 s, set by the 30 s
-  client timeout on the school schedule request.
-- During the groups the proxy saw 60 calls; 74 including startup warmup.
+- Startup standings warmup opened 14 provider connections and stayed pending;
+  on-demand requests waited on those shared calls rather than opening more.
+- During the groups the proxy saw 10 calls; 24 including startup warmup.
 
 | Group | Requests | Responses | Time (p95) | Upstream calls |
 | --- | --- | --- | --- | --- |
-| `/api/sheets/standings` | 5 | 5 x 503 | 19.33 s | 0 extra (shared startup warmup) |
-| `/api/scenarios/football` | 2 | 2 x 503 | 19.33 s | 0 extra (shared warmup) |
-| `/api/sheets/standings/football` | 30 | 30 x 503 | 20.45 s | **30** (1:1) |
-| `/api/espn/scores?sportId=football&date=...` | 30 | 30 x 200, `games:0`, `stale:true`, `unavailable:true` | 20.46 s | **1** (shared) |
-| `/api/news?schoolId=toledo` | 20 | 20 x 200, `[]` | 20.98 s | **2** (sports API, then RSS fallback; shared) |
-| `/api/import/mac-calendar` | 20 | 20 x 200, `stale:true`, `unavailable:true`, `count:0` | 20.68 s | **20** (plus 1 background calendar warm timer; tally 21) |
-| `/api/schools/toledo/site-schedule?sportId=football` | 5 | 5 x client timeout at 30 s | 30.01 s | **2** attempts in 30 s (one shared retry chain) |
-| `/api/fetch-podcast-rss` | 1 | 1 x 502 | 15.28 s | 1 |
-| `/api/highlights` | 1 | 1 x 200, `videos:0`, `updatedAt` current | 20.71 s | 1 |
-| `/api/fan-blogs` | 1 | 1 x 200, 2 sources `unavailable`, `stale:false` | 12.27 s | 2 |
+| `/api/sheets/standings` | 5 | 5 x 503 | 11.36 s | 0 extra (shared startup warmup) |
+| `/api/scenarios/football` | 2 | 2 x 503 | 11.34 s | 0 extra (shared warmup) |
+| `/api/sheets/standings/football` | 30 | 30 x 503 | 11.29 s | **0 extra** (shared startup call) |
+| `/api/espn/scores?sportId=football&date=...` | 30 | 30 x 200, `games:0`, `stale:true`, `unavailable:true` | 12.13 s | **1** (shared) |
+| `/api/news?schoolId=toledo` | 20 | 20 x 503 | 12.17 s | **2** (primary + RSS fallback, shared) |
+| `/api/import/mac-calendar` | 20 | 20 x 503, `stale:true`, `unavailable:true`, `count:0` | 10.19 s | **1** (shared) |
+| `/api/schools/toledo/site-schedule?sportId=football` | 5 | 5 x 502 with Retry-After | 5.19 s | **2** attempts (shared retry chain) |
+| `/api/fetch-podcast-rss` | 1 | 1 x 502 | 15.20 s | 1 |
+| `/api/highlights` | 1 | 1 x 503, `videos:0`, `updatedAt:null` | 8.20 s | 1 |
+| `/api/fan-blogs` | 1 | 1 x 200, 2 sources `unavailable`, `stale:true` | 12.22 s | 2 |
 
-The single-sport standings route and the MAC calendar route have no in-flight
-sharing or failure memo. Concurrent users multiply the hanging provider
-connections. The school schedule does share one retry chain, but that chain
-tries four page URLs in sequence with a 15 second timeout each, so a user can
-wait longer than 30 seconds for an answer.
+The previous run's single-sport standings route and MAC calendar route each
+started 30 and 20 separate provider calls and the school schedule request ran
+past the 30 second client timeout. Now concurrent callers share one in-flight
+call and a remembered failure.
 
-After the groups, `/api/health` still returned 200 (12.8 ms) and RSS was
-179.4 MB. Feed states were: calendar, standings and news `down`; ESPN scores
-and highlights `degraded`; NCAA scores and school schedule still `unknown`.
+Timeouts now applied per request: school schedule 5 s, highlights 8 s, MAC
+calendar 10 s, standings ~11.2 s, ESPN scores 12 s, news 12 s overall (7 s
+primary + 5 s RSS fallback), podcast RSS 15 s, fan blogs 12 s.
+
+After the groups, `/api/health` still returned 200 (9.02 ms) and RSS was
+185.5 MB. Feed states were: standings and school schedule `down`; calendar,
+ESPN scores, news and highlights `degraded`; NCAA scores `unknown`.
+
+## Snapshot restore check (separate from the harness)
+
+A first-launch check used a temporary database filled online (standings,
+football standings, MAC calendar, Toledo news), stopped the server, then started
+it again against the same database with outbound traffic sent to a refused
+proxy.
+
+- Saved rows in `feed_snapshots`: `mac-calendar` (352,929 bytes), `standings`
+  (31,024 bytes), `news:toledo` (37,667 bytes).
+- Saved copies were served immediately with `stale: true` and the previous
+  success timestamps: football standings 200 (13 rows), all standings 200
+  (14 stale sports), calendar 200 (714 games), Toledo news 200 (80 stories,
+  `X-Data-Stale: 1`).
+- After background verification failed, the calendar returned `unavailable:
+  true`, `stale: true`, Retry-After and the same `updatedAt` / `lastSuccessAt`;
+  news stayed stale; `/api/status` reported `degraded` for standings, calendar
+  and news while keeping their last-success times from before the restart.
+- With no highlights snapshot, `/api/highlights` returned structured 503 with
+  Retry-After and `updatedAt: null`; school schedule returned 502 with
+  Retry-After.
 
 ## Harness notes
 
@@ -255,15 +294,20 @@ Not covered by this harness:
 - Physical devices, native apps and push notification delivery.
 - Memory pressure or connection counts above the tested values.
 
-## Changes to consider
+## Remaining limits
 
-- Add in-flight sharing and a short failure memo to
-  `/api/sheets/standings/:sportId` and `/api/import/mac-calendar`.
-- Shorten or bound the school schedule retry chain.
-- Keep synchronous SQLite waits off the event loop and return a controlled
-  error when the database is busy.
-- Set an explicit WebSocket `maxPayload`, message rate limit and idle timeout.
-  Stop logging every message payload in production.
-- Return a clear error or stale marker from routes that currently answer 200
-  with an empty list during a provider outage (school schedule, highlights,
-  news and fan blogs).
+- The podcast RSS route still waits 15 s for a hanging provider and fan blogs
+  wait 12 s; both are bounded and return JSON errors/`stale` data, but they are
+  the longest waits during a total provider outage.
+- The school schedule, standings, calendar, news, scores and highlights routes
+  can take 5 to 12 s to return their honest failure or stale answer when
+  providers hang. They no longer hang past the client's 30 s timeout.
+- `/api/espn/scores` returns 200 with `games: []` during a cold provider outage
+  but marks `stale: true`, `unavailable: true` and `lastSuccessAt: null`; the
+  client shows a data notice and retry button.
+- The YouTube RSS feed returned HTTP 503 from this workspace during the final
+  smoke run (also checked directly with curl for several channels). The API
+  returned the documented 503 with Retry-After and empty cache; the live
+  success path for highlights was not observed in this run.
+- Production WebSocket defaults (30 s heartbeat, 300 s idle timeout) were not
+  waited out in this harness; the same code ran with 1 s / 4 s test settings.

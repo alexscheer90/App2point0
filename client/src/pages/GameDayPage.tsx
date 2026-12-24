@@ -11,6 +11,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMacSchools } from "../hooks/useSchool";
 import { getTicketUrl } from "../lib/ticketLinks";
+import { readableText } from "../lib/colorContrast";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
 
 interface HubCardProps {
@@ -140,8 +141,11 @@ export default function GameDayPage() {
                       />
                     ) : (
                       <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                        style={{ backgroundColor: school.primaryColor }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                        style={{
+                          backgroundColor: school.primaryColor,
+                          color: readableText(school.primaryColor, "#FFFFFF"),
+                        }}
                         aria-hidden="true"
                       >
                         {school.shortName.charAt(0)}

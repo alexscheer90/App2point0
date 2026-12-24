@@ -13,6 +13,7 @@ import FeaturedNewsItem from "../components/FeaturedNewsItem";
 import NewsItem from "../components/NewsItem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NewsItem as NewsItemType } from "@shared/schema";
+import { readableText } from "../lib/colorContrast";
 
 const NewsPage = () => {
   // One school, By The Belt, or everything. The feed opens on All News and stays
@@ -38,6 +39,9 @@ const NewsPage = () => {
     featuredNews,
     regularNews,
     isLoading: isNewsLoading,
+    error: newsError,
+    refetch: refetchNews,
+    isFetching: isNewsFetching,
     loadMore,
     hasMore,
   } = useNews(favoriteFilter, matches, favoriteSchoolId);
@@ -91,6 +95,19 @@ const NewsPage = () => {
       <div className="px-4 mb-6">
         {isNewsLoading ? (
           <Skeleton className="w-full h-72" />
+        ) : newsError && featuredNews.length === 0 ? (
+          <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 mb-4" role="alert">
+            <p className="text-muted-foreground mb-3">
+              News could not be loaded right now. This is a feed problem, not an empty news list.
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => refetchNews()}
+              disabled={isNewsFetching}
+            >
+              {isNewsFetching ? "Trying again…" : "Try again"}
+            </Button>
+          </div>
         ) : featuredNews.length > 0 ? (
           <FeaturedNewsItem
             news={featuredNews[0]}
@@ -116,7 +133,7 @@ const NewsPage = () => {
             <Skeleton className="w-full h-28 mb-3" />
             <Skeleton className="w-full h-28 mb-3" />
           </>
-        ) : regularNews.length > 0 ? (
+        ) : newsError && featuredNews.length === 0 ? null : regularNews.length > 0 ? (
           <>
             {regularNews.map((item) => (
               <NewsItem
@@ -174,7 +191,10 @@ const NewsPage = () => {
                     className="w-5 h-5 mr-2 rounded-full flex items-center justify-center"
                     style={{ backgroundColor: newsSchool.primaryColor }}
                   >
-                    <span className="text-xs font-bold" style={{ color: newsSchool.secondaryColor }}>
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: readableText(newsSchool.primaryColor, newsSchool.secondaryColor) }}
+                    >
                       {newsSchool.shortName.charAt(0)}
                     </span>
                   </div>

@@ -1,13 +1,10 @@
-import { getDatabase } from "../lib/sqliteDb";
+import { dbAll, dbExec, dbRun, dbTransaction, getDatabaseGeneration } from "../lib/sqliteDb";
 import type { ScoreGame } from "./espnScoreboardService";
 
 /**
- * Durable copy of verified scoreboard snapshots.
- *
- * Snapshots live in the same SQLite store as push data, so a server restart
- * keeps the last verified scores. On the first score request after a restart
- * the snapshot is loaded back into memory; if the provider fails, readers get
- * that copy with a stale marker instead of an empty scoreboard.
+ * Durable copy of verified scoreboard snapshots, stored through the database
+ * worker. On a server restart the snapshot is loaded back into memory; if the
+ * provider fails, readers get that copy with a stale marker.
  */
 
 export interface StoredScoreboardSnapshot {
@@ -21,7 +18,8 @@ export interface StoredScoreboardSnapshot {
 }
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-let schemaReady = false;
+let schemaPromise: Promise<void> | null = null;
+let schemaGeneration = -1;
 let warningLogged = false;
 
 function warn(error: unknown): void {
@@ -33,11 +31,11 @@ function warn(error: unknown): void {
   );
 }
 
-function openStore() {
-  const db = getDatabase();
-  if (!db) return null;
-  if (!schemaReady) {
-    db.exec(`
+async function ensureSchema(): Promise<void> {
+  const currentGeneration = getDatabaseGeneration();
+  if (!schemaPromise || schemaGeneration !== currentGeneration) {
+    schemaGeneration = currentGeneration;
+    schemaPromise = dbExec(`
       CREATE TABLE IF NOT EXISTS scoreboard_snapshots (
         source_key TEXT PRIMARY KEY,
         source TEXT NOT NULL,
@@ -47,24 +45,34 @@ function openStore() {
         fetched_at INTEGER NOT NULL,
         last_success_at INTEGER NOT NULL
       );
-    `);
-    schemaReady = true;
+    `).catch((error) => {
+      schemaPromise = null;
+      throw error;
+    });
   }
-  return db;
+  await schemaPromise;
 }
 
 /** Read every saved snapshot. Broken rows are skipped, not fatal. */
-export function loadScoreboardSnapshots(now = Date.now()): StoredScoreboardSnapshot[] {
+export async function loadScoreboardSnapshots(
+  now = Date.now(),
+): Promise<StoredScoreboardSnapshot[]> {
   try {
-    const db = openStore();
-    if (!db) return [];
-    const rows = db
-      .prepare(
-        `SELECT source_key, source, sport_id, date_key, games, fetched_at, last_success_at
-         FROM scoreboard_snapshots
-         WHERE last_success_at >= ?`,
-      )
-      .all(now - RETENTION_MS);
+    await ensureSchema();
+    const rows = await dbAll<{
+      source_key: string;
+      source: string;
+      sport_id: string;
+      date_key: string;
+      games: string;
+      fetched_at: number;
+      last_success_at: number;
+    }>(
+      `SELECT source_key, source, sport_id, date_key, games, fetched_at, last_success_at
+       FROM scoreboard_snapshots
+       WHERE last_success_at >= ?`,
+      [now - RETENTION_MS],
+    );
     const snapshots: StoredScoreboardSnapshot[] = [];
     for (const row of rows) {
       try {
@@ -96,32 +104,40 @@ export function loadScoreboardSnapshots(now = Date.now()): StoredScoreboardSnaps
 }
 
 /** Save one verified snapshot and drop copies older than the retention window. */
-export function saveScoreboardSnapshot(snapshot: StoredScoreboardSnapshot): void {
+export async function saveScoreboardSnapshot(
+  snapshot: StoredScoreboardSnapshot,
+): Promise<void> {
   try {
-    const db = openStore();
-    if (!db) return;
-    db.prepare(
-      `INSERT INTO scoreboard_snapshots
-         (source_key, source, sport_id, date_key, games, fetched_at, last_success_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(source_key) DO UPDATE SET
-         source = excluded.source,
-         sport_id = excluded.sport_id,
-         date_key = excluded.date_key,
-         games = excluded.games,
-         fetched_at = excluded.fetched_at,
-         last_success_at = excluded.last_success_at`,
-    ).run(
-      snapshot.key,
-      snapshot.source,
-      snapshot.sportId,
-      snapshot.date || "auto",
-      JSON.stringify(snapshot.games),
-      snapshot.fetchedAt,
-      snapshot.lastSuccessAt,
-    );
-    db.prepare("DELETE FROM scoreboard_snapshots WHERE last_success_at < ?").run(
-      snapshot.lastSuccessAt - RETENTION_MS,
+    await ensureSchema();
+    await dbTransaction(
+      [
+        {
+          sql: `INSERT INTO scoreboard_snapshots
+                  (source_key, source, sport_id, date_key, games, fetched_at, last_success_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_key) DO UPDATE SET
+                  source = excluded.source,
+                  sport_id = excluded.sport_id,
+                  date_key = excluded.date_key,
+                  games = excluded.games,
+                  fetched_at = excluded.fetched_at,
+                  last_success_at = excluded.last_success_at`,
+          params: [
+            snapshot.key,
+            snapshot.source,
+            snapshot.sportId,
+            snapshot.date || "auto",
+            JSON.stringify(snapshot.games),
+            snapshot.fetchedAt,
+            snapshot.lastSuccessAt,
+          ],
+        },
+        {
+          sql: "DELETE FROM scoreboard_snapshots WHERE last_success_at < ?",
+          params: [snapshot.lastSuccessAt - RETENTION_MS],
+        },
+      ],
+      { retries: 4 },
     );
   } catch (error) {
     warn(error);
@@ -129,11 +145,10 @@ export function saveScoreboardSnapshot(snapshot: StoredScoreboardSnapshot): void
 }
 
 /** Remove saved snapshots. Used by tests. */
-export function clearScoreboardSnapshots(): void {
+export async function clearScoreboardSnapshots(): Promise<void> {
   try {
-    const db = openStore();
-    if (!db) return;
-    db.prepare("DELETE FROM scoreboard_snapshots").run();
+    await ensureSchema();
+    await dbRun("DELETE FROM scoreboard_snapshots");
   } catch (error) {
     warn(error);
   }

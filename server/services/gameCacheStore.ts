@@ -1,8 +1,8 @@
 import type { Game } from "@shared/schema";
-import { getDatabase } from "../lib/sqliteDb";
+import { dbAll, dbExec, dbRun, dbTransaction, getDatabaseGeneration } from "../lib/sqliteDb";
 
 /**
- * Durable copy of cached games.
+ * Durable copy of cached games, stored through the database worker.
  *
  * The game cache backs shared `/games/:id` links and the score detail page.
  * Saving games in the same SQLite store as score snapshots means a link still
@@ -14,15 +14,11 @@ export interface StoredGameRecord {
   lastSeen: number;
 }
 
-/**
- * Unfinished and schedule records are short-lived. Verified finals are kept
- * longer so a shared game link still opens months later, not just after a
- * restart. A row cap keeps the store bounded.
- */
 const RECENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const FINAL_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 const MAX_RECORDS = 5000;
-let schemaReady = false;
+let schemaPromise: Promise<void> | null = null;
+let schemaGeneration = -1;
 let warningLogged = false;
 
 function warn(error: unknown): void {
@@ -40,58 +36,32 @@ function keepsRecord(status: string, lastSeen: number, now: number): boolean {
   return status === "final" && lastSeen >= now - FINAL_RETENTION_MS;
 }
 
-function pruneStoredGames(db: ReturnType<typeof openStore>, now: number): void {
-  if (!db) return;
-  const rows = db.prepare("SELECT game_id, game, last_seen FROM cached_games").all();
-  const keep: Array<{ id: string; lastSeen: number }> = [];
-  const remove: string[] = [];
-  for (const row of rows) {
-    const id = String(row.game_id);
-    const lastSeen = Number(row.last_seen);
-    let status = "";
-    try {
-      const parsed = JSON.parse(String(row.game ?? "{}"));
-      status = typeof parsed?.status === "string" ? parsed.status : "";
-    } catch {
-      // A damaged row cannot be kept.
-    }
-    if (!keepsRecord(status, lastSeen, now)) {
-      remove.push(id);
-      continue;
-    }
-    keep.push({ id, lastSeen });
-  }
-  keep.sort((a, b) => b.lastSeen - a.lastSeen);
-  for (const extra of keep.slice(MAX_RECORDS)) remove.push(extra.id);
-  if (remove.length === 0) return;
-  const statement = db.prepare("DELETE FROM cached_games WHERE game_id = ?");
-  for (const id of remove) statement.run(id);
-}
-
-function openStore() {
-  const db = getDatabase();
-  if (!db) return null;
-  if (!schemaReady) {
-    db.exec(`
+async function ensureSchema(): Promise<void> {
+  const currentGeneration = getDatabaseGeneration();
+  if (!schemaPromise || schemaGeneration !== currentGeneration) {
+    schemaGeneration = currentGeneration;
+    schemaPromise = dbExec(`
       CREATE TABLE IF NOT EXISTS cached_games (
         game_id TEXT PRIMARY KEY,
         game TEXT NOT NULL,
         last_seen INTEGER NOT NULL
       );
-    `);
-    schemaReady = true;
+    `).catch((error) => {
+      schemaPromise = null;
+      throw error;
+    });
   }
-  return db;
+  await schemaPromise;
 }
 
 /** Read saved games inside the retention window. Broken rows are skipped. */
-export function loadCachedGames(now = Date.now()): StoredGameRecord[] {
+export async function loadCachedGames(now = Date.now()): Promise<StoredGameRecord[]> {
   try {
-    const db = openStore();
-    if (!db) return [];
-    const rows = db
-      .prepare("SELECT game, last_seen FROM cached_games WHERE last_seen >= ?")
-      .all(now - FINAL_RETENTION_MS);
+    await ensureSchema();
+    const rows = await dbAll<{ game: string; last_seen: number }>(
+      "SELECT game, last_seen FROM cached_games WHERE last_seen >= ?",
+      [now - FINAL_RETENTION_MS],
+    );
     const records: StoredGameRecord[] = [];
     for (const row of rows) {
       try {
@@ -115,43 +85,48 @@ export function loadCachedGames(now = Date.now()): StoredGameRecord[] {
 }
 
 /** Save changed games and drop copies older than the retention window. */
-export function saveCachedGames(records: StoredGameRecord[]): void {
+export async function saveCachedGames(records: StoredGameRecord[]): Promise<void> {
   if (records.length === 0) return;
   try {
-    const db = openStore();
-    if (!db) return;
-    const statement = db.prepare(
-      `INSERT INTO cached_games (game_id, game, last_seen)
-       VALUES (?, ?, ?)
-       ON CONFLICT(game_id) DO UPDATE SET
-         game = excluded.game,
-         last_seen = excluded.last_seen`,
-    );
+    await ensureSchema();
+    const statements: Array<{ sql: string; params?: unknown[] }> = [];
     let newest = 0;
-    db.exec("BEGIN");
-    try {
-      for (const { game, lastSeen } of records) {
-        if (!game?.id) continue;
-        statement.run(game.id, JSON.stringify(game), lastSeen);
-        newest = Math.max(newest, lastSeen);
-      }
-      pruneStoredGames(db, Math.max(newest, Date.now()));
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+    for (const { game, lastSeen } of records) {
+      if (!game?.id) continue;
+      statements.push({
+        sql: `INSERT INTO cached_games (game_id, game, last_seen)
+              VALUES (?, ?, ?)
+              ON CONFLICT(game_id) DO UPDATE SET
+                game = excluded.game,
+                last_seen = excluded.last_seen`,
+        params: [game.id, JSON.stringify(game), lastSeen],
+      });
+      newest = Math.max(newest, lastSeen);
     }
+    if (statements.length === 0) return;
+    const now = Math.max(newest, Date.now());
+    statements.push({
+      sql: `DELETE FROM cached_games
+            WHERE last_seen < ?
+               OR (last_seen < ? AND COALESCE(json_extract(game, '$.status'), '') != 'final')`,
+      params: [now - FINAL_RETENTION_MS, now - RECENT_RETENTION_MS],
+    });
+    statements.push({
+      sql: `DELETE FROM cached_games
+            WHERE game_id NOT IN (SELECT game_id FROM cached_games ORDER BY last_seen DESC LIMIT ?)`,
+      params: [MAX_RECORDS],
+    });
+    await dbTransaction(statements, { retries: 4 });
   } catch (error) {
     warn(error);
   }
 }
 
 /** Remove saved games. Used by tests. */
-export function clearCachedGames(): void {
+export async function clearCachedGames(): Promise<void> {
   try {
-    const db = openStore();
-    if (!db) return;
-    db.prepare("DELETE FROM cached_games").run();
+    await ensureSchema();
+    await dbRun("DELETE FROM cached_games");
   } catch (error) {
     warn(error);
   }

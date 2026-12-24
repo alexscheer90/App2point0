@@ -213,13 +213,13 @@ function checkPlayers(players, errors, warnings) {
     if (!bySport.has(sport)) errors.push(`macPlayers has no players for ${sport}.`);
   }
 
-  if (warnings) {
-    const duplicateIds = Array.from(ids.entries()).filter(([, count]) => count > 1);
-    if (duplicateIds.length > 0) {
-      warnings.push(
-        `${duplicateIds.length} player id(s) appear more than once (for example ${duplicateIds[0][0]}); check for HTML-encoded names in the source feeds.`,
-      );
-    }
+  // Duplicate ids make React keys and player lookups ambiguous. This was a
+  // warning once; it is now a failure so an HTML-encoded name cannot slip in.
+  const duplicateIds = Array.from(ids.entries()).filter(([, count]) => count > 1);
+  for (const [id, count] of duplicateIds) {
+    errors.push(
+      `macPlayers id "${id}" appears ${count} times; check for HTML-encoded names in the source feeds.`,
+    );
   }
 }
 

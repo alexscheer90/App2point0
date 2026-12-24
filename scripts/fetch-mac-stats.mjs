@@ -484,8 +484,30 @@ async function getText(url) {
   return null;
 }
 
+/** Turn HTML entities from school roster pages back into plain text. */
+function decodeHtmlEntities(value) {
+  const named = {
+    amp: "&",
+    quot: '"',
+    apos: "'",
+    lt: "<",
+    gt: ">",
+    nbsp: " ",
+    rsquo: "\u2019",
+    lsquo: "\u2018",
+    ldquo: "\u201c",
+    rdquo: "\u201d",
+    ndash: "\u2013",
+    mdash: "\u2014",
+  };
+  return String(value || "")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+    .replace(/&([a-zA-Z]+);/g, (match, name) => named[name] ?? match);
+}
+
 function normalizeName(name) {
-  return String(name || "")
+  return decodeHtmlEntities(name)
     .toLowerCase()
     .replace(/[.'\u2019,]/g, "")
     // Keep what is inside the brackets: "Miami (OH)" must not collide with
@@ -822,7 +844,8 @@ function parseNextGenRoster(html) {
     if (/\/roster\/(?:coaches|staff)\//.test(chunk)) continue;
     const label = chunk.match(/aria-label="([^"]+?)(?: jersey number \d+)? full bio"/);
     const text = stripTags(chunk);
-    const name = label?.[1]?.trim() || readLabel(text, "Name");
+    const clean = (value) => (value === undefined ? undefined : decodeHtmlEntities(value).trim());
+    const name = clean(label?.[1]?.trim() || readLabel(text, "Name"));
     if (!name) continue;
 
     // Prefer the uncropped school image behind Sidearm's resize proxy.
@@ -832,13 +855,13 @@ function parseNextGenRoster(html) {
 
     players.push({
       name,
-      number: readLabel(text, "Jersey Number"),
-      position: readLabel(text, "Position"),
-      year: toClass(readLabel(text, "Academic Year")),
-      height: normalizeHeight(readLabel(text, "Height")),
-      weight: normalizeWeight(readLabel(text, "Weight")),
-      hometown: readLabel(text, "Hometown"),
-      previousSchool: readLabel(text, "Last School"),
+      number: clean(readLabel(text, "Jersey Number")),
+      position: clean(readLabel(text, "Position")),
+      year: toClass(clean(readLabel(text, "Academic Year"))),
+      height: normalizeHeight(clean(readLabel(text, "Height"))),
+      weight: normalizeWeight(clean(readLabel(text, "Weight"))),
+      hometown: clean(readLabel(text, "Hometown")),
+      previousSchool: clean(readLabel(text, "Last School")),
       imageUrl,
     });
   }
@@ -879,15 +902,18 @@ function parseLegacyRoster(html) {
     const images = before.match(/(?:data-src|src)="([^"]*\/images\/[^"]+\.(?:jpg|jpeg|png|webp))"/i);
 
     players.push({
-      name: rawName.trim(),
+      name: decodeHtmlEntities(rawName.trim()),
       number: above("sidearm-roster-player-jersey-number"),
-      position,
+      position: position ? decodeHtmlEntities(position) : undefined,
       year: toClass(below("sidearm-roster-player-academic-year")),
       height: normalizeHeight(above("sidearm-roster-player-height")),
       weight: normalizeWeight(above("sidearm-roster-player-weight")),
-      hometown: below("sidearm-roster-player-hometown"),
-      previousSchool:
-        below("sidearm-roster-player-previous-school") || below("sidearm-roster-player-highschool"),
+      hometown: below("sidearm-roster-player-hometown")
+        ? decodeHtmlEntities(below("sidearm-roster-player-hometown"))
+        : undefined,
+      previousSchool: decodeHtmlEntities(
+        below("sidearm-roster-player-previous-school") || below("sidearm-roster-player-highschool") || "",
+      ) || undefined,
       imageUrl: images?.[1],
     });
   }
@@ -1371,14 +1397,15 @@ async function main() {
         if (value === undefined) continue;
         if (category.scale && Math.abs(value) <= 1) value = Number((value * category.scale).toFixed(1));
         matched += 1;
-        const key = `${schoolId}:${row.Name}`;
+        const playerName = decodeHtmlEntities(row.Name).trim();
+        const key = `${schoolId}:${normalizeName(playerName)}`;
         const player =
           playerMap.get(key) ||
           {
-            id: `${schoolId}-${sport.sportId}-${row.Name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
+            id: `${schoolId}-${sport.sportId}-${normalizeName(playerName).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
             schoolId,
             sportId: sport.sportId,
-            name: row.Name,
+            name: playerName,
             position: row.Position || undefined,
             year: toClass(row.Cl),
             height: row.Height || undefined,
@@ -1489,7 +1516,7 @@ async function main() {
       const roster = rosters.get(player.schoolId) || new Map();
       Object.assign(player, pickRosterFields(findRosterEntry(roster, player.name)));
 
-      const history = seasonHistory.get(`${player.schoolId}:${player.name}`) || {};
+      const history = seasonHistory.get(`${player.schoolId}:${normalizeName(player.name)}`) || {};
       const archived = matchArchiveEntry(archive.get(player.schoolId) || new Map(), player.name);
       if (archived) {
         for (const [label, stats] of Object.entries(archived)) {
@@ -1541,7 +1568,7 @@ async function main() {
           seasonStats: [{ season: sport.season, stats: {} }],
         };
         Object.assign(player, rosterFields);
-        playerMap.set(`${school.id}:${entry.name}`, player);
+        playerMap.set(`${school.id}:${normalizeName(entry.name)}`, player);
       }
     }
 

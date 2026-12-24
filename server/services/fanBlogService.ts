@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import * as cheerio from "cheerio";
 import { XMLParser } from "fast-xml-parser";
-import { getDatabase, type SqliteDatabase } from "../lib/sqliteDb";
+import { dbAll, dbExec, dbGet, dbTransaction, getDatabaseGeneration } from "../lib/sqliteDb";
 import {
   FAN_BLOG_SOURCES,
   FAN_BLOG_SOURCE_CONFIGS,
@@ -76,7 +76,8 @@ let feedFetcher: FeedFetcher = defaultFetcher;
 // Saved posts stay in memory only when the durable store is not available.
 const memoryArchive = new Map<string, { post: FanBlogPost; savedAt: number }>();
 
-let archiveTableFor: SqliteDatabase | null = null;
+let archiveSchemaPromise: Promise<void> | null = null;
+let archiveSchemaGeneration = -1;
 
 function cleanText(value: string | null | undefined): string {
   if (!value) return "";
@@ -520,11 +521,11 @@ async function fetchSourcePosts(source: FanBlogSourceConfig): Promise<FanBlogPos
 // Saved posts (the durable archive)
 // ---------------------------------------------------------------------------
 
-function archiveDb(): SqliteDatabase | null {
-  const db = getDatabase();
-  if (!db) return null;
-  if (archiveTableFor !== db) {
-    db.exec(`
+async function ensureArchiveSchema(): Promise<void> {
+  const currentGeneration = getDatabaseGeneration();
+  if (!archiveSchemaPromise || archiveSchemaGeneration !== currentGeneration) {
+    archiveSchemaGeneration = currentGeneration;
+    archiveSchemaPromise = dbExec(`
       CREATE TABLE IF NOT EXISTS fan_blog_posts (
         id TEXT PRIMARY KEY,
         source_id TEXT NOT NULL,
@@ -535,32 +536,12 @@ function archiveDb(): SqliteDatabase | null {
         post_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS fan_blog_posts_source ON fan_blog_posts (source_id, published_at);
-    `);
-    archiveTableFor = db;
+    `).catch((error) => {
+      archiveSchemaPromise = null;
+      throw error;
+    });
   }
-  return db;
-}
-
-function pruneArchive(db: SqliteDatabase, sourceId: string): void {
-  try {
-    const rows = db
-      .prepare(
-        "SELECT id, published_at FROM fan_blog_posts WHERE source_id = ? ORDER BY published_at DESC, id DESC",
-      )
-      .all(sourceId);
-    const cutoff = new Date(Date.now() - ARCHIVE_RETENTION_MS).toISOString();
-    const remove = db.prepare("DELETE FROM fan_blog_posts WHERE id = ?");
-    for (let index = 0; index < rows.length; index += 1) {
-      // Keep the newest 200 posts per source, and anything from the last year.
-      if (index < MAX_ARCHIVED_PER_SOURCE) continue;
-      const publishedAt =
-        typeof rows[index].published_at === "string" ? (rows[index].published_at as string) : "";
-      if (publishedAt >= cutoff) continue;
-      remove.run(String(rows[index].id));
-    }
-  } catch {
-    // A failed prune must not block saving or reading a post.
-  }
+  await archiveSchemaPromise;
 }
 
 function pruneMemoryArchive(): void {
@@ -575,44 +556,56 @@ function pruneMemoryArchive(): void {
 }
 
 /** Save every post a feed sends, keeping its original address for later. */
-function savePostsToArchive(posts: FanBlogPost[]): void {
+async function savePostsToArchive(posts: FanBlogPost[]): Promise<void> {
   if (posts.length === 0) return;
-  const savedAt = new Date().toISOString();
-  const db = archiveDb();
-  if (!db) {
-    for (const post of posts) {
-      memoryArchive.set(post.id, { post: { ...post }, savedAt: Date.now() });
-    }
-    pruneMemoryArchive();
-    return;
-  }
+  const savedAtMs = Date.now();
+  const savedAt = new Date(savedAtMs).toISOString();
   try {
-    const upsert = db.prepare(
-      `INSERT INTO fan_blog_posts (id, source_id, slug, url, published_at, saved_at, post_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         url = excluded.url,
-         saved_at = excluded.saved_at,
-         post_json = excluded.post_json`,
-    );
+    await ensureArchiveSchema();
+    const statements: Array<{ sql: string; params?: unknown[] }> = [];
     const sources = new Set<string>();
     for (const post of posts) {
-      upsert.run(
-        post.id,
-        post.sourceId,
-        post.slug,
-        post.url,
-        post.publishedAt,
-        savedAt,
-        JSON.stringify(post),
-      );
+      statements.push({
+        sql: `INSERT INTO fan_blog_posts (id, source_id, slug, url, published_at, saved_at, post_json)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                url = excluded.url,
+                saved_at = excluded.saved_at,
+                post_json = excluded.post_json`,
+        params: [
+          post.id,
+          post.sourceId,
+          post.slug,
+          post.url,
+          post.publishedAt,
+          savedAt,
+          JSON.stringify(post),
+        ],
+      });
       sources.add(post.sourceId);
     }
-    for (const sourceId of Array.from(sources)) pruneArchive(db, sourceId);
+    const cutoff = new Date(savedAtMs - ARCHIVE_RETENTION_MS).toISOString();
+    for (const sourceId of Array.from(sources)) {
+      // Keep the newest 200 posts per source, and anything from the last year.
+      statements.push({
+        sql: `DELETE FROM fan_blog_posts
+              WHERE source_id = ?
+                AND id NOT IN (
+                  SELECT id FROM fan_blog_posts WHERE source_id = ?
+                  ORDER BY published_at DESC, id DESC LIMIT ?
+                )
+                AND published_at < ?`,
+        params: [sourceId, sourceId, MAX_ARCHIVED_PER_SOURCE, cutoff],
+      });
+    }
+    await dbTransaction(statements, { retries: 3 });
   } catch (error) {
-    console.error("Could not save fan blog posts to the archive:", error);
+    console.error(
+      "Could not save fan blog posts to the archive:",
+      error instanceof Error ? error.message : error,
+    );
     for (const post of posts) {
-      memoryArchive.set(post.id, { post: { ...post }, savedAt: Date.now() });
+      memoryArchive.set(post.id, { post: { ...post }, savedAt: savedAtMs });
     }
     pruneMemoryArchive();
   }
@@ -637,44 +630,45 @@ function parseArchivedPost(raw: unknown): FanBlogPost | null {
   }
 }
 
-function getArchivedPost(id: string): FanBlogPost | null {
-  const db = archiveDb();
-  if (db) {
-    try {
-      const row = db.prepare("SELECT post_json FROM fan_blog_posts WHERE id = ?").get(id);
-      const post = parseArchivedPost(row?.post_json);
-      if (post) return post;
-    } catch {
-      // Fall through to the memory copy.
-    }
+async function getArchivedPost(id: string): Promise<FanBlogPost | null> {
+  try {
+    await ensureArchiveSchema();
+    const row = await dbGet<{ post_json: unknown }>(
+      "SELECT post_json FROM fan_blog_posts WHERE id = ?",
+      [id],
+    );
+    const post = parseArchivedPost(row?.post_json);
+    if (post) return post;
+  } catch {
+    // Fall through to the memory copy.
   }
   const entry = memoryArchive.get(id);
   return entry ? { ...entry.post, archived: true } : null;
 }
 
-function loadArchivedSource(sourceId: string, limit: number): ArchivedSourcePost[] {
-  const db = archiveDb();
-  if (db) {
-    try {
-      const rows = db
-        .prepare(
-          "SELECT post_json, saved_at FROM fan_blog_posts WHERE source_id = ? ORDER BY published_at DESC, id DESC LIMIT ?",
-        )
-        .all(sourceId, limit);
-      const found: ArchivedSourcePost[] = [];
-      for (const row of rows) {
-        const post = parseArchivedPost(row.post_json);
-        if (post) {
-          found.push({
-            post,
-            savedAt: typeof row.saved_at === "string" ? row.saved_at : new Date().toISOString(),
-          });
-        }
+async function loadArchivedSource(
+  sourceId: string,
+  limit: number,
+): Promise<ArchivedSourcePost[]> {
+  try {
+    await ensureArchiveSchema();
+    const rows = await dbAll<{ post_json: unknown; saved_at: unknown }>(
+      "SELECT post_json, saved_at FROM fan_blog_posts WHERE source_id = ? ORDER BY published_at DESC, id DESC LIMIT ?",
+      [sourceId, limit],
+    );
+    const found: ArchivedSourcePost[] = [];
+    for (const row of rows) {
+      const post = parseArchivedPost(row.post_json);
+      if (post) {
+        found.push({
+          post,
+          savedAt: typeof row.saved_at === "string" ? row.saved_at : new Date().toISOString(),
+        });
       }
-      return found;
-    } catch {
-      // Fall through to the memory copy.
     }
+    return found;
+  } catch {
+    // Fall through to the memory copy.
   }
   return Array.from(memoryArchive.values())
     .filter((entry) => entry.post.sourceId === sourceId)
@@ -717,7 +711,7 @@ async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
       const fetchedAt = Date.now();
       sourceCache.set(source.id, { fetchedAt, posts });
       sourceState.set(source.id, { lastSuccessAt: new Date(fetchedAt).toISOString() });
-      savePostsToArchive(posts);
+      await savePostsToArchive(posts);
       return {
         posts,
         state: "live",
@@ -733,7 +727,7 @@ async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
         sourceState.set(source.id, { lastSuccessAt, lastError: message });
         return { posts: cached.posts, state: "stale", lastSuccessAt, message };
       }
-      const archived = loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
+      const archived = await loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
       if (archived.length > 0) {
         const lastSuccessAt = previous?.lastSuccessAt ?? archived[0].savedAt;
         sourceState.set(source.id, { lastSuccessAt, lastError: message });
@@ -789,7 +783,7 @@ export async function getFanBlogsFeed(): Promise<FanBlogFeedResponse> {
     sources: FAN_BLOG_SOURCES,
     sourceStatus,
     posts,
-    stale: results.some(({ load }) => load.state === "stale"),
+    stale: results.some(({ load }) => load.state !== "live"),
     unavailableSources: results
       .filter(({ load }) => load.state === "unavailable")
       .map(({ source }) => source.name),
@@ -803,7 +797,7 @@ export async function getFanBlogPost(sourceId: string, slug: string): Promise<Fa
   const current = posts.find((post) => post.slug === slug);
   if (current) return current;
   // The post rotated out of the feed (or the feed is down): open the saved copy.
-  return getArchivedPost(`${sourceId}/${slug}`);
+  return await getArchivedPost(`${sourceId}/${slug}`);
 }
 
 // ---------------------------------------------------------------------------

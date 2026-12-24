@@ -49,6 +49,25 @@ function toNumber(value: any): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+/** Totals from the current NCAA boxscore format (teams + teamBoxscore). */
+function currentFormatTotals(data: any): { home: number; away: number } | null {
+  const teams = Array.isArray(data?.teams) ? data.teams : [];
+  const boxes = Array.isArray(data?.teamBoxscore) ? data.teamBoxscore : [];
+  const homeTeam = teams.find((team: any) => team?.isHome === true);
+  const awayTeam = teams.find((team: any) => team?.isHome === false);
+  if (!homeTeam || !awayTeam) return null;
+  const pointsFor = (team: any): number | null => {
+    const box = boxes.find((entry: any) => String(entry?.teamId) === String(team?.teamId));
+    if (box?.teamStats?.points === undefined || box?.teamStats?.points === null) return null;
+    const points = Number(box.teamStats.points);
+    return Number.isFinite(points) ? points : null;
+  };
+  const home = pointsFor(homeTeam);
+  const away = pointsFor(awayTeam);
+  if (home === null || away === null) return null;
+  return { home, away };
+}
+
 export const ncaaApiService = {
   async fetchGameStats(gameId: string): Promise<GameStats | null> {
     if (!gameId) return null;
@@ -58,14 +77,28 @@ export const ncaaApiService = {
       const data = response.data;
 
       const lineScore = extractLineScore(data);
-      const homeTotals = data?.home?.score ?? data?.homeTeam?.score ?? data?.homeTeam?.points ?? 0;
-      const awayTotals = data?.away?.score ?? data?.awayTeam?.score ?? data?.awayTeam?.points ?? 0;
+      const currentTotals = currentFormatTotals(data);
+      const homeTotals =
+        data?.home?.score ?? data?.homeTeam?.score ?? data?.homeTeam?.points ?? currentTotals?.home ?? 0;
+      const awayTotals =
+        data?.away?.score ?? data?.awayTeam?.score ?? data?.awayTeam?.points ?? currentTotals?.away ?? 0;
 
       if (lineScore) {
         return {
           boxScore: {
             homePoints: lineScore.home,
             awayPoints: lineScore.away,
+            totalHome: toNumber(homeTotals),
+            totalAway: toNumber(awayTotals),
+          },
+        };
+      }
+
+      if (currentTotals) {
+        return {
+          boxScore: {
+            homePoints: [currentTotals.home],
+            awayPoints: [currentTotals.away],
             totalHome: toNumber(homeTotals),
             totalAway: toNumber(awayTotals),
           },

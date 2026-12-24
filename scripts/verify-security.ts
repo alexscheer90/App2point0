@@ -166,7 +166,7 @@ try {
   console.log("ok - duplicate reports are suppressed per device and check inside 24 hours");
 
   // Older repeats are accepted again: pass a time past the window.
-  const afterWindow = securityStore.recordSecurityFlags(
+  const afterWindow = await securityStore.recordSecurityFlags(
     {
       deviceId: firstDevice,
       platform: "android",
@@ -175,7 +175,7 @@ try {
     Date.now() + securityShared.SECURITY_DUPLICATE_WINDOW_MS + 60_000,
   );
   assert.equal(afterWindow.ids.length, 1, "the same check is saved again after the window");
-  const afterWindowSummary = securityStore.getSecurityFlagSummary(
+  const afterWindowSummary = await securityStore.getSecurityFlagSummary(
     Date.now() + securityShared.SECURITY_DUPLICATE_WINDOW_MS + 60_000,
   );
   assert.equal(afterWindowSummary.total, 6);
@@ -204,11 +204,11 @@ try {
   );
   assert.equal(afterDebugList.summary.debug, 1);
   assert.equal(afterDebugList.summary.devices, 4);
-  const rawDb = sqlite.getDatabase();
-  assert.ok(rawDb, "the durable store is open");
-  const storedDebug = rawDb
-    .prepare("SELECT debug_build FROM security_flags WHERE device_id = ?")
-    .get(debugDevice);
+  assert.equal(await sqlite.initDatabase(), true, "the durable store is open");
+  const storedDebug = await sqlite.dbGet<{ debug_build: number }>(
+    "SELECT debug_build FROM security_flags WHERE device_id = ?",
+    [debugDevice],
+  );
   assert.equal(Number(storedDebug?.debug_build), 1, "the column stores the debug flag");
   console.log("ok - debug-build reports are stored and counted apart from release reports");
 
@@ -238,13 +238,12 @@ try {
   // 6. Expired flags are hidden at once and removed by maintenance.
   // -------------------------------------------------------------------------
   const expiredAt = new Date(Date.now() - 181 * 24 * 60 * 60 * 1000).toISOString();
-  rawDb
-    .prepare(
-      `INSERT INTO security_flags
-       (device_id, platform, check_name, app_version, debug_build, detected_at, received_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run("test-device-security-old", "ios", "jailbreak", null, 0, expiredAt, expiredAt);
+  await sqlite.dbRun(
+    `INSERT INTO security_flags
+     (device_id, platform, check_name, app_version, debug_build, detected_at, received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ["test-device-security-old", "ios", "jailbreak", null, 0, expiredAt, expiredAt],
+  );
   const beforeMaintenance = (await (await getFlags()).json()) as typeof devList;
   assert.equal(
     beforeMaintenance.flags.some((flag) => flag.deviceId === "test-device-security-old"),
@@ -256,24 +255,24 @@ try {
     5,
     "the expired flag is not counted",
   );
-  securityStore.runSecurityFlagMaintenance();
-  const remainingOld = rawDb
-    .prepare("SELECT COUNT(*) AS count FROM security_flags WHERE device_id = ?")
-    .get("test-device-security-old");
+  await securityStore.runSecurityFlagMaintenance();
+  const remainingOld = await sqlite.dbGet<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM security_flags WHERE device_id = ?",
+    ["test-device-security-old"],
+  );
   assert.equal(Number(remainingOld?.count), 0, "maintenance deletes expired flags");
   console.log("ok - expired flags are hidden from reads and deleted by maintenance");
 
   // -------------------------------------------------------------------------
   // 7. A backup never includes an expired flag.
   // -------------------------------------------------------------------------
-  rawDb
-    .prepare(
-      `INSERT INTO security_flags
-       (device_id, platform, check_name, app_version, debug_build, detected_at, received_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run("test-device-security-old-2", "ios", "jailbreak", null, 0, expiredAt, expiredAt);
-  const backup = sqlite.createDatabaseBackup(path.join(tempDir, "backups"));
+  await sqlite.dbRun(
+    `INSERT INTO security_flags
+     (device_id, platform, check_name, app_version, debug_build, detected_at, received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ["test-device-security-old-2", "ios", "jailbreak", null, 0, expiredAt, expiredAt],
+  );
+  const backup = await sqlite.createDatabaseBackup(path.join(tempDir, "backups"));
   assert.ok(backup && fs.existsSync(backup.path), "a backup file is written");
   const require = createRequire(import.meta.url);
   const { DatabaseSync } = require("node:sqlite") as {
@@ -295,19 +294,20 @@ try {
   } finally {
     backupDb.close();
   }
-  const oldAfterBackup = rawDb
-    .prepare("SELECT COUNT(*) AS count FROM security_flags WHERE device_id = ?")
-    .get("test-device-security-old-2");
+  const oldAfterBackup = await sqlite.dbGet<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM security_flags WHERE device_id = ?",
+    ["test-device-security-old-2"],
+  );
   assert.equal(Number(oldAfterBackup?.count), 0, "the expired flag is removed from the live store");
   console.log("ok - backups leave out expired flags and keep current ones");
 
   // -------------------------------------------------------------------------
   // 8. The table is rebuilt on a fresh database after a reopen.
   // -------------------------------------------------------------------------
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   process.env.DATA_DB_PATH = path.join(tempDir, "fresh-security.sqlite");
-  assert.equal(securityStore.getSecurityFlagSummary().total, 0);
-  const freshSaved = securityStore.recordSecurityFlags({
+  assert.equal((await securityStore.getSecurityFlagSummary()).total, 0);
+  const freshSaved = await securityStore.recordSecurityFlags({
     deviceId: "test-device-security-fresh",
     platform: "ios",
     findings: [{ check: "jailbreak", detectedAt: iso() }],
@@ -391,7 +391,7 @@ try {
 
   console.log("All security checks passed.");
 } finally {
-  server.close();
-  sqlite.closeDatabase();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await sqlite.closeDatabase();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

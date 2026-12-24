@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import { readableText } from "../lib/colorContrast";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
@@ -143,7 +144,10 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
                 className="w-6 h-6 mr-2 flex-shrink-0 rounded-full flex items-center justify-center" 
                 style={{ backgroundColor: school.primaryColor }}
               >
-                <span className="text-xs font-bold" style={{ color: school.secondaryColor }}>
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: readableText(school.primaryColor, school.secondaryColor) }}
+                >
                   {school.shortName.charAt(0)}
                 </span>
               </div>

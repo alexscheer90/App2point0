@@ -366,7 +366,8 @@ async function fetchOneDate(sportPath: string, date: Date, sportId: string): Pro
   const url = `${ESPN_API_BASE}/${sportPath}/scoreboard?dates=${formatEspnDate(date)}${groupQuery}&limit=1000`;
   const response = await axios.get(url, {
     headers: { "User-Agent": "App2point0 ESPN proxy" },
-    timeout: 20000,
+    timeout: 12000,
+    signal: AbortSignal.timeout(12000),
   });
   const events: any[] = Array.isArray(response.data?.events) ? response.data.events : [];
   return events

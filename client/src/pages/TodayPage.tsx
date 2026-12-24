@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Game, NewsItem } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores } from "../hooks/useEspnDailyScores";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
@@ -191,6 +192,7 @@ const TodayPage = () => {
     updatedAt: calendarUpdatedAt,
     stale: calendarStale,
     unavailable: calendarUnavailable,
+    refreshCalendar,
   } = useMacCalendar();
   const {
     games: feedGames,
@@ -198,8 +200,16 @@ const TodayPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
+    refetch: refetchScores,
   } = useEspnRecentScores("all", 2);
-  const { featuredNews, regularNews, isLoading: newsLoading } = useNews("all");
+  const {
+    featuredNews,
+    regularNews,
+    isLoading: newsLoading,
+    error: newsError,
+    refetch: refetchNews,
+    isFetching: newsFetching,
+  } = useNews("all");
   const favoriteNewsQuery = useNews(favoriteSchoolId ?? "all");
   const { data: highlights } = useHighlights();
 
@@ -331,12 +341,22 @@ const TodayPage = () => {
 
       {dataNotice && (
         <section className="px-4 pt-3" aria-label="Data notice">
-          <p
-            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
             role="status"
           >
-            {dataNotice}
-          </p>
+            <p className="text-xs font-medium text-amber-900">{dataNotice}</p>
+            <button
+              type="button"
+              onClick={() => {
+                void refreshCalendar();
+                void refetchScores();
+              }}
+              className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Try again
+            </button>
+          </div>
         </section>
       )}
 
@@ -583,6 +603,26 @@ const TodayPage = () => {
           <div className="space-y-3">
             <Skeleton className="h-24 w-full rounded-xl" />
             <Skeleton className="h-24 w-full rounded-xl" />
+          </div>
+        ) : newsError && latestNews.length === 0 ? (
+          <div
+            className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm"
+            role="alert"
+          >
+            <p className="font-semibold text-macnavy">
+              News could not be loaded right now.
+            </p>
+            <p className="mt-1">This is a feed problem, not an empty news list.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => refetchNews()}
+              disabled={newsFetching}
+            >
+              {newsFetching ? "Trying again…" : "Try again"}
+            </Button>
           </div>
         ) : latestNews.length > 0 ? (
           <div className="space-y-3">

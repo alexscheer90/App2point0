@@ -13,9 +13,15 @@
  *   SMOKE_WRITE_SECURITY=1 node scripts/smoke-api.mjs
  *
  * SMOKE_IMPORT_KEY sends the admin key as x-import-key for GET
- * /api/security/flags. Without it that route may answer 200 (local
- * development), 403 (an admin key is set on the server) or 404 (production
- * without a key), and each of those is an expected answer.
+ * /api/security/flags and for the admin import routes. With a key, the smoke
+ * test also checks that imports reject missing or wrong keys, reject a URL
+ * outside the allowlist, and accept one real standings import and one real
+ * school RSS import. Without it, GET /api/security/flags may answer 200
+ * (local development), 403 (an admin key is set on the server) or 404
+ * (production without a key), and the import routes are skipped.
+ *
+ * The NCAA boxscore check discovers a current game id from the public NCAA
+ * scoreboard mirror. Set SMOKE_NCAA_BOXSCORE_ID to use a specific game.
  *
  * SMOKE_WRITE_SECURITY=1 adds one security flag with the test device
  * "smoke-test-device-0001" (marked as a debug build). Use it only against a
@@ -28,6 +34,9 @@ const BASE = (process.env.SMOKE_BASE_URL || "http://localhost:3000").replace(/\/
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 20000);
 const ADMIN_KEY = (process.env.SMOKE_IMPORT_KEY || "").trim();
 const WRITE_SECURITY = process.env.SMOKE_WRITE_SECURITY === "1";
+const SMOKE_NCAA_BOXSCORE_ID = (process.env.SMOKE_NCAA_BOXSCORE_ID || "").trim();
+const STANDINGS_IMPORT_URL = "https://getsomemaction.com/standings.aspx?path=football";
+const RSS_IMPORT_URL = "https://utrockets.com/rss?path=general";
 
 // A school and a sport that every route understands.
 const SCHOOL = "toledo";
@@ -66,7 +75,7 @@ function expectErrorBody(body) {
  * `options`:
  *   statuses  required. Exact HTTP codes that count as a pass for this route.
  *   kind      "json" (default), "xml" or "text".
- *   validate  fn(body, { status }) -> null when the body is right, else what is wrong.
+ *   validate  fn(body, { status, headers }) -> null when the body is right, else what is wrong.
  *   headers, body  extra request values.
  */
 async function check(method, path, options = {}) {
@@ -101,7 +110,7 @@ async function check(method, path, options = {}) {
     } else if (kind === "json") {
       try {
         const parsed = JSON.parse(text);
-        const problem = typeof validate === "function" ? validate(parsed, { status }) : null;
+        const problem = typeof validate === "function" ? validate(parsed, { status, headers: response.headers }) : null;
         if (problem) note = problem;
         else ok = true;
       } catch {
@@ -189,6 +198,31 @@ async function checkBurst(method, path, count, validate) {
     `${ok ? "PASS" : "FAIL"}  ${String(status).padStart(3)}  ${String(ms).padStart(6)}ms  ${method} ${path} x${count}` +
       (ok ? "" : `\n        ${failures.length} of ${count} failed: ${failures[0]?.note ?? "no detail"}`),
   );
+}
+
+/** Pick a current NCAA game id for the boxscore check. */
+async function discoverNcaaGameId() {
+  if (SMOKE_NCAA_BOXSCORE_ID) return SMOKE_NCAA_BOXSCORE_ID;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch("https://ncaa-api.henrygd.me/scoreboard/basketball-men/d1", {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
+    if (response.ok) {
+      const payload = await response.json();
+      const id = Array.isArray(payload?.games)
+        ? payload.games.map((entry) => entry?.game?.gameID).find(Boolean)
+        : null;
+      if (id) return String(id);
+    }
+  } catch {
+    // Fall back to a known game below.
+  } finally {
+    clearTimeout(timer);
+  }
+  return "6459218";
 }
 
 /** Read one JSON route and return its body, or null when it did not answer 200. */
@@ -310,6 +344,27 @@ async function main() {
       ("teams" in body ? null : "teams is missing"),
   });
 
+  // --- NCAA box score ------------------------------------------------------
+  await check("GET", "/api/ncaa/game/not-a-game/boxscore", {
+    statuses: [400],
+    validate: expectErrorBody,
+  });
+  const ncaaGameId = await discoverNcaaGameId();
+  await check("GET", `/api/ncaa/game/${encodeURIComponent(ncaaGameId)}/boxscore`, {
+    statuses: [200],
+    validate: (body) => {
+      if (!isObject(body)) return "the boxscore is not a JSON object";
+      const teams = Array.isArray(body.teams) ? body.teams : null;
+      const boxes = Array.isArray(body.teamBoxscore) ? body.teamBoxscore : null;
+      if (!teams || teams.length < 2) return "the boxscore has no two teams";
+      if (!boxes || boxes.length < 2) return "the boxscore has no two team box scores";
+      if (boxes.some((box) => !isObject(box) || !isObject(box.teamStats))) {
+        return "a team box score has no teamStats";
+      }
+      return null;
+    },
+  });
+
   // --- Feeds that answer with XML or lists ---------------------------------
   await check("GET", "/api/fetch-podcast-rss", {
     statuses: [200],
@@ -377,13 +432,46 @@ async function main() {
     statuses: [200],
     validate: (body) => expectArray(body, "news"),
   });
-  await check("GET", "/api/highlights", {
-    statuses: [200],
-    validate: (body) =>
-      expectObject(body, "body") ??
-      expectArray(body.videos, "videos") ??
-      expectString(body.updatedAt, "updatedAt"),
+  // The highlights feed is YouTube's public RSS feed. It can be down while
+  // the rest of the API is healthy, so a structured 503 with Retry-After is a
+  // valid answer here; a 200 must carry a real video list and its success time.
+  const highlightsCheck = await check("GET", "/api/highlights", {
+    statuses: [200, 503],
+    validate: (body, { status, headers }) => {
+      if (!isObject(body)) return "the body is not a JSON object";
+      if (status === 200) {
+        return (
+          expectArray(body.videos, "videos") ??
+          (body.videos.length > 0 ? null : "videos is empty") ??
+          expectString(body.updatedAt, "updatedAt") ??
+          (typeof body.stale === "boolean" ? null : "stale is not a boolean") ??
+          (typeof body.unavailable === "boolean" ? null : "unavailable is not a boolean")
+        );
+      }
+      const retryAfter = headers.get("retry-after");
+      return (
+        expectErrorBody(body) ??
+        expectArray(body.videos, "videos") ??
+        (body.unavailable === true ? null : "unavailable is not true") ??
+        (body.stale === true ? null : "stale is not true") ??
+        (body.updatedAt === null || typeof body.updatedAt === "string"
+          ? null
+          : "updatedAt is not null or a string") ??
+        (body.lastSuccessAt === null || typeof body.lastSuccessAt === "string"
+          ? null
+          : "lastSuccessAt is not null or a string") ??
+        (typeof body.error === "string" && body.error.length > 0
+          ? null
+          : "the outage body has no error text") ??
+        (retryAfter && /^\d+$/.test(retryAfter) ? null : "503 has no Retry-After seconds")
+      );
+    },
   });
+  if (highlightsCheck.status === 503) {
+    console.log(
+      "       note: the YouTube highlights feed was unavailable; /api/highlights returned the documented 503 with Retry-After.",
+    );
+  }
   await check("GET", `/api/schools/${SCHOOL}/site-schedule?sportId=${SPORT}`, {
     statuses: [200],
     validate: (body) =>
@@ -473,6 +561,123 @@ async function main() {
     skip("GET", "/api/news/article?url=", "the news feed returned no story URL");
   }
 
+  // --- Admin imports --------------------------------------------------------
+  function validateImportRows(body, extra) {
+    return (
+      expectObject(body, "body") ??
+      (body.success === true ? null : "success is not true") ??
+      expectArray(body.data, "data") ??
+      (body.data.length > 0 ? null : "data is empty") ??
+      (body.count === body.data.length ? null : "count does not match data.length") ??
+      (isObject(body.data[0]) ? null : "a data row is not an object") ??
+      (typeof extra === "function" ? extra(body.data) : null)
+    );
+  }
+
+  if (ADMIN_KEY) {
+    const adminHeaders = { "x-import-key": ADMIN_KEY };
+    const jsonAdminHeaders = { ...adminHeaders, "Content-Type": "application/json" };
+    const standingsImportPath = `/api/import/standings/football?url=${encodeURIComponent(STANDINGS_IMPORT_URL)}`;
+
+    await check("GET", standingsImportPath, {
+      statuses: [403],
+      validate: expectErrorBody,
+    });
+    await check("GET", standingsImportPath, {
+      statuses: [403],
+      headers: { "x-import-key": "wrong-smoke-key" },
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/import/standings/football", {
+      statuses: [400],
+      headers: adminHeaders,
+      validate: expectErrorBody,
+    });
+    await check("GET", `/api/import/standings/football?url=${encodeURIComponent("https://example.com/standings")}`, {
+      statuses: [403],
+      headers: adminHeaders,
+      validate: expectErrorBody,
+    });
+    await check("GET", standingsImportPath, {
+      statuses: [200],
+      headers: adminHeaders,
+      validate: (body) =>
+        validateImportRows(body, (rows) =>
+          isObject(rows[0].conference) && typeof rows[0].conference.wins === "number"
+            ? isObject(rows[0].overall)
+              ? null
+              : "the first standings row has no overall record"
+            : "the first standings row has no numeric conference wins",
+        ),
+    });
+
+    await check("POST", "/api/import", {
+      statuses: [403],
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: RSS_IMPORT_URL, type: "rss" }),
+      validate: expectErrorBody,
+    });
+    await check("POST", "/api/import", {
+      statuses: [400],
+      headers: jsonAdminHeaders,
+      body: JSON.stringify({}),
+      validate: expectErrorBody,
+    });
+    await check("POST", "/api/import", {
+      statuses: [403],
+      headers: jsonAdminHeaders,
+      body: JSON.stringify({ url: "https://example.com/feed", type: "rss" }),
+      validate: expectErrorBody,
+    });
+    await check("POST", "/api/import", {
+      statuses: [200],
+      headers: jsonAdminHeaders,
+      body: JSON.stringify({ url: STANDINGS_IMPORT_URL, type: "standings", sportId: SPORT }),
+      validate: (body) => validateImportRows(body),
+    });
+    await check("POST", "/api/import", {
+      statuses: [200],
+      headers: jsonAdminHeaders,
+      body: JSON.stringify({ url: RSS_IMPORT_URL, type: "rss", schoolId: SCHOOL }),
+      validate: (body) =>
+        validateImportRows(
+          body,
+          (rows) =>
+            rows[0].schoolId === SCHOOL
+              ? null
+              : `the imported story schoolId is not ${SCHOOL}`,
+        ),
+    });
+  } else {
+    skip(
+      "GET",
+      "/api/import/standings/:sportId?url=",
+      "set SMOKE_IMPORT_KEY to the server's IMPORT_API_KEY to run the authorized standings import checks",
+    );
+    skip(
+      "POST",
+      "/api/import",
+      "set SMOKE_IMPORT_KEY to the server's IMPORT_API_KEY to run the authorized general import checks",
+    );
+  }
+
+  // --- Legacy live-statistics routes ---------------------------------------
+  // The current app does not call these two routes and the live score path no
+  // longer fills their private cache. Check their public error contract so a
+  // removed or broken route is still noticed.
+  for (const legacyPath of [
+    "/api/live-stats/data-sources/unknown-smoke-game/football",
+    "/api/live-stats/game-data/unknown-smoke-game/football",
+  ]) {
+    await check("GET", legacyPath, {
+      statuses: [404],
+      validate: (body) =>
+        expectObject(body, "body") ??
+        (body.success === false ? null : "success is not false") ??
+        expectErrorBody(body),
+    });
+  }
+
   // --- Security flags -------------------------------------------------------
   // Bad bodies must be rejected and must not save anything.
   await check("POST", "/api/security/flags", {
@@ -559,25 +764,6 @@ async function main() {
       });
     }
   }
-
-  // Routes that need a value this test cannot invent, or that change data.
-  skip("GET", "/api/ncaa/game/:gameId/boxscore", "needs an NCAA game id, which only a live game exposes");
-  skip(
-    "GET",
-    "/api/import/standings/:sportId?url=",
-    "admin-only route; needs IMPORT_API_KEY and an allowlisted standings URL",
-  );
-  skip("POST", "/api/import", "writes imported data");
-  skip(
-    "GET",
-    "/api/live-stats/data-sources/:gameId/:sport",
-    "legacy route: needs a game loaded in its in-memory cache, which the score path does not fill",
-  );
-  skip(
-    "GET",
-    "/api/live-stats/game-data/:gameId/:sport",
-    "legacy route: needs a game loaded in its in-memory cache, which the score path does not fill",
-  );
 
   const passed = results.filter((item) => item.ok).length;
   const failed = results.length - passed;

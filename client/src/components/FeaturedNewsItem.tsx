@@ -1,5 +1,6 @@
 import { MAC_NAVY } from "../theme/brand";
 import { NewsItem } from "@shared/schema";
+import { readableText } from "../lib/colorContrast";
 import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
 import { Star } from "lucide-react";
@@ -47,6 +48,8 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
     // Stop propagation to prevent any parent onClick from firing
     e.stopPropagation();
   };
+  const schoolBackground = school?.primaryColor ?? MAC_NAVY;
+  const schoolText = readableText(schoolBackground, school?.secondaryColor ?? "#FFFFFF");
   
   return (
     <div
@@ -63,9 +66,9 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
       ) : (
         <div 
           className="w-full h-48 flex items-center justify-center"
-          style={{ backgroundColor: school?.primaryColor ?? MAC_NAVY }}
+          style={{ backgroundColor: schoolBackground }}
         >
-          <span className="text-4xl font-bold" style={{ color: school?.secondaryColor ?? "#FFFFFF" }}>
+          <span className="text-4xl font-bold" style={{ color: schoolText }}>
             {label}
           </span>
         </div>
@@ -88,9 +91,9 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
             ) : (
               <div 
                 className="w-5 h-5 mr-2 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: school?.primaryColor ?? MAC_NAVY }}
+                style={{ backgroundColor: schoolBackground }}
               >
-                <span className="text-[8px] font-bold" style={{ color: school?.secondaryColor ?? "#FFFFFF" }}>
+                <span className="text-[8px] font-bold" style={{ color: schoolText }}>
                   {school ? school.shortName.charAt(0) : "B"}
                 </span>
               </div>

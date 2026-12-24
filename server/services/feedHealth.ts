@@ -1,4 +1,4 @@
-import { getDatabase } from "../lib/sqliteDb";
+import { dbAll, dbExec, dbRun, getDatabaseGeneration } from "../lib/sqliteDb";
 import { recordError } from "./errorMonitor";
 
 /**
@@ -6,7 +6,8 @@ import { recordError } from "./errorMonitor";
  *
  * Every feed call records one result. A single failure marks the feed as
  * "degraded"; two failures in a row mark it as "down" until a later call works.
- * The state is also saved in SQLite so the last success time survives restarts.
+ * The state is kept in memory for reads and saved to SQLite through the worker
+ * store so the last success time survives restarts.
  */
 
 export type FeedStatus = "unknown" | "ok" | "degraded" | "down";
@@ -35,18 +36,31 @@ interface FeedRecord {
 }
 
 const records = new Map<string, FeedRecord>();
+let hydratePromise: Promise<void> | null = null;
 let hydrated = false;
-let tableReady = false;
+let mutationChain: Promise<void> = Promise.resolve();
+let schemaPromise: Promise<void> | null = null;
+let schemaGeneration = -1;
+let warningLogged = false;
 
 function iso(value: number | null): string | null {
   return value ? new Date(value).toISOString() : null;
 }
 
-function ensureTable() {
-  const db = getDatabase();
-  if (!db) return null;
-  if (!tableReady) {
-    db.exec(`
+function warn(error: unknown): void {
+  if (warningLogged) return;
+  warningLogged = true;
+  console.error(
+    "Could not save feed health:",
+    error instanceof Error ? error.message : error,
+  );
+}
+
+async function ensureSchema(): Promise<void> {
+  const currentGeneration = getDatabaseGeneration();
+  if (!schemaPromise || schemaGeneration !== currentGeneration) {
+    schemaGeneration = currentGeneration;
+    schemaPromise = dbExec(`
       CREATE TABLE IF NOT EXISTS feed_health (
         id TEXT PRIMARY KEY,
         label TEXT NOT NULL,
@@ -57,43 +71,50 @@ function ensureTable() {
         last_error TEXT,
         last_duration_ms INTEGER
       );
-    `);
-    tableReady = true;
+    `).catch((error) => {
+      schemaPromise = null;
+      throw error;
+    });
   }
-  return db;
+  await schemaPromise;
 }
 
-function hydrate(): void {
+async function hydrate(): Promise<void> {
   if (hydrated) return;
-  hydrated = true;
-  try {
-    const db = ensureTable();
-    if (!db) return;
-    const rows = db.prepare("SELECT * FROM feed_health").all();
-    for (const row of rows) {
-      const id = String(row.id);
-      if (records.has(id)) continue;
-      records.set(id, {
-        id,
-        label: String(row.label || id),
-        lastAttemptAt: row.last_attempt_at == null ? null : Number(row.last_attempt_at),
-        lastSuccessAt: row.last_success_at == null ? null : Number(row.last_success_at),
-        lastFailureAt: row.last_failure_at == null ? null : Number(row.last_failure_at),
-        consecutiveFailures: Number(row.consecutive_failures ?? 0),
-        lastError: row.last_error == null ? null : String(row.last_error),
-        lastDurationMs: row.last_duration_ms == null ? null : Number(row.last_duration_ms),
-      });
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async () => {
+    try {
+      await ensureSchema();
+      const rows = await dbAll<Record<string, unknown>>("SELECT * FROM feed_health");
+      for (const row of rows) {
+        const id = String(row.id);
+        if (records.has(id)) continue;
+        records.set(id, {
+          id,
+          label: String(row.label || id),
+          lastAttemptAt: row.last_attempt_at == null ? null : Number(row.last_attempt_at),
+          lastSuccessAt: row.last_success_at == null ? null : Number(row.last_success_at),
+          lastFailureAt: row.last_failure_at == null ? null : Number(row.last_failure_at),
+          consecutiveFailures: Number(row.consecutive_failures ?? 0),
+          lastError: row.last_error == null ? null : String(row.last_error),
+          lastDurationMs: row.last_duration_ms == null ? null : Number(row.last_duration_ms),
+        });
+      }
+      hydrated = true;
+    } catch (error) {
+      console.error("Could not load feed health:", error instanceof Error ? error.message : error);
     }
-  } catch (error) {
-    console.error("Could not load feed health:", error instanceof Error ? error.message : error);
-  }
+  })().finally(() => {
+    hydratePromise = null;
+  });
+  return hydratePromise;
 }
 
-function persist(record: FeedRecord): void {
+async function persist(record: FeedRecord): Promise<void> {
   try {
-    const db = ensureTable();
-    if (!db) return;
-    db.prepare(
+    await hydrate();
+    await ensureSchema();
+    await dbRun(
       `INSERT INTO feed_health
        (id, label, last_attempt_at, last_success_at, last_failure_at, consecutive_failures, last_error, last_duration_ms)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -105,30 +126,30 @@ function persist(record: FeedRecord): void {
          consecutive_failures = excluded.consecutive_failures,
          last_error = excluded.last_error,
          last_duration_ms = excluded.last_duration_ms`,
-    ).run(
-      record.id,
-      record.label,
-      record.lastAttemptAt,
-      record.lastSuccessAt,
-      record.lastFailureAt,
-      record.consecutiveFailures,
-      record.lastError,
-      record.lastDurationMs,
+      [
+        record.id,
+        record.label,
+        record.lastAttemptAt,
+        record.lastSuccessAt,
+        record.lastFailureAt,
+        record.consecutiveFailures,
+        record.lastError,
+        record.lastDurationMs,
+      ],
+      { retries: 2, timeoutMs: 4000 },
     );
   } catch (error) {
-    console.error("Could not save feed health:", error instanceof Error ? error.message : error);
+    warn(error);
   }
 }
 
-/** Record the result of one feed request. */
-export function recordFeedResult(
+function applyFeedResult(
   id: string,
   label: string,
   ok: boolean,
-  options: { startedAt?: number; error?: string } = {},
+  options: { startedAt?: number; error?: string },
+  now: number,
 ): void {
-  hydrate();
-  const now = Date.now();
   const existing = records.get(id) ?? {
     id,
     label,
@@ -152,16 +173,34 @@ export function recordFeedResult(
     existing.lastFailureAt = now;
     existing.consecutiveFailures += 1;
     existing.lastError = (options.error || "No data came back").slice(0, 180);
-    recordError(`feed:${id}`, options.error || "No data came back", { feedId: id });
+    void recordError(`feed:${id}`, options.error || "No data came back", { feedId: id });
   }
 
   records.set(id, existing);
-  persist(existing);
+  void persist({ ...existing });
+}
+
+/** Record the result of one feed request. */
+export function recordFeedResult(
+  id: string,
+  label: string,
+  ok: boolean,
+  options: { startedAt?: number; error?: string } = {},
+): void {
+  const now = Date.now();
+  const copy = { ...options };
+  // Load the saved last-success times first, then apply results in order. An
+  // early failure after a restart must not overwrite the saved success time.
+  mutationChain = mutationChain.then(async () => {
+    await hydrate();
+    applyFeedResult(id, label, ok, copy, now);
+  });
 }
 
 /** Current state of every feed that has been called since server start. */
-export function getFeedHealth(): FeedHealth[] {
-  hydrate();
+export async function getFeedHealth(): Promise<FeedHealth[]> {
+  await hydrate();
+  await mutationChain;
   return Array.from(records.values()).map((record) => {
     let status: FeedStatus = "unknown";
     if (record.lastAttemptAt) {
@@ -187,8 +226,7 @@ export function getFeedHealth(): FeedHealth[] {
  * Health for the feeds the app depends on. Feeds that have not been called yet
  * appear as "unknown" so a reader can see the full list rather than a gap.
  */
-export function getKnownFeedHealth(): FeedHealth[] {
-  hydrate();
+export async function getKnownFeedHealth(): Promise<FeedHealth[]> {
   const known: Array<[string, string]> = [
     ["mac-calendar", "MAC calendar"],
     ["standings", "MAC standings"],
@@ -198,7 +236,7 @@ export function getKnownFeedHealth(): FeedHealth[] {
     ["highlights", "MAC highlights"],
     ["school-schedule", "School schedules"],
   ];
-  const current = new Map(getFeedHealth().map((feed) => [feed.id, feed]));
+  const current = new Map((await getFeedHealth()).map((feed) => [feed.id, feed]));
   return known.map(
     ([id, label]) =>
       current.get(id) ?? {

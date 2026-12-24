@@ -1,4 +1,6 @@
 import type { NewsItem } from "@shared/schema";
+import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
+import { recordFeedResult } from "./feedHealth";
 
 /**
  * News from every MAC athletics site.
@@ -37,14 +39,70 @@ const SCHOOL_SITES: Record<string, SchoolSite> = {
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_ITEMS_PER_SCHOOL = 80;
 const REQUEST_TIMEOUT_MS = 10_000;
+// One school gets at most 12 s: 7 s for the first source, then up to 5 s for
+// the RSS fallback. The shared deadline cancels either attempt at 12 s.
+const NEWS_PRIMARY_TIMEOUT_MS = 7_000;
+const NEWS_FALLBACK_TIMEOUT_MS = 5_000;
+const NEWS_OVERALL_TIMEOUT_MS = 12_000;
+const FAILURE_BASE_MS = 15_000;
+const FAILURE_MAX_MS = 5 * 60 * 1000;
 
 interface CacheEntry {
   items: NewsItem[];
   fetchedAt: number;
 }
 
+interface FailureEntry {
+  attempts: number;
+  retryAfter: number;
+  message: string;
+}
+
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<NewsItem[]>>();
+const failures = new Map<string, FailureEntry>();
+/** Keys restored from the saved snapshot and not verified in this process yet. */
+const hydratedKeys = new Set<string>();
+let byTheBeltInFlight: Promise<NewsItem[]> | null = null;
+
+function newsBackoff(attempts: number): number {
+  return Math.min(FAILURE_BASE_MS * Math.pow(2, Math.max(0, attempts - 1)), FAILURE_MAX_MS);
+}
+
+function noteNewsFailure(key: string, message: string): void {
+  const attempts = (failures.get(key)?.attempts ?? 0) + 1;
+  failures.set(key, {
+    attempts,
+    retryAfter: Date.now() + newsBackoff(attempts),
+    message,
+  });
+}
+
+function activeFailure(key: string): FailureEntry | null {
+  const failure = failures.get(key);
+  return failure && Date.now() < failure.retryAfter ? failure : null;
+}
+
+/** True when saved news is not verified yet, or the last try failed. */
+export function isNewsStale(schoolId?: string): boolean {
+  if (schoolId && schoolId !== "all") {
+    return hydratedKeys.has(schoolId) || Boolean(activeFailure(schoolId));
+  }
+  return (
+    hydratedKeys.size > 0 || Array.from(failures.keys()).some((key) => Boolean(activeFailure(key)))
+  );
+}
+
+/** Record one news feed attempt for the aggregate news-health entry. */
+function recordNewsHealth(ok: boolean, startedAt: number, error?: string): void {
+  const healthy = ok && !isNewsStale();
+  recordFeedResult("news", "School news feeds", healthy, {
+    startedAt,
+    error: healthy
+      ? undefined
+      : error || "One or more news feeds did not answer; cached stories are shown.",
+  });
+}
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
@@ -82,22 +140,35 @@ function absoluteUrl(baseUrl: string, value: string | undefined | null): string 
   return `${baseUrl}${value.startsWith("/") ? "" : "/"}${value}`;
 }
 
-async function getJson<T>(url: string): Promise<T> {
+function requestSignal(timeoutMs: number, outerSignal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return outerSignal ? AbortSignal.any([outerSignal, timeoutSignal]) : timeoutSignal;
+}
+
+async function getJson<T>(
+  url: string,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+  outerSignal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: requestSignal(timeoutMs, outerSignal),
   });
   if (!response.ok) throw new Error(`${response.status} for ${url}`);
   return (await response.json()) as T;
 }
 
-async function getText(url: string): Promise<string> {
+async function getText(
+  url: string,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+  outerSignal?: AbortSignal,
+): Promise<string> {
   const response = await fetch(url, {
     headers: {
       "User-Agent": USER_AGENT,
       Accept: "application/rss+xml, application/xml, text/xml, */*",
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: requestSignal(timeoutMs, outerSignal),
   });
   if (!response.ok) throw new Error(`${response.status} for ${url}`);
   return response.text();
@@ -181,19 +252,35 @@ function dedupeAndSort(items: NewsItem[]): NewsItem[] {
   return unique.slice(0, MAX_ITEMS_PER_SCHOOL);
 }
 
-async function fetchSidearmSchoolNews(schoolId: string, baseUrl: string): Promise<NewsItem[]> {
-  const sports = await getJson<SidearmSport[]>(`${baseUrl}/api/v2/sports`);
+async function fetchSidearmSchoolNews(
+  schoolId: string,
+  baseUrl: string,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+  outerSignal?: AbortSignal,
+): Promise<NewsItem[]> {
+  const sports = await getJson<SidearmSport[]>(
+    `${baseUrl}/api/v2/sports`,
+    timeoutMs,
+    outerSignal,
+  );
+  let anySucceeded = false;
 
   const lists = await mapLimit(sports, 8, async (sport) => {
     try {
       const data = await getJson<{ items?: SidearmStory[] }>(
         `${baseUrl}/api/v2/stories?limit=10&sportId=${sport.id}`,
+        timeoutMs,
+        outerSignal,
       );
+      anySucceeded = true;
       return data.items ?? [];
     } catch {
       return [];
     }
   });
+  if (sports.length > 0 && !anySucceeded) {
+    throw new Error(`News stories did not answer for ${schoolId}.`);
+  }
 
   const items = lists
     .flat()
@@ -245,46 +332,132 @@ function parseRssItems(xml: string, schoolId: string, baseUrl: string, sport?: s
   return items;
 }
 
-async function fetchRssSchoolNews(schoolId: string, site: SchoolSite): Promise<NewsItem[]> {
+async function fetchRssSchoolNews(
+  schoolId: string,
+  site: SchoolSite,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+  outerSignal?: AbortSignal,
+): Promise<NewsItem[]> {
   const paths = site.rssPaths ?? ["general"];
+  let anySucceeded = false;
   const feeds = await mapLimit(paths, 4, async (path) => {
     try {
-      const xml = await getText(`${site.baseUrl}/rss?path=${path}`);
+      const xml = await getText(`${site.baseUrl}/rss?path=${path}`, timeoutMs, outerSignal);
+      anySucceeded = true;
       return parseRssItems(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path] ?? path);
     } catch {
       return [];
     }
   });
+  if (paths.length > 0 && !anySucceeded) {
+    throw new Error(`RSS feeds did not answer for ${schoolId}.`);
+  }
   return dedupeAndSort(feeds.flat());
+}
+
+export function clearNewsCache(): void {
+  cache.clear();
+  failures.clear();
+  hydratedKeys.clear();
+}
+
+function runSchoolNewsFetch(
+  schoolId: string,
+  site: SchoolSite,
+  cached: CacheEntry | undefined,
+): Promise<NewsItem[]> {
+  const running = inFlight.get(schoolId);
+  if (running) return running;
+  const startedAt = Date.now();
+  const promise = (async () => {
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), NEWS_OVERALL_TIMEOUT_MS);
+    try {
+      let items: NewsItem[];
+      try {
+        items = site.rssPaths
+          ? await fetchRssSchoolNews(
+              schoolId,
+              site,
+              NEWS_PRIMARY_TIMEOUT_MS,
+              controller.signal,
+            )
+          : await fetchSidearmSchoolNews(
+              schoolId,
+              site.baseUrl,
+              NEWS_PRIMARY_TIMEOUT_MS,
+              controller.signal,
+            );
+      } catch (primaryError) {
+        // The stories API failed; try the school's RSS feed before giving up.
+        items = await fetchRssSchoolNews(
+          schoolId,
+          {
+            ...site,
+            rssPaths: site.rssPaths ?? ["general"],
+          },
+          NEWS_FALLBACK_TIMEOUT_MS,
+          controller.signal,
+        );
+        void primaryError;
+      }
+      const fetchedAt = Date.now();
+      cache.set(schoolId, { items, fetchedAt });
+      failures.delete(schoolId);
+      hydratedKeys.delete(schoolId);
+      void saveFeedSnapshot(`news:${schoolId}`, items, fetchedAt);
+      recordNewsHealth(true, startedAt);
+      return items;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : `The news feeds for ${schoolId} did not answer.`;
+      noteNewsFailure(schoolId, message);
+      console.error(`News fetch failed for ${schoolId}:`, message);
+      recordNewsHealth(false, startedAt, message);
+      if (cached) return cached.items;
+      throw new Error(message);
+    } finally {
+      clearTimeout(deadline);
+    }
+  })().finally(() => inFlight.delete(schoolId));
+  inFlight.set(schoolId, promise);
+  return promise;
 }
 
 export async function fetchSchoolNews(schoolId: string): Promise<NewsItem[]> {
   const site = SCHOOL_SITES[schoolId];
   if (!site) return [];
 
+  if (!cache.has(schoolId)) {
+    const saved = await getFeedSnapshot<NewsItem[]>(`news:${schoolId}`);
+    if (saved) {
+      cache.set(schoolId, { items: saved.data, fetchedAt: saved.fetchedAt });
+      hydratedKeys.add(schoolId);
+    }
+  }
   const cached = cache.get(schoolId);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.items;
+  if (cached && !hydratedKeys.has(schoolId) && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.items;
+  }
 
-  const running = inFlight.get(schoolId);
-  if (running) return running;
+  const failure = activeFailure(schoolId);
+  if (failure) {
+    if (cached) return cached.items;
+    throw new Error(failure.message);
+  }
 
-  const promise = (async () => {
-    let items: NewsItem[] = [];
-    try {
-      items = site.rssPaths ? await fetchRssSchoolNews(schoolId, site) : await fetchSidearmSchoolNews(schoolId, site.baseUrl);
-    } catch (error) {
-      console.error(`News fetch failed for ${schoolId}, falling back to RSS:`, error);
-      items = await fetchRssSchoolNews(schoolId, { ...site, rssPaths: site.rssPaths ?? ["general"] }).catch(() => []);
+  if (cached && hydratedKeys.has(schoolId)) {
+    // Saved stories from an earlier run: show them at once, marked stale in
+    // the response header, and verify with the provider in the background.
+    if (!inFlight.has(schoolId)) {
+      void runSchoolNewsFetch(schoolId, site, cached).catch(() => {
+        // The failure is remembered and reported by the next request.
+      });
     }
+    return cached.items;
+  }
 
-    if (items.length > 0 || !cached) {
-      cache.set(schoolId, { items, fetchedAt: Date.now() });
-    }
-    return items.length > 0 ? items : cached?.items ?? [];
-  })().finally(() => inFlight.delete(schoolId));
-
-  inFlight.set(schoolId, promise);
-  return promise;
+  return runSchoolNewsFetch(schoolId, site, cached);
 }
 
 /*
@@ -341,21 +514,69 @@ function parseByTheBeltFeed(xml: string): NewsItem[] {
   );
 }
 
+function runByTheBeltFetch(key: string, cached: CacheEntry | undefined): Promise<NewsItem[]> {
+  if (byTheBeltInFlight) return byTheBeltInFlight;
+  const startedAt = Date.now();
+  const promise = (async () => {
+    try {
+      const xml = await getText(BY_THE_BELT_FEED);
+      const items = parseByTheBeltFeed(xml);
+      if (items.length === 0) throw new Error("By The Belt returned no stories.");
+      const fetchedAt = Date.now();
+      cache.set(key, { items, fetchedAt });
+      failures.delete(key);
+      hydratedKeys.delete(key);
+      void saveFeedSnapshot("news:bythebelt", items, fetchedAt);
+      recordNewsHealth(true, startedAt);
+      return items;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "By The Belt did not answer.";
+      noteNewsFailure(key, message);
+      console.error("By The Belt feed failed:", message);
+      recordNewsHealth(false, startedAt, message);
+      if (cached) return cached.items;
+      throw new Error(message);
+    }
+  })().finally(() => {
+    byTheBeltInFlight = null;
+  });
+  byTheBeltInFlight = promise;
+  return promise;
+}
+
 /** Every article from By The Belt, newest first. Keeps the last good list. */
 export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
   const key = "bythebelt";
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.items;
-
-  try {
-    const xml = await getText(BY_THE_BELT_FEED);
-    const items = parseByTheBeltFeed(xml);
-    if (items.length > 0) cache.set(key, { items, fetchedAt: Date.now() });
-    return items.length > 0 ? items : cached?.items ?? [];
-  } catch (error) {
-    console.error("By The Belt feed failed:", error);
-    return cached?.items ?? [];
+  if (!cache.has(key)) {
+    const saved = await getFeedSnapshot<NewsItem[]>("news:bythebelt");
+    if (saved) {
+      cache.set(key, { items: saved.data, fetchedAt: saved.fetchedAt });
+      hydratedKeys.add(key);
+    }
   }
+  const cached = cache.get(key);
+  if (cached && !hydratedKeys.has(key) && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.items;
+  }
+
+  const failure = activeFailure(key);
+  if (failure) {
+    if (cached) return cached.items;
+    throw new Error(failure.message);
+  }
+
+  if (cached && hydratedKeys.has(key)) {
+    // Saved stories from an earlier run: show them at once, marked stale in
+    // the response header, and verify with the provider in the background.
+    if (!byTheBeltInFlight) {
+      void runByTheBeltFetch(key, cached).catch(() => {
+        // The failure is remembered and reported by the next request.
+      });
+    }
+    return cached.items;
+  }
+
+  return runByTheBeltFetch(key, cached);
 }
 
 /** News for one school, for By The Belt, or for everyone sorted newest first. */
@@ -363,15 +584,20 @@ export async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
   if (schoolId === "bythebelt") return fetchByTheBeltNews();
   if (schoolId && schoolId !== "all") return fetchSchoolNews(schoolId);
 
-  const lists = await Promise.all([
+  const settled = await Promise.allSettled([
     ...Object.keys(SCHOOL_SITES).map((id) => fetchSchoolNews(id)),
     fetchByTheBeltNews(),
   ]);
+  const lists = settled
+    .filter((result): result is PromiseFulfilledResult<NewsItem[]> => result.status === "fulfilled")
+    .map((result) => result.value);
+  if (lists.length === 0 && settled.length > 0) {
+    const first = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    throw new Error(
+      first?.reason instanceof Error ? first.reason.message : "The news feeds did not answer.",
+    );
+  }
   return lists
     .flat()
     .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-}
-
-export function clearNewsCache(): void {
-  cache.clear();
 }

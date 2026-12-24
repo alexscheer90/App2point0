@@ -1,11 +1,11 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
+import { createServer, type IncomingMessage, type Server } from "http";
 import { readFileSync } from "fs";
 import { Game, NewsItem, Player } from "@shared/schema";
 import { macPlayers } from "./data/macPlayers";
 import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
-import importerRoutes from "./routes/importer";
+import importerRoutes, { getMacCalendarSnapshot } from "./routes/importer";
 import googleSheetsRoutes, { getStandingsCache, warmStandingsCache } from "./routes/googleSheets";
 import { getScenarioData } from "./services/scenarioService";
 import { getScenarioRulesForSport } from "@shared/scenarioRules";
@@ -31,15 +31,14 @@ import {
 } from "./services/liveScoreService";
 import { getScoreboard } from "./services/scoreboardService";
 import { getRecentErrors, getErrorCount, recordError } from "./services/errorMonitor";
-import { isDatabaseAvailable } from "./lib/sqliteDb";
+import { initDatabase, isDatabaseAvailable } from "./lib/sqliteDb";
 import { createRateLimiter } from "./lib/rateLimit";
 import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
-import { dataImporter } from "./services/dataImporter";
-import { fetchNews, clearNewsCache } from "./services/newsService";
+import { fetchNews, clearNewsCache, isNewsStale } from "./services/newsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
 import { fetchArticle } from "./services/articleService";
-import { fetchHighlights } from "./services/highlightsService";
+import { getHighlightsSnapshot } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
 import { getSecurityFlagSummary } from "./services/securityFlagStore";
@@ -60,6 +59,11 @@ let podcastCache: { at: number; data: string } | null = null;
 const PODCAST_CACHE_MS = 10 * 60 * 1000;
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Open the durable store in its worker and restore saved games before any
+  // route reads the cache. Neither call blocks the event loop.
+  await initDatabase();
+  await gameScheduleService.initialize();
+
   // Public store-listing pages. They load without the app bundle and must be
   // registered before the app's catch-all route.
   registerPublicPages(app);
@@ -72,20 +76,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Health and last update time for every outside data feed. The Settings
   // screen reads this to show a broken feed and its last good fetch.
-  app.get("/api/status", (_req, res) => {
-    const feeds = getKnownFeedHealth();
-    const recentErrors = getRecentErrors(1);
-    res.json({
-      ok: true,
-      now: new Date().toISOString(),
-      uptime: Math.round(process.uptime()),
-      feeds,
-      broken: feeds.filter((feed) => feed.status === "down").length,
-      errorCount: getErrorCount(),
-      lastErrorAt: recentErrors[0]?.at ?? null,
-      storage: { durable: isDatabaseAvailable() },
-      securityFlags: getSecurityFlagSummary(),
-    });
+  app.get("/api/status", async (_req, res, next) => {
+    try {
+      const [feeds, recentErrors, errorCount, securityFlags] = await Promise.all([
+        getKnownFeedHealth(),
+        getRecentErrors(1),
+        getErrorCount(),
+        getSecurityFlagSummary(),
+      ]);
+      res.json({
+        ok: true,
+        now: new Date().toISOString(),
+        uptime: Math.round(process.uptime()),
+        feeds,
+        broken: feeds.filter((feed) => feed.status === "down").length,
+        errorCount,
+        lastErrorAt: recentErrors[0]?.at ?? null,
+        storage: { durable: isDatabaseAvailable() },
+        securityFlags,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   // Tight limits protect outside providers as well as the server.
@@ -131,10 +143,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Keep the calendar cache warm. The MAC feed drops games when the day changes,
   // so we remember today's games even if no client opens the app during them.
+  // This shares the route's in-flight request, cache and failure backoff.
   const warmCalendar = async () => {
     try {
-      const games = await dataImporter.importMacCalendar();
-      gameScheduleService.cacheGames(games);
+      const snapshot = await getMacCalendarSnapshot();
+      if (snapshot.games.length > 0) gameScheduleService.cacheGames(snapshot.games);
     } catch (error) {
       console.error("Calendar warm cache failed:", error);
     }
@@ -223,24 +236,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const startedAt = Date.now();
     try {
       const season = await fetchSchoolSiteSchedule(schoolId, sportId);
-      recordFeedResult("school-schedule", "School schedules", season.games.length > 0, {
+      const ok = season.games.length > 0 && !season.stale;
+      recordFeedResult("school-schedule", "School schedules", ok, {
         startedAt,
-        error: season.games.length > 0 ? undefined : `No schedule games came back for ${schoolId}/${sportId}.`,
+        error: ok ? undefined : `No schedule games came back for ${schoolId}/${sportId}.`,
       });
+      if (season.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(season.retryAfterSeconds));
+      }
       res.json({
         schoolId,
         sportId,
         season: season.season,
         seasonStart: season.seasonStart,
         games: season.games,
+        stale: Boolean(season.stale),
+        unavailable: Boolean(season.unavailable),
+        lastSuccessAt: season.lastSuccessAt ?? null,
+        ...(season.retryAfterSeconds ? { retryAfterSeconds: season.retryAfterSeconds } : {}),
       });
     } catch (error) {
-      console.log(`Site schedule failed for ${schoolId}/${sportId}:`, error);
+      console.log(`Site schedule failed for ${schoolId}/${sportId}:`, error instanceof Error ? error.message : error);
       recordFeedResult("school-schedule", "School schedules", false, {
         startedAt,
         error: error instanceof Error ? error.message : "Could not read the school schedule",
       });
-      res.status(502).json({ error: "Could not read the school schedule" });
+      res.setHeader("Retry-After", "15");
+      res.status(502).json({
+        error: "Could not read the school schedule",
+        message: error instanceof Error ? error.message : "School schedule lookup failed.",
+        games: [],
+        stale: false,
+        unavailable: true,
+        retryAfterSeconds: 15,
+      });
     }
   });
 
@@ -249,19 +278,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/highlights", async (req, res) => {
     const startedAt = Date.now();
     try {
-      const videos = await fetchHighlights();
-      recordFeedResult("highlights", "MAC highlights", videos.length > 0, {
-        startedAt,
-        error: videos.length > 0 ? undefined : "The highlights feed returned no videos.",
+      const snapshot = await getHighlightsSnapshot({ refresh: req.query.refresh === "1" });
+      // The service records feed health for every provider attempt, including
+      // background verification of a saved list after a restart.
+      if (snapshot.unavailable && snapshot.lastSuccessAt === null) {
+        if (snapshot.retryAfterSeconds) {
+          res.setHeader("Retry-After", String(snapshot.retryAfterSeconds));
+        }
+        return res.status(503).json({
+          error: "The MAC highlights feed is not available right now. Try again in a moment.",
+          message: snapshot.error,
+          videos: [],
+          updatedAt: null,
+          lastSuccessAt: null,
+          stale: true,
+          unavailable: true,
+          ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
+        });
+      }
+      if (snapshot.unavailable && snapshot.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(snapshot.retryAfterSeconds));
+      }
+      res.json({
+        videos: snapshot.videos,
+        updatedAt: snapshot.updatedAt,
+        lastSuccessAt: snapshot.lastSuccessAt,
+        stale: snapshot.stale,
+        unavailable: snapshot.unavailable,
+        ...(snapshot.error ? { error: snapshot.error } : {}),
+        ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
       });
-      res.json({ videos, updatedAt: new Date().toISOString() });
     } catch (error) {
-      console.log("Highlights feed failed:", error);
+      console.error("Highlights route failed:", error);
       recordFeedResult("highlights", "MAC highlights", false, {
         startedAt,
         error: error instanceof Error ? error.message : "Highlights request failed",
       });
-      res.status(502).json({ error: "Could not read the MAC highlights feed" });
+      res.status(503).json({
+        error: "The MAC highlights feed is not available right now. Try again in a moment.",
+        unavailable: true,
+        stale: true,
+        videos: [],
+      });
     }
   });
 
@@ -366,9 +424,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       boxscoreCache.set(gameId, { at: Date.now(), data });
       return res.json(data);
     } catch (error) {
-      console.error("Error fetching NCAA boxscore:", error);
-      recordError("ncaa-boxscore", error, { gameId: req.params.gameId });
-      return res.status(500).json({ error: "Failed to fetch NCAA boxscore" });
+      const statusCode =
+        typeof (error as { statusCode?: unknown })?.statusCode === "number"
+          ? (error as { statusCode: number }).statusCode
+          : 502;
+      if (statusCode >= 500) {
+        console.error("Error fetching NCAA boxscore:", error);
+        recordError("ncaa-boxscore", error, { gameId: req.params.gameId });
+      }
+      return res.status(statusCode).json({
+        error:
+          statusCode === 400
+            ? "A valid NCAA game id is required."
+            : statusCode === 404
+              ? "NCAA game box score not found."
+              : "Failed to fetch NCAA boxscore",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   });
   
@@ -447,16 +519,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.query.refresh === "1") clearNewsCache();
 
       const items = await fetchNews(schoolId);
-      recordFeedResult("news", "School news feeds", items.length > 0, {
-        error: items.length > 0 ? undefined : "The news feeds returned no stories.",
-      });
+      const stale = isNewsStale(schoolId);
+      // The service records news feed health for every provider attempt,
+      // including background verification of saved stories after a restart.
+      if (stale) res.setHeader("X-Data-Stale", "1");
       res.json(items);
     } catch (error) {
-      console.error("Error fetching news:", error);
-      recordFeedResult("news", "School news feeds", false, {
-        error: error instanceof Error ? error.message : "News request failed",
+      const message = error instanceof Error ? error.message : "News request failed";
+      console.error("Error fetching news:", message);
+      res.setHeader("Retry-After", "15");
+      res.status(503).json({
+        message: "News feeds are not available right now. Try again in a moment.",
+        error: message,
+        unavailable: true,
+        retryAfterSeconds: 15,
       });
-      res.status(500).json({ message: "Failed to fetch news" });
     }
   });
 
@@ -553,94 +630,279 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const httpServer = createServer(app);
 
-  // Create WebSocket server on a distinct path
-  const wss = new WebSocketServer({ 
-    server: httpServer, 
-    path: '/ws' 
-  });
-  
-  console.log('WebSocket server initialized on path: /ws');
+  // WebSocket safety limits. Values can be lowered for checks, never raised
+  // past the hard caps below.
+  const readLimit = (name: string, fallback: number, min: number, max: number): number => {
+    const value = Number(process.env[name]);
+    if (!Number.isFinite(value) || value < min) return fallback;
+    return Math.min(Math.floor(value), max);
+  };
+  const wsMaxPayloadBytes = readLimit('WS_MAX_PAYLOAD_BYTES', 16 * 1024, 256, 1024 * 1024);
+  const wsMaxConnections = readLimit('WS_MAX_CONNECTIONS', 2000, 1, 10000);
+  const wsMaxConnectionsPerIp = readLimit('WS_MAX_CONNECTIONS_PER_IP', 100, 1, 1000);
+  const wsMaxConnectAttempts = readLimit('WS_MAX_CONNECT_ATTEMPTS', 180, 1, 5000);
+  const wsConnectWindowMs = 10_000;
+  const wsMaxMessages = readLimit('WS_MAX_MESSAGES_PER_WINDOW', 60, 1, 10000);
+  const wsMessageWindowMs = 10_000;
+  const wsMaxSubscriptions = readLimit('WS_MAX_SUBSCRIPTIONS', 20, 1, 500);
+  const wsMaxInvalidMessages = readLimit('WS_MAX_INVALID_MESSAGES', 10, 1, 1000);
+  const wsHeartbeatIntervalMs = readLimit('WS_HEARTBEAT_INTERVAL_MS', 30_000, 500, 300_000);
+  const wsIdleTimeoutMs = readLimit('WS_IDLE_TIMEOUT_MS', 300_000, 1_000, 3_600_000);
 
-  // Store connected clients
   const clients = new Set<WebSocket>();
+  const wsStates = new Map<WebSocket, { alive: boolean; ip: string; lastMessageAt: number }>();
+  const activeByIp = new Map<string, number>();
+  const connectAttempts = new Map<string, { windowStart: number; count: number }>();
+  const admittedIps = new WeakMap<object, string>();
+  const connectedRequests = new WeakSet<object>();
+
+  const clientIp = (req: IncomingMessage): string => {
+    const raw = req.headers['x-forwarded-for'];
+    const header = Array.isArray(raw) ? raw[0] : raw;
+    const first = typeof header === 'string' ? header.split(',')[0]?.trim() : '';
+    const ip = first || req.socket.remoteAddress || 'unknown';
+    return ip.slice(0, 64);
+  };
+
+  const releaseIp = (ip: string) => {
+    const current = activeByIp.get(ip) ?? 0;
+    if (current <= 1) activeByIp.delete(ip);
+    else activeByIp.set(ip, current - 1);
+  };
+
+  const closeWithError = (ws: WebSocket, code: string, message: string) => {
+    try {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'error', code, message }));
+      }
+    } catch {
+      // The socket is already closing.
+    }
+    try {
+      ws.close(1008, message.slice(0, 100));
+    } catch {
+      ws.terminate();
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+    }, 1000);
+    timer.unref?.();
+  };
+
+  // Connection limits are checked before the handshake is accepted.
+  const verifyClient = (
+    info: { req: IncomingMessage },
+    done: (accepted: boolean, code?: number, message?: string) => void,
+  ) => {
+    const ip = clientIp(info.req);
+    const now = Date.now();
+    if (clients.size >= wsMaxConnections) {
+      done(false, 503, 'Server connection limit reached');
+      return;
+    }
+    if ((activeByIp.get(ip) ?? 0) >= wsMaxConnectionsPerIp) {
+      done(false, 429, 'Too many connections from this address');
+      return;
+    }
+    let attempt = connectAttempts.get(ip);
+    if (!attempt || now - attempt.windowStart >= wsConnectWindowMs) {
+      attempt = { windowStart: now, count: 0 };
+      connectAttempts.set(ip, attempt);
+      if (connectAttempts.size > 5000) {
+        for (const [key, entry] of Array.from(connectAttempts.entries())) {
+          if (now - entry.windowStart >= wsConnectWindowMs) connectAttempts.delete(key);
+        }
+      }
+    }
+    attempt.count += 1;
+    if (attempt.count > wsMaxConnectAttempts) {
+      done(false, 429, 'Too many connection attempts');
+      return;
+    }
+    activeByIp.set(ip, (activeByIp.get(ip) ?? 0) + 1);
+    admittedIps.set(info.req, ip);
+    info.req.once('close', () => {
+      if (!connectedRequests.has(info.req)) releaseIp(ip);
+    });
+    done(true);
+  };
+
+  // Create WebSocket server on a distinct path. The payload cap closes larger
+  // frames with code 1009 before they reach the app. verifyClient enforces the
+  // connection limits before the handshake is accepted.
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: wsMaxPayloadBytes,
+    verifyClient,
+  });
+
+  console.log('WebSocket server initialized on path: /ws');
 
   // Helper function to broadcast to all connected clients
   const broadcast = (data: any) => {
     const message = JSON.stringify(data);
     clients.forEach(client => {
       if (client.readyState === WebSocket.OPEN) {
-        client.send(message);
+        try {
+          client.send(message);
+        } catch {
+          // A socket that failed mid-send is cleaned up by its close handler.
+        }
       }
     });
   };
 
+  let lastWsErrorRecordAt = 0;
+  let wsErrorsSinceRecord = 0;
+
   // WebSocket connection handler
-  wss.on('connection', (ws) => {
-    console.log('WebSocket client connected');
+  wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+    const ip = admittedIps.get(req) ?? clientIp(req);
+    connectedRequests.add(req);
     clients.add(ws);
+    const state = { alive: true, ip, released: false, lastMessageAt: Date.now() };
+    wsStates.set(ws, state);
+
+    let windowStart = Date.now();
+    let windowCount = 0;
+    let invalidCount = 0;
+    let rateClosed = false;
+    let lastInvalidNoticeAt = 0;
+    const subscriptions = new Set<string>();
+
+    ws.on('pong', () => {
+      state.alive = true;
+    });
 
     // Handle incoming messages
-    ws.on('message', (message) => {
-      try {
-        const data = JSON.parse(message.toString());
-        console.log('Received message:', data);
+    ws.on('message', (raw, isBinary) => {
+      state.alive = true;
+      state.lastMessageAt = Date.now();
+      if (rateClosed) return;
 
-        // Handle different message types
-        switch (data.type) {
-          case 'subscribe':
-            // Confirm the subscription and send the current cached copy so a
-            // page or reconnect can draw the game at once.
-            if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
-              ws.send(JSON.stringify({
-                type: 'subscribed',
-                gameId: data.gameId
-              }));
-              const current = gameScheduleService.getGameById(data.gameId);
-              if (current) {
-                ws.send(JSON.stringify({
-                  type: 'gameUpdate',
-                  gameId: data.gameId,
-                  game: current,
-                  dataSource: current.dataSource ?? 'espn',
-                  timestamp: new Date().toISOString(),
-                }));
-              }
-            }
-            break;
-            
-          case 'unsubscribe':
-            if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
-              ws.send(JSON.stringify({
-                type: 'unsubscribed',
-                gameId: data.gameId
-              }));
-            }
-            break;
-            
-          case 'PING':
-            // Respond to keep-alive pings
-            ws.send(JSON.stringify({ type: 'PONG', timestamp: new Date().toISOString() }));
-            break;
-            
-          default:
-            console.log('Unknown message type:', data.type);
+      const now = Date.now();
+      if (now - windowStart >= wsMessageWindowMs) {
+        windowStart = now;
+        windowCount = 0;
+      }
+      windowCount += 1;
+      if (windowCount > wsMaxMessages) {
+        rateClosed = true;
+        closeWithError(ws, 'rate_limited', 'Too many messages. Slow down.');
+        return;
+      }
+
+      let data: any;
+      try {
+        if (isBinary) throw new Error('binary frame');
+        data = JSON.parse(raw.toString());
+        if (!data || typeof data !== 'object') throw new Error('not an object');
+      } catch {
+        invalidCount += 1;
+        if (invalidCount > wsMaxInvalidMessages) {
+          rateClosed = true;
+          closeWithError(ws, 'invalid_json', 'Too many invalid messages.');
+          return;
         }
-      } catch (error) {
-        console.error('Error parsing WebSocket message:', error);
+        if (now - lastInvalidNoticeAt > 5000) {
+          lastInvalidNoticeAt = now;
+          try {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({
+                type: 'error',
+                code: 'invalid_json',
+                message: 'Message must be a JSON object.',
+              }));
+            }
+          } catch {
+            // The socket is already closing.
+          }
+        }
+        return;
+      }
+
+      // Handle different message types
+      switch (data.type) {
+        case 'subscribe':
+          // Confirm the subscription and send the current cached copy so a
+          // page or reconnect can draw the game at once.
+          if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
+            if (!subscriptions.has(data.gameId) && subscriptions.size >= wsMaxSubscriptions) {
+              try {
+                if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({
+                    type: 'error',
+                    code: 'subscription_limit',
+                    message: 'Too many game subscriptions on this connection.',
+                  }));
+                }
+              } catch {
+                // The socket is already closing.
+              }
+              break;
+            }
+            subscriptions.add(data.gameId);
+            ws.send(JSON.stringify({
+              type: 'subscribed',
+              gameId: data.gameId
+            }));
+            const current = gameScheduleService.getGameById(data.gameId);
+            if (current) {
+              ws.send(JSON.stringify({
+                type: 'gameUpdate',
+                gameId: data.gameId,
+                game: current,
+                dataSource: current.dataSource ?? 'espn',
+                timestamp: new Date().toISOString(),
+              }));
+            }
+          }
+          break;
+
+        case 'unsubscribe':
+          if (typeof data.gameId === 'string' && data.gameId.length > 0 && data.gameId.length <= 128) {
+            subscriptions.delete(data.gameId);
+            ws.send(JSON.stringify({
+              type: 'unsubscribed',
+              gameId: data.gameId
+            }));
+          }
+          break;
+
+        case 'PING':
+          // Respond to keep-alive pings
+          ws.send(JSON.stringify({ type: 'PONG', timestamp: new Date().toISOString() }));
+          break;
+
+        default:
+          // Unknown message types are ignored without logging their contents.
+          break;
       }
     });
 
     // Handle client disconnection
     ws.on('close', () => {
-      console.log('WebSocket client disconnected');
+      if (state.released) return;
+      state.released = true;
       clients.delete(ws);
+      wsStates.delete(ws);
+      releaseIp(state.ip);
     });
 
     // Handle errors
     ws.on('error', (error) => {
-      console.error('WebSocket error:', error);
-      recordError('websocket', error);
-      clients.delete(ws);
+      wsErrorsSinceRecord += 1;
+      const now = Date.now();
+      // One stored error per minute under a connection storm. No payload or
+      // per-message logging here.
+      if (now - lastWsErrorRecordAt >= 60_000) {
+        const count = wsErrorsSinceRecord;
+        wsErrorsSinceRecord = 0;
+        lastWsErrorRecordAt = now;
+        void recordError('websocket', error, { count });
+      }
     });
 
     // Send a welcome message
@@ -648,6 +910,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
       type: 'info', 
       payload: { message: 'Connected to Mobile #MACtion WebSocket server' } 
     }));
+  });
+
+  wss.on('error', (error) => {
+    void recordError('websocket-server', error);
+  });
+
+  // Heartbeat: ping open sockets and drop the ones that stop answering. A
+  // socket that answers pings but sends no application messages for the idle
+  // timeout is closed too, so abandoned pages and half-open mobile sockets do
+  // not hold resources. Clients send PING every 25 seconds while they are open.
+  const heartbeatTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [ws, state] of Array.from(wsStates.entries())) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      if (!state.alive) {
+        ws.terminate();
+        continue;
+      }
+      if (now - state.lastMessageAt >= wsIdleTimeoutMs) {
+        try {
+          ws.close(1000, 'Idle timeout');
+        } catch {
+          ws.terminate();
+          continue;
+        }
+        const closeTimer = setTimeout(() => {
+          if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+        }, 1_000);
+        closeTimer.unref?.();
+        continue;
+      }
+      state.alive = false;
+      try {
+        ws.ping();
+      } catch {
+        ws.terminate();
+      }
+    }
+  }, wsHeartbeatIntervalMs);
+  heartbeatTimer.unref?.();
+
+  httpServer.on('close', () => {
+    clearInterval(heartbeatTimer);
+    for (const ws of Array.from(clients)) {
+      try {
+        ws.terminate();
+      } catch {
+        // The socket is already closed.
+      }
+    }
+    clients.clear();
+    wsStates.clear();
   });
 
   // A game on a watched scoreboard changed. Every open page gets it, so its

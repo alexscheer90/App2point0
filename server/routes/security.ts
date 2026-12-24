@@ -65,7 +65,7 @@ function requireSecurityAdmin(req: Request, res: Response, next: NextFunction): 
   next();
 }
 
-router.post("/flags", (req, res) => {
+router.post("/flags", async (req, res) => {
   const parsed = flagSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid security flag." });
@@ -73,37 +73,54 @@ router.post("/flags", (req, res) => {
   }
 
   const input = parsed.data;
-  const saved = recordSecurityFlags(input);
-  if (saved.ids.length === 0) {
-    // The same check from this device was saved inside the duplicate window.
-    res.status(200).json({
-      ok: true,
-      ids: [],
-      duplicate: true,
-      receivedAt: saved.receivedAt,
-    });
-    return;
-  }
+  try {
+    const saved = await recordSecurityFlags(input);
+    if (saved.ids.length === 0) {
+      // The same check from this device was saved inside the duplicate window.
+      res.status(200).json({
+        ok: true,
+        ids: [],
+        duplicate: true,
+        receivedAt: saved.receivedAt,
+      });
+      return;
+    }
 
-  // A short log line alerts whoever watches the server. It holds no device ID;
-  // the admin list does.
-  console.warn(
-    `[security-flag] platform=${input.platform} checks=${input.findings
-      .map((finding) => finding.check)
-      .join(",")} app=${input.appVersion?.trim() || "unknown"} build=${
-      input.debugBuild ? "debug" : "release"
-    } at=${saved.receivedAt}`,
-  );
-  res.status(201).json({ ok: true, ids: saved.ids, receivedAt: saved.receivedAt });
+    // A short log line alerts whoever watches the server. It holds no device ID;
+    // the admin list does.
+    console.warn(
+      `[security-flag] platform=${input.platform} checks=${input.findings
+        .map((finding) => finding.check)
+        .join(",")} app=${input.appVersion?.trim() || "unknown"} build=${
+        input.debugBuild ? "debug" : "release"
+      } at=${saved.receivedAt}`,
+    );
+    res.status(201).json({ ok: true, ids: saved.ids, receivedAt: saved.receivedAt });
+  } catch (error) {
+    console.error(
+      "Could not save a security flag:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "The store is busy. Try again in a moment.", retryable: true });
+  }
 });
 
-router.get("/flags", requireSecurityAdmin, (req, res) => {
+router.get("/flags", requireSecurityAdmin, async (req, res) => {
   const rawLimit = typeof req.query.limit === "string" ? Number(req.query.limit) : NaN;
   const limit = Number.isFinite(rawLimit) ? rawLimit : 100;
-  res.json({
-    flags: getRecentSecurityFlags(limit),
-    summary: getSecurityFlagSummary(),
-  });
+  try {
+    const [flags, summary] = await Promise.all([
+      getRecentSecurityFlags(limit),
+      getSecurityFlagSummary(),
+    ]);
+    res.json({ flags, summary });
+  } catch (error) {
+    console.error(
+      "Could not read security flags:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "The store is busy. Try again in a moment.", retryable: true });
+  }
 });
 
 export default router;

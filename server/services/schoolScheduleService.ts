@@ -88,10 +88,20 @@ export interface SchoolSiteSeason {
   games: SchoolSiteGame[];
   season: string; // "2026" or "2026-27"
   seasonStart: number; // the year the season starts, e.g. 2026
+  /** True when these games are the last good copy during an outage. */
+  stale?: boolean;
+  unavailable?: boolean;
+  /** Time of the last successful provider read for a stale copy. */
+  lastSuccessAt?: string | null;
+  retryAfterSeconds?: number;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 15_000;
+// Each school page request is short, and the whole lookup has a hard budget.
+const REQUEST_TIMEOUT_MS = 5_000;
+const OVERALL_TIMEOUT_MS = 12_000;
+const FAILURE_BASE_MS = 15_000;
+const FAILURE_MAX_MS = 5 * 60 * 1000;
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
@@ -106,8 +116,15 @@ interface CacheEntry {
   fetchedAt: number;
 }
 
+interface FailureEntry {
+  attempts: number;
+  retryAfter: number;
+  message: string;
+}
+
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<SchoolSiteSeason>>();
+const failures = new Map<string, FailureEntry>();
 /** The sport name that worked last time, so a page is not probed again. */
 const resolvedSlugs = new Map<string, string>();
 
@@ -411,17 +428,45 @@ function parsePage(html: string, sportId: string, schoolId: string) {
   };
 }
 
-async function fetchHtml(url: string): Promise<string | null> {
+interface HtmlFetch {
+  html: string | null;
+  /** True for a timeout, network error or server error (not a plain 404). */
+  providerError: boolean;
+  error?: string;
+}
+
+async function fetchHtml(url: string, deadline: number): Promise<HtmlFetch> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 50) {
+    return { html: null, providerError: true, error: 'School schedule request timed out.' };
+  }
+  const timeout = Math.min(REQUEST_TIMEOUT_MS, remaining);
   try {
     const response = await axios.get<string>(url, {
-      timeout: REQUEST_TIMEOUT_MS,
+      timeout,
+      signal: AbortSignal.timeout(timeout),
       headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
       responseType: 'text',
     });
-    if (response.status !== 200 || typeof response.data !== 'string') return null;
-    return response.data;
-  } catch {
-    return null;
+    if (response.status !== 200 || typeof response.data !== 'string') {
+      return {
+        html: null,
+        providerError: response.status >= 500,
+        error: `HTTP ${response.status}`,
+      };
+    }
+    return { html: response.data, providerError: false };
+  } catch (error) {
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+    // A missing slug page is normal; a network error, timeout or 5xx is not.
+    if (status && status >= 400 && status < 500) {
+      return { html: null, providerError: false, error: `HTTP ${status}` };
+    }
+    return {
+      html: null,
+      providerError: true,
+      error: error instanceof Error ? error.message : 'request failed',
+    };
   }
 }
 
@@ -438,9 +483,12 @@ async function fetchFromSite(
   };
   if (!baseUrl) return empty;
 
+  const deadline = Date.now() + OVERALL_TIMEOUT_MS;
   const candidates = SPORT_SLUGS[sportId] ?? [sportId];
   const known = resolvedSlugs.get(`${schoolId}:${sportId}`);
   const slugs = known ? [known, ...candidates.filter((slug) => slug !== known)] : candidates;
+  let sawPage = false;
+  let lastProviderError = '';
 
   for (const slug of slugs) {
     // Ask for the season by name so finished results stay until July 1.
@@ -448,13 +496,23 @@ async function fetchFromSite(
       `${baseUrl}/sports/${slug}/schedule/${seasonStart}`,
       `${baseUrl}/sports/${slug}/schedule`,
     ]) {
-      // The print view holds the season table even when the normal page needs
-      // JavaScript, and it keeps the scores that the data copy leaves out.
+      if (Date.now() >= deadline) {
+        throw new Error('The school schedule lookup timed out.');
+      }
+      // Normal and print views run together. The print view holds the season
+      // table when the normal page needs JavaScript, and keeps scores the data
+      // copy may leave out.
+      const responses = await Promise.all(
+        [url, `${url}?print=true`].map((candidate) => fetchHtml(candidate, deadline)),
+      );
       let best: { years: { start: number; end: number }; games: SchoolSiteGame[] } | null = null;
-      for (const candidate of [url, `${url}?print=true`]) {
-        const html = await fetchHtml(candidate);
-        if (!html) continue;
-        const page = parsePage(html, sportId, schoolId);
+      for (const response of responses) {
+        if (!response.html) {
+          if (response.providerError) lastProviderError = response.error ?? 'provider error';
+          continue;
+        }
+        sawPage = true;
+        const page = parsePage(response.html, sportId, schoolId);
         if (!page || page.years.start !== seasonStart) continue;
         if (!best) {
           best = page;
@@ -473,15 +531,42 @@ async function fetchFromSite(
           seasonStart,
         };
       }
+      // A timeout or server error on both views is an outage, not proof that
+      // the season is empty. Stop at once instead of trying more slugs.
+      if (!responses.some((response) => response.html) && lastProviderError) {
+        throw new Error(`The school athletics site did not answer: ${lastProviderError}`);
+      }
+      if (Date.now() >= deadline) {
+        throw new Error('The school schedule lookup timed out.');
+      }
     }
   }
 
+  if (!sawPage && lastProviderError) {
+    throw new Error(`The school athletics site did not answer: ${lastProviderError}`);
+  }
   return empty;
+}
+
+function staleSeason(cached: CacheEntry, key: string): SchoolSiteSeason {
+  const retryAfterMs = (failures.get(key)?.retryAfter ?? 0) - Date.now();
+  return {
+    ...cached.season,
+    stale: true,
+    unavailable: true,
+    lastSuccessAt: new Date(cached.fetchedAt).toISOString(),
+    ...(retryAfterMs > 0 ? { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) } : {}),
+  };
+}
+
+function backoffFor(attempts: number): number {
+  return Math.min(FAILURE_BASE_MS * Math.pow(2, Math.max(0, attempts - 1)), FAILURE_MAX_MS);
 }
 
 /**
  * Season schedule for one school and one sport, from the school's own site.
- * A result is cached for half an hour, and identical requests share one fetch.
+ * A result is cached for half an hour, identical requests share one fetch, and
+ * a failed lookup is retried after a bounded backoff (15 s up to 5 min).
  */
 export async function fetchSchoolSiteSchedule(
   schoolId: string,
@@ -493,18 +578,29 @@ export async function fetchSchoolSiteSchedule(
   const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.season;
 
+  const failure = failures.get(key);
+  if (failure && Date.now() < failure.retryAfter) {
+    if (cached) return staleSeason(cached, key);
+    throw new Error(failure.message);
+  }
+
   const running = inFlight.get(key);
   if (running) return running;
 
   const request = fetchFromSite(schoolId, sportId, seasonStart)
     .then((season) => {
       cache.set(key, { season, fetchedAt: Date.now() });
+      failures.delete(key);
       return season;
     })
     .catch((error) => {
-      console.log(`School schedule fetch failed for ${key}:`, error?.message ?? error);
-      // An empty answer is better than a stale one, but keep a copy for retries.
-      return cache.get(key)?.season ?? { games: [], season: String(seasonStart), seasonStart };
+      const message = error instanceof Error ? error.message : 'School schedule lookup failed.';
+      const attempts = (failures.get(key)?.attempts ?? 0) + 1;
+      const delay = backoffFor(attempts);
+      failures.set(key, { attempts, retryAfter: Date.now() + delay, message });
+      console.log(`School schedule fetch failed for ${key}: ${message}`);
+      if (cached) return staleSeason(cached, key);
+      throw new Error(message);
     })
     .finally(() => {
       inFlight.delete(key);

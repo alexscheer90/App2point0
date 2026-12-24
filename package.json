@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "npx tsx server/index.ts",
-    "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && node -e \"require('node:fs').copyFileSync('server/lib/dbWorker.mjs','dist/dbWorker.mjs')\"",
     "build:web": "vite build",
     "cap:sync": "npm run build:web && cap sync",
     "cap:ios": "npm run cap:sync && cap open ios",

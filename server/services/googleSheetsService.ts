@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { JSDOM } from 'jsdom';
+import * as cheerio from 'cheerio';
 import { StandingsEntry } from '@shared/schema';
 import { isMacMemberForSport } from '@shared/conferenceMembership';
 
@@ -96,13 +96,29 @@ export class GoogleSheetsService {
    * @param sportId The sport ID used in the URL path
    * @returns Array of standings entries
    */
-  async fetchStandings(sportId: string): Promise<StandingsEntry[]> {
-    console.log(`Fetching standings for ${sportId} directly from MAC website`);
+  // Only a few standings DOMs are parsed at once. The HTML pages are small,
+  // but building 14 DOM trees at the same time used hundreds of megabytes.
+  private parseSlots = 2;
+  private parseWaiters: Array<() => void> = [];
 
+  private async acquireParseSlot(): Promise<() => void> {
+    if (this.parseSlots > 0) {
+      this.parseSlots -= 1;
+      return () => this.releaseParseSlot();
+    }
+    await new Promise<void>((resolve) => this.parseWaiters.push(resolve));
+    return () => this.releaseParseSlot();
+  }
+
+  private releaseParseSlot(): void {
+    const next = this.parseWaiters.shift();
+    if (next) next();
+    else this.parseSlots += 1;
+  }
+
+  async fetchStandings(sportId: string): Promise<StandingsEntry[]> {
     // Construct the URL to the MAC standings page
     const url = `https://getsomemaction.com/standings.aspx?path=${sportId}`;
-
-    console.log(`Fetching data from URL: ${url}`);
 
     let response;
     try {
@@ -110,7 +126,7 @@ export class GoogleSheetsService {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         },
-        timeout: 20000
+        timeout: 12000
       });
     } catch (error) {
       console.error(`Error fetching ${sportId} standings from MAC website:`, error);
@@ -118,11 +134,16 @@ export class GoogleSheetsService {
     }
 
     // Process the HTML data into standings entries. Parsing problems also throw.
-    const standings = this.parseStandingsHtml(response.data, sportId);
+    const release = await this.acquireParseSlot();
+    let standings: StandingsEntry[];
+    try {
+      standings = this.parseStandingsHtml(response.data, sportId);
+    } finally {
+      release();
+    }
     if (standings.length === 0) {
       throw new Error(`${sportId} standings page had no MAC member rows.`);
     }
-    console.log(`Processed ${standings.length} standings entries for ${sportId}`);
     return standings;
   }
 
@@ -138,104 +159,73 @@ export class GoogleSheetsService {
    */
   parseStandingsHtml(htmlData: string, sportId: string, date: Date = new Date()): StandingsEntry[] {
     const standings: StandingsEntry[] = [];
-    
     try {
-      // Parse the HTML using jsdom
-      const dom = new JSDOM(htmlData);
-      const document = dom.window.document;
-      
-      // Find the standings table - looking for the sidearm-table class
-      const table = document.querySelector('.sidearm-standings-table, .sidearm-table');
-      
-      if (!table) {
+      // Cheerio parses the page with a small, single-threaded DOM and without a
+      // browser window. This keeps memory far below the old jsdom parser.
+      const $ = cheerio.load(htmlData);
+      const table = $('.sidearm-standings-table, .sidearm-table').first();
+      if (table.length === 0) {
         throw new Error(`No standings table found for ${sportId}`);
       }
-      
-      // Find the rows in the table body
-      const rows = table.querySelectorAll('tbody tr');
-      console.log(`Found ${rows.length} data rows in the standings table`);
-      
-      // Process each data row
+
+      const rows = table.find('tbody tr').toArray();
+      // Map columns once by (aria-hidden-filtered) header text so we pull the
+      // conference and overall records from the right cells.
+      const headers = table
+        .find('thead th')
+        .toArray()
+        .filter((cell) => $(cell).attr('aria-hidden') !== 'true')
+        .map((cell) => $(cell).text().trim().toLowerCase());
+      const findCol = (pred: (h: string) => boolean) => headers.findIndex(pred);
+      const confIdx = findCol((h) => h === 'conf' || h === 'conf.' || h.startsWith('conf'));
+      const overallIdx = findCol((h) => h === 'overall' || h === 'overall.' || h.startsWith('overall'));
+
+      const parseRecord = (text: string) => {
+        const m = (text || '').trim().match(/(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?/);
+        if (!m) return { wins: 0, losses: 0, ties: 0 };
+        return {
+          wins: parseInt(m[1]),
+          losses: parseInt(m[2]),
+          ties: m[3] ? parseInt(m[3]) : 0,
+        };
+      };
+
       rows.forEach((row, index) => {
         try {
-          // Find all cells in the row, ignoring the responsive duplicates
-          // (cells marked aria-hidden="true" are the mobile-only copies).
-          const cells = Array.from(row.querySelectorAll('td')).filter(
-            (c) => c.getAttribute('aria-hidden') !== 'true'
-          );
-          
-          // Get team name from first cell - look for the team name span
+          // Ignore responsive duplicate cells (aria-hidden="true").
+          const cells = $(row)
+            .find('td')
+            .toArray()
+            .filter((cell) => $(cell).attr('aria-hidden') !== 'true');
           const teamNameCell = cells[0];
-          let teamName = '';
-          
-          // Try to find team name in different possible elements
-          const teamNameElement = teamNameCell.querySelector('.sidearm-table-team-name');
-          if (teamNameElement) {
-            teamName = teamNameElement.textContent?.trim() || '';
-          } else {
-            teamName = teamNameCell.textContent?.trim() || '';
-          }
-          
-          // Clean up team name and determine school ID
-          teamName = teamName.replace(/["""]/g, '').trim();
+          if (!teamNameCell) return;
+
+          const teamNameElement = $(teamNameCell).find('.sidearm-table-team-name').first();
+          let teamName = (teamNameElement.length ? teamNameElement.text() : $(teamNameCell).text()).trim();
+          teamName = teamName.replace(/["\u201c\u201d]/g, '').trim();
           const schoolId = this.getSchoolId(teamName);
-          
-          // Skip if we couldn't determine a school ID
-          if (!schoolId) {
-            console.warn(`Could not determine school ID for: ${teamName}`);
-            return; // continue in forEach
-          }
+          if (!schoolId) return;
 
-          // Keep only schools that are MAC members in this sport. A school that
-          // is not a full member or an active affiliate in the sport is skipped.
-          if (!isMacMemberForSport(schoolId, sportId, date)) {
-            console.warn(`Skipped ${schoolId}: not a MAC member in ${sportId}`);
-            return;
-          }
+          // Keep only schools that are MAC members in this sport.
+          if (!isMacMemberForSport(schoolId, sportId, date)) return;
 
-          // Map columns by their (aria-hidden-filtered) header text so we pull
-          // the conference and overall records from the right cells regardless of
-          // how many intermediate W-L columns (home/away/etc.) the sport has.
-          const headerCells = Array.from(
-            (table as any).querySelectorAll('thead th')
-          ).filter((c: any) => c.getAttribute('aria-hidden') !== 'true');
-          const headers = headerCells.map((c: any) => c.textContent?.trim().toLowerCase() || '');
-          const findCol = (pred: (h: string) => boolean) => headers.findIndex(pred);
-          const confIdx = findCol((h) => h === 'conf' || h === 'conf.' || h.startsWith('conf'));
-          const overallIdx = findCol((h) => h === 'overall' || h === 'overall.' || h.startsWith('overall'));
+          const confRec = confIdx >= 0 ? parseRecord($(cells[confIdx]).text()) : { wins: 0, losses: 0, ties: 0 };
+          const overallRec = overallIdx >= 0 ? parseRecord($(cells[overallIdx]).text()) : { wins: 0, losses: 0, ties: 0 };
 
-          const parseRecord = (text: string) => {
-            const m = (text || '').trim().match(/(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?/);
-            if (!m) return { wins: 0, losses: 0, ties: 0 };
-            return {
-              wins: parseInt(m[1]),
-              losses: parseInt(m[2]),
-              ties: m[3] ? parseInt(m[3]) : 0,
-            };
-          };
-
-          const confRec = confIdx >= 0 ? parseRecord(cells[confIdx]?.textContent || '') : { wins: 0, losses: 0, ties: 0 };
-          const overallRec = overallIdx >= 0 ? parseRecord(cells[overallIdx]?.textContent || '') : { wins: 0, losses: 0, ties: 0 };
-
-          let confWins = confRec.wins;
-          let confLosses = confRec.losses;
-          let overallWins = overallRec.wins;
-          let overallLosses = overallRec.losses;
+          const confWins = confRec.wins;
+          const confLosses = confRec.losses;
+          const overallWins = overallRec.wins;
+          const overallLosses = overallRec.losses;
           const tempConfTies = confRec.ties;
           const tempOverallTies = overallRec.ties;
-          
-          // Calculate winning percentages (for sports with ties, tie = 0.5 win)
+
+          // In sports with ties, the formula is (W + T/2) / (W + L + T)
           const confTotal = confWins + confLosses + tempConfTies;
           const overallTotal = overallWins + overallLosses + tempOverallTies;
-          
-          // In sports with ties, the formula is (W + T/2) / (W + L + T)
           const confWinPct = confTotal > 0 ? (confWins + tempConfTies * 0.5) / confTotal : 0;
           const overallWinPct = overallTotal > 0 ? (overallWins + tempOverallTies * 0.5) / overallTotal : 0;
-          
-          // Create unique ID for this standing entry
+
           const entryId = `${sportId}-${schoolId}-${Date.now()}-${index}`;
-          
-          // Create standings entry with ties if applicable
           standings.push({
             id: entryId,
             schoolId,
@@ -254,20 +244,16 @@ export class GoogleSheetsService {
             }
           });
         } catch (rowError) {
-          console.error(`Error processing row ${index}:`, rowError);
+          console.error(`Error processing standings row ${index}:`, rowError);
         }
       });
-      
-      // Sort by conference winning percentage (descending)
-      standings.sort((a, b) => 
+
+      standings.sort((a, b) =>
         b.conference.winningPercentage - a.conference.winningPercentage
       );
-      
     } catch (error) {
-      console.error('Error processing HTML data:', error);
       throw error;
     }
-    
     return standings;
   }
   

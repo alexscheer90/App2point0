@@ -207,10 +207,12 @@ export async function runGameStartAlertCheck(
   if (checking) return { games: 0, sent: 0 };
   checking = true;
   try {
-    const subscriptions = listSubscriptions();
-    const games = selectGamesStarting(gameScheduleService.getRecentGames(6), now).filter(
-      (game) => !wasGameAlertSent(game.id),
-    );
+    const subscriptions = await listSubscriptions();
+    const candidates = selectGamesStarting(gameScheduleService.getRecentGames(6), now);
+    const games = [];
+    for (const game of candidates) {
+      if (!(await wasGameAlertSent(game.id))) games.push(game);
+    }
     let sent = 0;
     let liveGames = 0;
 
@@ -222,7 +224,7 @@ export async function runGameStartAlertCheck(
       if (targets.length === 0) {
         // Nobody follows either school. Remember the game so a reader who turns
         // alerts on later does not get a late alert for it.
-        markGameAlertSent(game.id);
+        await markGameAlertSent(game.id);
         continue;
       }
 
@@ -236,7 +238,7 @@ export async function runGameStartAlertCheck(
         state = "pending";
       }
       if (state === "ended") {
-        markGameAlertSent(game.id);
+        await markGameAlertSent(game.id);
         continue;
       }
       if (state !== true && state !== "live") continue;
@@ -247,29 +249,29 @@ export async function runGameStartAlertCheck(
       for (const target of targets) {
         // A device that already got this alert, or whose token is gone, is
         // skipped. A failed device is retried on its own on the next tick.
-        if (wasAlertDeliveredTo(game.id, target.id)) continue;
+        if (await wasAlertDeliveredTo(game.id, target.id)) continue;
 
         const result = await sendAlert(target, message);
         if (result === "sent") {
-          recordAlertDelivery(game.id, target.id, "sent");
+          await recordAlertDelivery(game.id, target.id, "sent");
           sent += 1;
         } else if (result === "gone") {
-          recordAlertDelivery(game.id, target.id, "gone");
-          removeSubscriptionById(target.id);
+          await recordAlertDelivery(game.id, target.id, "gone");
+          await removeSubscriptionById(target.id);
         } else if (result === "failed") {
-          recordAlertDelivery(game.id, target.id, "failed");
+          await recordAlertDelivery(game.id, target.id, "failed");
           pending += 1;
         } else {
           // Skipped because this server has no key for that platform yet. It
           // stays open so a later tick can try that device again.
-          recordAlertDelivery(game.id, target.id, "skipped");
+          await recordAlertDelivery(game.id, target.id, "skipped");
           pending += 1;
         }
       }
       // Mark the game complete only when no target still needs a retry. A
       // partial failure stays open, and the next minute retries just the
       // devices that did not receive it.
-      if (pending === 0) markGameAlertSent(game.id);
+      if (pending === 0) await markGameAlertSent(game.id);
     }
 
     return { games: liveGames, sent };

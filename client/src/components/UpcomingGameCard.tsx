@@ -7,6 +7,7 @@ import { Ticket } from "lucide-react";
 import { findSchoolByName, getTeamColors } from "../utils/teamLogoUtils";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 import { META_SEPARATOR } from "../lib/formatDate";
+import { readableText } from "../lib/colorContrast";
 
 interface UpcomingGameCardProps {
   game: Game;
@@ -128,7 +129,10 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
                 className="w-8 h-8 rounded-full mr-3 flex items-center justify-center" 
                 style={{ backgroundColor: homeTeam.primaryColor }}
               >
-                <span className="text-xs font-bold" style={{ color: homeTeam.secondaryColor }}>
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: readableText(homeTeam.primaryColor, homeTeam.secondaryColor) }}
+                >
                   {homeTeam.shortName.charAt(0)}
                 </span>
               </div>
@@ -168,7 +172,10 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
                 className="w-8 h-8 rounded-full mr-3 flex items-center justify-center" 
                 style={{ backgroundColor: awayTeam.primaryColor }}
               >
-                <span className="text-xs font-bold" style={{ color: awayTeam.secondaryColor }}>
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: readableText(awayTeam.primaryColor, awayTeam.secondaryColor) }}
+                >
                   {awayTeam.shortName.charAt(0)}
                 </span>
               </div>

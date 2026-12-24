@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { Play, ExternalLink, ChevronDown, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useHighlights } from "../hooks/useHighlights";
 import { useMacSchools } from "../hooks/useSchool";
 import {
@@ -24,7 +25,15 @@ function hostLabel(url: string): string {
 }
 
 export default function HighlightsPage() {
-  const { data: videos, isLoading, isError } = useHighlights();
+  const {
+    data: videos,
+    isLoading,
+    isError,
+    isFetching,
+    stale,
+    lastSuccessAt,
+    refetch,
+  } = useHighlights();
   const { data: schools } = useMacSchools();
   const [searchTerm, setSearchTerm] = useState("");
   const [openSchoolId, setOpenSchoolId] = useState<string | null>(null);
@@ -65,6 +74,27 @@ export default function HighlightsPage() {
         />
       </div>
 
+      {!isLoading && stale && filtered.length > 0 && (
+        <div
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+          role="status"
+        >
+          <span>
+            The highlight feed did not answer. Showing the last verified videos
+            {lastSuccessAt ? ` from ${formatDate(lastSuccessAt)}` : ""}.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            {isFetching ? "Trying again…" : "Try again"}
+          </Button>
+        </div>
+      )}
+
       {isLoading ? (
         <>
           <Skeleton className="h-52 w-full mb-4" />
@@ -72,17 +102,33 @@ export default function HighlightsPage() {
           <Skeleton className="h-52 w-full" />
         </>
       ) : isError && filtered.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 mb-6">
-          <p className="text-muted-foreground mb-3">The highlight videos could not be loaded right now.</p>
-          <a
-            href={MAC_YOUTUBE_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-medium"
-            style={{ color: MAC_GREEN }}
-          >
-            Watch on the MAC YouTube channel <ExternalLink className="h-4 w-4" />
-          </a>
+        <div
+          className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 mb-6"
+          role="alert"
+        >
+          <p className="text-muted-foreground mb-3">
+            The highlight videos could not be loaded right now. This is a feed problem, not an
+            empty channel.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              {isFetching ? "Trying again…" : "Try again"}
+            </Button>
+            <a
+              href={MAC_YOUTUBE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium"
+              style={{ color: MAC_GREEN }}
+            >
+              Watch on the MAC YouTube channel <ExternalLink className="h-4 w-4" />
+            </a>
+          </div>
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 mb-6">

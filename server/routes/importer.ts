@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { dataImporter } from "../services/dataImporter";
 import { gameScheduleService } from "../services/gameScheduleService";
 import { recordFeedResult } from "../services/feedHealth";
+import { getFeedSnapshot, saveFeedSnapshot } from "../services/feedSnapshotStore";
 import { isAllowedImportUrl } from "../lib/urlAllowlist";
 import { z } from "zod";
 
@@ -163,54 +164,200 @@ router.get("/standings/:sportId", requireImportAdmin, async (req: Request, res: 
  * - refresh=1: Skip the 90 second cache
  */
 type ImportedGame = Awaited<ReturnType<typeof dataImporter.importMacCalendar>>[number];
-let calendarCache: { at: number; games: ImportedGame[] } | null = null;
+
+interface CalendarCacheEntry {
+  at: number;
+  games: ImportedGame[];
+}
+
+interface CalendarFailure {
+  attempts: number;
+  retryAfter: number;
+  message: string;
+}
+
+export interface MacCalendarSnapshot {
+  games: ImportedGame[];
+  stale: boolean;
+  unavailable: boolean;
+  error?: string;
+  /** Time of the last successful provider read, never the time of a failure. */
+  updatedAt: string | null;
+  lastSuccessAt: string | null;
+  retryAfterSeconds?: number;
+  attempted: boolean;
+}
+
+let calendarCache: CalendarCacheEntry | null = null;
+/** True when the cache came from the saved snapshot and has not been verified since this start. */
+let calendarHydratedStale = false;
+let calendarFailure: CalendarFailure | null = null;
+let calendarRefresh: Promise<{ games: ImportedGame[]; fetchedAt: number }> | null = null;
 const CALENDAR_TTL_MS = 90 * 1000;
+const CALENDAR_FAILURE_BASE_MS = 15 * 1000;
+const CALENDAR_FAILURE_MAX_MS = 5 * 60 * 1000;
 const MAC_CALENDAR_URL =
   "https://getsomemaction.com/services/responsive-calendar-subscription.ashx/calendar.rss?sport_id=0&school_id=0&schedule_id=0";
 
+function calendarIso(value: number | null): string | null {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function calendarFailureSnapshot(message?: string): MacCalendarSnapshot {
+  const now = Date.now();
+  const lastSuccessAt = calendarIso(calendarCache?.at ?? null);
+  const retryAfterMs = calendarFailure ? calendarFailure.retryAfter - now : 0;
+  return {
+    games: calendarCache?.games ?? [],
+    stale: true,
+    unavailable: true,
+    error: message ?? calendarFailure?.message ?? "The MAC calendar feed did not answer.",
+    updatedAt: lastSuccessAt,
+    lastSuccessAt,
+    ...(retryAfterMs > 0 ? { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) } : {}),
+    attempted: false,
+  };
+}
+
+/** One provider call at a time; a failure is remembered during its backoff. */
+async function refreshMacCalendar(): Promise<{ games: ImportedGame[]; fetchedAt: number }> {
+  if (calendarRefresh) return calendarRefresh;
+  const startedAt = Date.now();
+  calendarRefresh = (async () => {
+    try {
+      const fresh = await dataImporter.importMacCalendar(MAC_CALENDAR_URL);
+      const fetchedAt = Date.now();
+      calendarCache = { at: fetchedAt, games: fresh };
+      calendarHydratedStale = false;
+      calendarFailure = null;
+      recordFeedResult("mac-calendar", "MAC calendar", true, { startedAt });
+      void saveFeedSnapshot("mac-calendar", fresh, fetchedAt);
+      return { games: fresh, fetchedAt };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "The MAC calendar feed did not answer.";
+      console.error("MAC calendar import error:", message);
+      recordFeedResult("mac-calendar", "MAC calendar", false, { startedAt, error: message });
+      const attempts = (calendarFailure?.attempts ?? 0) + 1;
+      const delay = Math.min(
+        CALENDAR_FAILURE_BASE_MS * Math.pow(2, Math.max(0, attempts - 1)),
+        CALENDAR_FAILURE_MAX_MS,
+      );
+      calendarFailure = { attempts, retryAfter: Date.now() + delay, message };
+      throw new Error(message);
+    }
+  })().finally(() => {
+    calendarRefresh = null;
+  });
+  return calendarRefresh;
+}
+
+/**
+ * Last good calendar, with in-flight sharing and a bounded retry backoff.
+ * Normal requests respect the backoff; an explicit refresh (`refresh=1`) asks
+ * the provider again at once.
+ */
+export async function getMacCalendarSnapshot(
+  options: { refresh?: boolean } = {},
+): Promise<MacCalendarSnapshot> {
+  // First launch after a restart: load the last verified calendar before
+  // deciding whether the provider is needed.
+  if (!calendarCache) {
+    const saved = await getFeedSnapshot<ImportedGame[]>("mac-calendar");
+    if (saved && calendarFailure === null) {
+      calendarCache = { at: saved.fetchedAt, games: saved.data };
+      calendarHydratedStale = true;
+    }
+  }
+  const now = Date.now();
+  if (!options.refresh && calendarCache && now - calendarCache.at < CALENDAR_TTL_MS) {
+    if (!calendarHydratedStale) {
+      const at = calendarIso(calendarCache.at);
+      return {
+        games: calendarCache.games,
+        stale: false,
+        unavailable: false,
+        updatedAt: at,
+        lastSuccessAt: at,
+        attempted: false,
+      };
+    }
+    // Saved data from an earlier run: show it at once, marked stale, and
+    // verify it with the provider in the background (shared with other reads).
+    // A failed verification is reported with its retry delay.
+    if (calendarFailure && now < calendarFailure.retryAfter) {
+      return calendarFailureSnapshot();
+    }
+    if (!calendarFailure && !calendarRefresh) {
+      void refreshMacCalendar().catch(() => {
+        // The failure is remembered and reported by the next request.
+      });
+    }
+    const at = calendarIso(calendarCache.at);
+    return {
+      games: calendarCache.games,
+      stale: true,
+      unavailable: false,
+      updatedAt: at,
+      lastSuccessAt: at,
+      attempted: false,
+    };
+  }
+
+  if (!options.refresh && calendarFailure && now < calendarFailure.retryAfter) {
+    return calendarFailureSnapshot();
+  }
+
+  try {
+    const fresh = await refreshMacCalendar();
+    const at = calendarIso(fresh.fetchedAt);
+    return {
+      games: fresh.games,
+      stale: false,
+      unavailable: false,
+      updatedAt: at,
+      lastSuccessAt: at,
+      attempted: true,
+    };
+  } catch (error) {
+    return calendarFailureSnapshot(error instanceof Error ? error.message : undefined);
+  }
+}
+
 router.get("/mac-calendar", async (req: Request, res: Response) => {
   try {
-    const schoolId = req.query.schoolId as string | undefined;
+    const schoolId = typeof req.query.schoolId === "string" ? req.query.schoolId : undefined;
     const bypassCache = req.query.refresh === "1";
+    const snapshot = await getMacCalendarSnapshot({ refresh: bypassCache });
 
-    let result: ImportedGame[];
-    let stale = false;
-    let unavailable = false;
-    let feedError: string | undefined;
-
-    if (!bypassCache && calendarCache && Date.now() - calendarCache.at < CALENDAR_TTL_MS) {
-      result = calendarCache.games;
-    } else {
-      const startedAt = Date.now();
-      try {
-        // A successful empty feed means there are no events today. Only a
-        // failed request is an unavailable feed.
-        const fresh = await dataImporter.importMacCalendar(MAC_CALENDAR_URL);
-        result = fresh;
-        calendarCache = { at: Date.now(), games: fresh };
-        recordFeedResult("mac-calendar", "MAC calendar", true, { startedAt });
-      } catch (error) {
-        feedError = error instanceof Error ? error.message : "The MAC calendar feed did not answer.";
-        console.error("MAC calendar import error:", error);
-        recordFeedResult("mac-calendar", "MAC calendar", false, {
-          startedAt,
-          error: feedError,
-        });
-        // Keep the last good calendar when the feed is down. The health card
-        // and response flags show that this is the old, verified copy.
-        result = calendarCache?.games ?? [];
-        stale = true;
-        unavailable = true;
+    // A cold failure is not an empty success. With a saved copy, the 200 reply
+    // carries stale and unavailable flags plus the last success time.
+    if (snapshot.unavailable && snapshot.games.length === 0 && snapshot.lastSuccessAt === null) {
+      if (snapshot.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(snapshot.retryAfterSeconds));
       }
+      return res.status(503).json({
+        success: false,
+        error: "The MAC calendar is not available right now. Try again in a moment.",
+        message: snapshot.error,
+        data: [],
+        count: 0,
+        updatedAt: null,
+        lastSuccessAt: null,
+        stale: true,
+        unavailable: true,
+        ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
+      });
     }
 
+    const result = snapshot.games;
     // Keep the imported games so /api/games/:gameId can serve them.
-    gameScheduleService.cacheGames(result);
+    if (result.length > 0) gameScheduleService.cacheGames(result);
 
     // The MAC feed drops a game when the calendar day changes. Add back games
     // seen in the last 36 hours so the user's current day stays complete.
     let merged = gameScheduleService.mergeWithRecent(result, 36);
-    if (stale) {
+    if (snapshot.stale) {
       // A schedule entry shown during an outage is the last good copy. Keep the
       // cached copy in step so a shared game link shows the same stale warning.
       merged = merged.map((game) => {
@@ -226,17 +373,20 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
       );
     }
 
-    const updatedAt = calendarCache ? new Date(calendarCache.at).toISOString() : null;
+    if (snapshot.unavailable && snapshot.retryAfterSeconds) {
+      res.setHeader("Retry-After", String(snapshot.retryAfterSeconds));
+    }
     return res.json({
       success: true,
       data: merged,
       count: merged.length,
-      updatedAt,
-      lastSuccessAt: updatedAt,
-      stale,
-      unavailable,
-      ...(feedError ? { error: feedError } : {}),
-      message: stale
+      updatedAt: snapshot.updatedAt,
+      lastSuccessAt: snapshot.lastSuccessAt,
+      stale: snapshot.stale,
+      unavailable: snapshot.unavailable,
+      ...(snapshot.error ? { error: snapshot.error } : {}),
+      ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
+      message: snapshot.stale
         ? "The MAC calendar feed is unavailable. Showing the last verified schedule."
         : `Successfully imported ${merged.length} events from MAC calendar`,
     });

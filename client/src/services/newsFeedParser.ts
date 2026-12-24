@@ -10,19 +10,25 @@ import { apiUrl } from '../lib/apiBase';
  * ago.
  */
 async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
-  try {
-    const url = schoolId && schoolId !== 'all'
-      ? `/api/news?schoolId=${encodeURIComponent(schoolId)}`
-      : '/api/news';
+  const url = schoolId && schoolId !== 'all'
+    ? `/api/news?schoolId=${encodeURIComponent(schoolId)}`
+    : '/api/news';
 
-    const response = await fetch(apiUrl(url));
-    if (!response.ok) throw new Error(`${response.status}: ${response.statusText}`);
-    const data = (await response.json()) as NewsItem[];
-    return Array.isArray(data) ? data : [];
-  } catch (error) {
-    console.error(`Error fetching news${schoolId ? ` for ${schoolId}` : ''}:`, error);
-    return [];
+  const response = await fetch(apiUrl(url));
+  if (!response.ok) {
+    // A failed feed must reach the screen as an error, not look like "no news".
+    let detail = '';
+    try {
+      const payload = await response.json();
+      detail = typeof payload?.message === 'string' ? payload.message : '';
+    } catch {
+      // Keep the status code message.
+    }
+    throw new Error(detail || `News request failed (${response.status}).`);
   }
+  const data = (await response.json()) as NewsItem[];
+  if (!Array.isArray(data)) throw new Error('The news service returned an invalid response.');
+  return data;
 }
 
 /**

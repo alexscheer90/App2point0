@@ -163,6 +163,7 @@ const ScoresPage = () => {
     updatedAt: calendarUpdatedAt,
     stale: calendarStale,
     unavailable: calendarUnavailable,
+    refreshCalendar,
   } = useMacCalendar();
 
   const teamOptions = useMemo(() => getMacSchoolsForSport(selectedSport), [selectedSport]);
@@ -234,6 +235,7 @@ const ScoresPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
+    refetch: refetchScores,
   } = useEspnRecentScores(selectedSport, RECENT_DAYS, upcomingDateKeys);
   const scoresCheckedAt = scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0;
   const scheduleCheckedAt = calendarUpdatedAt ? Date.parse(calendarUpdatedAt) : 0;
@@ -448,12 +450,22 @@ const ScoresPage = () => {
 
         {dataNotice && (
           <div className="px-4 pt-2">
-            <p
-              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
               role="status"
             >
-              {dataNotice}
-            </p>
+              <p className="text-xs font-medium text-amber-900">{dataNotice}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  void refreshCalendar();
+                  void refetchScores();
+                }}
+                className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                Try again
+              </button>
+            </div>
           </div>
         )}
 

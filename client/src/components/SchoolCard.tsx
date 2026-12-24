@@ -1,6 +1,7 @@
 import { School } from "@shared/schema";
 import { Link } from "wouter";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
+import { readableText } from "../lib/colorContrast";
 
 interface SchoolCardProps {
   school: School;
@@ -41,7 +42,7 @@ const SchoolCard = ({ school }: SchoolCardProps) => {
           >
             <span 
               className="text-2xl font-bold"
-              style={{ color: school.primaryColor }}
+              style={{ color: readableText(school.secondaryColor, school.primaryColor) }}
             >
               {school.shortName.charAt(0)}
             </span>

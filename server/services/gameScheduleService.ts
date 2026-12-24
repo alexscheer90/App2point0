@@ -38,14 +38,44 @@ class GameScheduleService {
   // games until the user's local clock flips.
   private lastSeen: Map<string, number> = new Map();
   private hydrated = false;
+  private hydratePromise: Promise<void> | null = null;
+  private pendingWrites = new Set<Promise<void>>();
 
-  private ensureHydrated(): void {
+  /**
+   * Load saved games once at startup, before routes and alert checks read the
+   * cache. The work runs in the database worker, so this never blocks the
+   * event loop.
+   */
+  async initialize(): Promise<void> {
     if (this.hydrated) return;
-    this.hydrated = true;
-    for (const { game, lastSeen } of loadCachedGames()) {
-      if (!game?.id || this.games.has(game.id)) continue;
-      this.games.set(game.id, game);
-      this.lastSeen.set(game.id, lastSeen);
+    if (!this.hydratePromise) {
+      this.hydratePromise = (async () => {
+        const stored = await loadCachedGames();
+        for (const { game, lastSeen } of stored) {
+          if (!game?.id || this.games.has(game.id)) continue;
+          this.games.set(game.id, game);
+          this.lastSeen.set(game.id, lastSeen);
+        }
+        this.hydrated = true;
+      })().finally(() => {
+        this.hydratePromise = null;
+      });
+    }
+    await this.hydratePromise;
+  }
+
+  private queueSave(records: Array<{ game: Game; lastSeen: number }>): void {
+    const pending = saveCachedGames(records).catch(() => {});
+    this.pendingWrites.add(pending);
+    void pending.finally(() => {
+      this.pendingWrites.delete(pending);
+    });
+  }
+
+  /** Wait for queued game-cache writes. Used by checks and shutdown paths. */
+  async flushWrites(): Promise<void> {
+    while (this.pendingWrites.size > 0) {
+      await Promise.all(Array.from(this.pendingWrites));
     }
   }
 
@@ -226,7 +256,6 @@ class GameScheduleService {
    * by score routes.
    */
   cacheGames(games: Array<Partial<Game>>): void {
-    this.ensureHydrated();
     const now = Date.now();
     const changedRecords: Array<{ game: Game; lastSeen: number }> = [];
     for (const game of games) {
@@ -245,7 +274,7 @@ class GameScheduleService {
         changedRecords.push({ game: next, lastSeen: now });
       }
     }
-    if (changedRecords.length > 0) saveCachedGames(changedRecords);
+    if (changedRecords.length > 0) this.queueSave(changedRecords);
   }
 
   /**
@@ -254,7 +283,6 @@ class GameScheduleService {
    * which covers the rest of the local day for every US timezone.
    */
   getRecentGames(hours = 36): Game[] {
-    this.ensureHydrated();
     const cutoff = Date.now() - hours * 60 * 60 * 1000;
     return Array.from(this.games.entries())
       .filter(([id]) => (this.lastSeen.get(id) ?? 0) >= cutoff)
@@ -266,7 +294,6 @@ class GameScheduleService {
    * lookups for a day. There is no cap on the number of sports returned.
    */
   getSportsNearDate(dateKey: string, windowHours = 24): string[] {
-    this.ensureHydrated();
     const match = /^(\d{4})(\d{2})(\d{2})$/.exec(dateKey);
     if (!match) return [];
 
@@ -295,7 +322,6 @@ class GameScheduleService {
    * never turns it into a final without a verified score.
    */
   mergeWithRecent(freshGames: Array<Partial<Game>>, hours = 36): Game[] {
-    this.ensureHydrated();
     const byId = new Map<string, Game>();
     for (const game of freshGames) {
       if (!game.id) continue;
@@ -315,13 +341,11 @@ class GameScheduleService {
 
   /** Get a game by ID from the cache. */
   getGameById(gameId: string): Game | null {
-    this.ensureHydrated();
     return this.games.get(gameId) ?? null;
   }
 
   /** Get games scheduled for today (local server date). */
   getTodaysGames(): Game[] {
-    this.ensureHydrated();
     const today = new Date();
     const isToday = (value: string | undefined): boolean => {
       if (!value) return false;
@@ -340,7 +364,6 @@ class GameScheduleService {
 
   /** Update a game in memory and in the durable cache. */
   updateGame(gameId: string, gameData: Partial<Game>): void {
-    this.ensureHydrated();
     const existingGame = this.games.get(gameId);
     if (!existingGame) return;
 
@@ -352,7 +375,7 @@ class GameScheduleService {
       if (existingGame.stale) return;
       const next = { ...existingGame, stale: true };
       this.games.set(gameId, next);
-      saveCachedGames([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
+      this.queueSave([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
       return;
     }
 
@@ -363,7 +386,7 @@ class GameScheduleService {
     const next = this.mergeGames(existingGame, incoming);
     this.games.set(gameId, next);
     if (this.changed(existingGame, next)) {
-      saveCachedGames([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
+      this.queueSave([{ game: next, lastSeen: this.lastSeen.get(gameId) ?? Date.now() }]);
     }
   }
 
@@ -372,6 +395,7 @@ class GameScheduleService {
     this.games.clear();
     this.lastSeen.clear();
     this.hydrated = false;
+    this.hydratePromise = null;
   }
 
   get size(): number {

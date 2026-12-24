@@ -46,7 +46,7 @@ try {
   // -------------------------------------------------------------------------
   // 1. A failed device stays pending and is retried alone.
   // -------------------------------------------------------------------------
-  const toledoSub = tempImports.upsertSubscription({
+  const toledoSub = await tempImports.upsertSubscription({
     platform: "web",
     web: {
       endpoint: "https://push.example.test/toledo",
@@ -54,7 +54,7 @@ try {
     },
     schools: ["toledo"],
   });
-  const ohioSub = tempImports.upsertSubscription({
+  const ohioSub = await tempImports.upsertSubscription({
     platform: "web",
     web: {
       endpoint: "https://push.example.test/ohio",
@@ -90,19 +90,19 @@ try {
   assert.equal(firstPass.games, 1);
   assert.equal(firstPass.sent, 1, "the working device gets the alert on the first pass");
   assert.equal(
-    tempImports.wasGameAlertSent(retryGameId),
+    await tempImports.wasGameAlertSent(retryGameId),
     false,
     "a game with a failed device is not complete",
   );
-  const afterFirst = tempImports.getAlertDelivery(retryGameId);
+  const afterFirst = await tempImports.getAlertDelivery(retryGameId);
   assert.equal(afterFirst?.targets[toledoSub.id]?.status, "failed");
   assert.equal(afterFirst?.targets[ohioSub.id]?.status, "sent");
   assert.equal(attempts[ohioSub.id], 1);
 
   const secondPass = await gameStartAlerts.runGameStartAlertCheck(now, retrySender, alwaysLive);
   assert.equal(secondPass.sent, 1, "the failed device gets the alert on the retry");
-  assert.equal(tempImports.wasGameAlertSent(retryGameId), true);
-  const afterSecond = tempImports.getAlertDelivery(retryGameId);
+  assert.equal(await tempImports.wasGameAlertSent(retryGameId), true);
+  const afterSecond = await tempImports.getAlertDelivery(retryGameId);
   assert.equal(afterSecond?.targets[toledoSub.id]?.status, "sent");
   assert.equal(afterSecond?.targets[toledoSub.id]?.attempts, 2);
   assert.equal(afterSecond?.targets[ohioSub.id]?.attempts, 1, "the working device is not sent twice");
@@ -112,7 +112,7 @@ try {
   // -------------------------------------------------------------------------
   // 3. A skipped device (platform key not ready) also stays pending.
   // -------------------------------------------------------------------------
-  const kentSub = tempImports.upsertSubscription({
+  const kentSub = await tempImports.upsertSubscription({
     platform: "web",
     web: {
       endpoint: "https://push.example.test/kent",
@@ -120,7 +120,7 @@ try {
     },
     schools: ["kentstate"],
   });
-  const bgSub = tempImports.upsertSubscription({
+  const bgSub = await tempImports.upsertSubscription({
     platform: "web",
     web: {
       endpoint: "https://push.example.test/bg",
@@ -159,15 +159,15 @@ try {
   const skipPass1 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender, alwaysLive);
   assert.equal(skipPass1.sent, 1);
   assert.equal(
-    tempImports.wasGameAlertSent(skippedGameId),
+    await tempImports.wasGameAlertSent(skippedGameId),
     false,
     "a game with a skipped device is not complete",
   );
-  assert.equal(tempImports.getAlertDelivery(skippedGameId)?.targets[kentSub.id]?.status, "skipped");
+  assert.equal((await tempImports.getAlertDelivery(skippedGameId))?.targets[kentSub.id]?.status, "skipped");
 
   const skipPass2 = await gameStartAlerts.runGameStartAlertCheck(now, skipSender, alwaysLive);
   assert.equal(skipPass2.sent, 1);
-  assert.equal(tempImports.wasGameAlertSent(skippedGameId), true);
+  assert.equal(await tempImports.wasGameAlertSent(skippedGameId), true);
   assert.equal(kentCalls, 2);
   assert.equal(bgCalls, 1);
   console.log("ok - skipped alert device retries on the next check");
@@ -215,7 +215,7 @@ try {
   assert.equal(delayedChecks, 1);
   assert.equal(delayedSent, 0);
   assert.equal(
-    tempImports.wasGameAlertSent(delayedGameId),
+    await tempImports.wasGameAlertSent(delayedGameId),
     false,
     "a game that is not live yet stays open for a later check",
   );
@@ -226,7 +226,7 @@ try {
   );
   assert.equal(delayedSecond.games, 1, "the game alerts once the feed confirms it is live");
   assert.equal(delayedSecond.sent, 2, "both subscribed schools get the live start alert");
-  assert.equal(tempImports.wasGameAlertSent(delayedGameId), true);
+  assert.equal(await tempImports.wasGameAlertSent(delayedGameId), true);
   console.log("ok - game-start alerts wait for a verified live game");
 
   // -------------------------------------------------------------------------
@@ -258,7 +258,7 @@ try {
   assert.equal(delayed25Result.games, 1, "a game delayed 25 minutes is still a candidate");
   assert.equal(delayed25Result.sent, 2, "both subscribed schools get the late start alert");
   assert.equal(delayed25Sent, 2);
-  assert.equal(tempImports.wasGameAlertSent(delayed25Id), true);
+  assert.equal(await tempImports.wasGameAlertSent(delayed25Id), true);
 
   const endedAlertId = "test-alert-ended-1";
   gameScheduleService.cacheGames([
@@ -285,7 +285,7 @@ try {
   );
   assert.equal(endedResult.sent, 0, "a game the feed already marks final sends no start alert");
   assert.equal(endedSent, 0);
-  assert.equal(tempImports.wasGameAlertSent(endedAlertId), true, "an ended game stops being checked");
+  assert.equal(await tempImports.wasGameAlertSent(endedAlertId), true, "an ended game stops being checked");
 
   const oldAlertId = "test-alert-old-1";
   gameScheduleService.cacheGames([
@@ -312,29 +312,30 @@ try {
   // -------------------------------------------------------------------------
   // 4. Durable store keeps alerts and errors after close/reopen, and backs up.
   // -------------------------------------------------------------------------
-  assert.equal(sqlite.isDatabaseAvailable(), true, "the durable store opens");
+  assert.equal(await sqlite.initDatabase(), true, "the durable store opens");
+  assert.equal(sqlite.isDatabaseAvailable(), true, "the durable store is ready");
   assert.match(sqlite.getDatabasePath(), /\.sqlite$/, "the test store uses a temp SQLite file");
-  errorMonitor.recordError("test-context", new Error("test persistence error"), { step: 1 });
-  assert.equal(errorMonitor.getRecentErrors(1)[0]?.message, "test persistence error");
-  assert.ok(errorMonitor.getErrorCount() >= 1);
+  await errorMonitor.recordError("test-context", new Error("test persistence error"), { step: 1 });
+  assert.equal((await errorMonitor.getRecentErrors(1))[0]?.message, "test persistence error");
+  assert.ok((await errorMonitor.getErrorCount()) >= 1);
 
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   // The next call reopens the same file. Nothing should be lost.
   assert.equal(
-    tempImports.wasGameAlertSent(retryGameId),
+    await tempImports.wasGameAlertSent(retryGameId),
     true,
     "a sent alert marker survives a database close and reopen",
   );
   assert.ok(
-    tempImports.getAlertDelivery(retryGameId)?.targets[toledoSub.id],
+    (await tempImports.getAlertDelivery(retryGameId))?.targets[toledoSub.id],
     "delivery records survive a database close and reopen",
   );
   assert.equal(
-    errorMonitor.getRecentErrors(1)[0]?.message,
+    (await errorMonitor.getRecentErrors(1))[0]?.message,
     "test persistence error",
     "the error log survives a database close and reopen",
   );
-  const backup = sqlite.createDatabaseBackup(path.join(tempDir, "backups"));
+  const backup = await sqlite.createDatabaseBackup(path.join(tempDir, "backups"));
   assert.ok(backup && fs.existsSync(backup.path), "a backup file is written");
   console.log("ok - durable store persists push data and errors, and writes a backup");
 
@@ -1621,10 +1622,10 @@ try {
   // -------------------------------------------------------------------------
   // 12. Verified scoreboard snapshots survive a server restart.
   // -------------------------------------------------------------------------
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   scoreboardService.resetScoreboardSnapshotsForTests();
   const savedAt = Date.now();
-  scoreboardStore.saveScoreboardSnapshot({
+  await scoreboardStore.saveScoreboardSnapshot({
     key: "espn:football:auto",
     source: "espn",
     sportId: "football",
@@ -1648,9 +1649,9 @@ try {
     fetchedAt: savedAt,
     lastSuccessAt: savedAt,
   });
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   scoreboardService.resetScoreboardSnapshotsForTests();
-  scoreboardService.hydrateScoreboardSnapshotsForTests();
+  await scoreboardService.hydrateScoreboardSnapshotsForTests();
   const rehydrated = scoreboardService.getCachedScoreboardSnapshot("espn", "football");
   assert.deepEqual(
     rehydrated?.gameIds,
@@ -1658,14 +1659,14 @@ try {
     "a verified scoreboard snapshot is loaded after a database close and reopen",
   );
   assert.equal(rehydrated?.lastSuccessAt, savedAt);
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   scoreboardService.resetScoreboardSnapshotsForTests();
   console.log("ok - verified scoreboard snapshots survive a server restart");
 
   // -------------------------------------------------------------------------
   // 13. Shared game links survive a server restart.
   // -------------------------------------------------------------------------
-  gameCacheStore.clearCachedGames();
+  await gameCacheStore.clearCachedGames();
   gameScheduleService.resetForTests();
   const sharedCalendarId = "mac-shared-restart-1";
   const sharedProviderId = "espn-shared-restart-1";
@@ -1700,8 +1701,10 @@ try {
       lastUpdated: new Date(savedAt).toISOString(),
     } as never,
   ]);
-  sqlite.closeDatabase();
+  await gameScheduleService.flushWrites();
+  await sqlite.closeDatabase();
   gameScheduleService.resetForTests();
+  await gameScheduleService.initialize();
   const restoredCalendar = gameScheduleService.getGameById(sharedCalendarId);
   assert.equal(restoredCalendar?.links?.s_audio, "https://example.test/radio", "a calendar game link survives a restart");
   assert.equal(restoredCalendar?.sportId, "football");
@@ -1713,7 +1716,7 @@ try {
     gameScheduleService.getRecentGames(36).some((game) => game.id === sharedProviderId),
     "restored games appear in the recent game list",
   );
-  gameCacheStore.clearCachedGames();
+  await gameCacheStore.clearCachedGames();
   gameScheduleService.resetForTests();
   console.log("ok - shared game links survive a server restart");
 
@@ -1765,7 +1768,7 @@ try {
   //     drop expired rows before reads and rebuild the table after a reopen.
   // -------------------------------------------------------------------------
   const futureTime = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-  const savedFlags = securityFlags.recordSecurityFlags({
+  const savedFlags = await securityFlags.recordSecurityFlags({
     deviceId: "test-device-security-1",
     platform: "android",
     appVersion: "1.0",
@@ -1775,16 +1778,16 @@ try {
     ],
   });
   assert.equal(savedFlags?.ids.length, 2, "one row is saved for each failed check");
-  const listedFlags = securityFlags
-    .getRecentSecurityFlags(200)
-    .filter((flag) => flag.deviceId === "test-device-security-1");
+  const listedFlags = (await securityFlags.getRecentSecurityFlags(200)).filter(
+    (flag) => flag.deviceId === "test-device-security-1",
+  );
   assert.equal(listedFlags.length, 2);
   assert.ok(
     listedFlags.every((flag) => flag.detectedAt === savedFlags?.receivedAt),
     "a future check time is stored as the time the server received the flag",
   );
 
-  const repeatFlags = securityFlags.recordSecurityFlags({
+  const repeatFlags = await securityFlags.recordSecurityFlags({
     deviceId: "test-device-security-1",
     platform: "android",
     findings: [
@@ -1793,47 +1796,47 @@ try {
     ],
   });
   assert.equal(repeatFlags.ids.length, 0, "a repeated check inside the 24 hour window is not saved again");
-  const afterRepeat = securityFlags
-    .getRecentSecurityFlags(200)
-    .filter((flag) => flag.deviceId === "test-device-security-1");
+  const afterRepeat = (await securityFlags.getRecentSecurityFlags(200)).filter(
+    (flag) => flag.deviceId === "test-device-security-1",
+  );
   assert.equal(afterRepeat.length, 2, "the repeated check adds no new row");
-  assert.equal(securityFlags.getSecurityFlagSummary().devices, 1);
-  assert.equal(securityFlags.getSecurityFlagSummary().total, 2);
+  assert.equal((await securityFlags.getSecurityFlagSummary()).devices, 1);
+  assert.equal((await securityFlags.getSecurityFlagSummary()).total, 2);
 
-  const securityDb = sqlite.getDatabase();
-  assert.ok(securityDb, "the durable store is open for the security flag check");
+  assert.equal(await sqlite.initDatabase(), true, "the durable store is open for the security flag check");
   const oldFlagTime = new Date(Date.now() - 181 * 24 * 60 * 60 * 1000).toISOString();
-  securityDb
-    .prepare(
-      "INSERT INTO security_flags (device_id, platform, check_name, app_version, detected_at, received_at) VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .run("test-device-security-old", "ios", "jailbreak", null, oldFlagTime, oldFlagTime);
+  await sqlite.dbRun(
+    "INSERT INTO security_flags (device_id, platform, check_name, app_version, detected_at, received_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ["test-device-security-old", "ios", "jailbreak", null, oldFlagTime, oldFlagTime],
+  );
   assert.equal(
-    securityFlags
-      .getRecentSecurityFlags(200)
-      .some((flag) => flag.deviceId === "test-device-security-old"),
+    (await securityFlags.getRecentSecurityFlags(200)).some(
+      (flag) => flag.deviceId === "test-device-security-old",
+    ),
     false,
     "an expired flag is not listed",
   );
   assert.equal(
-    securityFlags.getSecurityFlagSummary().devices,
+    (await securityFlags.getSecurityFlagSummary()).devices,
     1,
     "an expired flag is not counted",
   );
 
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   process.env.DATA_DB_PATH = path.join(tempDir, "fresh-security.sqlite");
   assert.equal(
-    securityFlags.getSecurityFlagSummary().total,
+    (await securityFlags.getSecurityFlagSummary()).total,
     0,
     "the flag table is created again on a fresh database after a reopen",
   );
   assert.equal(
-    securityFlags.recordSecurityFlags({
-      deviceId: "test-device-security-2",
-      platform: "ios",
-      findings: [{ check: "jailbreak", detectedAt: new Date().toISOString() }],
-    })?.ids.length,
+    (
+      await securityFlags.recordSecurityFlags({
+        deviceId: "test-device-security-2",
+        platform: "ios",
+        findings: [{ check: "jailbreak", detectedAt: new Date().toISOString() }],
+      })
+    ).ids.length,
     1,
     "a flag can be saved on a fresh database after a reopen",
   );
@@ -1861,5 +1864,6 @@ try {
 
   console.log("All service checks passed.");
 } finally {
+  await sqlite.closeDatabase();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

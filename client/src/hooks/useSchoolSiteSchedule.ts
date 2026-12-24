@@ -16,33 +16,46 @@ export interface SchoolSiteSeason {
   games: SchoolSiteGame[];
   /** "2026" or "2026-27" */
   season: string;
+  stale: boolean;
+  unavailable: boolean;
+  lastSuccessAt: string | null;
 }
-
-const EMPTY: SchoolSiteSeason = { games: [], season: "" };
 
 /**
  * Season schedule for one sport, read from the school's athletics site. Used
- * when the MAC calendar no longer lists the games.
+ * when the MAC calendar no longer lists the games. No placeholder data, so a
+ * slow lookup shows a loading skeleton instead of a false "no games" message.
  */
 export const useSchoolSiteSchedule = (schoolId?: string, sportId?: string) => {
   return useQuery<SchoolSiteSeason>({
     queryKey: [`/api/schools/${schoolId}/site-schedule`, sportId],
     enabled: Boolean(schoolId && sportId && sportId !== "all"),
     staleTime: 1000 * 60 * 30,
+    retry: 1,
     queryFn: async ({ signal }) => {
       const response = await fetch(
         apiUrl(`/api/schools/${schoolId}/site-schedule?sportId=${encodeURIComponent(sportId ?? "")}`),
         { credentials: "include", signal },
       );
       if (!response.ok) {
-        throw new Error(`${response.status}: ${response.statusText}`);
+        let detail = "";
+        try {
+          const errorBody = await response.json();
+          detail = typeof errorBody?.message === "string" ? errorBody.message : "";
+        } catch {
+          // Keep the status code message.
+        }
+        throw new Error(detail || `School schedule request failed (${response.status}).`);
       }
       const payload = await response.json();
       return {
         games: Array.isArray(payload?.games) ? payload.games : [],
         season: typeof payload?.season === "string" ? payload.season : "",
+        stale: Boolean(payload?.stale),
+        unavailable: Boolean(payload?.unavailable),
+        lastSuccessAt:
+          typeof payload?.lastSuccessAt === "string" ? payload.lastSuccessAt : null,
       };
     },
-    placeholderData: EMPTY,
   });
 };

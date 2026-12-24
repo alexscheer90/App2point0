@@ -37,54 +37,60 @@ export type PushSendResult = "sent" | "gone" | "failed" | "skipped";
 
 let vapidPublicKey: string | null = null;
 let vapidReady = false;
+let vapidPromise: Promise<string | null> | null = null;
 
-function ensureWebPush(): string | null {
+async function ensureWebPush(): Promise<string | null> {
   if (vapidReady) return vapidPublicKey;
-
-  let publicKey = process.env.VAPID_PUBLIC_KEY?.trim() ?? "";
-  let privateKey = process.env.VAPID_PRIVATE_KEY?.trim() ?? "";
-  if (!publicKey || !privateKey) {
-    const stored = getStoredVapidKeys();
-    if (stored) {
-      publicKey = stored.publicKey;
-      privateKey = stored.privateKey;
-    } else {
-      const generated = generateVAPIDKeys();
-      publicKey = generated.publicKey;
-      privateKey = generated.privateKey;
-      setStoredVapidKeys({ publicKey, privateKey });
-      console.log("Created web push keys and saved them in the push store.");
+  if (vapidPromise) return vapidPromise;
+  vapidPromise = (async () => {
+    let publicKey = process.env.VAPID_PUBLIC_KEY?.trim() ?? "";
+    let privateKey = process.env.VAPID_PRIVATE_KEY?.trim() ?? "";
+    if (!publicKey || !privateKey) {
+      const stored = await getStoredVapidKeys();
+      if (stored) {
+        publicKey = stored.publicKey;
+        privateKey = stored.privateKey;
+      } else {
+        const generated = generateVAPIDKeys();
+        publicKey = generated.publicKey;
+        privateKey = generated.privateKey;
+        await setStoredVapidKeys({ publicKey, privateKey });
+        console.log("Created web push keys and saved them in the push store.");
+      }
     }
-  }
 
-  const subject =
-    process.env.VAPID_SUBJECT?.trim() ||
-    `mailto:${process.env.SUPPORT_EMAIL?.trim() || DEFAULT_SUPPORT_EMAIL}`;
+    const subject =
+      process.env.VAPID_SUBJECT?.trim() ||
+      `mailto:${process.env.SUPPORT_EMAIL?.trim() || DEFAULT_SUPPORT_EMAIL}`;
 
-  try {
-    setVapidDetails(subject, publicKey, privateKey);
-    vapidPublicKey = publicKey;
-    vapidReady = true;
-  } catch (error) {
-    console.error(
-      "Web push keys are not valid:",
-      error instanceof Error ? error.message : error,
-    );
-    vapidPublicKey = null;
-  }
-  return vapidPublicKey;
+    try {
+      setVapidDetails(subject, publicKey, privateKey);
+      vapidPublicKey = publicKey;
+      vapidReady = true;
+    } catch (error) {
+      console.error(
+        "Web push keys are not valid:",
+        error instanceof Error ? error.message : error,
+      );
+      vapidPublicKey = null;
+    }
+    return vapidPublicKey;
+  })().finally(() => {
+    vapidPromise = null;
+  });
+  return vapidPromise;
 }
 
 /** The public key browsers need to make a subscription, or null if keys are bad. */
-export function getWebPushPublicKey(): string | null {
-  return ensureWebPush();
+export async function getWebPushPublicKey(): Promise<string | null> {
+  return await ensureWebPush();
 }
 
 async function sendWebPush(
   subscription: WebPushSubscription,
   message: PushMessage,
 ): Promise<PushSendResult> {
-  if (!ensureWebPush()) return "skipped";
+  if (!(await ensureWebPush())) return "skipped";
   try {
     await sendNotification(
       {
@@ -411,9 +417,9 @@ async function sendApns(token: string, message: PushMessage): Promise<PushSendRe
 // ---------------------------------------------------------------------------
 
 /** Which platforms this server can send to right now. */
-export function getPushPlatformStatus(): Record<PushPlatform, boolean> {
+export async function getPushPlatformStatus(): Promise<Record<PushPlatform, boolean>> {
   return {
-    web: Boolean(ensureWebPush()),
+    web: Boolean(await ensureWebPush()),
     android: Boolean(fcmServiceAccount()),
     ios: Boolean(apnsConfig()),
   };

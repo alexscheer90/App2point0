@@ -72,21 +72,30 @@ const FETCH_CONCURRENCY = 4;
 
 const snapshots = new Map<string, SourceSnapshot>();
 let snapshotsHydrated = false;
+let hydratePromise: Promise<void> | null = null;
 // One provider request per sport/source/date even when many readers ask at
 // the same time.
 const scoreRequests = createSingleFlight<string, SourceResult>();
 
-function hydrateSnapshots(): void {
+async function hydrateSnapshots(): Promise<void> {
   if (snapshotsHydrated) return;
-  snapshotsHydrated = true;
-  for (const saved of loadScoreboardSnapshots()) {
-    if (snapshots.has(saved.key)) continue;
-    snapshots.set(saved.key, {
-      games: saved.games,
-      fetchedAt: saved.fetchedAt,
-      lastSuccessAt: saved.lastSuccessAt,
+  if (!hydratePromise) {
+    hydratePromise = (async () => {
+      const saved = await loadScoreboardSnapshots();
+      for (const snapshot of saved) {
+        if (snapshots.has(snapshot.key)) continue;
+        snapshots.set(snapshot.key, {
+          games: snapshot.games,
+          fetchedAt: snapshot.fetchedAt,
+          lastSuccessAt: snapshot.lastSuccessAt,
+        });
+      }
+      snapshotsHydrated = true;
+    })().finally(() => {
+      hydratePromise = null;
     });
   }
+  await hydratePromise;
 }
 // Keep a short failure memo so a broken provider is not asked again on every
 // page load. Readers still get the last good snapshot during this window.
@@ -117,14 +126,14 @@ function pruneSnapshots(now = Date.now()): void {
   }
 }
 
-function persistSnapshot(
+async function persistSnapshot(
   key: string,
   source: ScoreSource,
   sportId: string,
   date: string | undefined,
   snapshot: SourceSnapshot,
-): void {
-  saveScoreboardSnapshot({
+): Promise<void> {
+  await saveScoreboardSnapshot({
     key,
     source,
     sportId,
@@ -162,7 +171,7 @@ async function getSourceScores(
   date: string | undefined,
   options: { fresh?: boolean },
 ): Promise<SourceResult> {
-  hydrateSnapshots();
+  await hydrateSnapshots();
   const key = sourceKey(source, sportId, date);
   const now = Date.now();
   const snapshot = snapshots.get(key);
@@ -213,7 +222,7 @@ async function getSourceScores(
       snapshots.set(key, nextSnapshot);
       failureCache.delete(key);
       pruneSnapshots(successAt);
-      persistSnapshot(key, source, sportId, date, nextSnapshot);
+      await persistSnapshot(key, source, sportId, date, nextSnapshot);
       recordFeedResult(feedId, label, true, { startedAt });
       return {
         sportId,
@@ -225,7 +234,7 @@ async function getSourceScores(
     } catch (error) {
       const message = error instanceof Error ? error.message : "Score feed request failed";
       recordFeedResult(feedId, label, false, { startedAt, error: message });
-      recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
+      void recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
       if (!snapshot) {
         failureCache.set(key, { at: Date.now(), games: [], successAt: null, error: message });
         return {
@@ -306,20 +315,20 @@ export function resetScoreboardSnapshotsForTests(): void {
   failureCache.clear();
   scoreRequests.clear();
   snapshotsHydrated = false;
+  hydratePromise = null;
 }
 
 /** Load the saved scoreboard snapshots after a simulated restart. */
-export function hydrateScoreboardSnapshotsForTests(): void {
-  hydrateSnapshots();
+export async function hydrateScoreboardSnapshotsForTests(): Promise<void> {
+  await hydrateSnapshots();
 }
 
-/** Small read-only view of a cached snapshot, used by checks and diagnostics. */
+/** Small read-only view of a cached snapshot after snapshot hydration. */
 export function getCachedScoreboardSnapshot(
   source: ScoreSource,
   sportId: string,
   date?: string,
 ): { gameIds: string[]; fetchedAt: number; lastSuccessAt: number } | null {
-  hydrateSnapshots();
   const snapshot = snapshots.get(sourceKey(source, sportId, date));
   if (!snapshot) return null;
   return {

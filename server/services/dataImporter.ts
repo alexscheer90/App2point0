@@ -700,7 +700,8 @@ export class DataImporter {
         headers: {
           'User-Agent': 'Mobile-MACtion-App/1.0'
         },
-        timeout: 20000,
+        timeout: 10000,
+        signal: AbortSignal.timeout(10000),
         ...IMPORT_REDIRECT_CHECK,
       });
       

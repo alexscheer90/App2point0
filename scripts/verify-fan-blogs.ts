@@ -229,10 +229,9 @@ async function run(): Promise<void> {
   assert.equal(feed.posts[0].title, "Cardinals Win Opener", "newest post comes first");
   assert.equal(feed.posts[0].blocks, undefined, "the list holds summaries, not full blocks");
 
-  const archiveDb = sqlite.getDatabase();
-  assert.ok(archiveDb, "the durable store is open for the fan blog archive check");
+  assert.equal(await sqlite.initDatabase(), true, "the durable store is open for the fan blog archive check");
   const archivedCount = Number(
-    archiveDb.prepare("SELECT COUNT(*) AS count FROM fan_blog_posts").get()?.count ?? 0,
+    (await sqlite.dbGet<{ count: number }>("SELECT COUNT(*) AS count FROM fan_blog_posts"))?.count ?? 0,
   );
   assert.equal(archivedCount, 2, "each post from the feed is saved in the archive");
 
@@ -273,20 +272,20 @@ async function run(): Promise<void> {
   assert.equal(staleMediumPost?.archived, true, "saved posts stay visible when a feed fails");
   assert.equal(staleMediumPost?.url, "https://medium.com/@bgfootballtalk/falcons-bowl-preview-abc123");
 
-  archiveDb.prepare("DELETE FROM fan_blog_posts WHERE source_id = ?").run(mediumSource.id);
+  await sqlite.dbRun("DELETE FROM fan_blog_posts WHERE source_id = ?", [mediumSource.id]);
   fanBlogs.resetFanBlogMemoryForTests();
   feed = await fanBlogs.getFanBlogsFeed();
   const goneStatus = feed.sourceStatus.find((status) => status.id === mediumSource.id);
   assert.equal(goneStatus?.state, "unavailable", "a failed feed with no saved posts is unavailable");
   assert.deepEqual(feed.unavailableSources, [mediumSource.name]);
-  assert.equal(feed.stale, false);
+  assert.equal(feed.stale, true, "an unavailable source marks the feed as not fully fresh");
   failing.delete(mediumSource.feedUrl);
   console.log("ok - per-source status names the blog that failed and shows stale or unavailable");
 
   // -------------------------------------------------------------------------
   // 5. In-memory archive fallback when the database is not available.
   // -------------------------------------------------------------------------
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   const notAFolder = path.join(tempDir, "not-a-folder");
   fs.writeFileSync(notAFolder, "x");
   process.env.DATA_DB_PATH = path.join(notAFolder, "fanblogs.sqlite");
@@ -300,7 +299,7 @@ async function run(): Promise<void> {
   assert.equal(memoryOldPost?.archived, true, "the memory archive serves an old post");
   assert.equal(memoryOldPost?.url, "https://ballstateoftheunion.substack.com/p/cardinals-win-opener");
   process.env.DATA_DB_PATH = path.join(tempDir, "restored.sqlite");
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   console.log("ok - a bounded memory archive works when the database is not available");
 
   // -------------------------------------------------------------------------
@@ -424,6 +423,6 @@ try {
   await run();
 } finally {
   fanBlogs.setFanBlogFetcher(null);
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

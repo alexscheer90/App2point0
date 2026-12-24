@@ -186,7 +186,7 @@ try {
   // 2. Provider outage keeps the last verified copy, marks stale and recovers.
   // -------------------------------------------------------------------------
   scoreboard.resetScoreboardSnapshotsForTests();
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   const feedGames = new Map<string, ScoreGame[]>();
   const failing = new Set<string>();
   let fetchCalls: string[] = [];
@@ -259,7 +259,7 @@ try {
   // -------------------------------------------------------------------------
   // 3. Simultaneous live events in several sports share provider calls.
   // -------------------------------------------------------------------------
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   scoreboard.resetScoreboardSnapshotsForTests();
   multiCounts = {};
   fetchCalls = [];
@@ -314,9 +314,10 @@ try {
   // 4. A board poll marks a live game stale when its feed fails, and clears it
   //    when a fresh final arrives.
   // -------------------------------------------------------------------------
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   scoreboard.resetScoreboardSnapshotsForTests();
-  gameCacheStore.clearCachedGames();
+  await gameScheduleService.flushWrites();
+  await gameCacheStore.clearCachedGames();
   gameScheduleService.resetForTests();
   liveScore.resetBoardWatchForTests();
   liveScore.resetLiveRefreshForTests();
@@ -390,9 +391,10 @@ try {
   // -------------------------------------------------------------------------
   // 5. A game refresh with no provider copy is not a failed feed.
   // -------------------------------------------------------------------------
-  scoreboardStore.clearScoreboardSnapshots();
+  await scoreboardStore.clearScoreboardSnapshots();
   scoreboard.resetScoreboardSnapshotsForTests();
-  gameCacheStore.clearCachedGames();
+  await gameScheduleService.flushWrites();
+  await gameCacheStore.clearCachedGames();
   gameScheduleService.resetForTests();
   liveScore.resetLiveRefreshForTests();
 
@@ -562,10 +564,11 @@ try {
   // -------------------------------------------------------------------------
   // 7. Final game links persist longer than the short-term cache.
   // -------------------------------------------------------------------------
-  gameCacheStore.clearCachedGames();
+  await gameScheduleService.flushWrites();
+  await gameCacheStore.clearCachedGames();
   gameScheduleService.resetForTests();
   const day = 24 * 60 * 60 * 1000;
-  gameCacheStore.saveCachedGames([
+  await gameCacheStore.saveCachedGames([
     {
       game: {
         ...guardFields,
@@ -600,7 +603,7 @@ try {
       lastSeen: now - 200 * day,
     },
   ]);
-  const stored = gameCacheStore.loadCachedGames();
+  const stored = await gameCacheStore.loadCachedGames();
   assert.ok(
     stored.some((record) => record.game.id === "espn-history-final"),
     "a final from 60 days ago is still saved for its shared link",
@@ -616,6 +619,7 @@ try {
     "a final older than 180 days is dropped",
   );
   gameScheduleService.resetForTests();
+  await gameScheduleService.initialize();
   const restoredFinal = gameScheduleService.getGameById("espn-history-final");
   assert.equal(restoredFinal?.status, "final", "an old final shared link opens after a restart");
   assert.equal(restoredFinal?.homeTeamScore, 27);
@@ -638,10 +642,11 @@ try {
   scoreboard.setScoreFetcherForTests(null);
   liveScore.resetBoardWatchForTests();
   liveScore.resetLiveRefreshForTests();
-  gameCacheStore.clearCachedGames();
+  await gameScheduleService.flushWrites();
+  await gameCacheStore.clearCachedGames();
+  await scoreboardStore.clearScoreboardSnapshots();
   gameScheduleService.resetForTests();
-  scoreboardStore.clearScoreboardSnapshots();
   scoreboard.resetScoreboardSnapshotsForTests();
-  sqlite.closeDatabase();
+  await sqlite.closeDatabase();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

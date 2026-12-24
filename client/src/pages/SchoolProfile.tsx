@@ -47,6 +47,7 @@ import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 import { getTicketUrl } from "../lib/ticketLinks";
+import { readableText } from "../lib/colorContrast";
 
 const SPORT_LABELS: Record<string, string> = {
   mbball: "Men's Basketball",
@@ -228,10 +229,16 @@ const SchoolProfile = () => {
     selectedSportForSchedule && selectedSportForSchedule !== "all"
       ? selectedSportForSchedule
       : undefined;
-  const { data: siteSeason, isLoading: isSiteScheduleLoading } = useSchoolSiteSchedule(
-    schoolId,
-    siteSportId,
-  );
+  const {
+    data: siteSeason,
+    isLoading: isSiteScheduleLoading,
+    isError: isSiteScheduleError,
+    error: siteScheduleError,
+    isFetching: isSiteScheduleFetching,
+    refetch: refetchSiteSchedule,
+  } = useSchoolSiteSchedule(schoolId, siteSportId);
+  const siteScheduleStale = Boolean(siteSeason?.stale);
+  const siteScheduleLastSuccessAt = siteSeason?.lastSuccessAt ?? null;
   const siteSchedule = siteSeason?.games ?? [];
   const siteSeasonLabel = siteSeason?.season ?? "";
   
@@ -322,6 +329,20 @@ const SchoolProfile = () => {
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
 
   const ticketUrl = getTicketUrl(school.id);
+  // School colours can be a low-contrast pair (for example green on gray or
+  // gold on white). Keep the brand colour when it reads, otherwise use ink.
+  const headerBackground =
+    school.id === "buffalo" || school.id === "centralmichigan"
+      ? "white"
+      : school.id === "easternmichigan"
+        ? "#777777"
+        : school.primaryColor;
+  const headerPreferredText =
+    school.id === "buffalo" || school.id === "easternmichigan" || school.id === "centralmichigan"
+      ? school.primaryColor
+      : school.secondaryColor;
+  const headerText = readableText(headerBackground, headerPreferredText);
+  const ticketText = readableText("#ffffff", school.primaryColor);
 
   const scheduleGames = (allGames || []).filter(game =>
     selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule)
@@ -359,20 +380,11 @@ const SchoolProfile = () => {
           backgroundColor: school.id === "easternmichigan" ? "#777777" : "white"
         }}
       >
-        <CardHeader 
+        <CardHeader
           className="pb-2"
-          style={{ 
-            backgroundColor: 
-              school.id === "buffalo" || 
-              school.id === "centralmichigan" ? 
-                "white" : 
-              school.id === "easternmichigan" ?
-                "#777777" : school.primaryColor, 
-            color: 
-              school.id === "buffalo" || 
-              school.id === "easternmichigan" || 
-              school.id === "centralmichigan" ? 
-                school.primaryColor : school.secondaryColor 
+          style={{
+            backgroundColor: headerBackground,
+            color: headerText,
           }}
         >
           <div className="flex items-center justify-between w-full">
@@ -391,22 +403,18 @@ const SchoolProfile = () => {
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <span className="font-bold text-xl" style={{ color: school.primaryColor }}>
+                  <span className="font-bold text-xl" style={{ color: headerText }}>
                     {school.shortName.charAt(0)}
                   </span>
                 )}
               </div>
               <div>
-                <CardTitle className="text-xl italic">{school.name}</CardTitle>
-                <CardDescription 
+                <CardTitle className="text-xl italic" style={{ color: headerText }}>
+                  {school.name}
+                </CardTitle>
+                <CardDescription
                   className="font-semibold"
-                  style={{ 
-                    color: 
-                      school.id === "buffalo" || 
-                      school.id === "easternmichigan" || 
-                      school.id === "centralmichigan" ? 
-                        school.primaryColor : school.secondaryColor 
-                  }}
+                  style={{ color: headerText }}
                 >
                   {school.mascot}
                 </CardDescription>
@@ -423,20 +431,11 @@ const SchoolProfile = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="border-2 font-medium"
+                    className="border-2 font-medium hover:bg-gray-50"
                     style={{
-                      borderColor:
-                        school.id === "buffalo" ||
-                        school.id === "easternmichigan" ||
-                        school.id === "centralmichigan"
-                          ? school.primaryColor
-                          : school.secondaryColor,
-                      color:
-                        school.id === "buffalo" ||
-                        school.id === "easternmichigan" ||
-                        school.id === "centralmichigan"
-                          ? school.primaryColor
-                          : school.secondaryColor,
+                      backgroundColor: "#ffffff",
+                      borderColor: school.primaryColor,
+                      color: ticketText,
                     }}
                   >
                     <Ticket className="h-4 w-4 mr-1" />
@@ -534,6 +533,26 @@ const SchoolProfile = () => {
                 ))
               ) : siteSchedule && siteSchedule.length > 0 ? (
                 <div>
+                  {siteScheduleStale && (
+                    <div
+                      className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                      role="status"
+                    >
+                      <span>
+                        The school athletics site did not answer. Showing the last verified
+                        schedule{siteScheduleLastSuccessAt ? ` from ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}` : ""}.
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => refetchSiteSchedule()}
+                        disabled={isSiteScheduleFetching}
+                      >
+                        {isSiteScheduleFetching ? "Trying again…" : "Try again"}
+                      </Button>
+                    </div>
+                  )}
                   <p className="mb-2 text-xs text-muted-foreground">
                     {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule from the{" "}
                     {school.name} athletics site.
@@ -578,6 +597,29 @@ const SchoolProfile = () => {
                 </div>
               ) : isSiteScheduleLoading ? (
                 <Skeleton className="h-32 w-full" />
+              ) : isSiteScheduleError ? (
+                <div
+                  className="rounded-lg border border-gray-200 bg-white p-8 text-center shadow-md"
+                  role="alert"
+                >
+                  <p className="mb-1 font-semibold text-macnavy">
+                    The school schedule could not be loaded right now.
+                  </p>
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    This is a feed problem, not an empty season.
+                    {siteScheduleError instanceof Error && siteScheduleError.message
+                      ? ` (${siteScheduleError.message})`
+                      : ""}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => refetchSiteSchedule()}
+                    disabled={isSiteScheduleFetching}
+                  >
+                    {isSiteScheduleFetching ? "Trying again…" : "Try again"}
+                  </Button>
+                </div>
               ) : (
                 <div className=" bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
                   <p className="text-muted-foreground">
@@ -907,7 +949,10 @@ const SchoolProfile = () => {
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <span className="text-xs font-bold" style={{ color: school.secondaryColor }}>
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: readableText("#ffffff", school.secondaryColor) }}
+                    >
                       {school.shortName.charAt(0)}
                     </span>
                   )}

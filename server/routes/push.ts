@@ -53,14 +53,23 @@ const TEST_COOLDOWN_MS = 10 * 1000;
 
 // What the app needs before it asks for notification permission: the web push
 // key and which phone platforms the server can send to.
-router.get("/config", (_req, res) => {
-  res.json({
-    platforms: getPushPlatformStatus(),
-    webPushPublicKey: getWebPushPublicKey(),
-  });
+router.get("/config", async (_req, res) => {
+  try {
+    const [platforms, webPushPublicKey] = await Promise.all([
+      getPushPlatformStatus(),
+      getWebPushPublicKey(),
+    ]);
+    res.json({ platforms, webPushPublicKey });
+  } catch (error) {
+    console.error(
+      "Could not read alert settings:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "Alerts are not available right now." });
+  }
 });
 
-router.post("/subscribe", (req, res) => {
+router.post("/subscribe", async (req, res) => {
   const parsed = subscribeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid alert subscription." });
@@ -68,26 +77,34 @@ router.post("/subscribe", (req, res) => {
   }
 
   const input = parsed.data;
-  const platforms = getPushPlatformStatus();
-  if (!platforms[input.platform]) {
-    res.status(503).json({ error: "Alerts are not available for this app build yet." });
-    return;
+  try {
+    const platforms = await getPushPlatformStatus();
+    if (!platforms[input.platform]) {
+      res.status(503).json({ error: "Alerts are not available for this app build yet." });
+      return;
+    }
+
+    const record =
+      input.platform === "web"
+        ? await upsertSubscription({ platform: "web", web: input.subscription, schools: input.schools })
+        : await upsertSubscription({ platform: input.platform, token: input.token, schools: input.schools });
+
+    if (!record) {
+      res.status(503).json({ error: "Alerts cannot be saved right now." });
+      return;
+    }
+
+    res.json({ ok: true, id: record.id });
+  } catch (error) {
+    console.error(
+      "Could not save an alert subscription:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "Alerts cannot be saved right now. Try again." });
   }
-
-  const record =
-    input.platform === "web"
-      ? upsertSubscription({ platform: "web", web: input.subscription, schools: input.schools })
-      : upsertSubscription({ platform: input.platform, token: input.token, schools: input.schools });
-
-  if (!record) {
-    res.status(503).json({ error: "Alerts cannot be saved right now." });
-    return;
-  }
-
-  res.json({ ok: true, id: record.id });
 });
 
-router.post("/unsubscribe", (req, res) => {
+router.post("/unsubscribe", async (req, res) => {
   const parsed = deviceSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid alert subscription." });
@@ -95,8 +112,19 @@ router.post("/unsubscribe", (req, res) => {
   }
 
   const input = parsed.data;
-  removeSubscription(input.platform, input.platform === "web" ? input.endpoint : input.token);
-  res.json({ ok: true });
+  try {
+    await removeSubscription(
+      input.platform,
+      input.platform === "web" ? input.endpoint : input.token,
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(
+      "Could not remove an alert subscription:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "Alerts cannot be changed right now. Try again." });
+  }
 });
 
 router.post("/test", async (req, res) => {
@@ -107,10 +135,20 @@ router.post("/test", async (req, res) => {
   }
 
   const input = parsed.data;
-  const record = getSubscription(
-    input.platform,
-    input.platform === "web" ? input.endpoint : input.token,
-  );
+  let record;
+  try {
+    record = await getSubscription(
+      input.platform,
+      input.platform === "web" ? input.endpoint : input.token,
+    );
+  } catch (error) {
+    console.error(
+      "Could not read an alert subscription:",
+      error instanceof Error ? error.message : error,
+    );
+    res.status(503).json({ error: "Alerts are not available right now. Try again." });
+    return;
+  }
   if (!record) {
     res.status(404).json({ error: "Turn on game alerts before you send a test." });
     return;
@@ -137,7 +175,7 @@ router.post("/test", async (req, res) => {
       return;
     }
     if (result === "gone") {
-      removeSubscriptionById(record.id);
+      await removeSubscriptionById(record.id);
       res.status(404).json({
         error: "This device is no longer registered. Turn alerts off and on again.",
       });

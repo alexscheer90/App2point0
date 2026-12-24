@@ -13,7 +13,7 @@ export function useNews(
 ) {
   const [displayCount, setDisplayCount] = useState(5);
 
-  const { data: fetchedNews, isLoading, error } = useQuery<NewsItem[]>({
+  const { data: fetchedNews, isLoading, error, refetch, isFetching } = useQuery<NewsItem[]>({
     queryKey: ['news', schoolId],
     queryFn: async () => {
       if (schoolId === 'all') {
@@ -64,6 +64,8 @@ export function useNews(
     regularNews,
     isLoading,
     error,
+    refetch,
+    isFetching,
     loadMore,
     hasMore
   };

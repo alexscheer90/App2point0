@@ -7,8 +7,8 @@
  */
 import { closeDatabase, createDatabaseBackup, getDatabasePath } from "../server/lib/sqliteDb";
 
-const result = createDatabaseBackup();
-closeDatabase();
+const result = await createDatabaseBackup();
+await closeDatabase();
 
 if (!result) {
   console.error(`Backup failed. Could not open or copy ${getDatabasePath()}.`);

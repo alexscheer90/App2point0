@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import { readableText } from "../lib/colorContrast";
 import React, { useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
 import { useFavoriteSchoolOption } from '../hooks/useFavoriteSchool';
@@ -206,7 +207,10 @@ const SoundsPage = () => {
                         className="w-8 h-8 mr-2 rounded-full flex items-center justify-center" 
                         style={{ backgroundColor: school.primaryColor }}
                       >
-                        <span className="text-sm font-bold" style={{ color: school.secondaryColor }}>
+                        <span
+                          className="text-sm font-bold"
+                          style={{ color: readableText(school.primaryColor, school.secondaryColor) }}
+                        >
                           {school.shortName.charAt(0)}
                         </span>
                       </div>
