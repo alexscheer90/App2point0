@@ -4,6 +4,8 @@
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).
 
+App version: `1.0.0`, build number `1` (`com.mobilemaction.app`).
+
 | Job | Runner | Result | Artifact |
 | --- | --- | --- | --- |
 | `android` | `ubuntu-latest` | Debug APK | `android-debug-apk` (zip with `app-debug.apk`) |
@@ -66,18 +68,29 @@ in its own zip file).
 
 ## Last verified run
 
-- Run: https://github.com/alexscheer90/App2point0/actions/runs/51493577027
-  (commit `6c80a0a`, December 24, 2026). Both jobs passed on the first try.
-- Android: SDK Platform `android-37.0` and Build-Tools `37.0.0` installed;
-  Gradle 9.8.2, Android Gradle Plugin 9.4.1 and Capacitor CLI 9.2.0 used
-  with Java 21 and Node 24. `BUILD SUCCESSFUL`; `app-debug.apk` was 22.3 MB
-  and holds the web files, manifest and dex files.
-- iOS: Xcode 26.6, Simulator SDK 26.5. `BUILD SUCCEEDED`; `App.app`
-  (`com.mobilemaction.app`, version 1.0) was packed into a 15.4 MB zip.
-- The web CI workflow (typecheck, data check, service checks, build and smoke
-test) also passed on the same commit.
+- Run: https://github.com/alexscheer90/App2point0/actions/runs/51621549365
+  (commit `416e675`, December 24, 2026). Both jobs passed.
+- Android job `159558372811`: SDK Platform `android-37.0` and Build-Tools
+  `37.0.0`; Java 21.0.13 (Temurin), Node 24, Gradle 9.8.2, Android Gradle
+  Plugin 9.4.1 and Capacitor CLI 9.2.0. `BUILD SUCCESSFUL` in 1m 22s;
+  `app-debug.apk` was 22 MB and uploaded as `android-debug-apk`
+  (20,602,894 bytes).
+- iOS job `159558372232`: the job waited about 5 minutes for a macOS runner,
+  then built with Xcode 26.6 and Simulator SDK 26.5. `BUILD SUCCEEDED`;
+  `App.app` (`com.mobilemaction.app`, version 1.0.0, build 1) was packed into
+  a 15 MB zip and uploaded as `ios-simulator-app` (15,375,133 bytes).
+- This follows a cancelled iOS attempt on commit `b5f7500` (run 51610097042):
+  that job was cancelled after about 15 minutes with 0 steps and no runner
+  assigned, while Android passed. Pushing `416e675` started a new run and both
+  jobs finished. If a macOS job is cancelled before any step, check the run
+  page and trigger the workflow again; the workflow itself did not fail to
+  compile.
+- CI run 51621549454 passed on `416e675`: data validation, typecheck, service
+  checks, production build and API smoke test (54 checks, 0 failed, 0 skipped).
+- Earlier run 51493577027 on `6c80a0a` also passed both native jobs.
 - Note: `sdkmanager` prints a deprecation warning ("Use Android CLI
   instead") but still installs and verifies the packages. The runner also
   prints a Node 20 deprecation warning for `actions/checkout@v4`,
-  `actions/setup-node@v4` and `actions/setup-java@v4`; the jobs run them on
-  Node 24 and pass.
+  `actions/setup-node@v4` and `actions/setup-java@v4`; the jobs run on Node 24
+  and pass. The default build still compiles `https://example.invalid` until a
+  public API URL is set with `workflow_dispatch` input `api_base_url`.

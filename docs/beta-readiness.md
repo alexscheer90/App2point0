@@ -210,12 +210,12 @@ Xcode, so physical device testing is still needed (see the list below).
   reminder not to add personal details. The reader can edit or remove any of
   it. The privacy policy (section 2) covers this. `scripts/verify-services.ts`
   checks the draft contents.
-- Crash reporting and usage/retention metrics are not implemented yet. They
-  add new data collection, so they need a privacy decision first: a provider
-  or a self-hosted endpoint, what is stored (no device ID or personal data for
-  crash reports; at most aggregated daily counts, or opt-in, for metrics), the
-  retention period and a matching privacy policy update. The app keeps its
-  current "no analytics or crash reporting" promise until that is decided.
+- Opt-in beta monitoring is now implemented: off-by-default anonymous usage
+  counts, D1/D7 retention, feature categories and JavaScript/WebView error
+  reports, plus an in-app beta feedback form and admin-only
+  `/api/beta/metrics`, `/api/beta/crashes` and `/api/beta/feedback` routes.
+  No third-party SDK is used; see `docs/beta-monitoring.md`. Native process
+  crashes outside the WebView are still not captured.
 
 ## Remaining development priorities — December 24, 2026
 
@@ -342,25 +342,29 @@ Still needs physical hardware, signing credentials or a live event:
 
 | Check | Result |
 | --- | --- |
-| `npm run check` (`tsc`) | passed |
-| `npm run test:services` | passed (all service, scenario, standings, live-score, fan-blog, security checks) |
-| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 4,551 players, 0 duplicate IDs |
-| Production build | passed |
-| `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` | passed: 46 checks, 0 failed, 0 skipped |
+| `npm run check` (`tsc`) | passed locally and in CI on `416e675` |
+| `npm run test:services` | passed, including score timestamp, NCAA box score fallback, beta retention and API request metric checks |
+| `npm run verify:data` | passed in CI on `416e675`: 124 team stat blocks, 14 sports, 4,551 players, 0 duplicate IDs |
+| Production build | passed locally and in CI |
+| `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` | passed on `416e675`: 54 checks, 0 failed, 0 skipped |
 | First-launch snapshot restore check | passed (`SNAPSHOT_RESTORE_OK`: saved standings, calendar and news served stale with old timestamps, then reported degraded after provider failure) |
-| `npm run stress` (`scripts/stress-test.mjs`) | passed: 0 harness errors, 116.8 s; see `docs/stress-test-report.md` for full comparison |
+| Restart and backup-restore check on `416e675` | passed (`RESTART_RESTORE_OK`: beta rows survived backup restore; saved standings 13 rows and calendar 714 games returned stale offline with original success times; Toledo news 80 stories) |
+| `npm run stress` main run | passed: 0 harness errors, 116.8 s; see `docs/stress-test-report.md` |
+| `npm run stress -- --skip-build` repeat on `416e675` | passed: exit 0, 0 harness errors; fast outage 1 provider call for 40 requests; hanging outage 15.14 s with health max 103.24 ms; see report |
+| GitHub Actions CI run 51621549454 | passed on `416e675` |
+| GitHub Actions Native app builds run 51621549365 | passed on `416e675`: Android debug APK and iOS Simulator app both built and uploaded |
 
 Remaining failures and skips:
 
-- The YouTube RSS feed returned HTTP 503 from this workspace during the final
-  smoke run (confirmed with direct curl for several channels). `/api/highlights`
-  returned the documented 503 with Retry-After and no saved snapshot; the live
-  200 highlights path was not observed in this run. The smoke test accepts that
-  structured outage as a pass.
+- The YouTube RSS feed returned HTTP 503 during the earlier smoke run and
+  `/api/highlights` returned the documented structured 503. In the repeat smoke
+  run on `416e675`, `/api/highlights` returned 200 with live videos. The
+  external feed can still return 503; the smoke test accepts that structured
+  outage as a pass.
 - No automated service, smoke or stress test failed. During a total provider
-  outage, bounded waits remain: podcast RSS 15.2 s, fan blogs 12.2 s, news
-  12.2 s, ESPN scores 12.1 s, standings 11.3 s, MAC calendar 10.2 s, highlights
-  8.2 s, school schedule 5.2 s. Podcast and fan blogs are the longest waits.
+  outage, bounded waits remain: podcast RSS about 15.1 s, fan blogs 12.3 s,
+  news 12.2 s, ESPN scores 12.2 s, standings 11.4 s, MAC calendar 10.1 s,
+  highlights 8.1 s, school schedule 5.1 s. Podcast RSS is the longest wait.
 - `/api/espn/scores` still answers 200 with `games: []` on a cold provider
   failure, but marks `stale: true`, `unavailable: true` and
   `lastSuccessAt: null`; this is intentional so the client can show a notice
@@ -369,8 +373,149 @@ Remaining failures and skips:
   out; the stress run used 1 s / 4 s test settings.
 - No live sporting event, physical device, signed beta build or push delivery
   was tested.
-- Crash reporting and usage/retention metrics remain unimplemented pending a
-  privacy decision.
+- Native iOS/Android process crashes outside the WebView are not captured by
+  the opt-in error reporter; store diagnostic reports or a native SDK would be
+  needed to cover them.
+
+## Final Beta Deployment Directive — December 24, 2026
+
+Code, CI and documentation work for this directive is committed and pushed.
+Items marked `[x]` were checked here; `[ ]` items need an external account,
+signing key, hardware or a live event.
+
+### 1. Remaining technical issues
+
+- [x] Score refresh timestamp reflects successful provider retrieval: the
+  scores hook uses only `lastSuccessAt`/`updatedAt` from the server and no
+  longer falls back to the device fetch clock (`client/src/lib/scoreFeedTime.ts`).
+- [x] NCAA box score failure resolved with fallbacks: the smoke test now picks
+  a completed game, not a pregame ID. The route tries the public mirror, then
+  NCAA's official public endpoint, then the last saved SQLite copy; a game
+  without stats answers 404 instead of 502. Checked live (200) and with
+  simulated primary failure, pregame 404, stale saved copy and cold 502.
+- [x] Canceled iOS simulator build completed: the earlier iOS job on `b5f7500`
+  was cancelled before any step; the new run 51621549365 on `416e675` passed
+  the iOS Simulator job (Xcode 26.6, Simulator SDK 26.5, 15 MB app zip) and the
+  Android job.
+- [x] GitHub CI passes for both platforms on `416e675`: CI run 51621549454
+  passed; Native app builds run 51621549365 passed Android and iOS.
+- [x] API smoke and provider-outage tests repeated: local smoke passed 54
+  checks, 0 failed, 0 skipped; stress repeat passed with 0 harness errors.
+
+### 2. Production environment
+
+- [ ] Deploy backend to a public HTTPS endpoint: not deployed. `render.yaml`
+  is ready, but this workspace has no Render account or API key. Render needs
+  a paid service plan for a persistent disk.
+- [ ] Configure production API URL for both phone apps: blocked until a public
+  URL exists. The native workflow already accepts `api_base_url`.
+- [x] Persistent database storage and automated backups are implemented:
+  SQLite on `DATA_DB_PATH`, daily backup scheduler with seven copies,
+  `npm run backup:data`, and a verified restore procedure.
+- [ ] Off-site backup copies (Render disk snapshots or downloaded backups) are
+  not configured; current backups sit on the same disk.
+- [x] Server error and feed monitoring is implemented: `/api/health`,
+  `/api/status`, durable error log, feed health, opt-in crash reports and
+  admin API request metrics.
+- [ ] External uptime alerts, deploy failure alerts and log drain destination
+  are not configured (need the hosting account and alert destination).
+- [x] Production environment variables are documented in `.env.example` and
+  `docs/deployment.md`; no secrets are in Git. The Render Blueprint generates
+  the admin key.
+- [x] Local restart and backup-restore recovery passed
+  (`RESTART_RESTORE_OK`); production restart still needs one check after the
+  first deploy.
+
+### 3. Beta distribution
+
+iOS
+
+- [ ] Apple Developer signing and provisioning: no Apple account, team,
+  certificate, provisioning profile or App Store Connect record here.
+- [x] Bundle identifier, version and build numbers finalized:
+  `com.mobilemaction.app`, `1.0.0`, build `1` (iOS and Android aligned).
+- [ ] Signed release build: not generated (needs Apple signing).
+- [ ] App Store Connect upload and TestFlight distribution: not done (needs
+  the Apple account and signed archive).
+- [x] Unsigned iOS Simulator build passes in CI and uploads an artifact.
+
+Android
+
+- [ ] Signed Android App Bundle: not generated; no upload keystore or Play
+  Console account. The debug APK artifact builds and is 22 MB.
+- [ ] Google Play Console app record and internal/closed testing tracks: not
+  configured (no account).
+- [x] Application id, version name `1.0.0` and versionCode `1` finalized in
+  `android/app/build.gradle`; signing steps are in `docs/release-process.md`.
+
+### 4. Physical device testing
+
+- [ ] Install and launch, push and deep links, background audio and lock-screen
+  controls, live scores/stats, offline recovery, update preference retention,
+  and screen-size/navigation checks: all remain untested on physical hardware.
+  The sandbox has no iPhone, Android phone, Xcode simulator runtime or push
+  credentials. The checklist is in the section above.
+
+### 5. Store compliance
+
+- [x] Privacy Policy and Terms of Use are finalized in `shared/legal.ts`,
+  updated for opt-in diagnostics, feedback and retention, and served at
+  `/privacy` and `/support`; the in-app page reads the same text.
+- [ ] Public privacy/support URLs for store listings: blocked until the
+  backend is deployed.
+- [ ] Apple App Privacy and Google Play Data Safety forms: draft answers are
+  in `docs/store-compliance.md`; forms are not submitted (no store accounts).
+- [x] Third-party sources, disclaimers, attribution and removal path are
+  documented.
+- [ ] Legal clearance of third-party marks, feed terms, audio streams and
+  highlight embedding is not completed; owner/counsel review is needed.
+- [x] App icons are present and checked: iOS 1024×1024; Android xxxhdpi
+  launcher 192×192 and foreground 432×432 with adaptive icon files.
+- [x] Store listing descriptions and keywords are drafted in
+  `docs/store-compliance.md`.
+- [ ] Play 512×512 icon export and real store screenshots are not created.
+- [x] Support contact is set to `Mobilemaction@gmail.com` by default with
+  environment overrides, and in-app feedback routes exist. The owner still
+  needs to confirm the mailbox is monitored.
+
+### 6. Beta monitoring
+
+- [x] Privacy-conscious crash reporting: opt-in JavaScript/WebView error
+  reports with message/stack/category, no device ID, kept 90 days. Native
+  process crashes outside the WebView remain uncovered.
+- [x] Daily and monthly active user tracking: opt-in, 30-day unique hashed
+  beta IDs, shown in `/api/beta/metrics`.
+- [x] User retention metrics: D1 and D7 cohorts and rates, only counted when
+  the measurement day has passed.
+- [x] Feature usage analytics: broad screen categories, once per category per
+  session; hidden screens map to `other`.
+- [x] API performance and failure monitoring: per-route counts, 4xx/5xx
+  counts, average and max duration since server start, plus the durable error
+  log and feed health.
+- [x] In-app beta feedback submission: Settings → Beta Program form, stored
+  up to 90 days with no ID or email; existing email draft option remains.
+- [x] Privacy policy updated for all new data; details in
+  `docs/beta-monitoring.md`.
+- [ ] No third-party crash/analytics service is configured; the opt-in
+  self-hosted path is used instead.
+
+### 7. Release management
+
+- [x] Reproducible build process: CI on Node 24 and Java 21, fixed `npm ci`,
+  build commands and checks documented in `docs/release-process.md`; Android
+  debug APK and iOS Simulator app artifacts build on `416e675`.
+- [x] Version numbering and changelog: `1.0.0` / build `1`, bump rules and
+  `CHANGELOG.md` added.
+- [x] Rollback procedure documented: Render deploy rollback, SQLite backup
+  restore, `git revert`, and store rollout halt/fix steps.
+- [x] Remaining known issues are documented in this file and
+  `docs/release-process.md`.
+- [x] Installable compilation-only test artifacts exist: `android-debug-apk`
+  and `ios-simulator-app` from run 51621549365. Both compile
+  `https://example.invalid` until a production API URL is set.
+- [ ] Installable functional/signed beta builds for testers: blocked by the
+  missing deployed API URL, Apple/Google accounts, signing keys and store
+  records.
 
 ## Development directive
 

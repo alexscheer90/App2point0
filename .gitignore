@@ -11,3 +11,11 @@ scripts/.rivalry-cache/
 
 # Durable local store, push keys, backups and legacy JSON data
 /data/
+
+# Release signing material (never commit keys, profiles or passwords)
+android/key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.p8

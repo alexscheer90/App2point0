@@ -1,0 +1,225 @@
+# Production deployment
+
+Status: **prepared, not deployed.** This workspace has a GitHub token but no
+hosting account or API key, so no public production URL exists yet. The
+repository has a Render Blueprint (`render.yaml`) that creates one Node 24 web
+service with HTTPS, WebSockets, a persistent SQLite disk and a generated admin
+key.
+
+## What runs in production
+
+One Node 24 process serves:
+
+- the built web app (`dist/public`) and public `/privacy`, `/support` pages;
+- the API and the WebSocket endpoint (`/ws`) on the same HTTPS origin;
+- the SQLite durable store through the worker thread;
+- the daily backup scheduler and security-flag maintenance scheduler.
+
+Keep **one instance**. SQLite and the in-memory WebSocket limits and rate
+limits are not shared across instances. A persistent disk also disables Render
+zero-downtime deploys, so each deploy causes a short restart. After the restart,
+saved snapshot data is served stale and verified again in the background.
+
+## 1. Create the backend service (Render)
+
+A Render persistent disk needs a paid service plan; Render free web services
+cannot attach a disk. `render.yaml` uses the `0.5c-512mb` plan (legacy name
+`starter`) with a 1 GB disk, which Render prices separately.
+
+1. Create a Render account and connect the GitHub repository
+   `alexscheer90/App2point0`.
+2. In Render, choose **New → Blueprint** and select this repository. Render
+   reads `render.yaml` and shows one web service, `mobile-maction-api`, in the
+   `ohio` region.
+3. Confirm the `maction-data` disk (mount path `/var/data`, 1 GB) and apply the
+   Blueprint.
+4. Open the service's **Environment** page and copy the generated
+   `IMPORT_API_KEY`. Render generates a strong value; it is not stored in Git.
+   This key protects admin imports, the security-flag list, and the beta
+   monitoring endpoints. Never put it in a URL or a phone build.
+5. Wait for `/api/health` to return HTTP 200. Render supplies the public HTTPS
+   address (usually `https://<service-name>.onrender.com`; the exact address is
+   shown in the dashboard).
+6. Check these routes on the public address:
+   - `/api/health` returns `{ "ok": true, ... }`;
+   - `/api/status` returns feed health and `storage.durable: true`;
+   - `/privacy` and `/support` load without the app bundle;
+   - `/api/beta/metrics` with the admin key returns
+     `{ "ok": true, ... }`;
+   - `/api/beta/metrics` without the key returns 403.
+
+If the Blueprint tool reports an error, the following dashboard settings match
+`render.yaml`:
+
+| Setting | Value |
+| --- | --- |
+| Type | Web Service |
+| Runtime | Node |
+| Build command | `npm ci --no-audit --no-fund && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+| Disk mount path | `/var/data` |
+| Disk size | 1 GB |
+
+## 2. Production environment variables
+
+Set these in the Render dashboard (or the Blueprint). Secrets stay in the
+dashboard, never in Git, `render.yaml` values, or phone builds.
+
+| Variable | Production value | Notes |
+| --- | --- | --- |
+| `NODE_VERSION` | `24` | Node 24 is required for built-in SQLite. |
+| `NODE_ENV` | `production` | Closes admin routes when no admin key is set; turns off Vite dev mode. |
+| `DATA_DB_PATH` | `/var/data/mobile-maction.sqlite` | Must be inside the persistent disk mount. |
+| `DATA_BACKUP_DIR` | `/var/data/backups` | Daily backups kept seven deep on the disk. |
+| `IMPORT_API_KEY` | generated secret | Admin imports, security flags and beta monitoring. |
+| `CORS_ORIGINS` | blank or a comma-separated list | Blank allows any origin. Phone origins `capacitor://localhost` and `https://localhost` are always allowed. |
+| `SUPPORT_EMAIL` | optional | Defaults to `Mobilemaction@gmail.com`. |
+| `NCAA_API_BASE` | optional | Defaults to `https://ncaa-api.henrygd.me`. |
+| `NCAA_OFFICIAL_BASE` | optional | Defaults to `https://sdataprod.ncaa.com` (box score fallback). |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | If empty, the server creates a Web Push key pair on first start and stores it in SQLite. |
+| `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | optional | Android push; set only when a Firebase service account exists. |
+| `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | optional | iPhone push; set only when the Apple key exists. |
+| `PORT` | supplied by Render | Do not set manually. The server binds `0.0.0.0`. |
+
+Build-time phone settings (not server secrets):
+
+- `VITE_API_BASE_URL` — the public HTTPS backend address, compiled into the app.
+- `VITE_PUBLIC_WEB_URL` — optional public website origin for share links.
+- `VITE_SUPPORT_EMAIL` — optional support address.
+
+See `.env.example` for the full local list.
+
+## 3. Configure the phone apps with the production URL
+
+Native builds are compilation-only by default because they compile
+`https://example.invalid`. After the backend has a public HTTPS address:
+
+1. Run the **Native app builds** workflow by hand
+   (`Actions → Native app builds → Run workflow`).
+2. Set `api_base_url` to the production HTTPS origin, with no trailing path,
+   credentials or admin key.
+3. Download the artifacts from the run page:
+   - `android-debug-apk` (zip with `app-debug.apk`);
+   - `ios-simulator-app` (zip with an unsigned `App.app`).
+4. For a local build, set the same value before syncing:
+
+   ```bash
+   VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+   ```
+
+The WebSocket address is derived automatically: an `https://` API base becomes
+`wss://`. Signed release builds use the same `VITE_API_BASE_URL` value with the
+release steps in `docs/release-process.md`.
+
+## 4. Persistent storage and backups
+
+- The SQLite file holds push subscriptions, game alerts, feed health, recent
+  server errors, saved feed snapshots, cached games, security flags, beta
+  monitoring rows, beta crash reports and beta feedback.
+- The backup scheduler writes a consistent copy about one minute after startup,
+  then once every 24 hours. It keeps the last seven copies and removes expired
+  security flags first.
+- Run a backup on demand from a Render shell or locally:
+
+  ```bash
+  DATA_DB_PATH=/var/data/mobile-maction.sqlite \
+  DATA_BACKUP_DIR=/var/data/backups \
+  npm run backup:data
+  ```
+
+- **Off-site copies are not automated by the app.** The seven daily copies sit
+  on the same Render disk. Before inviting testers, enable Render disk snapshots
+  (if available on the plan) or download `/var/data/backups` to separate storage
+  on a schedule. Record who checks the backup and how often.
+- Backups are limited to the database. Feed snapshots and games are inside it;
+  generated source data (`server/data/macPlayers.ts`, team stats, logos) is in
+  Git and does not need a database backup.
+
+### Restore procedure
+
+1. Stop or suspend the Render service so nothing writes to SQLite during the
+   restore. Take one more backup first if the database still opens.
+2. Download the chosen backup file from `/var/data/backups`.
+3. Replace `/var/data/mobile-maction.sqlite` with the backup copy. Remove
+   stale `/var/data/mobile-maction.sqlite-wal` and `-shm` files if present.
+4. Start the service and check `/api/status` (`storage.durable: true`), saved
+   standings/news snapshots, push subscriptions and security flag counts.
+5. If the restore came from before a deployment, roll back the service code to
+   the matching commit (see `docs/release-process.md`). The schema is additive,
+   but test admin reads before announcing recovery.
+
+### Restart and backup-restore check (local, December 24, 2026)
+
+An end-to-end check ran on the `416e675` production build with a temporary
+database:
+
+1. The server wrote beta events, beta feedback and a crash report, then loaded
+   real standings, MAC calendar and Toledo news to save feed snapshots.
+2. The server stopped and `npm run backup:data` wrote a consistent backup.
+3. The backup was copied to a second database path and started with outbound
+traffic sent to a refused proxy to simulate a provider outage.
+
+Result: `RESTART_RESTORE_OK`.
+
+- `/api/health` returned 200 and `/api/status` reported `storage.durable: true`.
+- Beta rows survived the backup restore: 1 active user today and this month,
+  1 feedback row, 1 crash row, and features `app_open` and `scores`.
+- Saved standings returned 200 with `stale: true`, 13 football rows and the
+  original success time `2026-12-24T16:17:22.826Z`.
+- Saved calendar returned 200 with `stale: true`, 714 games and the original
+  success time `2026-12-24T16:17:24.894Z`.
+- Saved Toledo news returned 80 stories with no provider access.
+
+`npm run test:services` also closes and reopens the database for durable store,
+security-flag, game-cache and scoreboard-snapshot checks. Repeat the smoke test
+against a fresh database after any storage change. Production restart behavior
+still needs one check against the live Render service after it exists.
+
+## 5. Monitoring, uptime and error reporting
+
+Existing server endpoints:
+
+- `GET /api/health` — fast liveness check; no provider or database work. Use it
+  as the Render health check and as the target of an external uptime monitor.
+- `GET /api/status` — feed health (`ok`, `degraded`, `down`, last success time),
+  recent error count, storage flag and security flag summary.
+- `GET /api/beta/metrics` (admin key) — daily/monthly active beta users,
+  retention, feature use, crash and feedback counts, plus in-memory API route
+  counts, average/max duration and 4xx/5xx counts since process start.
+- `GET /api/beta/crashes` and `GET /api/beta/feedback` (admin key) — recent
+  opt-in error reports and in-app beta feedback.
+
+Still needs an external account or destination (not configured here):
+
+- an uptime monitor with alerts to the support mailbox (Render's own health
+  check restarts a failed service, but does not notify a person by itself);
+- Render deploy-failure, disk-usage and service alerts;
+- a log retention/drain destination if logs must be kept longer than Render's
+  default.
+
+Error records are stored in SQLite without request bodies. Beta route bodies
+are excluded from the request log. See `docs/beta-monitoring.md` for the beta
+monitoring details and privacy limits.
+
+## 6. Restart and deployment recovery checklist
+
+After each production deploy or host restart:
+
+1. `/api/health` returns 200 within the Render health-check window.
+2. `/api/status` shows `storage.durable: true` and the expected feed states.
+3. Saved standings, calendar, news and score snapshots appear as stale copies
+   until a provider read succeeds, then turn fresh.
+4. Shared game links still open, and push subscriptions remain listed.
+5. Beta monitoring writes one test event/feedback on a temporary test install
+   only if you intend to keep test rows; otherwise check metrics counts only.
+6. Admin routes reject a missing key with 403 and accept the dashboard key.
+7. Logs show no `uncaughtException` or database worker failure.
+
+## Current blockers
+
+- A Render account (or another host with a persistent disk) and its API key are
+  needed to create the public service.
+- After deployment, the production API URL is needed for functional native
+  test builds and for App Store/Play submission URLs.
+- Off-site backup storage and an uptime alert destination need accounts.

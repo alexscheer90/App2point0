@@ -1,14 +1,48 @@
 # Stress test report
 
-Run date: December 24, 2026
-Code: working tree on `ea60608` (uncommitted changes), production bundle `dist/index.js`
+Main run date: December 24, 2026
+Code: stability work committed as `b5f7500`, production bundle `dist/index.js`
+Repeat run: December 24, 2026, commit `416e675` (score timestamp, NCAA box
+score fallback and beta monitoring changes)
 Harness: `scripts/stress-test.mjs` (`npm run stress`)
 
 The harness builds the production bundle, starts the production server with an
 isolated SQLite database, and measures HTTP load, WebSocket storms, database
-contention and provider outages. It changes no app code. The final run took
+contention and provider outages. It changes no app code. The main run took
 116.8 seconds and had 0 harness errors. The previous run (`bc1ed6c`, before the
 stability work) is included for comparison.
+
+## Repeat run on commit `416e675`
+
+The provider-outage and stability checks were repeated after the final beta
+fixes: score timestamps, NCAA box score fallback and opt-in beta monitoring.
+The run exited 0 with 0 harness errors. All correctness checks passed. The
+outage and protection results matched the main run; raw throughput was lower
+on this shared 2-vCPU VM during the repeat, and no request failed.
+
+| Check | Main run (`b5f7500` code) | Repeat run (`416e675`) |
+| --- | --- | --- |
+| SQLite write lock | 503 after 642.9 ms; health max 13.55 ms; recovery 201 | 503 after 668.08 ms; health probe max 104.7 ms; recovery 201 |
+| HTTP health ramp, c=500 | 2,238.0 req/s, p95 392.36 ms, all 200 | 1,170.5 req/s, p95 1,410.91 ms, all 200 (2,760 requests) |
+| Roster load | 800 x 200, 622.7 req/s, p95 435.19 ms | 800 x 200, 737.7 req/s, p95 111.28 ms |
+| Status load | 300 x 200, 1,831.2 req/s, p95 24.49 ms | 300 x 200, 1,708 req/s, p95 19.71 ms |
+| 400 flag writes | 400 x 201, 218.5 writes/s, p95 190.09 ms | 400 x 201, 42 writes/s, p95 666.07 ms |
+| WebSocket 50,000-message flood | 6,000 PONG, 100 rate-limit errors, 100 closes 1008, health max 161.89 ms | 6,000 PONG (of 50,000), 100 rate-limit errors, 100 closes 1008, health max 113.29 ms |
+| WebSocket per-IP / attempt caps | 100/102 and 180/200 | 100/102 and 180/200 |
+| WebSocket idle sockets | 1000/1000 closed `Idle timeout`, kept-alive open | 1000/1000 closed, kept-alive open |
+| Payloads 1 / 16 / 101 MiB | rejected 1009 | rejected 1009; RSS about 506.8 MB |
+| Fast 502 score burst | 40 x 200, 1 provider call | 40 x 200, 1 provider call |
+| Hanging provider wall time | 15.25 s, health max 166.43 ms, all 200 | 15.14 s, 97 health samples all 200, p50 2.66 ms, p95 25.98 ms, max 103.24 ms |
+| Hanging school schedule | 502 in 5.19 s | 502 in 5.13 s |
+| Hanging standings / calendar / news / scores | 10.2 to 12.2 s bounded; shared calls | 503/200 as expected, p95 11.39 s / 10.12 s / 12.17 s / 12.16 s; shared calls |
+| Hanging podcast / highlights / fan blogs | 15.20 s / 8.20 s / 12.22 s | 15.12 s / 8.12 s / 12.29 s |
+
+HTTP health ramp at c=500 and flag-write throughput were lower than the main
+run. The VM is shared and both the harness and server run on the same 2 vCPUs;
+every health request returned 200 and every flag write returned 201, so the
+repeat shows no failed request. Absolute throughput should be checked again on
+the production host after deployment. The full repeat JSON is not committed;
+key values are listed here.
 
 The main server runs with lower WebSocket limits so idle cleanup is visible in
 the 65-second idle check: heartbeat every 1000 ms and idle timeout 4000 ms.
@@ -305,9 +339,10 @@ Not covered by this harness:
 - `/api/espn/scores` returns 200 with `games: []` during a cold provider outage
   but marks `stale: true`, `unavailable: true` and `lastSuccessAt: null`; the
   client shows a data notice and retry button.
-- The YouTube RSS feed returned HTTP 503 from this workspace during the final
-  smoke run (also checked directly with curl for several channels). The API
-  returned the documented 503 with Retry-After and empty cache; the live
-  success path for highlights was not observed in this run.
+- The YouTube RSS feed returned HTTP 503 from this workspace during the
+  earlier final smoke run (also checked directly with curl for several
+  channels). The API returned the documented 503 with Retry-After and empty
+  cache. During the repeat smoke run on `416e675`, `/api/highlights` returned
+  200 with live videos; the external feed can still return 503 at any time.
 - Production WebSocket defaults (30 s heartbeat, 300 s idle timeout) were not
   waited out in this harness; the same code ran with 1 s / 4 s test settings.
