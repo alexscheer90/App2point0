@@ -95,7 +95,9 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
 ];
 
 export const BOTTOM_TAB_COUNT = 4;
-export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "live", "standings"];
+// MACtion GameDay takes the third default slot; Live stays reachable through
+// More and the bottom bar editor.
+export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "gameday", "standings"];
 
 const STORAGE_KEY = "mac-bottom-tabs-v2";
 const SECTION_BY_ID = new Map<BottomTabId, BottomTabSection>(

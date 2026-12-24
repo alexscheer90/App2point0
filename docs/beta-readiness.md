@@ -107,8 +107,9 @@ Xcode, so physical device testing is still needed (see the list below).
 - The More menu now lists Today, Scores, Standings and Live first (when they
   are not pinned to the bottom bar), then #MSCnarios, Schools, Championship
   Tracker, News, Highlights, the MAC Legacy / MACtion GameDay / MACtion Media
-  hubs, and Settings. Bottom bar picks, the saved storage key and defaults are
-  unchanged.
+  hubs, and Settings. Bottom bar picks and the saved storage key are unchanged.
+  The default bar is Today, Scores, GameDay and Standings. Live stays in More
+  and in the bottom bar editor, and the bar label for GameDay stays "GameDay".
 - The Mobile MACtion header still links to Today. Intentionally hidden screens
   were not exposed and category hubs are unchanged.
 - The #MSCnarios page shows an error with Try again when the standings feed

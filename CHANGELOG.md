@@ -9,6 +9,9 @@ even when the marketing version stays the same.
 
 ### Final beta development priorities
 
+- The default bottom bar is now Today, Scores, GameDay and Standings. Live stays
+  available in More and in the bottom bar editor, and saved bottom bar picks are
+  kept.
 - Roster ingestion now skips coach/staff bio links and Team IMPACT honorary
   members, and rejects staff-like rows and known staff names in validation.
 - All rosters and team stats were regenerated from the sources; player rows
