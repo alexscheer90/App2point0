@@ -24,6 +24,18 @@ export interface FanBlogSource {
   description: string;
 }
 
+/** What the server knows about one blog's feed right now. */
+export type FanBlogSourceState = "live" | "stale" | "unavailable";
+
+export interface FanBlogSourceStatus {
+  id: string;
+  name: string;
+  /** live = fresh feed; stale = saved posts shown; unavailable = nothing to show. */
+  state: FanBlogSourceState;
+  /** ISO time of the last good feed read, when known. */
+  lastSuccessAt: string | null;
+}
+
 /**
  * Server-side settings for one blog. Add a new blog here with its feed and
  * hosts, then the blog appears in the app's dropdown and reader.
@@ -87,6 +99,8 @@ export interface FanBlogPostSummary {
   author: string;
   publishedAt: string;
   readMinutes: number;
+  /** True when the post is read from the saved archive, not the live feed. */
+  archived?: boolean;
 }
 
 export interface FanBlogPost extends FanBlogPostSummary {
@@ -95,6 +109,8 @@ export interface FanBlogPost extends FanBlogPostSummary {
 
 export interface FanBlogFeedResponse {
   sources: FanBlogSource[];
+  /** One status for each blog, so the app can name the blog with a problem. */
+  sourceStatus: FanBlogSourceStatus[];
   posts: FanBlogPostSummary[];
   /** True when at least one blog did not answer and saved posts are shown. */
   stale: boolean;

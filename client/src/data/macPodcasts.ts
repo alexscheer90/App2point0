@@ -13,6 +13,8 @@ export interface MacPodcast {
   schoolId?: string;
   description: string;
   note?: string;
+  /** True for a show that has ended; it stays listed as an archive. */
+  archived?: boolean;
   links: PodcastLink[];
 }
 
@@ -89,6 +91,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
     description:
       "MAC news, recaps, predictions and interviews from the Podcast Voices of #MACtion.",
     note: "Archive · Final episode December 2025",
+    archived: true,
     links: [
       {
         label: "Listen in app",

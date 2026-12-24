@@ -16,6 +16,10 @@ added.
   (official conference page linked from the 2026 MAC Football Championship page).
 - **Format:** [2026 MAC Football Championship](https://getsomemaction.com/feature/26-FB-Championship?path=football)
   — the top two teams in conference winning percentage play at Ford Field.
+- **Clarification:** [MAC Football Championship Game Tiebreakers](https://getsomemaction.com/news/2025/11/24/2025-mac-football-championship-game-tiebreakers.aspx)
+  (Nov. 24, 2025 conference worked example). The conference awards each
+  Championship Game berth on its own: Miami clinched a berth at tiebreaker
+  Step #3 in the 2025 example.
 - **Procedure:** two or more tied teams use:
   1. Head-to-head result among tied teams.
   2. If not all common opponents, a team that defeated all other tied teams advances.
@@ -23,11 +27,11 @@ added.
   4. Combined win percentage of conference opponents.
   5. SportSource Analytics Team Rating Score.
   6. Commissioner draw / coin toss.
-  As teams are eliminated, the procedure cycles back to Step I and works
-  through the steps for every remaining team. When a step puts teams in order,
-  they keep that order; only teams still level at that step go back to Step I
-  among themselves. A team that advances at Step II or is eliminated at Step
-  III leaves the tie, and every remaining team restarts at Step I.
+  Championship berths are awarded one at a time. When a team earns a berth, it
+  is removed and the tiebreaker restarts at Step I for **all** remaining
+  eligible teams. As teams are eliminated, the procedure also cycles back to
+  Step I and works through the steps for every remaining team. Only the top
+  two places earn berths; teams below them are outside the top 2.
 
 ### Men's and women's basketball (2026-27)
 
@@ -60,11 +64,28 @@ added.
   played a different number of games against each other.
 - Football Step IV uses all conference opponents on the schedule and their
   projected conference winning percentage from final and picked games.
-- Football Steps I and IV order teams into finishing positions. Teams still
-  level inside one position restart at Step I among themselves. Step II
-  advances the team that beat all other tied teams, and Step III eliminates
-  the team that lost to all other tied teams; the remaining teams then restart
-  at Step I.
+- Football awards places one at a time. The top two places are MAC Championship
+  Game berths. For each place, Steps I–IV run on the teams still in the tie:
+  - Step I applies when every team in the tie played every other team. A step
+    that separates one team at the top gives that team the place. Teams level
+    at the top stay in the tie for the place; every other team goes back to
+    the pool for later places.
+  - Step II gives the place to a team that defeated every other tied team.
+  - Step III removes a team that lost to every other tied team. That team is
+    eliminated from the tie and finishes below every team still in it.
+  - Step IV gives the place to the team with the highest combined conference
+    win percentage of opponents. Teams level at the top stay in the tie for
+    the place.
+  - After a berth (or any place) is resolved for one team, the process restarts
+    at Step I for **every** remaining eligible team. It does not carry the
+    earlier step's bucket order forward, so a later berth or place can go to a
+    different team than a full-step ordering would pick.
+  - A tie that stays level through Step IV needs the SportSource Analytics
+    Team Rating Score (Step V) or the Commissioner's draw or coin toss (Step
+    VI). It stays **unresolved**; the page does not pick a winner or an
+    arbitrary order. When an unresolved block covers the No. 2 berth, every
+    team in the block is marked as tied for No. 2 and none is shown as
+    qualified.
 - A tie that needs an unavailable step is marked **Unresolved**. The page does
   not invent a winner.
   - Football Step V needs the SportSource Analytics Team Rating Score. That
@@ -121,5 +142,14 @@ schedules and is not counted.
   conference win percentage only and say so.
 - Qualification path counts, easiest paths and shareable graphics are not built
   yet.
+- "Copy scenario link" uses `siteUrl()` from `client/src/lib/apiBase.ts`, so the
+  link points at the public website (`VITE_PUBLIC_WEB_URL`, then
+  `VITE_API_BASE_URL`, then the page origin) instead of a phone shell's local
+  origin. The link carries the selected `sport` and the `picks` value
+  (`gameId:winnerId,...`). Opening it restores the sport and valid picks, and
+  saves them for that sport on the device.
+- `scripts/verify-scenarios.ts` checks the football berth-by-berth tiebreaker
+  with three-, four- and five-team ties, unresolved Step V cases, the
+  seed 2–3 tie, the basketball tiebreakers and share-link pick round trips.
 - Results are checked against the official MAC schedule counts and the MAC
   standings, not by manually reading every official result sheet.

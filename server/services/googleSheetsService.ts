@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { JSDOM } from 'jsdom';
 import { StandingsEntry } from '@shared/schema';
+import { isMacMemberForSport } from '@shared/conferenceMembership';
 
 /**
  * Service for fetching and processing data from Google Sheets or directly from MAC website
@@ -88,48 +89,54 @@ export class GoogleSheetsService {
   };
 
   /**
-   * Fetches standings data for a specific sport directly from MAC website
-   * 
+   * Fetches standings data for a specific sport directly from the MAC website.
+   * Throws when the page cannot be read or holds no standings table, so a failed
+   * request is never mistaken for an empty but successful table.
+   *
    * @param sportId The sport ID used in the URL path
    * @returns Array of standings entries
    */
   async fetchStandings(sportId: string): Promise<StandingsEntry[]> {
+    console.log(`Fetching standings for ${sportId} directly from MAC website`);
+
+    // Construct the URL to the MAC standings page
+    const url = `https://getsomemaction.com/standings.aspx?path=${sportId}`;
+
+    console.log(`Fetching data from URL: ${url}`);
+
+    let response;
     try {
-      console.log(`Fetching standings for ${sportId} directly from MAC website`);
-      
-      // Construct the URL to the MAC standings page
-      const url = `https://getsomemaction.com/standings.aspx?path=${sportId}`;
-      
-      console.log(`Fetching data from URL: ${url}`);
-      
-      // Fetch the HTML data
-      const response = await axios.get(url, {
+      response = await axios.get(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         },
         timeout: 20000
       });
-      
-      // Process the HTML data into standings entries
-      const standings = this.processHTMLToStandings(response.data, sportId);
-      console.log(`Processed ${standings.length} standings entries for ${sportId}`);
-      
-      return standings;
     } catch (error) {
       console.error(`Error fetching ${sportId} standings from MAC website:`, error);
-      // Return empty array on error
-      return [];
+      throw new Error(`${sportId} standings request failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+
+    // Process the HTML data into standings entries. Parsing problems also throw.
+    const standings = this.parseStandingsHtml(response.data, sportId);
+    if (standings.length === 0) {
+      throw new Error(`${sportId} standings page had no MAC member rows.`);
+    }
+    console.log(`Processed ${standings.length} standings entries for ${sportId}`);
+    return standings;
   }
-  
+
   /**
-   * Processes HTML data from MAC website into StandingsEntry objects
-   * 
+   * Processes MAC standings HTML into StandingsEntry objects. Only schools that
+   * are MAC members in this sport are kept, so an affiliate appears only in
+   * the sports it actually competes in. Throws when the page has no table.
+   *
    * @param htmlData The raw HTML data from MAC website
    * @param sportId The sport ID for these standings
+   * @param date Membership date used to check active affiliates
    * @returns Array of standings entries
    */
-  private processHTMLToStandings(htmlData: string, sportId: string): StandingsEntry[] {
+  parseStandingsHtml(htmlData: string, sportId: string, date: Date = new Date()): StandingsEntry[] {
     const standings: StandingsEntry[] = [];
     
     try {
@@ -141,8 +148,7 @@ export class GoogleSheetsService {
       const table = document.querySelector('.sidearm-standings-table, .sidearm-table');
       
       if (!table) {
-        console.warn('No standings table found in HTML');
-        return [];
+        throw new Error(`No standings table found for ${sportId}`);
       }
       
       // Find the rows in the table body
@@ -179,9 +185,14 @@ export class GoogleSheetsService {
             console.warn(`Could not determine school ID for: ${teamName}`);
             return; // continue in forEach
           }
-          
 
-          
+          // Keep only schools that are MAC members in this sport. A school that
+          // is not a full member or an active affiliate in the sport is skipped.
+          if (!isMacMemberForSport(schoolId, sportId, date)) {
+            console.warn(`Skipped ${schoolId}: not a MAC member in ${sportId}`);
+            return;
+          }
+
           // Map columns by their (aria-hidden-filtered) header text so we pull
           // the conference and overall records from the right cells regardless of
           // how many intermediate W-L columns (home/away/etc.) the sport has.
@@ -254,6 +265,7 @@ export class GoogleSheetsService {
       
     } catch (error) {
       console.error('Error processing HTML data:', error);
+      throw error;
     }
     
     return standings;

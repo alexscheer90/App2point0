@@ -18,9 +18,45 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Validate generated statistics and rosters
+        run: npm run verify:data
       - name: Typecheck
         run: npm run check
       - name: Service checks
         run: npm run test:services
       - name: Production build
         run: npm run build
+      - name: API smoke test
+        run: |
+          set +e
+          DATA_DB_PATH="$RUNNER_TEMP/smoke-maction.sqlite" \
+          DATA_BACKUP_DIR="$RUNNER_TEMP/smoke-backups" \
+          PUSH_STORE_PATH="$RUNNER_TEMP/push-store.json" \
+          IMPORT_API_KEY="smoke-admin-key" \
+          NODE_ENV=production \
+          PORT=3000 \
+          node dist/index.js > "$RUNNER_TEMP/maction-server.log" 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "The server did not answer /api/health in 60 seconds."
+            tail -n 80 "$RUNNER_TEMP/maction-server.log"
+            kill "$SERVER_PID" 2>/dev/null
+            exit 1
+          fi
+          SMOKE_BASE_URL=http://127.0.0.1:3000 \
+          SMOKE_IMPORT_KEY="smoke-admin-key" \
+          SMOKE_WRITE_SECURITY=1 \
+          node scripts/smoke-api.mjs
+          STATUS=$?
+          kill "$SERVER_PID" 2>/dev/null
+          echo "--- server log (last 60 lines) ---"
+          tail -n 60 "$RUNNER_TEMP/maction-server.log"
+          exit $STATUS

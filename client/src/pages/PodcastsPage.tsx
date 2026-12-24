@@ -11,6 +11,8 @@ function sortKey(name: string): string {
 const sortedPodcasts = [...MAC_PODCASTS].sort((a, b) =>
   sortKey(a.name).localeCompare(sortKey(b.name)),
 );
+const activeCount = sortedPodcasts.filter((podcast) => !podcast.archived).length;
+const archivedCount = sortedPodcasts.length - activeCount;
 
 export default function PodcastsPage() {
   return (
@@ -30,6 +32,10 @@ export default function PodcastsPage() {
         <p className="mt-2 text-sm font-medium text-white/85">
           Shows from across the MAC, in ABC order. Tap a link to open each show.
         </p>
+        <p className="mt-1 text-xs font-medium text-white/70">
+          {activeCount} active shows and {archivedCount} archived program
+          {archivedCount === 1 ? "" : "s"}.
+        </p>
       </section>
 
       <div className="mt-5 space-y-3">
@@ -47,6 +53,11 @@ export default function PodcastsPage() {
                 >
                   {podcast.schoolLabel}
                 </span>
+                {podcast.archived && (
+                  <span className="ml-1.5 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                    Archived
+                  </span>
+                )}
                 <h2
                   id={`podcast-${podcast.id}`}
                   className="mt-1.5 text-base font-bold leading-snug"
@@ -107,7 +118,9 @@ export default function PodcastsPage() {
 
       <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
         Podcast links open each show's own page. School tags show which MAC
-        school a show follows; “MAC” marks a conference-wide show.
+        school a show follows; “MAC” marks a conference-wide show. An archived
+        show has ended; its page and the in-app MAC Sports Connection archive
+        stay open for past episodes.
       </p>
     </div>
   );

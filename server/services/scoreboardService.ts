@@ -39,6 +39,31 @@ interface SourceSnapshot {
   games: ScoreGame[];
   fetchedAt: number;
   lastSuccessAt: number;
+  /** Set when a later provider call failed, so the copy is not served as fresh. */
+  failedAt?: number;
+}
+
+export type SourceScoresFetcher = (
+  source: ScoreSource,
+  sportId: string,
+  date?: string,
+) => Promise<ScoreGame[]>;
+
+async function defaultFetchSourceScores(
+  source: ScoreSource,
+  sportId: string,
+  date?: string,
+): Promise<ScoreGame[]> {
+  return source === "espn"
+    ? fetchEspnSportScores(sportId, date)
+    : fetchNcaaSportScores(sportId, date);
+}
+
+let fetchSourceScores: SourceScoresFetcher = defaultFetchSourceScores;
+
+/** Replace the provider caller. Used by checks to simulate outages. */
+export function setScoreFetcherForTests(fetcher: SourceScoresFetcher | null): void {
+  fetchSourceScores = fetcher ?? defaultFetchSourceScores;
 }
 
 const CACHE_MS = 60 * 1000;
@@ -141,23 +166,10 @@ async function getSourceScores(
   const key = sourceKey(source, sportId, date);
   const now = Date.now();
   const snapshot = snapshots.get(key);
-
-  if (!options.fresh && snapshot && now - snapshot.fetchedAt < CACHE_MS) {
-    return {
-      sportId,
-      source,
-      games: snapshot.games,
-      successAt: snapshot.lastSuccessAt,
-      state: {
-        sportId,
-        source,
-        status: "ok",
-        lastSuccessAt: iso(snapshot.lastSuccessAt),
-      },
-    };
-  }
-
   const recentFailure = failureCache.get(key);
+
+  // A recent failure comes first. Reading the older snapshot as healthy here
+  // would hide an outage from readers until the snapshot cache expired.
   if (!options.fresh && recentFailure && now - recentFailure.at < FAILURE_CACHE_MS) {
     return {
       sportId,
@@ -174,15 +186,27 @@ async function getSourceScores(
     };
   }
 
+  if (!options.fresh && snapshot && !snapshot.failedAt && now - snapshot.fetchedAt < CACHE_MS) {
+    return {
+      sportId,
+      source,
+      games: snapshot.games,
+      successAt: snapshot.lastSuccessAt,
+      state: {
+        sportId,
+        source,
+        status: "ok",
+        lastSuccessAt: iso(snapshot.lastSuccessAt),
+      },
+    };
+  }
+
   return scoreRequests.run(key, async () => {
     const startedAt = Date.now();
     const label = source === "espn" ? "Scores (ESPN)" : "Scores (NCAA)";
     const feedId = `scores-${source}`;
     try {
-      const freshGames =
-        source === "espn"
-          ? await fetchEspnSportScores(sportId, date)
-          : await fetchNcaaSportScores(sportId, date);
+      const freshGames = await fetchSourceScores(source, sportId, date);
       const successAt = Date.now();
       const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
       const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
@@ -216,6 +240,9 @@ async function getSourceScores(
       const fallback = snapshot.games.map((game) =>
         game.status === "final" ? game : { ...game, stale: true },
       );
+      // The saved snapshot stays clean for recovery, but readers must not get it
+      // as fresh until a provider call succeeds again.
+      snapshot.failedAt = Date.now();
       failureCache.set(key, { at: Date.now(), games: fallback, successAt: snapshot.lastSuccessAt, error: message });
       return {
         sportId,

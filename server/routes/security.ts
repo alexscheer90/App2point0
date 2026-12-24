@@ -24,6 +24,7 @@ const flagSchema = z.object({
   deviceId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, "A device ID is required."),
   platform: z.enum(SECURITY_PLATFORMS),
   appVersion: z.string().max(32).optional(),
+  debugBuild: z.boolean().optional(),
   findings: z
     .array(
       z.object({
@@ -73,8 +74,14 @@ router.post("/flags", (req, res) => {
 
   const input = parsed.data;
   const saved = recordSecurityFlags(input);
-  if (!saved) {
-    res.status(503).json({ error: "The security flag could not be saved right now." });
+  if (saved.ids.length === 0) {
+    // The same check from this device was saved inside the duplicate window.
+    res.status(200).json({
+      ok: true,
+      ids: [],
+      duplicate: true,
+      receivedAt: saved.receivedAt,
+    });
     return;
   }
 
@@ -83,7 +90,9 @@ router.post("/flags", (req, res) => {
   console.warn(
     `[security-flag] platform=${input.platform} checks=${input.findings
       .map((finding) => finding.check)
-      .join(",")} app=${input.appVersion?.trim() || "unknown"} at=${saved.receivedAt}`,
+      .join(",")} app=${input.appVersion?.trim() || "unknown"} build=${
+      input.debugBuild ? "debug" : "release"
+    } at=${saved.receivedAt}`,
   );
   res.status(201).json({ ok: true, ids: saved.ids, receivedAt: saved.receivedAt });
 });

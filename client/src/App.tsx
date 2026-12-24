@@ -51,7 +51,7 @@ const LegacyScheduleRedirect = () => <Redirect to="/scores" replace />;
 
 // Links that a reader may share. A cold phone launch on one of these keeps the
 // link instead of jumping to the home screen.
-const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/"];
+const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/", "/scenarios"];
 
 function App() {
   // Reads iPhone, iPad, Android or web, and sets data-platform on <html>.

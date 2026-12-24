@@ -31,6 +31,7 @@ import { useSchoolSiteSchedule } from "../hooks/useSchoolSiteSchedule";
 import GameScoreCard from "../components/GameScoreCard";
 import NewsItem from "../components/NewsItem";
 import StandingsTable from "../components/StandingsTable";
+import { macSports } from "../data/macSports";
 import RivalryCard from "../components/RivalryCard";
 import SchoolSoundCard from "../components/SchoolSoundCard";
 import LocalEatCard from "../components/LocalEatCard";
@@ -175,7 +176,40 @@ const SchoolProfile = () => {
   const { featuredNews, regularNews, isLoading: isNewsLoading } = useSchoolNews(schoolId);
   // Combine featured and regular news for display
   const news = [...(featuredNews || []), ...(regularNews || [])];
-  const { data: standings, isLoading: isStandingsLoading } = useSchoolStandings(schoolId);
+  const {
+    data: standings,
+    isLoading: isStandingsLoading,
+    isError: isStandingsError,
+    stale: isStandingsStale,
+    staleSports: standingsStaleSports,
+    updatedAt: standingsUpdatedAt,
+    sportUpdatedAt: standingsSportUpdatedAt,
+    refetch: refetchStandings,
+  } = useSchoolStandings(schoolId);
+  const standingsLatestUpdate = (() => {
+    const times = standings
+      .map((group) => standingsSportUpdatedAt[group.sportId])
+      .filter((value): value is string => Boolean(value));
+    if (times.length > 0) {
+      return times.reduce((latest, value) =>
+        Date.parse(value) > Date.parse(latest) ? value : latest,
+      );
+    }
+    return standingsUpdatedAt;
+  })();
+  const showStandingsStale = isStandingsStale || (isStandingsError && standings.length > 0);
+  const formatStandingsTime = (value?: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+  };
   const { data: rivalries, isLoading: isRivalriesLoading } = useSchoolRivalries(schoolId);
   const { data: schoolSounds, isLoading: isSchoolSoundsLoading } = useSchoolSounds(schoolId);
   const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId);
@@ -578,19 +612,67 @@ const SchoolProfile = () => {
         <TabsContent value="standings">
           {isStandingsLoading ? (
             <Skeleton className="h-72 w-full" />
+          ) : isStandingsError && standings.length === 0 ? (
+            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+              <p className="text-muted-foreground">
+                Standings could not be loaded right now. Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void refetchStandings();
+                }}
+                className="mt-3 rounded-full border border-gray-300 px-3.5 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Try again
+              </button>
+            </div>
           ) : standings && standings.length > 0 ? (
-            standings.map(standingGroup => (
-              <div key={standingGroup.sportId} className="mb-4">
-                <h3 className="font-semibold mb-2">
-                  {standingGroup.sportId.charAt(0).toUpperCase() + standingGroup.sportId.slice(1)}
-                </h3>
-                <StandingsTable 
-                  sport={standingGroup.sportId} 
-                  entries={standingGroup.entries}
-                  favoriteSchoolId={favoriteSchoolId}
-                />
-              </div>
-            ))
+            <>
+              {showStandingsStale && (
+                <div
+                  className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900"
+                  role="status"
+                >
+                  The MAC standings page did not fully answer, so some tables show the last
+                  verified data.
+                  {standingsLatestUpdate
+                    ? ` Last updated ${formatStandingsTime(standingsLatestUpdate)}.`
+                    : ""}
+                </div>
+              )}
+              {!showStandingsStale && standingsLatestUpdate && (
+                <p className="mb-3 text-[11px] text-gray-500">
+                  Standings last verified {formatStandingsTime(standingsLatestUpdate)}.
+                </p>
+              )}
+              {standings.map((standingGroup) => {
+                const sport = macSports.find((item) => item.id === standingGroup.sportId);
+                const label =
+                  sport?.displayName ||
+                  sport?.name ||
+                  standingGroup.sportId.charAt(0).toUpperCase() +
+                    standingGroup.sportId.slice(1);
+                const groupStale = standingsStaleSports.includes(standingGroup.sportId);
+                return (
+                  <div key={standingGroup.sportId} className="mb-4">
+                    <h3 className="mb-2 flex items-center gap-2 font-semibold">
+                      {label}
+                      {groupStale && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                          Stale
+                        </span>
+                      )}
+                    </h3>
+                    <StandingsTable
+                      sport={standingGroup.sportId}
+                      entries={standingGroup.entries}
+                      favoriteSchoolId={favoriteSchoolId}
+                    />
+                  </div>
+                );
+              })}
+            </>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
               <p className="text-muted-foreground">No standings available for {school.name}.</p>

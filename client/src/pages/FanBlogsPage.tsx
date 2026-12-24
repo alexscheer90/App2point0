@@ -13,6 +13,7 @@ import {
   FAN_BLOG_SOURCES,
   type FanBlogPostSummary,
   type FanBlogSource,
+  type FanBlogSourceStatus,
 } from "@shared/fanBlogs";
 import BackLink from "../components/BackLink";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -235,7 +236,51 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
   );
 }
 
-function BlogSourceCard({ source }: { source: FanBlogSource }) {
+function formatUpdatedAt(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${formatDate(date)}, ${date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  })}`;
+}
+
+/** One note for each blog whose live feed did not answer. */
+function SourceNotices({ statuses }: { statuses: FanBlogSourceStatus[] }) {
+  const notes = statuses.filter((status) => status.state !== "live");
+  if (notes.length === 0) return null;
+  return (
+    <div className="mb-3 space-y-2">
+      {notes.map((status) => (
+        <p
+          key={status.id}
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          {status.state === "stale"
+            ? `${status.name} did not answer. Showing saved posts${
+                status.lastSuccessAt
+                  ? `, last updated ${formatUpdatedAt(status.lastSuccessAt)}`
+                  : ""
+              }.`
+            : `${status.name} could not load right now.${
+                status.lastSuccessAt
+                  ? ` Last updated ${formatUpdatedAt(status.lastSuccessAt)}.`
+                  : ""
+              }`}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function BlogSourceCard({
+  source,
+  status,
+}: {
+  source: FanBlogSource;
+  status?: FanBlogSourceStatus;
+}) {
   return (
     <a
       href={source.siteUrl}
@@ -270,6 +315,25 @@ function BlogSourceCard({ source }: { source: FanBlogSource }) {
         Open on {source.platform}
         <ExternalLink className="h-3 w-3" aria-hidden="true" />
       </span>
+      {status && status.state !== "live" ? (
+        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-900">
+          {status.state === "stale"
+            ? `Feed did not answer. Showing saved posts${
+                status.lastSuccessAt
+                  ? ` from ${formatUpdatedAt(status.lastSuccessAt)}`
+                  : ""
+              }.`
+            : `Feed unavailable right now.${
+                status.lastSuccessAt
+                  ? ` Last updated ${formatUpdatedAt(status.lastSuccessAt)}.`
+                  : ""
+              }`}
+        </p>
+      ) : status?.lastSuccessAt ? (
+        <p className="mt-2 text-[11px] text-gray-500">
+          Feed updated {formatUpdatedAt(status.lastSuccessAt)}
+        </p>
+      ) : null}
     </a>
   );
 }
@@ -360,12 +424,15 @@ export default function FanBlogsPage() {
 
   const sources = feed?.sources?.length ? feed.sources : FAN_BLOG_SOURCES;
   const externalPosts = feed?.posts ?? [];
+  const sourceStatuses = feed?.sourceStatus ?? [];
+  const statusById = new Map(sourceStatuses.map((status) => [status.id, status]));
   const requestedBlog = new URLSearchParams(search).get("blog") ?? "all";
   const validBlogIds = new Set(["all", ...sources.map((source) => source.id)]);
   const selectedBlog = validBlogIds.has(requestedBlog) ? requestedBlog : "all";
 
   const showingAll = selectedBlog === "all";
   const selectedSource = sources.find((source) => source.id === selectedBlog);
+  const selectedStatus = selectedSource ? statusById.get(selectedSource.id) : undefined;
   const visiblePosts = selectedSource
     ? externalPosts.filter((post) => post.sourceId === selectedSource.id)
     : externalPosts;
@@ -452,16 +519,10 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              stale={Boolean(feed?.stale)}
+              stale={false}
               staleMessage="Some blogs did not answer. Showing saved posts."
               emptyMessage="No posts from the blogs loaded right now. Use the blog links below to open their sites."
-              notices={
-                feed && feed.unavailableSources.length > 0 ? (
-                  <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    Could not load: {feed.unavailableSources.join(", ")}.
-                  </p>
-                ) : null
-              }
+              notices={<SourceNotices statuses={sourceStatuses} />}
             />
           </section>
 
@@ -475,7 +536,11 @@ export default function FanBlogsPage() {
             </h2>
             <div className="space-y-3">
               {sources.map((source) => (
-                <BlogSourceCard key={source.id} source={source} />
+                <BlogSourceCard
+                  key={source.id}
+                  source={source}
+                  status={statusById.get(source.id)}
+                />
               ))}
             </div>
           </section>
@@ -498,7 +563,7 @@ export default function FanBlogsPage() {
             </span>
           </div>
 
-          <BlogSourceCard source={selectedSource} />
+          <BlogSourceCard source={selectedSource} status={selectedStatus} />
 
           <div className="mt-3">
             <ExternalResults
@@ -506,9 +571,14 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              stale={Boolean(feed?.stale)}
+              stale={false}
               staleMessage="This blog did not answer. Showing saved posts."
               emptyMessage={`No posts from ${selectedSource.name} loaded right now. Open the blog to see its latest stories.`}
+              notices={
+                <SourceNotices
+                  statuses={selectedStatus ? [selectedStatus] : []}
+                />
+              }
             />
           </div>
         </section>

@@ -16,6 +16,7 @@ export function useFanBlogs() {
       const payload = (await response.json()) as FanBlogFeedResponse;
       return {
         sources: Array.isArray(payload?.sources) ? payload.sources : [],
+        sourceStatus: Array.isArray(payload?.sourceStatus) ? payload.sourceStatus : [],
         posts: Array.isArray(payload?.posts) ? payload.posts : [],
         stale: Boolean(payload?.stale),
         unavailableSources: Array.isArray(payload?.unavailableSources)

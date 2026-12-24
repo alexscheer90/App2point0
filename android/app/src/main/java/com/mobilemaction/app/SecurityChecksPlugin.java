@@ -1,5 +1,6 @@
 package com.mobilemaction.app;
 
+import android.content.pm.ApplicationInfo;
 import android.os.Debug;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -52,11 +53,15 @@ public class SecurityChecksPlugin extends Plugin {
         if (debuggerAttached) {
             reasons.add("debugger-attached");
         }
+        // Debug builds are reported apart from release builds on the server.
+        boolean debugBuild =
+            (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
 
         JSObject result = new JSObject();
         result.put("jailbreak", false);
         result.put("root", root);
         result.put("debugger", debuggerAttached);
+        result.put("debugBuild", debugBuild);
         result.put("reasons", new JSONArray(reasons));
         call.resolve(result);
     }

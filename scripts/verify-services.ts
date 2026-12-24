@@ -37,6 +37,7 @@ const favoritePriority = await import("../client/src/lib/favoritePriority");
 const conferenceMembership = await import("../shared/conferenceMembership");
 const espnScoreboard = await import("../server/services/espnScoreboardService");
 const securityFlags = await import("../server/services/securityFlagStore");
+const { buildFeedbackMailto } = await import("../client/src/lib/bugReport");
 const ncaaScoreboard = await import("../server/services/ncaaScoreboardService");
 const { macSports } = await import("../client/src/data/macSports");
 const alwaysLive: import("../server/services/gameStartAlerts").GameLiveVerifier = async () => true;
@@ -1783,7 +1784,7 @@ try {
     "a future check time is stored as the time the server received the flag",
   );
 
-  securityFlags.recordSecurityFlags({
+  const repeatFlags = securityFlags.recordSecurityFlags({
     deviceId: "test-device-security-1",
     platform: "android",
     findings: [
@@ -1791,12 +1792,13 @@ try {
       { check: "root", detectedAt: new Date().toISOString() },
     ],
   });
+  assert.equal(repeatFlags.ids.length, 0, "a repeated check inside the 24 hour window is not saved again");
   const afterRepeat = securityFlags
     .getRecentSecurityFlags(200)
     .filter((flag) => flag.deviceId === "test-device-security-1");
-  assert.equal(afterRepeat.length, 3, "a repeated check in one request is saved once");
+  assert.equal(afterRepeat.length, 2, "the repeated check adds no new row");
   assert.equal(securityFlags.getSecurityFlagSummary().devices, 1);
-  assert.ok(securityFlags.getSecurityFlagSummary().total >= 3);
+  assert.equal(securityFlags.getSecurityFlagSummary().total, 2);
 
   const securityDb = sqlite.getDatabase();
   assert.ok(securityDb, "the durable store is open for the security flag check");
@@ -1836,6 +1838,26 @@ try {
     "a flag can be saved on a fresh database after a reopen",
   );
   console.log("ok - security flags save, clamp, expire and rebuild the table");
+
+  // -------------------------------------------------------------------------
+  // 16. The feedback email carries the build details the reader can edit, and
+  //     no device ID or query string from a shared link.
+  // -------------------------------------------------------------------------
+  const feedbackLink = buildFeedbackMailto({
+    email: "Mobilemaction@gmail.com",
+    version: "1.0.0",
+    platform: "android",
+    pathname: "/standings",
+    viewport: "390x844",
+  });
+  assert.ok(feedbackLink.startsWith("mailto:Mobilemaction%40gmail.com?subject="), "the feedback link opens a mail draft");
+  const feedbackBody = decodeURIComponent(feedbackLink.split("body=")[1] ?? "");
+  assert.match(feedbackBody, /App version: 1\.0\.0/);
+  assert.match(feedbackBody, /Platform: android/);
+  assert.match(feedbackBody, /Screen: \/standings/);
+  assert.match(feedbackBody, /Screen size: 390x844/);
+  assert.doesNotMatch(feedbackBody, /deviceId|mac-device-id/i, "the feedback draft holds no device ID");
+  console.log("ok - feedback email shows version, platform and screen size without device IDs");
 
   console.log("All service checks passed.");
 } finally {

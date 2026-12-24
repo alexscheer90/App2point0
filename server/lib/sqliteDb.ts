@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { SECURITY_FLAG_RETENTION_DAYS } from "@shared/security";
 
 /**
  * Small durable store built on Node's built-in SQLite.
@@ -114,6 +115,23 @@ export function createDatabaseBackup(directory?: string): BackupResult | null {
   const target = path.join(targetDir, `mobile-maction-${stamp}.sqlite`);
   const escaped = target.replace(/'/g, "''");
   try {
+    // A backup is a full copy of the store, so expired security flags are
+    // deleted first and cannot live on in the copy.
+    try {
+      const cutoff = new Date(
+        Date.now() - SECURITY_FLAG_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const hasFlagsTable = db
+        .prepare(
+          "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'security_flags' LIMIT 1",
+        )
+        .get();
+      if (hasFlagsTable) {
+        db.prepare("DELETE FROM security_flags WHERE received_at < ?").run(cutoff);
+      }
+    } catch {
+      // A cleanup miss must not stop the backup.
+    }
     db.exec(`VACUUM INTO '${escaped}'`);
     const backups = fs
       .readdirSync(targetDir)

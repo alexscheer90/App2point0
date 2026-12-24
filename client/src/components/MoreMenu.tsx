@@ -24,9 +24,14 @@ interface MoreMenuProps {
   onOpenChange: (open: boolean) => void;
 }
 
-// Main sections first, including the main News feed and Highlights, then the
-// three category hubs: MAC Legacy, MACtion GameDay and MACtion Media.
+// Primary sections first (so they stay reachable here when removed from the
+// bottom bar), including the main News feed and Highlights, then the three
+// category hubs: MAC Legacy, MACtion GameDay and MACtion Media.
 const MORE_MENU_SECTION_IDS: BottomTabId[] = [
+  "today",
+  "scores",
+  "standings",
+  "live",
   "scenarios",
   "schools",
   "championships",

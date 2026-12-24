@@ -26,6 +26,34 @@ export type ScenarioStanding = {
 
 export type ScenarioPickMap = Record<string, string>;
 
+/** Turn a shared "gameId:winnerId,..." value into a pick map. */
+export function parseScenarioPicks(raw: string): ScenarioPickMap {
+  const picks: ScenarioPickMap = {};
+  for (const part of raw.split(",")) {
+    const separator = part.indexOf(":");
+    if (separator <= 0) continue;
+    const gameId = part.slice(0, separator);
+    const winnerId = part.slice(separator + 1);
+    if (gameId && winnerId) picks[gameId] = winnerId;
+  }
+  return picks;
+}
+
+/** Serialize valid picks for the given games into a share-link value. */
+export function serializeScenarioPicks(
+  picks: ScenarioPickMap,
+  games: Array<{ id: string; homeTeamId: string; awayTeamId: string }>,
+): string {
+  const parts: string[] = [];
+  for (const game of games) {
+    const winner = picks[game.id];
+    if (winner === game.homeTeamId || winner === game.awayTeamId) {
+      parts.push(`${game.id}:${winner}`);
+    }
+  }
+  return parts.join(",");
+}
+
 export type ScenarioQualification =
   | "semifinal-bye"
   | "quarterfinal-bye"
@@ -505,26 +533,38 @@ function resolveBasketballGroup(ids: string[], ctx: Context): RawSlot[] {
  * V. SportSource Analytics Team Rating Score.
  * VI. Commissioner draw / coin toss.
  *
- * Restart rule: as teams are eliminated, cycle back to Step I and work through
- * the steps for every remaining team. Every call below works only on the teams
- * still tied. A step that puts teams in order keeps that order; only teams
- * still level at that step go back to Step I among themselves. Advancing a
- * Step II team or eliminating a Step III team restarts all remaining teams at
- * Step I.
+ * Berths are awarded one at a time. The MAC clarification says that after a
+ * team earns a Championship Game berth, it is removed and the process restarts
+ * at Step I for every remaining eligible team. Only the top two places are
+ * berths. A team removed at Step III is eliminated from the tie and finishes
+ * below every team still in it. A tie that needs Step V or VI is flagged
+ * unresolved instead of picking a winner.
  */
-function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = []): RawSlot[] {
-  const sorted = ids.slice().sort((a, b) => a.localeCompare(b));
-  if (sorted.length === 1) {
-    return [
-      {
-        teamIds: sorted,
-        resolved: true,
-        step: "Conference win percentage",
-        explanation: trail.join(" "),
-      },
-    ];
-  }
 
+type FootballTopResult = {
+  /** The team, or tied group, that takes the next place. */
+  block: RawSlot;
+  /** The trail of step text used to reach this block. */
+  trail: string[];
+};
+
+type FootballElimination = {
+  id: string;
+  explanation: string;
+};
+
+/**
+ * Find the team, or the tied group that cannot be separated, for the next
+ * place in a football tie. Teams left in lower buckets stay eligible for the
+ * next place; only the block returned here is placed now.
+ */
+function describeFootballTop(
+  ids: string[],
+  ctx: Context,
+  trail: string[],
+  eliminated: FootballElimination[],
+): FootballTopResult {
+  const sorted = ids.slice().sort((a, b) => a.localeCompare(b));
   const pending = pendingGamesAmong(sorted, ctx);
   const pendingText =
     pending > 0 ? ` ${pending} unpicked game${pending === 1 ? "" : "s"} among tied teams are not counted yet.` : "";
@@ -533,45 +573,7 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
     sorted.slice(index + 1).every((b) => hasGameBetween(a, b, ctx.resolvedGames)),
   );
 
-  /** Cycle back to Step I for the teams left in a tie. */
-  const restart = (remaining: string[], nextTrail: string[]): RawSlot[] =>
-    resolveFootballGroup(remaining, ctx, nextTrail);
-
-  /**
-   * Apply a step that orders every team in the group. Singletons finish in
-   * their bucket order. A bucket with two or more teams still level at this
-   * step goes back to Step I among themselves. Returns null when the step
-   * leaves every team level, so the caller continues to the next step.
-   */
-  const slotsFromOrderedStep = (
-    values: Array<{ id: string; frac: Frac }>,
-    stepLabel: string,
-    stepText: string,
-  ): RawSlot[] | null => {
-    const buckets = groupByFraction(
-      values.map((item) => ({ teamIds: [item.id], frac: item.frac })),
-    );
-    if (buckets.length <= 1) return null;
-    const nextTrail = [...trail, stepText];
-    const slots: RawSlot[] = [];
-    for (const bucket of buckets) {
-      if (bucket.teamIds.length === 1) {
-        slots.push({
-          teamIds: bucket.teamIds,
-          resolved: true,
-          step: stepLabel,
-          explanation: nextTrail.join(" "),
-        });
-      } else {
-        slots.push(...restart(bucket.teamIds, nextTrail));
-      }
-    }
-    return slots;
-  };
-
-  let stepIApplied = false;
   if (allPairsPlayed) {
-    stepIApplied = true;
     const records = new Map(
       sorted.map((id) => {
         const opponents = new Set(sorted.filter((other) => other !== id));
@@ -581,20 +583,32 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
     const stepIText = `Step I — Head-to-head among tied teams: ${sorted
       .map((id) => `${label(ctx, id)} ${recordLabel(records.get(id)!)}`)
       .join(", ")}.${pendingText}`;
-    const ordered = slotsFromOrderedStep(
-      sorted.map((id) => ({ id, frac: fractionFromRecord(records.get(id)) })),
-      "Step I — Head-to-head",
-      stepIText,
+    const nextTrail = [...trail, stepIText];
+    const buckets = groupByFraction(
+      sorted.map((id) => ({ teamIds: [id], frac: fractionFromRecord(records.get(id)) })),
     );
-    if (ordered) return ordered;
-    // Every team is level at Step I. Steps II and III need a team that played
-    // every other tied team, which is already true, so continue to Step IV.
-    trail = [...trail, stepIText];
-  }
-
-  if (!stepIApplied) {
-    // Step II: a tied team that defeated every other tied team advances. The
-    // remaining teams then cycle back to Step I.
+    const top = buckets[0];
+    if (buckets.length > 1) {
+      if (top.teamIds.length === 1) {
+        return {
+          block: {
+            teamIds: top.teamIds,
+            resolved: true,
+            step: "Step I — Head-to-head",
+            explanation: nextTrail.join(" "),
+          },
+          trail: nextTrail,
+        };
+      }
+      // Teams level at the top stay in the tie for this place. Every other
+      // team goes back to the pool for later places and restarts at Step I.
+      return describeFootballTop(top.teamIds, ctx, nextTrail, eliminated);
+    }
+    // Every team is level at Step I. Steps II and III need a team that did not
+    // play every other tied team, so this group goes on to Step IV.
+    trail = nextTrail;
+  } else {
+    // Step II: a team that defeated every other tied team takes this place.
     const sweepers = sorted.filter((id) =>
       sorted.every(
         (other) =>
@@ -609,23 +623,20 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
         ...trail,
         `Step II — ${label(ctx, winner)} defeated all other tied teams.${pendingText}`,
       ];
-      return [
-        {
+      return {
+        block: {
           teamIds: [winner],
           resolved: true,
           step: "Step II — Defeated all other tied teams",
           explanation: nextTrail.join(" "),
         },
-        ...restart(
-          sorted.filter((id) => id !== winner),
-          nextTrail,
-        ),
-      ];
+        trail: nextTrail,
+      };
     }
 
-    // Step III: eliminate any team that lost to every other tied team. The
-    // remaining teams then cycle back to Step I; the eliminated team goes last.
-    const eliminated = sorted.filter((id) =>
+    // Step III: a team that lost to every other tied team is eliminated from
+    // the tie. The remaining teams start again at Step I.
+    const eliminatedTeams = sorted.filter((id) =>
       sorted.every(
         (other) =>
           other === id ||
@@ -633,55 +644,134 @@ function resolveFootballGroup(ids: string[], ctx: Context, trail: string[] = [])
             teamBeat(other, id, ctx.resolvedGames)),
       ),
     );
-    if (eliminated.length === 1) {
-      const loser = eliminated[0];
+    if (eliminatedTeams.length === 1) {
+      const loser = eliminatedTeams[0];
       const nextTrail = [
         ...trail,
         `Step III — ${label(ctx, loser)} lost to all other tied teams and is eliminated from the tie.${pendingText}`,
       ];
-      return [
-        ...restart(
-          sorted.filter((id) => id !== loser),
-          nextTrail,
-        ),
-        {
-          teamIds: [loser],
-          resolved: true,
-          step: "Step III — Eliminated (lost to all tied teams)",
-          explanation: nextTrail.join(" "),
-        },
-      ];
+      eliminated.push({ id: loser, explanation: nextTrail.join(" ") });
+      return describeFootballTop(
+        sorted.filter((id) => id !== loser),
+        ctx,
+        nextTrail,
+        eliminated,
+      );
     }
   }
 
-  // Step IV: combined conference win percentage of opponents. Teams level at
-  // this step go back to Step I among themselves; teams at other percentages
-  // keep the order this step gave them.
+  // Step IV: combined conference win percentage of opponents.
   const values = sorted.map((id) => ({ id, frac: opponentsWinPct(id, ctx) }));
   const stepIVText = `Step IV — Combined conference win percentage of opponents: ${values
     .map((item) => `${label(ctx, item.id)} ${pctLabel(item.frac)}`)
     .join(", ")}.${pendingText}`;
-  const ordered = slotsFromOrderedStep(
-    values,
-    "Step IV — Opponents' conference win percentage",
-    stepIVText,
+  const nextTrail = [...trail, stepIVText];
+  const buckets = groupByFraction(
+    values.map((item) => ({ teamIds: [item.id], frac: item.frac })),
   );
-  if (ordered) return ordered;
+  const top = buckets[0];
+  if (buckets.length > 1) {
+    if (top.teamIds.length === 1) {
+      return {
+        block: {
+          teamIds: top.teamIds,
+          resolved: true,
+          step: "Step IV — Opponents' conference win percentage",
+          explanation: nextTrail.join(" "),
+        },
+        trail: nextTrail,
+      };
+    }
+    // Teams level at the top of Step IV stay in the tie for this place.
+    return describeFootballTop(top.teamIds, ctx, nextTrail, eliminated);
+  }
 
+  // Step V and Step VI need data the public feeds do not carry. Flag the
+  // remaining teams as unresolved; never pick an arbitrary winner.
   const explanation = [
-    ...trail,
-    stepIVText,
-    `Step V — SportSource Analytics Team Rating Score (not available in public feeds). Step VI — Commissioner draw / coin toss. The tie is flagged unresolved.`,
+    ...nextTrail,
+    "Step V — SportSource Analytics Team Rating Score (not available in public feeds). Step VI — Commissioner draw / coin toss. The tie is flagged unresolved.",
   ].join(" ");
-
-  return [
-    {
+  return {
+    block: {
       teamIds: sorted,
       resolved: false,
       step: "SportSource Analytics Team Rating Score / Commissioner draw",
       explanation,
     },
-  ];
+    trail: nextTrail,
+  };
+}
+
+/**
+ * Place a football tie group one place at a time. After each berth is awarded,
+ * the process restarts at Step I for every remaining eligible team instead of
+ * keeping the old bucket order. firstSeed is the seed of the first place in
+ * this group, so the explanation can name places 1 and 2 as berths.
+ */
+function resolveFootballGroup(ids: string[], ctx: Context, firstSeed: number): RawSlot[] {
+  let remaining = ids.slice().sort((a, b) => a.localeCompare(b));
+  const eliminated: FootballElimination[] = [];
+  const slots: RawSlot[] = [];
+  let trail: string[] = [];
+  let nextSeed = firstSeed;
+
+  while (remaining.length > 0) {
+    if (remaining.length === 1) {
+      const id = remaining[0];
+      const explanation =
+        trail.length > 0
+          ? [...trail, `${label(ctx, id)} is the only team left for the next place.`].join(" ")
+          : "";
+      slots.push({
+        teamIds: [id],
+        resolved: true,
+        step: trail.length > 0 ? "Remaining eligible team" : "Conference win percentage",
+        explanation,
+      });
+      break;
+    }
+
+    const result = describeFootballTop(remaining, ctx, trail, eliminated);
+    const block = result.block;
+    slots.push(block);
+    nextSeed += block.teamIds.length;
+    const covered = new Set(block.teamIds);
+    const eliminatedIds = new Set(eliminated.map((item) => item.id));
+    remaining = remaining.filter((id) => !covered.has(id) && !eliminatedIds.has(id));
+
+    if (remaining.length > 0) {
+      const names = remaining.map((id) => label(ctx, id)).join(", ");
+      const single = block.resolved && block.teamIds.length === 1;
+      const filledSeed = nextSeed - 1;
+      if (single) {
+        const note =
+          filledSeed <= 2
+            ? `${label(ctx, block.teamIds[0])} earned a MAC Championship berth. The process restarts at Step I for every remaining eligible team: ${names}.`
+            : `${label(ctx, block.teamIds[0])} took the next place. The process restarts at Step I for every remaining eligible team: ${names}.`;
+        trail = [...result.trail, note];
+      } else {
+        trail = [
+          ...result.trail,
+          `The next places stay tied. The process restarts at Step I for every remaining eligible team: ${names}.`,
+        ];
+      }
+    }
+  }
+
+  // Teams eliminated at Step III finish below every team still in the tie.
+  // The most recently eliminated team ranks highest of the eliminated teams.
+  for (let index = eliminated.length - 1; index >= 0; index -= 1) {
+    const item = eliminated[index];
+    slots.push({
+      teamIds: [item.id],
+      resolved: true,
+      step: "Step III — Eliminated (lost to all tied teams)",
+      explanation: item.explanation,
+    });
+  }
+
+  return slots;
 }
 
 function qualificationFor(
@@ -933,6 +1023,7 @@ export function evaluateScenario(input: {
 
   let seedCursor = 1;
   for (const group of pctGroups) {
+    const groupStart = seedCursor;
     let slots: RawSlot[];
     if (group.teamIds.length === 1) {
       const id = group.teamIds[0];
@@ -945,7 +1036,7 @@ export function evaluateScenario(input: {
         },
       ];
     } else if (rules.format === "football-championship") {
-      slots = resolveFootballGroup(group.teamIds, ctx);
+      slots = resolveFootballGroup(group.teamIds, ctx, groupStart);
     } else if (group.teamIds.length === 2) {
       slots = resolveBasketballPair(
         group.teamIds[0],
@@ -957,8 +1048,6 @@ export function evaluateScenario(input: {
     } else {
       slots = resolveBasketballGroup(group.teamIds, ctx);
     }
-
-    const groupStart = seedCursor;
     const seededSlots: Array<RawSlot & { seedStart: number; seedEnd: number }> = [];
     const unresolvedExplanations: string[] = [];
     const unresolvedSteps: string[] = [];

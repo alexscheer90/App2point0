@@ -13,6 +13,15 @@ import { macRivalries } from "../data/macRivalries";
 import { macSchoolSounds } from "../data/macSchoolSounds";
 import { macLocalEats } from "../data/macLocalEats";
 import type { ScenarioDataResponse } from "@shared/scenarioApi";
+import {
+  buildSchoolStandings,
+  type SchoolStandingsGroup,
+  type SchoolStandingsResult,
+  type StandingsSnapshot,
+} from "./standings";
+
+export type { SchoolStandingsGroup, SchoolStandingsResult, StandingsSnapshot };
+export { buildSchoolStandings };
 
 // Static reference lists that ship with the app: schools, sports, rivalries,
 // school songs and local places. Live scores, schedules, standings, news and
@@ -70,16 +79,27 @@ export async function getLocalEat(id: string): Promise<LocalEats | undefined> {
   return macLocalEats.find((restaurant) => restaurant.id === id);
 }
 
-// Standings API - one request for every sport, cached on the server
-export async function getAllStandings(): Promise<Record<string, StandingsEntry[]>> {
-  try {
-    const response = await apiRequest("GET", "/api/sheets/standings");
-    const result = await response.json();
-    return result?.success && result.data ? result.data : {};
-  } catch (error) {
-    console.error("Error fetching standings:", error);
-    return {};
+// Standings API - one request for every sport, cached on the server.
+// A failed request throws, so an outage never looks like an empty table.
+export async function getStandingsSnapshot(): Promise<StandingsSnapshot> {
+  const response = await apiRequest("GET", "/api/sheets/standings");
+  const result = await response.json();
+  if (!result?.success || !result.data) {
+    throw new Error(result?.error || "Standings are not available right now.");
   }
+  return {
+    data: result.data as Record<string, StandingsEntry[]>,
+    updatedAt: typeof result.updatedAt === "string" ? result.updatedAt : null,
+    sportUpdatedAt: (result.sportUpdatedAt ?? {}) as Record<string, string>,
+    stale: Boolean(result.stale),
+    staleSports: Array.isArray(result.staleSports) ? result.staleSports : [],
+    unavailableSports: Array.isArray(result.unavailableSports) ? result.unavailableSports : [],
+  };
+}
+
+/** Every verified standings table by sport. Throws when standings cannot load. */
+export async function getAllStandings(): Promise<Record<string, StandingsEntry[]>> {
+  return (await getStandingsSnapshot()).data;
 }
 
 // #MSCnarios data: complete regular-season conference games for one sport.
@@ -98,14 +118,15 @@ export async function getStandings(sportId: string): Promise<StandingsEntry[]> {
   return allStandings[sportId] ?? [];
 }
 
-// Get all standings for a specific school
-export async function getSchoolStandings(
-  _schoolId: string,
-): Promise<{ sportId: string; entries: StandingsEntry[] }[]> {
-  const allStandings = await getAllStandings();
-  const sports = ["football", "mbball", "baseball"];
-
-  return sports
-    .map((sport) => ({ sportId: sport, entries: allStandings[sport] ?? [] }))
-    .filter((item) => item.entries.length > 0);
+/** Every standings table for the sports a school competes in. Throws on outage. */
+export async function getSchoolStandings(schoolId: string): Promise<SchoolStandingsResult> {
+  const snapshot = await getStandingsSnapshot();
+  return {
+    groups: buildSchoolStandings(schoolId, snapshot.data),
+    updatedAt: snapshot.updatedAt,
+    sportUpdatedAt: snapshot.sportUpdatedAt,
+    stale: snapshot.stale,
+    staleSports: snapshot.staleSports,
+    unavailableSports: snapshot.unavailableSports,
+  };
 }

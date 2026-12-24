@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Game, StandingsEntry } from "@shared/schema";
 import {
   evaluateScenario,
+  parseScenarioPicks,
+  serializeScenarioPicks,
   type ScenarioBracketGame,
   type ScenarioBracketSide,
   type ScenarioEvaluation,
@@ -16,6 +18,7 @@ import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { getAllStandings, getScenarioData } from "../lib/api";
+import { siteUrl } from "../lib/apiBase";
 import { gameMatchesSports } from "../lib/sportMatch";
 import { resolveGameTeam } from "../components/ScoreListRow";
 import UpdatedAt from "../components/UpdatedAt";
@@ -127,29 +130,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function parsePicks(raw: string): Record<string, string> {
-  const picks: Record<string, string> = {};
-  for (const part of raw.split(",")) {
-    const separator = part.indexOf(":");
-    if (separator <= 0) continue;
-    const gameId = part.slice(0, separator);
-    const winnerId = part.slice(separator + 1);
-    if (gameId && winnerId) picks[gameId] = winnerId;
-  }
-  return picks;
-}
-
-function serializePicks(picks: Record<string, string>, games: DisplayGame[]): string {
-  const parts: string[] = [];
-  for (const game of games) {
-    const winner = picks[game.id];
-    if (winner === game.homeTeamId || winner === game.awayTeamId) {
-      parts.push(`${game.id}:${winner}`);
-    }
-  }
-  return parts.join(",");
-}
-
 function storageKey(sportId: string): string {
   return `mscnarios:picks:${sportId}`;
 }
@@ -174,6 +154,8 @@ export default function ScenariosPage() {
   const {
     data: standings,
     isLoading: standingsLoading,
+    isError: standingsError,
+    refetch: refetchStandings,
     dataUpdatedAt: standingsUpdatedAt,
   } = useQuery({
     queryKey: ["/api/sheets/standings"],
@@ -252,11 +234,11 @@ export default function ScenariosPage() {
 
     let initial: Record<string, string> = {};
     if (urlPicksParam) {
-      initial = parsePicks(urlPicksParam);
+      initial = parseScenarioPicks(urlPicksParam);
     } else {
       try {
         const saved = window.localStorage.getItem(storageKey(selectedSport));
-        if (saved) initial = parsePicks(saved);
+        if (saved) initial = parseScenarioPicks(saved);
       } catch {
         // Private mode or storage disabled: picks still work in memory.
       }
@@ -606,9 +588,11 @@ export default function ScenariosPage() {
   const handleShareLink = async () => {
     const params = new URLSearchParams();
     params.set("sport", selectedSport);
-    const serialized = serializePicks(picks, displayGames);
+    const serialized = serializeScenarioPicks(picks, displayGames);
     if (serialized) params.set("picks", serialized);
-    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    // Share links must open the public website. A phone shell's local origin
+    // (capacitor://localhost or https://localhost) is not reachable by others.
+    const url = siteUrl(`/scenarios?${params.toString()}`);
     const ok = await copyText(url);
     setLinkCopied(ok ? "done" : "error");
   };
@@ -685,11 +669,40 @@ export default function ScenariosPage() {
       ) : availableSports.length === 0 ? (
         <div className="px-4 pt-5">
           <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600 shadow-sm">
-            Standings are not available right now. The scenario builder needs a current MAC
-            standings table and the remaining conference schedule.{" "}
-            <Link href="/standings" className="font-semibold text-macgreenDark hover:underline">
-              Open Standings
-            </Link>
+            {standingsError ? (
+              <>
+                <p className="font-semibold text-gray-900">
+                  The MAC standings did not load, so nothing can be projected right now.
+                </p>
+                <p className="mt-1">
+                  The scenario builder needs a current standings table and the remaining
+                  conference schedule.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void refetchStandings()}
+                    className="min-h-10 rounded-lg bg-macgreen px-3 py-1.5 text-sm font-semibold text-white hover:bg-macgreenDark"
+                  >
+                    Try again
+                  </button>
+                  <Link
+                    href="/standings"
+                    className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700"
+                  >
+                    Open Standings
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                Standings are not available right now. The scenario builder needs a current MAC
+                standings table and the remaining conference schedule.{" "}
+                <Link href="/standings" className="font-semibold text-macgreenDark hover:underline">
+                  Open Standings
+                </Link>
+              </>
+            )}
           </div>
         </div>
       ) : scenarioError ? (
@@ -1183,6 +1196,20 @@ export default function ScenariosPage() {
                   <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
                 <p>{officialRules.formatSource.note}</p>
+                {officialRules.clarificationSource && (
+                  <>
+                    <a
+                      href={officialRules.clarificationSource.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                    >
+                      {officialRules.clarificationSource.title}
+                      <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                    </a>
+                    <p>{officialRules.clarificationSource.note}</p>
+                  </>
+                )}
                 <a
                   href={officialRules.scheduleSource.url}
                   target="_blank"

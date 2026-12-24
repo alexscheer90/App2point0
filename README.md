@@ -40,7 +40,7 @@ Mobile MACtion App quicksheet
 - The server needs **Node 24 or newer** because its durable store uses the built-in `node:sqlite` module. Push data, feed health, recent server errors, score snapshots and cached games are kept in `data/mobile-maction.sqlite` (set `DATA_DB_PATH` to move it). Shared game links and score data survive a server restart. The server writes a daily backup to `data/backups`; run `npm run backup:data` for an extra copy. The old `data/push-store.json` is imported once on first start.
 - `POST /api/import` and `GET /api/import/standings/:sportId` are admin-only. Set `IMPORT_API_KEY` and send it as `x-import-key` or a Bearer token. In production they return 404 when no key is set.
 - Native iOS Live Activities and Android ongoing score notifications are not built yet.
-- Checks: `npm run check` (TypeScript), `npm run test:services` (alert retry and delayed starts, status mapping, game matching, verified final and stale handling, durable store, shared game links after restart, simultaneous score requests, rate limits, URL allowlists, official MAC tiebreakers), `npm run smoke` (API smoke test with a simultaneous request burst) and `npm run build`. CI runs typecheck, service checks and build on Node 24 for pushes to `main` and pull requests. The data refresh workflow is in `.github/workflows/refresh-data.yml`.
+- Checks: `npm run check` (TypeScript), `npm run verify:data` (generated statistics and roster files), `npm run test:services` (alert retry and delayed starts, status mapping, game matching, verified final and stale handling, durable store, shared game links after restart, simultaneous score requests, rate limits, URL allowlists, official MAC tiebreakers, standings failure and stale handling, fan blog RSS parsing and archive, security flag store and endpoints, feedback email), `npm run smoke` (API smoke test with exact status and body checks, security flag validation, and a simultaneous request burst) and `npm run build`. CI runs data validation, typecheck, service checks, build and the smoke test on Node 24 for pushes to `main` and pull requests. `.github/workflows/native-builds.yml` builds the Android debug APK and the iOS Simulator app. The data refresh workflow is in `.github/workflows/refresh-data.yml`. See `docs/beta-readiness.md` for the public beta status list.
 
 ## NCAA data migration
 
@@ -117,15 +117,48 @@ review; it does not block the app.
 
 - `POST /api/security/flags` stores one row per failed check in the
   `security_flags` table of `data/mobile-maction.sqlite` and writes a
-  `[security-flag]` line to the server log. Flags are kept for up to 180 days.
-- `GET /api/security/flags` lists recent flags for an admin. It uses the same
-  `IMPORT_API_KEY` (`x-import-key` or a Bearer token) as the import routes and
-  stays closed in production when no key is set. In local development, with no
-  key set, the list is open.
+  `[security-flag]` line to the server log (no device ID). Flags are kept for
+  up to 180 days. The same check from the same device is saved at most once
+  every 24 hours, and the app does not re-send it inside that window.
+- If a flag cannot be sent, the app keeps it in local storage and retries on
+  the next launch or when the connection returns. Debug/development builds are
+  marked and counted apart from release reports.
+- `GET /api/security/flags` lists recent flags (with the device ID and build
+  type) for an admin. It uses the same `IMPORT_API_KEY` (`x-import-key` or a
+  Bearer token) as the import routes and stays closed in production when no key
+  is set. In local development, with no key set, the list is open.
 - `GET /api/status` shows counts only (`securityFlags.total`, `.devices`,
-  `.lastFlagAt`).
-- The privacy policy in `shared/legal.ts` (section 4) covers the checks and
-  the flag details.
+  `.lastFlagAt`, `.production`, `.debug`). Request logs never include the
+  response body of `/api/security` routes.
+- Expired flags are removed by a six-hour maintenance job and before each
+  daily database backup; backups are kept 7 days.
+- The privacy policy in `shared/legal.ts` (section 4) covers the checks, the
+  flag details, the 24-hour limit, the retry queue and the backups.
 
-See `docs/security-checks.md` for the check list, flag format, limits and how
-to test the checks on Android and iOS.
+See `docs/security-checks.md` for the check list, flag format, limits, the
+attestation assessment and how to test the checks on Android and iOS.
+
+### Fan blogs and standings data
+
+- Fan blog feeds report a per-source state (`live`, `stale`, `unavailable`)
+  with the last good read time, and the reader shows saved posts when a feed
+  fails. Every post is saved in the `fan_blog_posts` table (newest 200 per blog
+  or 12 months) with its original URL, so old links still open after a post
+  leaves the RSS feed. See `docs/fan-blogs.md`.
+- Standings requests return an error instead of an empty success when no
+  verified table exists. Saved tables stay available during a feed outage with
+  a `stale` flag and last-updated time; school pages list only the sports a
+  school actually competes in. See `docs/beta-readiness.md`.
+
+### Feedback
+
+Settings has a Send feedback button. It opens the reader's own email app with
+the app version, platform, screen path and screen size filled in; the reader
+can edit or remove any of it, and nothing is sent until they press send. The
+privacy policy covers this in section 2.
+
+### Public beta status
+
+`docs/beta-readiness.md` lists each public beta priority, what is done and
+checked, and what still needs a physical device or a product decision (crash
+reporting, usage metrics, store release steps).

@@ -4,6 +4,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { createRateLimiter } from "./lib/rateLimit";
 import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
+import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 
 const app = express();
 // The hosting proxy sits in front of the app, so rate limits use the client IP.
@@ -70,11 +71,14 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
+  // Security routes carry device IDs and flag details. Their response bodies
+  // stay out of the request log; the method, path, status and time still log.
+  const sensitiveBody = path === "/api/security" || path.startsWith("/api/security/");
   let capturedJsonResponse: Record<string, any> | undefined = undefined;
 
   const originalResJson = res.json;
   res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
+    if (!sensitiveBody) capturedJsonResponse = bodyJson;
     return originalResJson.apply(res, [bodyJson, ...args]);
   };
 
@@ -82,7 +86,7 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
+      if (capturedJsonResponse && !sensitiveBody) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
@@ -123,6 +127,10 @@ app.use((req, res, next) => {
   // Daily backup of the durable store (subscriptions, alert records, feed
   // health, error log). The first copy runs shortly after startup.
   startBackupScheduler();
+
+  // Drop expired security flags and cap the table every six hours, off the
+  // request path.
+  startSecurityFlagMaintenanceScheduler();
 
   // One process serves both the API and the client. The host sets PORT in
   // production; 3000 is the local default.

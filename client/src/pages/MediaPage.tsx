@@ -57,6 +57,7 @@ const mediaCards: HubCardProps[] = [
 export default function MediaPage() {
   const { data: feed, isLoading, isError } = useFanBlogs();
   const livePosts = (feed?.posts ?? []).slice(0, 3);
+  const feedNotices = (feed?.sourceStatus ?? []).filter((status) => status.state !== "live");
 
   return (
     <div className="p-4 page-enter">
@@ -101,6 +102,22 @@ export default function MediaPage() {
             All blogs
           </Link>
         </div>
+
+        {feedNotices.length > 0 && (
+          <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {feedNotices
+              .map((status) =>
+                status.state === "stale"
+                  ? `${status.name}: showing saved posts${
+                      status.lastSuccessAt
+                        ? ` from ${formatDate(status.lastSuccessAt)}`
+                        : ""
+                    }`
+                  : `${status.name}: feed unavailable`,
+              )
+              .join(" · ")}
+          </p>
+        )}
 
         <div className="space-y-3">
           {livePosts.length > 0

@@ -1,0 +1,116 @@
+# Fan blogs and podcasts (MACtion Media)
+
+MACtion Media shows fan-made content from outside sites. It has two parts:
+Fan Blogs (`/blogs`) and Podcasts (`/podcasts`).
+
+## Fan blogs
+
+### Sources
+
+Only real blogs with public RSS feeds are listed in
+`shared/fanBlogs.ts`:
+
+| Blog | Platform | Feed | School |
+| --- | --- | --- | --- |
+| Ball State of the Union | Substack | `ballstateoftheunion.substack.com/feed` | Ball State |
+| BG Football Talk | Medium | `medium.com/feed/@bgfootballtalk` | Bowling Green |
+
+There is no placeholder or starter blog. To add a blog, add its public feed
+address, post link hosts and image hosts to `FAN_BLOG_SOURCE_CONFIGS`.
+
+### How posts are read
+
+- The server reads only the public RSS feed each blog publishes. It does not
+  scrape article pages, sign in, or bypass a paywall.
+- The feed's HTML is turned into simple blocks: paragraphs, headings, lists,
+  quotes and images. Scripts, forms, buttons, iframes and subscription or
+  promo text are removed.
+- The in-app reader shows a preview, not a full copy of the post. The preview
+  stops at about 1,200 words and every post shows the author, the source, the
+  publish time and a **Read on `<platform>`** button that opens the original
+  post.
+- Images must use HTTPS and come from the source's allowed image hosts
+  (`imageHosts`). Other images are dropped. Substack CDN images and Medium
+  images are allowed; tracking pixels such as Medium's `/_/` paths are
+  dropped.
+- Post links must use HTTPS and come from the source's allowed article hosts.
+  Tracking query parameters are removed. The full original address is kept
+  with each saved post.
+
+### Permissions and attribution
+
+- Each blog publishes its RSS feed so others can read its posts. The app uses
+  only that feed: the text, images and link the blog itself puts in the feed.
+- Copyright in each post and its images stays with the blog and its author.
+  Every card and reader page names the blog and links to the original post.
+  The app does not claim the content as its own.
+- Posts from the feed are shown as a short preview with a link to the
+  original. The full story opens on the blog's own site.
+- If an author asks for a post or blog to be removed, the blog can be removed
+  from `FAN_BLOG_SOURCE_CONFIGS` and its saved posts deleted from the
+  `fan_blog_posts` table. Removal requests go to the support address.
+- This note describes how the app handles content. It is not legal advice;
+  check each blog's own terms before a store release.
+
+### Source status and stale data
+
+`GET /api/fan-blogs` returns one status for each blog in `sourceStatus`:
+
+- `live` — the post list came from a fresh feed read. `lastSuccessAt` is the
+  read time.
+- `stale` — the feed did not answer, so saved posts are shown. The app names
+  the blog that failed and shows when it last updated.
+- `unavailable` — the feed did not answer and no saved posts exist. The blog
+  is named in `unavailableSources` too.
+
+The older feed fields (`sources`, `posts`, `stale`, `unavailableSources`)
+stay the same. `sourceStatus` is added beside them. A blog's cached posts are
+kept for 10 minutes before the next feed read, and the last good copy stays
+in memory until a new read works.
+
+### Saved posts and old links
+
+When a feed loads, every post is saved in the `fan_blog_posts` table of the
+durable SQLite store (`data/mobile-maction.sqlite`). Each row keeps the post
+as it came from the feed, its original URL, the source and the saved time.
+
+- `GET /api/fan-blogs/:sourceId/:slug` reads the live feed first. If the post
+  has rotated out of the feed, or the feed is down, the route returns the
+  saved copy with `archived: true`. The original URL is unchanged, so shared
+  links keep working.
+- The archive keeps the newest 200 posts per source, and any post from the
+  last 12 months. Older rows are pruned when a feed loads.
+- When the database is not available, a bounded in-memory archive (400
+  posts) does the same job for the current run.
+
+### Endpoints and tests
+
+- `GET /api/fan-blogs` — sources, source status, latest post summaries, and
+  the stale and unavailable lists.
+- `GET /api/fan-blogs/:sourceId/:slug` — one post with its blocks, or 404.
+
+`npx tsx scripts/verify-fan-blogs.ts` checks RSS parsing, block cleaning,
+the preview limit, allowed image hosts, per-source status, archive fallback
+with the database and with the memory fallback, the two API routes, and the
+podcast list data. It needs no external network.
+
+For the API route checks, the test starts the real server on port 3112 with a
+temporary database. It uses a dev-only test setting,
+`FAN_BLOG_TEST_FIXTURES`, that points to a JSON file mapping feed URLs to
+sample RSS text. The setting is ignored when `NODE_ENV` is `production`.
+
+## Podcasts
+
+`client/src/data/macPodcasts.ts` lists real MAC podcasts in ABC order. The
+Podcasts page (`/podcasts`) keeps every show and marks ended shows as
+**Archived**. **The MAC Sports Connection Podcast** ended in December 2025.
+It stays listed as an archive and keeps its in-app archive page at
+`/podcast`.
+
+All 16 external podcast links were checked on December 24, 2026 with a
+browser user agent and redirects followed. Every link answered HTTP 200. The
+Apple Podcasts link for This Week in Ball State Sports redirects to the same
+show under its current name, **Ball State Sports Network**.
+
+Showing latest episodes and publish dates on the Podcasts page is planned for
+a future update. It is not built yet.

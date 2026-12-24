@@ -1,0 +1,72 @@
+name: Native app builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses and install API 37
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" > /dev/null || true
+      - run: npm ci
+      - name: Build the web files into the Android shell
+        run: |
+          VITE_API_BASE_URL=https://example.invalid npm run build:web
+          npx cap sync android
+      - name: Build the debug APK
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warning
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Show the Xcode version
+        run: xcodebuild -version
+      - run: npm ci
+      - name: Build the web files into the iOS shell
+        run: |
+          VITE_API_BASE_URL=https://example.invalid npm run build:web
+          npx cap sync ios
+      - name: Build the app for the iOS Simulator (no code signing)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/AppDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build

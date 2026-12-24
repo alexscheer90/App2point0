@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
 import { Bell, LayoutGrid, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useBottomTabs } from "../lib/bottomTabs";
 import { MAC_GREEN } from "../theme/brand";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
+import { buildFeedbackMailto } from "../lib/bugReport";
 import {
   currentAlertSchools,
   disableGameAlerts,
@@ -430,7 +432,19 @@ const SettingsPage = () => {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
-              <a href={`mailto:${SUPPORT_EMAIL}?subject=Mobile%20MACtion%20feedback`}>
+              <a
+                href={buildFeedbackMailto({
+                  email: SUPPORT_EMAIL,
+                  version: APP_VERSION,
+                  platform: Capacitor.getPlatform(),
+                  pathname:
+                    typeof window !== "undefined" ? window.location.pathname : undefined,
+                  viewport:
+                    typeof window !== "undefined"
+                      ? `${window.innerWidth}x${window.innerHeight}`
+                      : undefined,
+                })}
+              >
                 Send feedback
               </a>
             </Button>
@@ -438,6 +452,10 @@ const SettingsPage = () => {
               <Link href="/legal">Privacy &amp; Support</Link>
             </Button>
           </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Send feedback opens your email app with the app version, platform and screen size
+            filled in. You can edit or remove them before you send.
+          </p>
         </CardContent>
       </Card>
 

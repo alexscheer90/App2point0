@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Regenerates client/src/data/macTeamStats.ts and client/src/data/macPlayers.ts.
+ * Regenerates client/src/data/macTeamStats.ts and server/data/macPlayers.ts.
  *
  *   npm run fetch:stats
  *
@@ -32,15 +32,21 @@
  * dual-meet record, so the conference publishes no standings or stats for them.
  */
 
-import { writeFile } from "node:fs/promises";
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import {
+  parsePlayersFile,
+  parseTeamStatsFile,
+  validateGeneratedData,
+} from "./lib/generatedDataValidation.mjs";
 
 const BASE = "https://ncaa-api.henrygd.me";
 const REQUEST_GAP_MS = 240;
 const ROSTER_GAP_MS = 350;
 const ARCHIVE_GAP_MS = 300;
 const OUT_TEAM_STATS = path.resolve("client/src/data/macTeamStats.ts");
-const OUT_PLAYERS = path.resolve("client/src/data/macPlayers.ts");
+// The server reads players from server/data/macPlayers.ts (server/routes.ts).
+const OUT_PLAYERS = path.resolve("server/data/macPlayers.ts");
 
 // ncaa.com prints shortened school names; map them onto the app's school ids.
 // `roster` is the school's athletics host, `sports` limits affiliate members to
@@ -811,6 +817,9 @@ function parseNextGenRoster(html) {
   const players = [];
   const chunks = html.split('data-test-id="s-person-card-list__root"').slice(1);
   for (const chunk of chunks) {
+    // Coach and staff cards share the roster layout. Skip them so a page that
+    // has flipped to next season (players not posted yet) adds no staff names.
+    if (/\/roster\/(?:coaches|staff)\//.test(chunk)) continue;
     const label = chunk.match(/aria-label="([^"]+?)(?: jersey number \d+)? full bio"/);
     const text = stripTags(chunk);
     const name = label?.[1]?.trim() || readLabel(text, "Name");
@@ -885,15 +894,46 @@ function parseLegacyRoster(html) {
   return players;
 }
 
-async function fetchRoster(host, sportId) {
-  const sportPath = ROSTER_PATHS[sportId];
-  if (!host || !sportPath) return new Map();
-  const html = await getText(`https://${host}/sports/${sportPath}/roster`);
-  if (!html) return new Map();
-
-  const raw = html.includes("s-person-card-list__root")
+function playersFromSidearmRoster(html) {
+  return html.includes("s-person-card-list__root")
     ? parseNextGenRoster(html)
     : parseLegacyRoster(html);
+}
+
+/**
+ * Read a school's Sidearm roster. If the current roster page has no players
+ * (sites flip to next season weeks early and show only coaches for a while),
+ * fall back to that season's roster archive, for example /roster/2026.
+ */
+async function fetchRoster(host, sportId, season = "") {
+  const sportPath = ROSTER_PATHS[sportId];
+  if (!host || !sportPath) return new Map();
+  const base = `https://${host}/sports/${sportPath}/roster`;
+  const html = await getText(base);
+  if (!html) {
+    console.warn(`   ! roster ${host} ${sportId}: page could not be read`);
+    return new Map();
+  }
+
+  let raw = playersFromSidearmRoster(html);
+  if (raw.length === 0) {
+    const seasonYear = Number(String(season).match(/\b(20\d{2})\b/)?.[1] ?? 0);
+    const candidates = seasonYear
+      ? [String(seasonYear), String(seasonYear - 1)]
+      : [];
+    for (const year of candidates) {
+      const archived = await getText(`${base}/${year}`);
+      if (!archived) continue;
+      const players = playersFromSidearmRoster(archived);
+      if (players.length > 0) {
+        console.warn(
+          `   ! roster ${host} ${sportId}: current page has no players; using the ${year} roster`,
+        );
+        raw = players;
+        break;
+      }
+    }
+  }
 
   const byName = new Map();
   for (const player of raw) {
@@ -1203,6 +1243,27 @@ function pickRosterFields(entry) {
 
 /* --------------------------------------------------------------------- main */
 
+/** Write a file through a temp copy in the same folder so a crash cannot leave half a file. */
+async function writeFileAtomic(target, content) {
+  const temp = `${target}.tmp-${process.pid}`;
+  try {
+    await writeFile(temp, content);
+    await rename(temp, target);
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
+}
+
+/** Read an existing generated file for the before/after comparison; null when absent. */
+async function readExistingGenerated(file, parser) {
+  try {
+    return parser(await readFile(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const teamStats = [];
   const players = [];
@@ -1416,7 +1477,7 @@ async function main() {
     for (const school of SCHOOLS) {
       if (!schoolPlaysSport(school.id, sport.sportId)) continue;
       try {
-        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId));
+        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId, sport.season));
       } catch (error) {
         console.warn(`   ! roster ${school.id}: ${error.message}`);
         rosters.set(school.id, new Map());
@@ -1524,7 +1585,7 @@ async function main() {
     for (const school of SCHOOLS) {
       if (!schoolPlaysSport(school.id, sport.sportId)) continue;
       try {
-        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId));
+        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId, season));
       } catch (error) {
         console.warn(`   ! roster ${school.id}: ${error.message}`);
         rosters.set(school.id, new Map());
@@ -1569,19 +1630,37 @@ async function main() {
     `// ${what}\n` +
     `// Regenerate with: npm run fetch:stats\n\n`;
 
-  await writeFile(
-    OUT_TEAM_STATS,
+  const teamStatsContent =
     header(`${teamStats.length} team stat blocks, generated ${updated}.`) +
       `import { TeamStat } from "@shared/schema";\n\n` +
-      `export const macTeamStats: TeamStat[] = ${JSON.stringify(teamStats, null, 2)};\n`
-  );
-
-  await writeFile(
-    OUT_PLAYERS,
+      `export const macTeamStats: TeamStat[] = ${JSON.stringify(teamStats, null, 2)};\n`;
+  const playersContent =
     header(`${players.length} players from season leaderboards, generated ${updated}.`) +
       `import { Player } from "@shared/schema";\n\n` +
-      `export const macPlayers = ${JSON.stringify(players, null, 2)} as unknown as Player[];\n`
+      `export const macPlayers = ${JSON.stringify(players, null, 2)} as unknown as Player[];\n`;
+
+  // Check the new data before it can replace the verified files. A partial run
+  // (a feed or roster site down) must not overwrite good statistics.
+  const previous = {
+    teamStats: await readExistingGenerated(OUT_TEAM_STATS, parseTeamStatsFile),
+    players: await readExistingGenerated(OUT_PLAYERS, parsePlayersFile),
+  };
+  const validation = validateGeneratedData({ teamStats, players, previous });
+  for (const warning of validation.warnings) console.warn(`   ! ${warning}`);
+  if (!validation.ok) {
+    console.error(
+      `\nGenerated data failed validation (${validation.errors.length} error(s)). Existing files were NOT changed.`,
+    );
+    for (const error of validation.errors) console.error(`  - ${error}`);
+    throw new Error("Generated data failed validation; existing statistics were kept.");
+  }
+  console.log(
+    `\nValidation passed: ${teamStats.length} team stat blocks (was ${previous.teamStats?.length ?? "none"}), ` +
+      `${players.length} players (was ${previous.players?.length ?? "none"}).`,
   );
+
+  await writeFileAtomic(OUT_TEAM_STATS, teamStatsContent);
+  await writeFileAtomic(OUT_PLAYERS, playersContent);
 
   console.log(`\nWrote ${teamStats.length} team stat blocks and ${players.length} players.`);
   console.log(`  ${OUT_TEAM_STATS}`);

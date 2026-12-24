@@ -346,6 +346,9 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
   const matchAwayTimeouts = liveFootball ? (match.awayTimeouts ?? null) : null;
 
   return {
+    // A game first seen on the MAC calendar becomes a verified record once a
+    // score feed updates it, so a final stays final after this refresh.
+    dataSource: match.dataSource,
     status: match.status,
     ...(match.statusDetail ? { statusDetail: match.statusDetail } : {}),
     stale: Boolean(match.stale),
@@ -437,7 +440,23 @@ export async function refreshGameDetailed(gameId: string, force = false): Promis
     try {
       const update = await fetchLiveUpdate(game);
       if (!update) {
-        return { game, attempted: true, refreshed: false, error: "The provider had no update for this game." };
+        // The provider has no copy of this game (for example a sport with no
+        // score feed). That is not a failed feed, so the game is not marked stale.
+        return { game, attempted: true, refreshed: false };
+      }
+      if (update.stale === true) {
+        // The shared scoreboard path failed over to its saved copy, so this
+        // refresh did not get fresh provider data. Keep the current verified
+        // record and mark an unfinished game stale.
+        if (game.status !== "final" && game.status !== "cancelled") {
+          gameScheduleService.updateGame(gameId, { stale: true });
+        }
+        return {
+          game: gameScheduleService.getGameById(gameId) ?? game,
+          attempted: true,
+          refreshed: false,
+          error: "The score feed did not answer.",
+        };
       }
       gameScheduleService.updateGame(gameId, update);
       return {
@@ -470,6 +489,12 @@ export async function refreshGameDetailed(gameId: string, force = false): Promis
 
 export async function refreshGame(gameId: string, force = false): Promise<Game | null> {
   return (await refreshGameDetailed(gameId, force)).game;
+}
+
+/** Clear the refresh throttle. Used by checks so they can refresh at once. */
+export function resetLiveRefreshForTests(): void {
+  lastRefresh.clear();
+  inFlightRefreshes.clear();
 }
 
 function signature(game: Game): string {
@@ -604,6 +629,9 @@ function keepBoard(games: ScoreGame[]): boolean {
 function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
   const hasScores = game.status === "live" || game.status === "final";
   return {
+    // Keep the provider source on the cached record, so a verified final from
+    // the board is protected from later schedule or stale refreshes.
+    dataSource: game.dataSource,
     status: game.status,
     ...(game.statusDetail ? { statusDetail: game.statusDetail } : {}),
     stale: Boolean(game.stale),
@@ -625,10 +653,10 @@ function boardPatch(game: ScoreGame, existing: Game): Partial<Game> {
 }
 
 function markBoardGamesStale(board: WatchedBoard): void {
+  // The board date can be the reader's local day, which can differ from the
+  // server's day. Every live game of this sport is on the board that failed.
   for (const game of gameScheduleService.getRecentGames(48)) {
     if (game.sportId !== board.sportId || game.status !== "live" || game.stale) continue;
-    const start = new Date(game.startTime || game.scheduledTime || "");
-    if (Number.isFinite(start.getTime()) && localDateKey(start) !== board.date) continue;
     const before = signature(game);
     gameScheduleService.updateGame(game.id, { stale: true });
     const after = gameScheduleService.getGameById(game.id);
@@ -715,6 +743,21 @@ async function pollBoards(): Promise<void> {
   } finally {
     boardPolling = false;
     stopBoardTimerIfIdle();
+  }
+}
+
+/** Run one board poll now. Used by checks instead of waiting for the timer. */
+export async function pollBoardsForTests(): Promise<void> {
+  await pollBoards();
+}
+
+/** Stop watching boards and clear the timer. Used by checks. */
+export function resetBoardWatchForTests(): void {
+  boards.clear();
+  boardListeners.clear();
+  if (boardTimer) {
+    clearInterval(boardTimer);
+    boardTimer = null;
   }
 }
 

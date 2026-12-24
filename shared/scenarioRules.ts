@@ -7,6 +7,8 @@
  *
  * Sources:
  * - Football tiebreaker: https://getsomemaction.com/sports/2025/11/12/FB_1112255434.aspx
+ * - Football berth-by-berth clarification (2025 worked example):
+ *   https://getsomemaction.com/news/2025/11/24/2025-mac-football-championship-game-tiebreakers.aspx
  * - Basketball tiebreakers: https://getsomemaction.com/sports/2023/2/24/BSK_0224232059.aspx
  * - 2027 basketball format: https://getsomemaction.com/news/2026/8/13/mac-announces-revised-format-for-2027-mens-womens-basketball-tournaments.aspx
  */
@@ -33,6 +35,8 @@ export type ScenarioRules = {
   rulesSource: ScenarioSource;
   formatSource: ScenarioSource;
   scheduleSource: ScenarioSource;
+  /** Optional conference clarification of how the rules are applied. */
+  clarificationSource?: ScenarioSource;
   tiebreakerSteps: string[];
   unresolvedNote: string;
   calculationNotes: string[];
@@ -50,6 +54,13 @@ const FOOTBALL_FORMAT_SOURCE: ScenarioSource = {
   title: "2026 MAC Football Championship",
   url: "https://getsomemaction.com/feature/26-FB-Championship?path=football",
   note: "The top two teams in conference winning percentage play in the MAC Championship Game.",
+};
+
+const FOOTBALL_CLARIFICATION_SOURCE: ScenarioSource = {
+  id: "mac-football-tiebreaker-clarification-2025",
+  title: "MAC Football Championship Game Tiebreakers (Nov. 24, 2025)",
+  url: "https://getsomemaction.com/news/2025/11/24/2025-mac-football-championship-game-tiebreakers.aspx",
+  note: "Conference worked example of awarding one berth at a time: Miami clinched a berth at tiebreaker Step #3. After each berth, the process restarts at Step I for the remaining eligible teams.",
 };
 
 const BASKETBALL_RULES_SOURCE: ScenarioSource = {
@@ -98,6 +109,7 @@ export const SCENARIO_RULES: ScenarioRules[] = [
     effectiveTo: "2027-06-30T23:59:59.999Z",
     rulesSource: FOOTBALL_RULES_SOURCE,
     formatSource: FOOTBALL_FORMAT_SOURCE,
+    clarificationSource: FOOTBALL_CLARIFICATION_SOURCE,
     scheduleSource: {
       id: "mac-football-schedule-2026",
       title: "2026 MAC Football Schedule",
@@ -111,12 +123,15 @@ export const SCENARIO_RULES: ScenarioRules[] = [
       "IV. Combined win percentage of conference opponents.",
       "V. SportSource Analytics Team Rating Score.",
       "VI. Commissioner draw / coin toss.",
-      "As teams are eliminated, cycle back to the top and work through the tiebreaker for the remaining teams.",
+      "Berths are awarded one at a time. After a team earns a Championship Game berth, it is removed and the process restarts at Step I for all remaining eligible teams.",
+      "As teams are eliminated, cycle back to Step I and work through the tiebreaker for all remaining teams.",
     ],
     unresolvedNote:
-      "Step V needs the SportSource Analytics Team Rating Score, which is not in public data feeds. A tie that reaches Step V is flagged unresolved.",
+      "Step V needs the SportSource Analytics Team Rating Score, which is not in public data feeds. A tie that reaches Step V is flagged unresolved; no berth or place is assigned until the conference applies Step V or VI.",
     calculationNotes: [
       "Step IV uses each tied team's conference opponents and their projected conference winning percentage from the games that are final or picked.",
+      "Only the top two places earn MAC Championship Game berths. Each berth is awarded on its own: after a team earns one, the restarted process starts again at Step I for every remaining eligible team, so a later berth or place can differ from carrying a full-step order forward.",
+      "Teams left tied at Step V need the SportSource Analytics Team Rating Score or the Commissioner's decision. They stay flagged unresolved instead of picking an arbitrary winner.",
     ],
   },
   {

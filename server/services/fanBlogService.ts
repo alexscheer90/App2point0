@@ -1,5 +1,7 @@
+import fs from "node:fs";
 import * as cheerio from "cheerio";
 import { XMLParser } from "fast-xml-parser";
+import { getDatabase, type SqliteDatabase } from "../lib/sqliteDb";
 import {
   FAN_BLOG_SOURCES,
   FAN_BLOG_SOURCE_CONFIGS,
@@ -8,17 +10,30 @@ import {
   type FanBlogPost,
   type FanBlogPostSummary,
   type FanBlogSourceConfig,
+  type FanBlogSourceState,
+  type FanBlogSourceStatus,
 } from "@shared/fanBlogs";
 
 /**
  * Fan blogs from outside sites. Only the feeds listed in the shared source
  * config are read, and every post links back to the blog that wrote it.
+ *
+ * Posts come only from the public RSS feeds: the app does not scrape article
+ * pages. Each post is cut to a short preview (about the first 1200 words of
+ * the feed copy). Every post seen in a feed is also saved in the durable store
+ * with its original address, so a shared link still opens after the post
+ * rotates out of the feed.
  */
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_FEED_BYTES = 2 * 1024 * 1024;
 const MAX_POSTS_PER_SOURCE = 6;
+/** The in-app reader shows a preview, not a full copy of the post. */
+const MAX_PREVIEW_WORDS = 1200;
+const MAX_ARCHIVED_PER_SOURCE = 200;
+const ARCHIVE_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
+const MAX_MEMORY_ARCHIVE = 400;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 
@@ -33,14 +48,35 @@ interface SourceCache {
   posts: FanBlogPost[];
 }
 
-interface SourceLoad {
-  posts: FanBlogPost[];
-  stale: boolean;
-  unavailable: boolean;
+interface SourceState {
+  lastSuccessAt: string | null;
+  lastError?: string;
 }
 
+interface SourceLoad {
+  posts: FanBlogPost[];
+  state: FanBlogSourceState;
+  lastSuccessAt: string | null;
+  message?: string;
+}
+
+interface ArchivedSourcePost {
+  post: FanBlogPost;
+  savedAt: string;
+}
+
+type FeedFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+const defaultFetcher: FeedFetcher = (input, init) => fetch(input, init);
+
 const sourceCache = new Map<string, SourceCache>();
+const sourceState = new Map<string, SourceState>();
 const inFlight = new Map<string, Promise<SourceLoad>>();
+let feedFetcher: FeedFetcher = defaultFetcher;
+
+// Saved posts stay in memory only when the durable store is not available.
+const memoryArchive = new Map<string, { post: FanBlogPost; savedAt: number }>();
+
+let archiveTableFor: SqliteDatabase | null = null;
 
 function cleanText(value: string | null | undefined): string {
   if (!value) return "";
@@ -63,7 +99,7 @@ function hostMatches(host: string, allowed: string): boolean {
 }
 
 const PROMO_TEXT =
-  /^(thanks for reading\b.*\bsubstack!?|subscribe for free to receive new posts|share|subscribe|leave a comment|read more|sign in|sign up|listen)\b/i;
+  /^(thanks for reading\b|subscribe for free to receive new posts\b|share\b|subscribe\b|leave a comment\b|read more\b|sign in\b|sign up\b|listen\b)/i;
 
 function isPromoText(text: string): boolean {
   return PROMO_TEXT.test(text);
@@ -123,12 +159,58 @@ function slugFromLink(link: string, fallback: string): string {
   return slug || `post-${Date.now()}`;
 }
 
+function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+/** Keep a preview of the feed copy: the first blocks up to the word limit. */
+function trimPreview(blocks: FanBlogBlock[], maxWords = MAX_PREVIEW_WORDS): FanBlogBlock[] {
+  const kept: FanBlogBlock[] = [];
+  let words = 0;
+  for (const block of blocks) {
+    if (block.type === "image") {
+      kept.push(block);
+      continue;
+    }
+    const text =
+      block.type === "list" ? block.items.join(" ") : block.text;
+    const blockWords = countWords(text);
+    if (words + blockWords <= maxWords) {
+      kept.push(block);
+      words += blockWords;
+      continue;
+    }
+    const remaining = maxWords - words;
+    if (remaining > 5 && block.type !== "list") {
+      const cut = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, remaining)
+        .join(" ")
+        .replace(/[,;:.\s]+$/, "");
+      if (cut) {
+        if (block.type === "paragraph" || block.type === "heading") {
+          kept.push({ type: block.type, text: `${cut}…` });
+        } else {
+          kept.push({ type: "quote", text: `${cut}…` });
+        }
+      }
+    }
+    break;
+  }
+  return kept;
+}
+
 /**
  * Turn a feed post's HTML into simple blocks. Only text and images from the
  * post are copied. Forms, scripts, buttons and Substack's subscribe footer are
  * left out so the reader shows the story, not page controls.
  */
-function htmlToBlocks(html: string, title: string, source: FanBlogSourceConfig): FanBlogBlock[] {
+export function htmlToBlocks(
+  html: string,
+  title: string,
+  source: FanBlogSourceConfig,
+): FanBlogBlock[] {
   const $ = cheerio.load(`<div id="fan-blog-root">${html}</div>`);
   const root = $("#fan-blog-root");
 
@@ -246,7 +328,7 @@ function htmlToBlocks(html: string, title: string, source: FanBlogSourceConfig):
     deduped.push(block);
   }
 
-  return deduped;
+  return trimPreview(deduped);
 }
 
 function blocksText(blocks: FanBlogBlock[]): string {
@@ -276,7 +358,8 @@ function readMinutes(blocks: FanBlogBlock[]): number {
   return Math.max(1, Math.round(words / 200));
 }
 
-function parseFeed(xml: string, source: FanBlogSourceConfig): FanBlogPost[] {
+/** Turn RSS text into post objects for one source. Exported for tests. */
+export function parseFeed(xml: string, source: FanBlogSourceConfig): FanBlogPost[] {
   const parsed = xmlParser.parse(xml) as {
     rss?: { channel?: { item?: Record<string, unknown>[] } };
   };
@@ -377,8 +460,33 @@ async function readTextWithLimit(response: Response, source: FanBlogSourceConfig
   }
 }
 
+/**
+ * Test hook: a JSON file that maps feed URLs to sample RSS text, so endpoint
+ * checks need no network. It is ignored when NODE_ENV is production.
+ */
+function readFixtureFeed(source: FanBlogSourceConfig): string | null {
+  if (process.env.NODE_ENV === "production") return null;
+  const fixturePath = process.env.FAN_BLOG_TEST_FIXTURES?.trim();
+  if (!fixturePath) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fixturePath, "utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object") return null;
+    const value = (parsed as Record<string, unknown>)[source.feedUrl];
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchSourcePosts(source: FanBlogSourceConfig): Promise<FanBlogPost[]> {
-  const response = await fetch(source.feedUrl, {
+  const fixtureXml = readFixtureFeed(source);
+  if (fixtureXml !== null) {
+    const fixturePosts = parseFeed(fixtureXml, source);
+    if (fixturePosts.length === 0) throw new Error(`${source.name} feed has no readable posts`);
+    return fixturePosts;
+  }
+
+  const response = await feedFetcher(source.feedUrl, {
     headers: {
       "User-Agent": USER_AGENT,
       Accept: "application/rss+xml, application/xml, text/xml, */*",
@@ -391,7 +499,7 @@ async function fetchSourcePosts(source: FanBlogSourceConfig): Promise<FanBlogPos
   }
 
   const feedHost = new URL(source.feedUrl).hostname;
-  const finalHost = new URL(response.url).hostname;
+  const finalHost = new URL(response.url || source.feedUrl).hostname;
   if (!hostMatches(finalHost, feedHost)) {
     throw new Error(`${source.name} feed redirected to an unknown site`);
   }
@@ -408,13 +516,196 @@ async function fetchSourcePosts(source: FanBlogSourceConfig): Promise<FanBlogPos
   return posts;
 }
 
+// ---------------------------------------------------------------------------
+// Saved posts (the durable archive)
+// ---------------------------------------------------------------------------
+
+function archiveDb(): SqliteDatabase | null {
+  const db = getDatabase();
+  if (!db) return null;
+  if (archiveTableFor !== db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS fan_blog_posts (
+        id TEXT PRIMARY KEY,
+        source_id TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        url TEXT NOT NULL,
+        published_at TEXT NOT NULL,
+        saved_at TEXT NOT NULL,
+        post_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS fan_blog_posts_source ON fan_blog_posts (source_id, published_at);
+    `);
+    archiveTableFor = db;
+  }
+  return db;
+}
+
+function pruneArchive(db: SqliteDatabase, sourceId: string): void {
+  try {
+    const rows = db
+      .prepare(
+        "SELECT id, published_at FROM fan_blog_posts WHERE source_id = ? ORDER BY published_at DESC, id DESC",
+      )
+      .all(sourceId);
+    const cutoff = new Date(Date.now() - ARCHIVE_RETENTION_MS).toISOString();
+    const remove = db.prepare("DELETE FROM fan_blog_posts WHERE id = ?");
+    for (let index = 0; index < rows.length; index += 1) {
+      // Keep the newest 200 posts per source, and anything from the last year.
+      if (index < MAX_ARCHIVED_PER_SOURCE) continue;
+      const publishedAt =
+        typeof rows[index].published_at === "string" ? (rows[index].published_at as string) : "";
+      if (publishedAt >= cutoff) continue;
+      remove.run(String(rows[index].id));
+    }
+  } catch {
+    // A failed prune must not block saving or reading a post.
+  }
+}
+
+function pruneMemoryArchive(): void {
+  if (memoryArchive.size <= MAX_MEMORY_ARCHIVE) return;
+  const entries = Array.from(memoryArchive.entries()).sort(
+    (a, b) => Date.parse(a[1].post.publishedAt) - Date.parse(b[1].post.publishedAt),
+  );
+  const removeCount = memoryArchive.size - MAX_MEMORY_ARCHIVE;
+  for (let index = 0; index < removeCount; index += 1) {
+    memoryArchive.delete(entries[index][0]);
+  }
+}
+
+/** Save every post a feed sends, keeping its original address for later. */
+function savePostsToArchive(posts: FanBlogPost[]): void {
+  if (posts.length === 0) return;
+  const savedAt = new Date().toISOString();
+  const db = archiveDb();
+  if (!db) {
+    for (const post of posts) {
+      memoryArchive.set(post.id, { post: { ...post }, savedAt: Date.now() });
+    }
+    pruneMemoryArchive();
+    return;
+  }
+  try {
+    const upsert = db.prepare(
+      `INSERT INTO fan_blog_posts (id, source_id, slug, url, published_at, saved_at, post_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         url = excluded.url,
+         saved_at = excluded.saved_at,
+         post_json = excluded.post_json`,
+    );
+    const sources = new Set<string>();
+    for (const post of posts) {
+      upsert.run(
+        post.id,
+        post.sourceId,
+        post.slug,
+        post.url,
+        post.publishedAt,
+        savedAt,
+        JSON.stringify(post),
+      );
+      sources.add(post.sourceId);
+    }
+    for (const sourceId of Array.from(sources)) pruneArchive(db, sourceId);
+  } catch (error) {
+    console.error("Could not save fan blog posts to the archive:", error);
+    for (const post of posts) {
+      memoryArchive.set(post.id, { post: { ...post }, savedAt: Date.now() });
+    }
+    pruneMemoryArchive();
+  }
+}
+
+function parseArchivedPost(raw: unknown): FanBlogPost | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<FanBlogPost>;
+    if (
+      !parsed ||
+      typeof parsed.id !== "string" ||
+      typeof parsed.slug !== "string" ||
+      typeof parsed.url !== "string" ||
+      !Array.isArray(parsed.blocks)
+    ) {
+      return null;
+    }
+    return { ...(parsed as FanBlogPost), archived: true };
+  } catch {
+    return null;
+  }
+}
+
+function getArchivedPost(id: string): FanBlogPost | null {
+  const db = archiveDb();
+  if (db) {
+    try {
+      const row = db.prepare("SELECT post_json FROM fan_blog_posts WHERE id = ?").get(id);
+      const post = parseArchivedPost(row?.post_json);
+      if (post) return post;
+    } catch {
+      // Fall through to the memory copy.
+    }
+  }
+  const entry = memoryArchive.get(id);
+  return entry ? { ...entry.post, archived: true } : null;
+}
+
+function loadArchivedSource(sourceId: string, limit: number): ArchivedSourcePost[] {
+  const db = archiveDb();
+  if (db) {
+    try {
+      const rows = db
+        .prepare(
+          "SELECT post_json, saved_at FROM fan_blog_posts WHERE source_id = ? ORDER BY published_at DESC, id DESC LIMIT ?",
+        )
+        .all(sourceId, limit);
+      const found: ArchivedSourcePost[] = [];
+      for (const row of rows) {
+        const post = parseArchivedPost(row.post_json);
+        if (post) {
+          found.push({
+            post,
+            savedAt: typeof row.saved_at === "string" ? row.saved_at : new Date().toISOString(),
+          });
+        }
+      }
+      return found;
+    } catch {
+      // Fall through to the memory copy.
+    }
+  }
+  return Array.from(memoryArchive.values())
+    .filter((entry) => entry.post.sourceId === sourceId)
+    .sort((a, b) => Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt))
+    .slice(0, limit)
+    .map((entry) => ({
+      post: { ...entry.post, archived: true },
+      savedAt: new Date(entry.savedAt).toISOString(),
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// Feed loading
+// ---------------------------------------------------------------------------
+
 async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
   if (!source.feedUrl) {
-    return { posts: [], stale: false, unavailable: true };
+    return {
+      posts: [],
+      state: "unavailable",
+      lastSuccessAt: null,
+      message: "No feed address is set.",
+    };
   }
   const cached = sourceCache.get(source.id);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return { posts: cached.posts, stale: false, unavailable: false };
+    return {
+      posts: cached.posts,
+      state: "live",
+      lastSuccessAt: new Date(cached.fetchedAt).toISOString(),
+    };
   }
 
   const pending = inFlight.get(source.id);
@@ -423,12 +714,43 @@ async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
   const task = (async (): Promise<SourceLoad> => {
     try {
       const posts = await fetchSourcePosts(source);
-      sourceCache.set(source.id, { fetchedAt: Date.now(), posts });
-      return { posts, stale: false, unavailable: false };
+      const fetchedAt = Date.now();
+      sourceCache.set(source.id, { fetchedAt, posts });
+      sourceState.set(source.id, { lastSuccessAt: new Date(fetchedAt).toISOString() });
+      savePostsToArchive(posts);
+      return {
+        posts,
+        state: "live",
+        lastSuccessAt: new Date(fetchedAt).toISOString(),
+      };
     } catch (error) {
-      console.error(`Fan blog feed failed (${source.id}):`, error);
-      if (cached) return { posts: cached.posts, stale: true, unavailable: false };
-      return { posts: [], stale: false, unavailable: true };
+      const message = error instanceof Error ? error.message : "The feed did not answer.";
+      console.error(`Fan blog feed failed (${source.id}):`, message);
+      const previous = sourceState.get(source.id);
+      if (cached) {
+        const lastSuccessAt =
+          previous?.lastSuccessAt ?? new Date(cached.fetchedAt).toISOString();
+        sourceState.set(source.id, { lastSuccessAt, lastError: message });
+        return { posts: cached.posts, state: "stale", lastSuccessAt, message };
+      }
+      const archived = loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
+      if (archived.length > 0) {
+        const lastSuccessAt = previous?.lastSuccessAt ?? archived[0].savedAt;
+        sourceState.set(source.id, { lastSuccessAt, lastError: message });
+        return {
+          posts: archived.map((entry) => entry.post),
+          state: "stale",
+          lastSuccessAt,
+          message,
+        };
+      }
+      sourceState.set(source.id, { lastSuccessAt: previous?.lastSuccessAt ?? null, lastError: message });
+      return {
+        posts: [],
+        state: "unavailable",
+        lastSuccessAt: previous?.lastSuccessAt ?? null,
+        message,
+      };
     } finally {
       inFlight.delete(source.id);
     }
@@ -445,20 +767,31 @@ function toSummary(post: FanBlogPost): FanBlogPostSummary {
 
 export async function getFanBlogsFeed(): Promise<FanBlogFeedResponse> {
   const results = await Promise.all(
-    FAN_BLOG_SOURCE_CONFIGS.map(async (source) => ({ source, result: await loadSource(source) })),
+    FAN_BLOG_SOURCE_CONFIGS.map(async (source) => ({
+      source,
+      load: await loadSource(source),
+    })),
   );
 
   const posts = results
-    .flatMap(({ result }) => result.posts)
+    .flatMap(({ load }) => load.posts)
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .map(toSummary);
 
+  const sourceStatus: FanBlogSourceStatus[] = results.map(({ source, load }) => ({
+    id: source.id,
+    name: source.name,
+    state: load.state,
+    lastSuccessAt: load.lastSuccessAt,
+  }));
+
   return {
     sources: FAN_BLOG_SOURCES,
+    sourceStatus,
     posts,
-    stale: results.some(({ result }) => result.stale),
+    stale: results.some(({ load }) => load.state === "stale"),
     unavailableSources: results
-      .filter(({ result }) => result.unavailable)
+      .filter(({ load }) => load.state === "unavailable")
       .map(({ source }) => source.name),
   };
 }
@@ -467,5 +800,29 @@ export async function getFanBlogPost(sourceId: string, slug: string): Promise<Fa
   const source = FAN_BLOG_SOURCE_CONFIGS.find((item) => item.id === sourceId);
   if (!source) return null;
   const { posts } = await loadSource(source);
-  return posts.find((post) => post.slug === slug) ?? null;
+  const current = posts.find((post) => post.slug === slug);
+  if (current) return current;
+  // The post rotated out of the feed (or the feed is down): open the saved copy.
+  return getArchivedPost(`${sourceId}/${slug}`);
+}
+
+// ---------------------------------------------------------------------------
+// Test hooks
+// ---------------------------------------------------------------------------
+
+/** Replace the network fetch used for feeds. Pass null to restore the real one. */
+export function setFanBlogFetcher(fetcher: FeedFetcher | null): void {
+  feedFetcher = fetcher ?? defaultFetcher;
+}
+
+/**
+ * Clear in-memory feed caches and status. Saved posts stay unless `archive`
+ * is true, which also clears the in-memory archive (the database table is
+ * separate and is not touched here).
+ */
+export function resetFanBlogMemoryForTests(options: { archive?: boolean } = {}): void {
+  sourceCache.clear();
+  sourceState.clear();
+  inFlight.clear();
+  if (options.archive) memoryArchive.clear();
 }

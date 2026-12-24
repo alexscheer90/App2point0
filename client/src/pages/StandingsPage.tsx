@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { Star, Trophy } from "lucide-react";
+import { AlertTriangle, RefreshCw, Star, Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
 import { getCurrentChampion, type CurrentChampion } from "../data/currentChampions";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
-import { useStandings, useMacSports } from "../hooks/useStandings";
+import { useAllStandings, useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
-import { getAllStandings } from "../lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sport } from "@shared/schema";
 import macLogo from "@assets/IMG_0693.png";
@@ -31,6 +29,43 @@ const SPORT_DISPLAY_NAMES: Record<string, string> = {
   wvball: "Volleyball",
   wrestling: "Wrestling",
 };
+
+function formatUpdatedAt(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function StandingsLoadError({
+  message,
+  onRetry,
+  retrying,
+}: {
+  message: string;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white p-8 text-center shadow-md">
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={retrying}
+        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-gray-300 px-3.5 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 ${retrying ? "animate-spin" : ""}`} aria-hidden="true" />
+        Try again
+      </button>
+    </div>
+  );
+}
 
 const StandingsPage = () => {
   const search = useSearch();
@@ -67,12 +102,20 @@ const StandingsPage = () => {
 
   const standingsSports = allStandingsSports;
 
-  // One request covers every sport, so the all view makes one call.
-  const { data: allStandings, isLoading: isAllStandingsLoading } = useQuery({
-    queryKey: ["/api/sheets/standings"],
-    queryFn: getAllStandings,
-    staleTime: 1000 * 60 * 5,
-  });
+  // One request covers every sport, so the all view makes one call. A failed
+  // request is an error, not an empty table.
+  const {
+    data: allStandings,
+    isLoading: isAllStandingsLoading,
+    isError: isAllStandingsError,
+    stale: isAllStandingsStale,
+    staleSports: allStaleSports,
+    unavailableSports: allUnavailableSports,
+    updatedAt: allStandingsUpdatedAt,
+    sportUpdatedAt: allSportUpdatedAt,
+    refetch: refetchAllStandings,
+    isFetching: isAllStandingsFetching,
+  } = useAllStandings();
 
   const selectedSportObj = sports?.find((sport: Sport) => sport.id === selectedSport);
   const sportName = selectedSportObj
@@ -87,6 +130,15 @@ const StandingsPage = () => {
 
   // Every school in the sport, with the reader's favourite school highlighted.
   const shownStandings = standings ?? [];
+
+  // A sport is stale when saved rows are shown after a failed refresh, or when
+  // a request error left older rows on screen.
+  const selectedSportStale =
+    selectedSport !== "all" &&
+    (allStaleSports.includes(selectedSport) ||
+      (isAllStandingsError && shownStandings.length > 0));
+  const selectedSportUpdatedAt =
+    allSportUpdatedAt[selectedSport] ?? allStandingsUpdatedAt ?? null;
 
   const selectedChampion = selectedSport === "all" ? undefined : getCurrentChampion(selectedSport);
 
@@ -117,6 +169,37 @@ const StandingsPage = () => {
               First place in each sport. Rows with a trophy show the tournament champion.
               Tap a sport for full standings.
             </p>
+            {(isAllStandingsStale ||
+              (isAllStandingsError && Object.keys(allStandings).length > 0)) && (
+              <div
+                className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900"
+                role="status"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>
+                  Some MAC standings could not be refreshed. Showing the last verified tables.
+                  {allStandingsUpdatedAt
+                    ? ` Last updated ${formatUpdatedAt(allStandingsUpdatedAt)}.`
+                    : ""}
+                </p>
+              </div>
+            )}
+            {!isAllStandingsStale && !isAllStandingsError && allStandingsUpdatedAt && (
+              <p className="-mt-2 mb-3 text-[11px] text-gray-500">
+                Last updated {formatUpdatedAt(allStandingsUpdatedAt)}
+              </p>
+            )}
+            {isAllStandingsError && Object.keys(allStandings).length === 0 && (
+              <StandingsLoadError
+                message="Standings could not be loaded right now. Check your connection and try again."
+                onRetry={() => {
+                  void refetchAllStandings();
+                }}
+                retrying={isAllStandingsFetching}
+              />
+            )}
+            {!(isAllStandingsError && Object.keys(allStandings).length === 0) && (
+              <>
             <div className="flex items-center justify-between px-4 pb-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sport</span>
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -197,7 +280,9 @@ const StandingsPage = () => {
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <span className="text-xs text-gray-400">No data</span>
+                        <span className="text-xs text-gray-400">
+                          {allUnavailableSports.includes(sport.id) ? "Unavailable" : "No data"}
+                        </span>
                       </button>
                     );
                   }
@@ -252,6 +337,8 @@ const StandingsPage = () => {
                 })}
               </div>
             )}
+              </>
+            )}
           </>
         ) : (
           <>
@@ -301,7 +388,36 @@ const StandingsPage = () => {
                 </Link>
               </div>
             )}
-            {isStandingsLoading ? (
+            {selectedSportStale && (
+              <div
+                className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900"
+                role="status"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>
+                  The MAC standings page did not answer. Showing the last verified {sportName}{" "}
+                  standings
+                  {selectedSportUpdatedAt
+                    ? ` from ${formatUpdatedAt(selectedSportUpdatedAt)}`
+                    : ""}
+                  .
+                </p>
+              </div>
+            )}
+            {!selectedSportStale && !isAllStandingsError && selectedSportUpdatedAt && (
+              <p className="mb-2 text-[11px] text-gray-500">
+                Last updated {formatUpdatedAt(selectedSportUpdatedAt)}
+              </p>
+            )}
+            {isAllStandingsError && shownStandings.length === 0 ? (
+              <StandingsLoadError
+                message={`${sportName} standings could not be loaded right now. Check your connection and try again.`}
+                onRetry={() => {
+                  void refetchAllStandings();
+                }}
+                retrying={isAllStandingsFetching}
+              />
+            ) : isStandingsLoading ? (
               <Skeleton className="w-full h-96" />
             ) : shownStandings.length > 0 ? (
               <div className="relative">
@@ -313,7 +429,11 @@ const StandingsPage = () => {
               </div>
             ) : (
               <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-                <p className="text-muted-foreground">No standings data available for {sportName}.</p>
+                <p className="text-muted-foreground">
+                  {allUnavailableSports.includes(selectedSport)
+                    ? `${sportName} standings could not be loaded right now.`
+                    : `No standings data available for ${sportName}.`}
+                </p>
               </div>
             )}
           </>

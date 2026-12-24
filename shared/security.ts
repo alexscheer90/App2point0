@@ -21,6 +21,12 @@ export const SECURITY_DEVICE_ID_KEY = "mac-device-id-v1";
 /** How long a stored security flag is kept. */
 export const SECURITY_FLAG_RETENTION_DAYS = 180;
 
+/**
+ * The same failed check on the same device is reported at most once in this
+ * window. The app also uses it to skip repeat sends inside the window.
+ */
+export const SECURITY_DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export interface SecurityFlagFinding {
   check: SecurityCheck;
   /** Time the app ran the check, as an ISO date string. */
@@ -32,6 +38,8 @@ export interface SecurityFlagRequest {
   deviceId: string;
   platform: SecurityPlatform;
   appVersion?: string;
+  /** True for a debug or development build, false for a release build. */
+  debugBuild?: boolean;
   findings: SecurityFlagFinding[];
 }
 
@@ -42,6 +50,8 @@ export interface SecurityFlagRecord {
   platform: SecurityPlatform;
   check: SecurityCheck;
   appVersion: string | null;
+  /** True when the report came from a debug or development build. */
+  debugBuild: boolean;
   detectedAt: string;
   receivedAt: string;
 }
@@ -51,4 +61,8 @@ export interface SecurityFlagSummary {
   total: number;
   devices: number;
   lastFlagAt: string | null;
+  /** Flags from release builds. */
+  production: number;
+  /** Flags from debug or development builds. */
+  debug: number;
 }

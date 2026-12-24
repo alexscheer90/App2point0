@@ -14,7 +14,14 @@ export interface StoredGameRecord {
   lastSeen: number;
 }
 
-const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Unfinished and schedule records are short-lived. Verified finals are kept
+ * longer so a shared game link still opens months later, not just after a
+ * restart. A row cap keeps the store bounded.
+ */
+const RECENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const FINAL_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const MAX_RECORDS = 5000;
 let schemaReady = false;
 let warningLogged = false;
 
@@ -25,6 +32,40 @@ function warn(error: unknown): void {
     "Game cache store unavailable:",
     error instanceof Error ? error.message : String(error),
   );
+}
+
+function keepsRecord(status: string, lastSeen: number, now: number): boolean {
+  if (!Number.isFinite(lastSeen)) return false;
+  if (lastSeen >= now - RECENT_RETENTION_MS) return true;
+  return status === "final" && lastSeen >= now - FINAL_RETENTION_MS;
+}
+
+function pruneStoredGames(db: ReturnType<typeof openStore>, now: number): void {
+  if (!db) return;
+  const rows = db.prepare("SELECT game_id, game, last_seen FROM cached_games").all();
+  const keep: Array<{ id: string; lastSeen: number }> = [];
+  const remove: string[] = [];
+  for (const row of rows) {
+    const id = String(row.game_id);
+    const lastSeen = Number(row.last_seen);
+    let status = "";
+    try {
+      const parsed = JSON.parse(String(row.game ?? "{}"));
+      status = typeof parsed?.status === "string" ? parsed.status : "";
+    } catch {
+      // A damaged row cannot be kept.
+    }
+    if (!keepsRecord(status, lastSeen, now)) {
+      remove.push(id);
+      continue;
+    }
+    keep.push({ id, lastSeen });
+  }
+  keep.sort((a, b) => b.lastSeen - a.lastSeen);
+  for (const extra of keep.slice(MAX_RECORDS)) remove.push(extra.id);
+  if (remove.length === 0) return;
+  const statement = db.prepare("DELETE FROM cached_games WHERE game_id = ?");
+  for (const id of remove) statement.run(id);
 }
 
 function openStore() {
@@ -50,7 +91,7 @@ export function loadCachedGames(now = Date.now()): StoredGameRecord[] {
     if (!db) return [];
     const rows = db
       .prepare("SELECT game, last_seen FROM cached_games WHERE last_seen >= ?")
-      .all(now - RETENTION_MS);
+      .all(now - FINAL_RETENTION_MS);
     const records: StoredGameRecord[] = [];
     for (const row of rows) {
       try {
@@ -59,12 +100,14 @@ export function loadCachedGames(now = Date.now()): StoredGameRecord[] {
         if (!game || typeof game.id !== "string" || !game.id || !Number.isFinite(lastSeen)) {
           continue;
         }
+        if (!keepsRecord(String(game.status ?? ""), lastSeen, now)) continue;
         records.push({ game, lastSeen });
       } catch {
         // Ignore one damaged row; a new request replaces it.
       }
     }
-    return records;
+    records.sort((a, b) => b.lastSeen - a.lastSeen);
+    return records.slice(0, MAX_RECORDS);
   } catch (error) {
     warn(error);
     return [];
@@ -92,9 +135,7 @@ export function saveCachedGames(records: StoredGameRecord[]): void {
         statement.run(game.id, JSON.stringify(game), lastSeen);
         newest = Math.max(newest, lastSeen);
       }
-      if (newest > 0) {
-        db.prepare("DELETE FROM cached_games WHERE last_seen < ?").run(newest - RETENTION_MS);
-      }
+      pruneStoredGames(db, Math.max(newest, Date.now()));
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { useMacCalendar } from "./useMacCalendar";
+import { useEspnRecentScores } from "./useEspnDailyScores";
+import { useLiveBoardScores } from "./useLiveBoardScores";
+import { mergeProviderData } from "../lib/providerScores";
 
 // Helper to check if a date is today
 function isGameToday(gameDate: string): boolean {
@@ -164,10 +167,18 @@ export function useSchoolGames(schoolId: string) {
     undefined, // all sports
     schoolId   // for specific school
   );
-  
+  // The score feeds carry verified live and final status; the calendar only
+  // lists the schedule. Merge them so a school page matches Today, Scores and
+  // MACtion Live. Live board updates flow into the same score cache.
+  useLiveBoardScores();
+  const { games: providerGames } = useEspnRecentScores("all", 8);
+  const schoolProviders = (providerGames || []).filter(
+    (game) => game.homeTeamId === schoolId || game.awayTeamId === schoolId,
+  );
+
   // Full season, oldest first, so a school page can show every game on the calendar
   // rather than only what happens to be today.
-  const allGames = [...(macCalendarGames || [])].sort(
+  const allGames = [...mergeProviderData(macCalendarGames || [], schoolProviders)].sort(
     (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
   );
   

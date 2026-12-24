@@ -44,11 +44,15 @@ scoreboard request after a restart. If a provider is down after the restart,
 unfinished games from the loaded snapshot are marked `stale` and finished games
 stay final, instead of the board going empty.
 
-Cached game records are also saved in SQLite (`cached_games`, retained for 7
-days) and loaded on the first game lookup after a restart. A shared
-`/games/:id` link opens from that saved copy before the calendar or score feeds
-run again. A fresh verified final can replace an older final, but no live,
-scheduled or stale copy can overwrite a verified final score.
+Cached game records are also saved in SQLite (`cached_games`) and loaded on the
+first game lookup after a restart. A shared `/games/:id` link opens from that
+saved copy before the calendar or score feeds run again. Non-final games are
+kept for 7 days. Verified final games are kept for 180 days (up to 5,000 saved
+records), so a shared final game link keeps working after the short-term
+calendar cache drops it. Finals older than 7 days stay openable by link but do
+not appear in recent game lists. A fresh verified final can replace an older
+final, but no live, scheduled or stale copy can overwrite a verified final
+score.
 
 Set `NCAA_API_BASE` to run your own copy of the NCAA mirror. The default is the
 public mirror at `https://ncaa-api.henrygd.me`.
@@ -118,6 +122,9 @@ the whole scoreboard of a sport instead:
    clear the feed-level stale warning; the next scores refresh clears it.
 - A failed refresh or two failed board polls mark a live game stale. The stale
   marker is kept until fresh provider data arrives.
+- A refresh that falls back to a stale scoreboard copy counts as a failed
+  refresh and marks unfinished games stale; a game with no provider copy (for
+  example a sport with no score feed) is not marked stale just for that.
 - A board stops after its last game is final, or after 3 empty polls.
 
 ### The game details page

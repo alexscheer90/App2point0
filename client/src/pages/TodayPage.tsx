@@ -140,8 +140,15 @@ function FavoriteResult({ game }: { game: Game }) {
         <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
           Today's result · {getSportDisplayName(game)}
         </p>
-        <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">
-          Final
+        <span className="flex shrink-0 items-center gap-1.5">
+          {game.stale && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
+              Stale
+            </span>
+          )}
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">
+            Final
+          </span>
         </span>
       </div>
 

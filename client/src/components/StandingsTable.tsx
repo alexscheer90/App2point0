@@ -2,6 +2,7 @@ import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
+import { isMacMemberForSport } from "@shared/conferenceMembership";
 import { useMacSchools } from "../hooks/useSchool";
 
 // MAC colors
@@ -36,9 +37,9 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
     );
   }
   
-  // Log the entries and school IDs for debugging
-  console.log("Standings entries:", entries.map(e => `${e.schoolId} (${e.conference.wins}-${e.conference.losses})`));
-  console.log("Available school IDs:", schools.map(s => s.id));
+  // Only schools that are MAC members in this sport belong in its table. This
+  // keeps an affiliate out of sports it does not compete in.
+  const memberEntries = entries.filter((entry) => isMacMemberForSport(entry.schoolId, sport));
   
   // Check if this sport shows ties (soccer)
   const showTies = sport === 'soccer' || sport === 'wsoc' || sport === 'msoc';
@@ -52,7 +53,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   const totalColSpan = 1 + conferenceColSpan + overallColSpan;
   
   // Process entries based on sport
-  let processedEntries: ExtendedStandingsEntry[] = [...entries] as ExtendedStandingsEntry[];
+  let processedEntries: ExtendedStandingsEntry[] = [...memberEntries] as ExtendedStandingsEntry[];
   
   if (hasEastWestDivision) {
     // Define division schools based on sport

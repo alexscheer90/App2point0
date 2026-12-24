@@ -29,8 +29,18 @@ public class SecurityChecksPlugin: CAPPlugin, CAPBridgedPlugin {
             "jailbreak": jailbroken,
             "root": false,
             "debugger": debuggerAttached,
+            "debugBuild": isDebugBuild(),
             "reasons": reasons
         ])
+    }
+
+    /// Debug builds are reported apart from release builds on the server.
+    private func isDebugBuild() -> Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
     }
 
     private func hasJailbreakSigns(_ reasons: inout [String]) -> Bool {
