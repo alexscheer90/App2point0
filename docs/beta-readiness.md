@@ -591,8 +591,10 @@ physical device or live event.
   settings and other screens that display remote images.
 - [x] Local bundled/public logos remain as before. Broken external images do
   not leave broken icons or empty boxes because the fallback keeps the same
-  container size. The screens were not viewed in a browser during this
-  final pass.
+  container size. The Today screen and the Toledo Players tab were checked in
+  the preview browser during this pass (Toledo showed 283 players with a data
+  update time, no staff names and loaded logos); other screens were not
+  individually reviewed.
 
 ### 4. Production infrastructure
 
@@ -644,7 +646,8 @@ physical device or live event.
 ### 6. Native application testing
 
 - [x] Android debug APK and unsigned iOS Simulator app builds compile in
-  GitHub Actions (final run IDs recorded below after push).
+  GitHub Actions: Native app builds run 51671261546 on `62e5b0c` passed the
+  Android and iOS jobs (with the finalized icons and splash screens).
 - [ ] Signed iOS release build/archive and signed Android App Bundle: blocked
   (no Apple Developer or Google Play signing credentials, keystore or store
   records).
@@ -698,6 +701,8 @@ physical device or live event.
 | `npm run beta:summary` against that server | passed (exit 0): Markdown summary printed; crash email/token redacted |
 | `node scripts/stress-test.mjs --skip-build --out=/tmp/maction-stress-final.json` | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
 | Native icon/splash files | generated and inspected: iOS 1024×1024 RGB no alpha; Android mipmaps 48–192 px plus 108–432 px adaptive foregrounds on navy background; iOS 2732×2732 splash; Play icon 512×512 |
+| GitHub Actions CI run 51671261650 | passed on `62e5b0c` (final beta code commit) |
+| GitHub Actions Native app builds run 51671261546 | passed on `62e5b0c`: Android debug APK and iOS Simulator app both built and uploaded |
 
 Still blocked outside this workspace: Render deployment and public URL,
 production API configuration, external alert destination activation
