@@ -5,9 +5,21 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "API base URL compiled into the app. Keep the default for a compilation-only build; set a public https URL for a functional test build."
+        required: false
+        default: "https://example.invalid"
+        type: string
 
 permissions:
   contents: read
+
+env:
+  # Default is a compilation-only build with no real API. A manual run can set
+  # a public API URL for functional testing. Never put credentials in this URL;
+  # the value is compiled into the app and is not a secret.
+  VITE_API_BASE_URL: ${{ inputs.api_base_url || 'https://example.invalid' }}
 
 jobs:
   android:
@@ -22,27 +34,71 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
-      - name: Accept Android SDK licenses and install API 37
+      - name: Check the API base URL
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" > /dev/null || true
+          url="$VITE_API_BASE_URL"
+          case "$url" in
+            https://*) ;;
+            *) echo "::error::The API base URL must start with https:// (got: $url)"; exit 1 ;;
+          esac
+          case "$url" in
+            *"@"*) echo "::error::Do not put credentials in the API base URL."; exit 1 ;;
+          esac
+          if [ "$url" = "https://example.invalid" ]; then
+            echo "Build mode: compilation-only (the app cannot reach an API)."
+          else
+            echo "Build mode: functional test (API: $url)."
+          fi
+          echo "Build API base URL: \`$url\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: "platform-tools"
+      - name: Install required Android SDK packages
+        run: |
+          # API 37 is published with a minor version: the package is
+          # platforms;android-37.0 and sdkmanager installs it to
+          # $ANDROID_HOME/platforms/android-37.0. There is no
+          # platforms;android-37 package.
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Verify Android build environment
+        run: |
+          java -version
+          sdkmanager --version
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -f "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          echo "Android SDK platforms:"
+          ls "$ANDROID_HOME/platforms"
+          echo "Android SDK build-tools:"
+          ls "$ANDROID_HOME/build-tools"
       - run: npm ci
+      - name: Show build tool versions
+        run: |
+          node --version
+          npm --version
+          npx cap --version
+          grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
+          grep "com.android.tools.build:gradle" android/build.gradle
       - name: Build the web files into the Android shell
         run: |
-          VITE_API_BASE_URL=https://example.invalid npm run build:web
+          npm run build:web
           npx cap sync android
       - name: Build the debug APK
         run: |
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Verify the debug APK exists
+        run: |
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk"
+          ls -lh "$apk"
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: warning
+          if-no-files-found: error
 
   ios:
     runs-on: macos-latest
@@ -52,12 +108,34 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - name: Check the API base URL
+        run: |
+          url="$VITE_API_BASE_URL"
+          case "$url" in
+            https://*) ;;
+            *) echo "::error::The API base URL must start with https:// (got: $url)"; exit 1 ;;
+          esac
+          case "$url" in
+            *"@"*) echo "::error::Do not put credentials in the API base URL."; exit 1 ;;
+          esac
+          if [ "$url" = "https://example.invalid" ]; then
+            echo "Build mode: compilation-only (the app cannot reach an API)."
+          else
+            echo "Build mode: functional test (API: $url)."
+          fi
+          echo "Build API base URL: \`$url\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Show the Xcode version
-        run: xcodebuild -version
+        run: |
+          {
+            echo "### Xcode version"
+            echo '```'
+            xcodebuild -version
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm ci
       - name: Build the web files into the iOS shell
         run: |
-          VITE_API_BASE_URL=https://example.invalid npm run build:web
+          npm run build:web
           npx cap sync ios
       - name: Build the app for the iOS Simulator (no code signing)
         run: |
@@ -70,3 +148,19 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/AppDerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Verify the simulator app exists
+        run: |
+          app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$app"
+          ls -ld "$app"
+      - name: Package the simulator app
+        run: |
+          app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/ios-simulator-app.zip"
+          ls -lh "$RUNNER_TEMP/ios-simulator-app.zip"
+      - name: Upload the simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-app
+          path: ${{ runner.temp }}/ios-simulator-app.zip
+          if-no-files-found: error
