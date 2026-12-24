@@ -2,9 +2,9 @@
 
 Status: December 24, 2026. This page tracks the Development Priorities list
 against the code. "Checked" means an automated check or a live request in this
-workspace passed. Native Android and iOS builds were not compiled here (no
-Android SDK or Xcode); see `.github/workflows/native-builds.yml` and the
-physical device list below.
+workspace or in GitHub Actions passed. Native Android and iOS builds compile on
+GitHub Actions (see `docs/native-builds.md`); the sandbox has no Android SDK or
+Xcode, so physical device testing is still needed (see the list below).
 
 ## Priority 1 — Critical corrections
 
@@ -173,9 +173,16 @@ physical device list below.
   `SMOKE_WRITE_SECURITY=1`) and the admin list. The last local run passed 32
   checks with 5 documented skips.
 - Native build checks: `.github/workflows/native-builds.yml` builds the
-  Android debug APK and the iOS Simulator app (no code signing). It has not run
-  yet; the Android SDK 37 and Xcode versions on the runners may need a small
-  adjustment after the first run.
+  Android debug APK (`android-debug-apk` artifact) and the iOS Simulator app
+  (`ios-simulator-app` artifact, unsigned). Both jobs passed on December 24,
+  2026 (run 51493577027, commit `6c80a0a`): Android with SDK Platform
+  `android-37.0`, Build-Tools 37.0.0, Gradle 9.8.2, AGP 9.4.1 and Java 21;
+  iOS with Xcode 26.6. Google does not publish a `platforms;android-37`
+  package, so the workflow installs `platforms;android-37.0` (API 37.0) and
+  checks that both the APK and `App.app` exist before upload. Default builds
+  compile `https://example.invalid` (compilation only); a manual run can set a
+  public `api_base_url` for functional testing. Details are in
+  `docs/native-builds.md`.
 - Physical device testing is still needed. Checklist:
   - Install a Release build on a physical iPhone and Android phone, and a
     debug build under a debugger, and confirm which security flags arrive.

@@ -59,4 +59,25 @@ with `https://` or one that contains `@` (user credentials).
 
 Artifacts are on the workflow run page under **Artifacts**:
 `https://github.com/alexscheer90/App2point0/actions/workflows/native-builds.yml`.
-They are available for 90 days (GitHub's default).
+They are kept for 90 days (GitHub's default). The `android-debug-apk`
+artifact contains `app-debug.apk`. The `ios-simulator-app` artifact contains
+`ios-simulator-app.zip`; unzip it to get `App.app` (GitHub wraps every upload
+in its own zip file).
+
+## Last verified run
+
+- Run: https://github.com/alexscheer90/App2point0/actions/runs/51493577027
+  (commit `6c80a0a`, December 24, 2026). Both jobs passed on the first try.
+- Android: SDK Platform `android-37.0` and Build-Tools `37.0.0` installed;
+  Gradle 9.8.2, Android Gradle Plugin 9.4.1 and Capacitor CLI 9.2.0 used
+  with Java 21 and Node 24. `BUILD SUCCESSFUL`; `app-debug.apk` was 22.3 MB
+  and holds the web files, manifest and dex files.
+- iOS: Xcode 26.6, Simulator SDK 26.5. `BUILD SUCCEEDED`; `App.app`
+  (`com.mobilemaction.app`, version 1.0) was packed into a 15.4 MB zip.
+- The web CI workflow (typecheck, data check, service checks, build and smoke
+test) also passed on the same commit.
+- Note: `sdkmanager` prints a deprecation warning ("Use Android CLI
+  instead") but still installs and verifies the packages. The runner also
+  prints a Node 20 deprecation warning for `actions/checkout@v4`,
+  `actions/setup-node@v4` and `actions/setup-java@v4`; the jobs run them on
+  Node 24 and pass.
