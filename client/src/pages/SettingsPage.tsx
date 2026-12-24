@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
-import { Bell, LayoutGrid, Star, Users, X } from "lucide-react";
+import { Bell, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +17,11 @@ import { useBottomTabs } from "../lib/bottomTabs";
 import { MAC_GREEN } from "../theme/brand";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
 import { buildFeedbackMailto } from "../lib/bugReport";
+import {
+  getBetaConsent,
+  setBetaConsent,
+  submitBetaFeedback,
+} from "../lib/betaMonitoring";
 import {
   currentAlertSchools,
   disableGameAlerts,
@@ -44,6 +49,10 @@ const SettingsPage = () => {
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [betaConsent, setBetaConsentState] = useState(() => getBetaConsent());
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackResult, setFeedbackResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const {
     filterOn,
@@ -170,6 +179,25 @@ const SettingsPage = () => {
   const removeSchool = (schoolId: string) => {
     if (favoriteSchoolId === schoolId) setFavoriteSchool(null);
     if (followedSchools.includes(schoolId)) toggleSchool(schoolId);
+  };
+
+  const handleBetaConsent = (enabled: boolean) => {
+    setBetaConsent(enabled);
+    setBetaConsentState(enabled);
+  };
+
+  const handleBetaFeedback = async () => {
+    if (feedbackBusy || !feedbackText.trim()) return;
+    setFeedbackBusy(true);
+    setFeedbackResult(null);
+    const result = await submitBetaFeedback(feedbackText);
+    setFeedbackBusy(false);
+    if (result.ok) {
+      setFeedbackText("");
+      setFeedbackResult({ ok: true, text: "Thank you. Your beta feedback was sent." });
+    } else {
+      setFeedbackResult({ ok: false, text: result.error ?? "Could not send feedback. Try again." });
+    }
   };
 
   return (
@@ -417,6 +445,78 @@ const SettingsPage = () => {
                 </span>
               );
             })}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-4">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <MessageSquare className="h-5 w-5" />
+            Beta Program
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium">Share anonymous beta diagnostics</p>
+              <p className="text-sm text-muted-foreground">
+                Off by default. When on, the app sends a random beta ID (kept only as a one-way
+                hash on the server), your platform, app version, a broad screen category and error
+                details. This helps count active beta users, see which features are used and fix
+                crashes. No name, email, phone ID or advertising ID is sent. Turn it off to
+                delete the beta ID from this device.
+              </p>
+            </div>
+            <Switch
+              checked={betaConsent}
+              onCheckedChange={handleBetaConsent}
+              aria-label="Share anonymous beta diagnostics"
+            />
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Read the details in{" "}
+            <Link href="/legal" className="font-medium text-macnavy underline">
+              Privacy &amp; Support
+            </Link>
+            .
+          </p>
+
+          <div className="border-t pt-4">
+            <label htmlFor="beta-feedback" className="font-medium">
+              Send beta feedback
+            </label>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Tell us what broke or what would help. Your message is stored on our server with
+              your platform, app version and screen category. Please do not include personal
+              information.
+            </p>
+            <textarea
+              id="beta-feedback"
+              value={feedbackText}
+              onChange={(event) => setFeedbackText(event.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="What happened?"
+              className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-macnavy focus:outline-none focus:ring-2 focus:ring-macnavy/20"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => void handleBetaFeedback()}
+                disabled={feedbackBusy || !feedbackText.trim()}
+              >
+                {feedbackBusy ? "Sending…" : "Submit feedback"}
+              </Button>
+              {feedbackResult && (
+                <p
+                  className={`text-sm ${feedbackResult.ok ? "text-green-700" : "text-amber-700"}`}
+                  role="status"
+                >
+                  {feedbackResult.text}
+                </p>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>

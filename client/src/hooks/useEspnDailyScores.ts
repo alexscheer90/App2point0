@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { dedupeGames } from "@shared/gameMatching";
 import { apiUrl } from "../lib/apiBase";
+import { latestScoreSuccessAt } from "../lib/scoreFeedTime";
 
 export interface ScoreFeedState {
   sportId: string;
@@ -123,15 +124,10 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
     .filter((payload): payload is ScoreFeedResponse => Boolean(payload));
   const games = dedupeGames(payloads.flatMap((payload) => payload.games));
 
-  let latestTime = 0;
-  for (const query of queries) {
-    const payload = query.data;
-    if (payload) {
-      const serverTime = Date.parse(payload.updatedAt || payload.lastSuccessAt || "");
-      if (Number.isFinite(serverTime)) latestTime = Math.max(latestTime, serverTime);
-      else if (query.dataUpdatedAt) latestTime = Math.max(latestTime, query.dataUpdatedAt);
-    }
-  }
+  // Only the server's successful provider read time counts. query.dataUpdatedAt
+  // is the device clock when the request finished, so a failed or empty answer
+  // must never turn into a fresh "Scores updated" label.
+  const updatedAt = latestScoreSuccessAt(payloads);
 
   const hasQueries = queries.length > 0;
   const anyQueryError = queries.some((query) => query.isError);
@@ -144,7 +140,6 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
     payloads.some((payload) => payload.stale) || anyQueryError || anyUnavailablePayload;
 
   const feeds = payloads.flatMap((payload) => payload.feeds);
-  const updatedAt = latestTime > 0 ? new Date(latestTime).toISOString() : null;
 
   return {
     games,

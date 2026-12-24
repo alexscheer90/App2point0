@@ -5,6 +5,7 @@ import { createRateLimiter } from "./lib/rateLimit";
 import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
+import { recordRequestMetric } from "./lib/requestMetrics";
 
 const app = express();
 // The hosting proxy sits in front of the app, so rate limits use the client IP.
@@ -71,9 +72,11 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  // Security routes carry device IDs and flag details. Their response bodies
-  // stay out of the request log; the method, path, status and time still log.
-  const sensitiveBody = path === "/api/security" || path.startsWith("/api/security/");
+  // Security routes carry device IDs, and beta routes carry feedback or crash
+  // details. Their response bodies stay out of the request log; the method,
+  // path, status and time still log.
+  const sensitiveBody = path === "/api/security" || path.startsWith("/api/security/") ||
+    path === "/api/beta" || path.startsWith("/api/beta/");
   let capturedJsonResponse: Record<string, any> | undefined = undefined;
 
   const originalResJson = res.json;
@@ -85,6 +88,7 @@ app.use((req, res, next) => {
   res.on("finish", () => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
+      recordRequestMetric(req.method, path, res.statusCode, duration);
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse && !sensitiveBody) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;

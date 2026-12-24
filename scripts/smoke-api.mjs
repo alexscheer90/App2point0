@@ -20,8 +20,9 @@
  * (local development), 403 (an admin key is set on the server) or 404
  * (production without a key), and the import routes are skipped.
  *
- * The NCAA boxscore check discovers a current game id from the public NCAA
- * scoreboard mirror. Set SMOKE_NCAA_BOXSCORE_ID to use a specific game.
+ * The NCAA boxscore check discovers a completed game id from the public NCAA
+ * scoreboard mirror. A game that has not started has no box score yet, so the
+ * check never picks one. Set SMOKE_NCAA_BOXSCORE_ID to use a specific game.
  *
  * SMOKE_WRITE_SECURITY=1 adds one security flag with the test device
  * "smoke-test-device-0001" (marked as a debug build). Use it only against a
@@ -200,25 +201,38 @@ async function checkBurst(method, path, count, validate) {
   );
 }
 
-/** Pick a current NCAA game id for the boxscore check. */
+/** Pick a completed NCAA game id for the boxscore check. */
 async function discoverNcaaGameId() {
   if (SMOKE_NCAA_BOXSCORE_ID) return SMOKE_NCAA_BOXSCORE_ID;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch("https://ncaa-api.henrygd.me/scoreboard/basketball-men/d1", {
-      signal: controller.signal,
-      headers: { accept: "application/json" },
-    });
-    if (response.ok) {
-      const payload = await response.json();
-      const id = Array.isArray(payload?.games)
-        ? payload.games.map((entry) => entry?.game?.gameID).find(Boolean)
-        : null;
-      if (id) return String(id);
+    // Look back from yesterday. Today's board can hold only games that have
+    // not started yet, and those games have no box score to return.
+    for (let daysBack = 1; daysBack <= 5; daysBack += 1) {
+      const day = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
+      const datePath = `${day.getUTCFullYear()}/${String(day.getUTCMonth() + 1).padStart(2, "0")}/${String(day.getUTCDate()).padStart(2, "0")}`;
+      if (controller.signal.aborted) break;
+      try {
+        const response = await fetch(
+          `https://ncaa-api.henrygd.me/scoreboard/basketball-men/d1/${datePath}`,
+          { signal: controller.signal, headers: { accept: "application/json" } },
+        );
+        if (!response.ok) continue;
+        const payload = await response.json();
+        const finalGame = Array.isArray(payload?.games)
+          ? payload.games
+              .map((entry) => entry?.game)
+              .find(
+                (game) =>
+                  game?.gameID && String(game?.gameState || "").toLowerCase() === "final",
+              )
+          : null;
+        if (finalGame?.gameID) return String(finalGame.gameID);
+      } catch {
+        // Try an earlier day, then the fallback id below.
+      }
     }
-  } catch {
-    // Fall back to a known game below.
   } finally {
     clearTimeout(timer);
   }
@@ -676,6 +690,89 @@ async function main() {
         (body.success === false ? null : "success is not false") ??
         expectErrorBody(body),
     });
+  }
+
+  // --- Beta monitoring ------------------------------------------------------
+  // Public writes validate their body; bad requests must save nothing.
+  await check("POST", "/api/beta/events", {
+    statuses: [400],
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+    validate: expectErrorBody,
+  });
+  await check("POST", "/api/beta/crash", {
+    statuses: [400],
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      platform: "web",
+      appVersion: "smoke",
+      screen: "settings",
+      message: "",
+    }),
+    validate: expectErrorBody,
+  });
+  await check("POST", "/api/beta/feedback", {
+    statuses: [400],
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      platform: "web",
+      appVersion: "smoke",
+      screen: "settings",
+      message: "   ",
+    }),
+    validate: expectErrorBody,
+  });
+
+  const betaAdminHeaders = { "x-import-key": ADMIN_KEY };
+  if (ADMIN_KEY) {
+    await check("GET", "/api/beta/metrics", {
+      statuses: [403],
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/beta/metrics", {
+      statuses: [403],
+      headers: { "x-import-key": "wrong-smoke-key" },
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/beta/metrics", {
+      statuses: [200],
+      headers: betaAdminHeaders,
+      validate: (body) =>
+        expectObject(body, "body") ??
+        (body.ok === true ? null : "ok is not true") ??
+        (typeof body.activeToday === "number" ? null : "activeToday is not a number") ??
+        (typeof body.monthlyActive === "number" ? null : "monthlyActive is not a number") ??
+        expectArray(body.dailyActive, "dailyActive") ??
+        (body.dailyActive.length === 30 ? null : "dailyActive does not have 30 days") ??
+        expectArray(body.featureUsage, "featureUsage") ??
+        expectObject(body.retention, "retention") ??
+        expectObject(body.retention?.d1, "retention.d1") ??
+        expectObject(body.retention?.d7, "retention.d7") ??
+        expectObject(body.api, "api") ??
+        expectArray(body.api?.routes, "api.routes") ??
+        (typeof body.crashCount === "number" ? null : "crashCount is not a number") ??
+        (typeof body.feedbackCount === "number" ? null : "feedbackCount is not a number"),
+    });
+    await check("GET", "/api/beta/crashes", {
+      statuses: [200],
+      headers: betaAdminHeaders,
+      validate: (body) =>
+        expectObject(body, "body") ??
+        (body.ok === true ? null : "ok is not true") ??
+        expectArray(body.crashes, "crashes"),
+    });
+    await check("GET", "/api/beta/feedback", {
+      statuses: [200],
+      headers: betaAdminHeaders,
+      validate: (body) =>
+        expectObject(body, "body") ??
+        (body.ok === true ? null : "ok is not true") ??
+        expectArray(body.feedback, "feedback"),
+    });
+  } else {
+    skip("GET", "/api/beta/metrics", "set SMOKE_IMPORT_KEY to run the admin beta metrics check");
+    skip("GET", "/api/beta/crashes", "set SMOKE_IMPORT_KEY to run the admin crash report check");
+    skip("GET", "/api/beta/feedback", "set SMOKE_IMPORT_KEY to run the admin feedback check");
   }
 
   // --- Security flags -------------------------------------------------------

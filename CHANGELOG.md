@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to Mobile MACtion are recorded here. Versions follow
+Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
+`versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
+even when the marketing version stays the same.
+
+## [1.0.0] - 2026-12-24 (beta candidate)
+
+### Reliability and data
+
+- Move SQLite access to a worker thread with an async queue, bounded retries
+  and controlled busy errors, so a locked database no longer blocks the server.
+- Add WebSocket limits: payload size, connections, connect and message rates,
+  subscriptions, invalid-message cutoff, heartbeat and idle cleanup.
+- Share provider calls, back off on failure and return structured 503/502
+  answers on cold failures instead of empty successes.
+- Save verified snapshots for standings, MAC calendar, news, highlights and
+  scoreboards in SQLite, and restore them stale on restart while checking again.
+- Fix duplicate player IDs at the source and in the generated data; duplicate
+  IDs are now validation errors. Generated data has 124 team stat blocks,
+  14 sports and 4,551 players.
+- Add NCAA box score fallback: public mirror, then NCAA's official public
+  endpoint, then the last saved SQLite copy. Games that have not started answer
+  404 instead of 502.
+- Use only the server's successful provider read time for the "Scores updated"
+  label; a failed or empty answer no longer looks fresh.
+
+### Accessibility and screens
+
+- Apply contrast-safe text colors across school headers, buttons and badges.
+- Add loading, stale and retry states for news, highlights, scores, Today,
+  school schedules and standings.
+- Keep existing branding, navigation, screens and intentionally hidden
+  features unchanged.
+
+### Beta operations
+
+- Add opt-in anonymous beta diagnostics: active users (daily and monthly),
+  retention cohorts, feature categories and JavaScript/WebView error reports.
+  It is off by default, uses a random beta ID stored as a one-way hash on the
+  server, and deletes the local ID when turned off.
+- Add an in-app beta feedback form in Settings (no account, no device ID; kept
+  90 days). The existing email feedback option stays.
+- Add admin-only `/api/beta/metrics`, `/api/beta/crashes` and
+  `/api/beta/feedback` routes, protected by `IMPORT_API_KEY`, plus in-memory API
+  route timings and error counts since server start.
+- Update the Privacy Policy, Terms and public `/privacy` and `/support` pages
+  to describe the opt-in diagnostics, feedback form and retention periods.
+- Add automated API smoke checks for NCAA box scores, beta routes, authorized
+  imports and legacy live-stat routes.
+- Add a Render Blueprint (`render.yaml`) with a persistent disk and generated
+  admin key. The backend is not deployed yet; see `docs/deployment.md`.
+
+### Release preparation
+
+- Set the app version to 1.0.0 with build number 1 for both phone shells.
+- Keep reproducible CI builds for the Android debug APK and unsigned iOS
+  Simulator app on Node 24 and Java 21.
+- Add deployment, beta monitoring, store compliance and release process docs.
+- Signed App Store/TestFlight and Google Play builds are not produced yet;
+  they need Apple and Google accounts, signing keys and store records.
+
+### Known issues
+
+See `docs/beta-readiness.md` for the current list, including external provider
+outages, remaining bounded timeout waits, untested physical-device behavior
+and required store credentials.

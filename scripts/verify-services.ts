@@ -39,6 +39,11 @@ const espnScoreboard = await import("../server/services/espnScoreboardService");
 const securityFlags = await import("../server/services/securityFlagStore");
 const { buildFeedbackMailto } = await import("../client/src/lib/bugReport");
 const ncaaScoreboard = await import("../server/services/ncaaScoreboardService");
+const ncaaBoxscore = await import("../server/services/ncaaService");
+const { latestScoreSuccessAt } = await import("../client/src/lib/scoreFeedTime");
+const betaStore = await import("../server/services/betaMonitorStore");
+const requestMetrics = await import("../server/lib/requestMetrics");
+const betaShared = await import("../shared/beta");
 const { macSports } = await import("../client/src/data/macSports");
 const alwaysLive: import("../server/services/gameStartAlerts").GameLiveVerifier = async () => true;
 
@@ -1861,6 +1866,210 @@ try {
   assert.match(feedbackBody, /Screen size: 390x844/);
   assert.doesNotMatch(feedbackBody, /deviceId|mac-device-id/i, "the feedback draft holds no device ID");
   console.log("ok - feedback email shows version, platform and screen size without device IDs");
+
+  // -------------------------------------------------------------------------
+  // 17. The score refresh label uses only the server's successful read time.
+  // -------------------------------------------------------------------------
+  const tenMinutesAgo = new Date(now - 10 * 60 * 1000).toISOString();
+  assert.equal(
+    latestScoreSuccessAt([{ updatedAt: null, lastSuccessAt: null }]),
+    null,
+    "a failed score answer has no refresh time, even after a fresh client request",
+  );
+  assert.equal(
+    latestScoreSuccessAt([{ updatedAt: undefined, lastSuccessAt: undefined }]),
+    null,
+    "a missing score timestamp is not filled with the device clock",
+  );
+  assert.equal(
+    latestScoreSuccessAt([{ updatedAt: tenMinutesAgo, lastSuccessAt: tenMinutesAgo }]),
+    tenMinutesAgo,
+    "a stale answer keeps the time of the last successful read",
+  );
+  assert.equal(
+    latestScoreSuccessAt([
+      { updatedAt: null, lastSuccessAt: tenMinutesAgo },
+      { updatedAt: new Date(now).toISOString(), lastSuccessAt: null },
+    ]),
+    new Date(now).toISOString(),
+    "the newest server success time across score feeds is shown",
+  );
+  console.log("ok - score refresh time comes from successful server reads, not the device clock");
+
+  // -------------------------------------------------------------------------
+  // 18. NCAA box scores fall back to the official feed and a saved copy.
+  // -------------------------------------------------------------------------
+  const sampleBoxscore = {
+    teams: [
+      { teamId: 1, isHome: true, teamName: "Home" },
+      { teamId: 2, isHome: false, teamName: "Away" },
+    ],
+    teamBoxscore: [
+      { teamId: 1, teamStats: { __typename: "TeamStatsBasketball", points: 70 } },
+      { teamId: 2, teamStats: { __typename: "TeamStatsBasketball", points: 60 } },
+    ],
+  };
+  const pregameBoxscore = {
+    teams: sampleBoxscore.teams,
+    teamBoxscore: [
+      { teamId: 1, teamStats: { __typename: "TeamStatsBasketball" } },
+      { teamId: 2, teamStats: { __typename: "TeamStatsBasketball" } },
+    ],
+  };
+  const boxscoreCalls: string[] = [];
+  const isMirrorCall = (url: string) => !url.includes("sdataprod.ncaa.com");
+  try {
+    // A healthy mirror answers in one call; the official fallback is not used.
+    ncaaBoxscore.setNcaaBoxscoreHttpGetForTests(async (url) => {
+      boxscoreCalls.push(url);
+      return isMirrorCall(url)
+        ? { status: 200, data: sampleBoxscore }
+        : { status: 500, data: null };
+    });
+    const primary = await ncaaBoxscore.fetchNcaaBoxscore("9900001");
+    assert.equal(primary.teams.length, 2);
+    assert.equal(boxscoreCalls.length, 1, "a healthy mirror does not call the fallback");
+
+    // Mirror 502: the official NCAA feed supplies the same box score shape.
+    boxscoreCalls.length = 0;
+    ncaaBoxscore.setNcaaBoxscoreHttpGetForTests(async (url) => {
+      boxscoreCalls.push(url);
+      return isMirrorCall(url)
+        ? { status: 502, data: null }
+        : { status: 200, data: { data: { boxscore: sampleBoxscore } } };
+    });
+    const fallback = await ncaaBoxscore.fetchNcaaBoxscore("9900002");
+    assert.equal(fallback.teams.length, 2);
+    assert.equal(fallback.teamBoxscore.length, 2);
+    assert.equal(boxscoreCalls.length, 2, "the mirror failure falls back to the official feed");
+    assert.ok(boxscoreCalls.some((url) => url.includes("sdataprod")), "the official NCAA feed is called");
+
+    // A game that has not started has no stats yet: answer 404, not 502.
+    ncaaBoxscore.setNcaaBoxscoreHttpGetForTests(async (url) => {
+      if (isMirrorCall(url)) return { status: 502, data: null };
+      return { status: 200, data: { data: { boxscore: pregameBoxscore } } };
+    });
+    await assert.rejects(
+      () => ncaaBoxscore.fetchNcaaBoxscore("9900003"),
+      (error: any) => error instanceof ncaaBoxscore.NcaaBoxscoreError && error.statusCode === 404,
+      "a game without box score stats answers 404, not a provider failure",
+    );
+
+    // Both live sources fail: the saved copy is served marked stale.
+    ncaaBoxscore.setNcaaBoxscoreHttpGetForTests(async () => ({ status: 502, data: null }));
+    const stale = (await ncaaBoxscore.fetchNcaaBoxscore("9900002")) as any;
+    assert.equal(stale.stale, true, "a saved box score is marked stale during an outage");
+    assert.equal(stale.teams.length, 2);
+    assert.equal(typeof stale.lastSuccessAt, "string");
+
+    // With no saved copy, both sources failing is a 502 feed error.
+    await assert.rejects(
+      () => ncaaBoxscore.fetchNcaaBoxscore("9900004"),
+      (error: any) => error instanceof ncaaBoxscore.NcaaBoxscoreError && error.statusCode === 502,
+      "a cold double failure is reported as a feed failure",
+    );
+  } finally {
+    ncaaBoxscore.setNcaaBoxscoreHttpGetForTests(null);
+  }
+  console.log("ok - NCAA box scores use the mirror, official fallback and saved copy");
+
+  // -------------------------------------------------------------------------
+  // 19. Beta monitoring keeps anonymous counts, retention and feedback.
+  // -------------------------------------------------------------------------
+  await betaStore.clearBetaMonitoringForTests();
+  const dayOne = new Date("2026-12-20T12:00:00.000Z");
+  const dayTwo = new Date("2026-12-21T12:00:00.000Z");
+  const dayEight = new Date("2026-12-27T12:00:00.000Z");
+  const installOne = "beta-test-install-0001";
+  const installTwo = "beta-test-install-0002";
+  await betaStore.recordBetaEvent(
+    { installId: installOne, platform: "ios", appVersion: "1.0.0", event: "app_open" },
+    dayOne,
+  );
+  await betaStore.recordBetaEvent(
+    { installId: installOne, platform: "ios", appVersion: "1.0.0", event: "screen_view", feature: "scores" },
+    dayOne,
+  );
+  await betaStore.recordBetaEvent(
+    { installId: installTwo, platform: "android", appVersion: "1.0.0", event: "app_open" },
+    dayOne,
+  );
+  await betaStore.recordBetaEvent(
+    { installId: installOne, platform: "ios", appVersion: "1.0.0", event: "app_open" },
+    dayTwo,
+  );
+  await betaStore.recordBetaEvent(
+    { installId: installOne, platform: "ios", appVersion: "1.0.0", event: "app_open" },
+    dayEight,
+  );
+  const betaMetrics = await betaStore.getBetaMetrics(new Date("2026-12-27T18:00:00.000Z"));
+  assert.equal(betaMetrics.activeToday, 1, "today's active beta installs are counted once");
+  assert.equal(betaMetrics.monthlyActive, 2, "monthly active beta installs are unique across 30 days");
+  assert.equal(betaMetrics.dailyActive.length, 30, "the metrics show 30 daily buckets");
+  assert.equal(betaMetrics.retention.d1.eligibleUsers, 2);
+  assert.equal(betaMetrics.retention.d1.retainedUsers, 1, "D1 retention counts the install that came back");
+  assert.equal(betaMetrics.retention.d1.rate, 50);
+  assert.equal(betaMetrics.retention.d7.retainedUsers, 1, "D7 retention counts the install active on day 7");
+  const scoresUse = betaMetrics.featureUsage.find((entry: any) => entry.feature === "scores");
+  assert.equal(scoresUse?.events, 1);
+  assert.equal(scoresUse?.users, 1);
+  const rawInstallRows = await sqlite.dbAll<{ install_hash: string }>(
+    "SELECT install_hash FROM beta_activity LIMIT 1",
+  );
+  assert.match(rawInstallRows[0]?.install_hash ?? "", /^[0-9a-f]{32}$/, "the stored beta id is a hash");
+  assert.notEqual(rawInstallRows[0]?.install_hash, installOne, "the raw beta id is not stored");
+  await betaStore.recordBetaCrash(
+    {
+      platform: "android",
+      appVersion: "1.0.0",
+      screen: "scores",
+      message: "Test crash message",
+      stack: "Error: Test crash message\n at test",
+    },
+    dayTwo,
+  );
+  const feedbackId = await betaStore.submitBetaFeedback(
+    { platform: "ios", appVersion: "1.0.0", screen: "settings", message: "The beta feedback form works." },
+    dayTwo,
+  );
+  assert.ok(feedbackId > 0);
+  const betaAfterReports = await betaStore.getBetaMetrics(new Date("2026-12-27T18:00:00.000Z"));
+  assert.equal(betaAfterReports.crashCount, 1);
+  assert.equal(betaAfterReports.feedbackCount, 1);
+  const crashes = await betaStore.getRecentBetaCrashes();
+  assert.equal(crashes[0]?.message, "Test crash message");
+  assert.equal("installId" in (crashes[0] ?? {}), false, "crash reports hold no install id");
+  const feedbackRows = await betaStore.getRecentBetaFeedback();
+  assert.equal(feedbackRows[0]?.message, "The beta feedback form works.");
+  assert.equal("installId" in (feedbackRows[0] ?? {}), false, "feedback holds no install id");
+  await betaStore.clearBetaMonitoringForTests();
+
+  assert.equal(betaShared.betaFeatureForPath("/"), "today");
+  assert.equal(betaShared.betaFeatureForPath("/schools/toledo?x=1"), "schools");
+  assert.equal(betaShared.betaFeatureForPath("/games/espn-1?listen=1"), "games");
+  assert.equal(
+    betaShared.betaFeatureForPath("/rivalries"),
+    "other",
+    "hidden screens stay out of feature metrics",
+  );
+
+  // API request metrics group dynamic ids into one route row.
+  requestMetrics.resetRequestMetricsForTests();
+  requestMetrics.recordRequestMetric("GET", "/api/games/espn-123456789", 200, 40);
+  requestMetrics.recordRequestMetric("GET", "/api/games/ncaa-987654321", 500, 60);
+  requestMetrics.recordRequestMetric("GET", "/api/schools/toledo/players?x=1", 200, 10);
+  requestMetrics.recordRequestMetric("POST", "/api/beta/events", 400, 5);
+  const apiMetrics = requestMetrics.getRequestMetrics();
+  assert.equal(apiMetrics.totalRequests, 4);
+  assert.equal(apiMetrics.totalServerErrors, 1);
+  const gameRoute = apiMetrics.routes.find((entry: any) => entry.route === "/api/games/:game");
+  assert.equal(gameRoute?.count, 2, "dynamic game ids share one API route metric");
+  assert.equal(gameRoute?.errors, 1);
+  assert.equal(gameRoute?.avgMs, 50);
+  assert.equal(gameRoute?.maxMs, 60);
+  assert.ok(apiMetrics.routes.some((entry: any) => entry.route === "/api/schools/:school/players"));
+  requestMetrics.resetRequestMetricsForTests();
+  console.log("ok - beta monitoring counts active users, retention, features, crashes and feedback");
 
   console.log("All service checks passed.");
 } finally {

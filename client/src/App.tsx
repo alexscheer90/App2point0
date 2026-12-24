@@ -15,6 +15,7 @@ import { lazyLoad } from "./utils/lazyLoad";
 import { listenForAlertGameLinks } from "./lib/appDeepLink";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
 import { runSecurityChecksOnLaunch } from "./lib/securityChecks";
+import { installBetaErrorReporting, trackAppOpen, trackFeature } from "./lib/betaMonitoring";
 
 // Every page loads on demand, so the first screen ships less code.
 const TodayPage = lazyLoad(() => import("./pages/TodayPage"), 'page');
@@ -84,6 +85,17 @@ function App() {
   useEffect(() => {
     void runSecurityChecksOnLaunch();
   }, []);
+
+  // Beta diagnostics are opt-in (Settings). These calls do nothing until the
+  // reader turns them on, and the error listeners never store a device ID.
+  useEffect(() => {
+    trackAppOpen();
+    return installBetaErrorReporting();
+  }, []);
+
+  useEffect(() => {
+    trackFeature(location);
+  }, [location]);
 
   // A cold start on a phone opens Today, unless an alert sends the reader to a
   // game (?listen=1) or a shared game, school, article or highlight link was
