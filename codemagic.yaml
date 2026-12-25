@@ -1,0 +1,103 @@
+# Codemagic CI/CD workflow for signed iOS builds and TestFlight distribution.
+#
+# Setup in Codemagic before the first build:
+# 1. Connect the GitHub repository and select this codemagic.yaml.
+# 2. Add an App Store Connect integration named "Mobile MACtion" with an
+#    App Manager API key.
+# 3. In Code signing identities, upload or fetch an Apple Distribution
+#    certificate and an App Store provisioning profile for com.mobilemaction.app.
+# 4. Add VITE_API_BASE_URL in Environment variables with the production HTTPS
+#    API origin (no trailing path, credentials or admin key).
+# 5. Optional: add APP_STORE_APPLE_ID (General > App Information > Apple ID in
+#    App Store Connect) so the build number starts after the latest TestFlight
+#    build. Without it, the workflow uses Codemagic's incrementing BUILD_NUMBER.
+#
+# No Apple credentials, certificates, private keys or API keys are stored in
+# this file. The workflow uploads the signed IPA to App Store Connect and
+# TestFlight only; it does not submit the app for public App Store release.
+#
+# Builds start manually in Codemagic because no automatic trigger is defined.
+
+workflows:
+  ios-testflight:
+    name: iOS Signed Build and TestFlight
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: "Mobile MACtion"
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.mobilemaction.app
+      vars:
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+      node: 24
+      xcode: latest # Capacitor 9 requires Xcode 27 or newer; latest is the newest stable Xcode
+    scripts:
+      - name: Check production VITE_API_BASE_URL
+        script: |
+          set -e
+          if [ -z "${VITE_API_BASE_URL:-}" ]; then
+            echo "VITE_API_BASE_URL is not set. Add the production HTTPS API origin in Codemagic > Environment variables."
+            exit 1
+          fi
+          case "$VITE_API_BASE_URL" in
+            https://*) ;;
+            *) echo "VITE_API_BASE_URL must start with https://."; exit 1 ;;
+          esac
+          case "$VITE_API_BASE_URL" in
+            *"@"*) echo "Do not put credentials in VITE_API_BASE_URL."; exit 1 ;;
+          esac
+          if [ "$VITE_API_BASE_URL" = "https://example.invalid" ]; then
+            echo "VITE_API_BASE_URL must be the production API origin, not the placeholder."
+            exit 1
+          fi
+          echo "Build API base URL: $VITE_API_BASE_URL"
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Build web app
+        script: npm run build:web
+      - name: Sync Capacitor iOS project
+        script: npx cap sync ios
+      - name: Increment build number
+        script: |
+          set -e
+          LATEST_BUILD_NUMBER=""
+          if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
+            LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
+          fi
+          case "$LATEST_BUILD_NUMBER" in
+            ''|*[!0-9]*) LATEST_BUILD_NUMBER=0 ;;
+          esac
+          FALLBACK_BUILD_NUMBER="${BUILD_NUMBER:-1}"
+          if [ "$LATEST_BUILD_NUMBER" -ge "$FALLBACK_BUILD_NUMBER" ]; then
+            NEXT_BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
+          else
+            NEXT_BUILD_NUMBER=$FALLBACK_BUILD_NUMBER
+          fi
+          echo "Next iOS build number: $NEXT_BUILD_NUMBER"
+          echo "$NEXT_BUILD_NUMBER" > "$CM_BUILD_DIR/ios_build_number.txt"
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Build signed IPA for TestFlight
+        script: |
+          set -e
+          NEXT_BUILD_NUMBER=$(cat "$CM_BUILD_DIR/ios_build_number.txt")
+          # This Capacitor project does not enable agvtool's versioning system.
+          # Pass CURRENT_PROJECT_VERSION to xcodebuild; Info.plist reads it for
+          # CFBundleVersion.
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME" \
+            --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=$NEXT_BUILD_NUMBER"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
