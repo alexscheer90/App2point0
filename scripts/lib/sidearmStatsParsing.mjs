@@ -23,7 +23,7 @@
  *   fill any season or key that a failed or partial import did not return.
  */
 
-import { normalizeName } from "./rosterParsing.mjs";
+import { decodeHtmlEntities, normalizeName } from "./rosterParsing.mjs";
 
 const PAYLOAD_META = new Set([
   "playerName",
@@ -157,8 +157,19 @@ export function statsEntryBioId(row) {
 /**
  * Every player's totals for one published season, keyed by Sidearm bio id when
  * available. Values are `{ name, bioId, number, stats }`.
+ *
+ * Newer Sidearm pages ship the numbers in a Nuxt payload. Some schools (for
+ * example Western Michigan and Sacramento State) still use the older Sidearm
+ * template, where the same cumulative numbers are rendered as HTML tables.
+ * Both templates produce the same map shape.
  */
 export function parseSidearmSeason(html, sportId) {
+  const nuxt = parseNuxtSidearmSeason(html, sportId);
+  if (nuxt.size > 0) return nuxt;
+  return parseLegacySidearmSeason(html, sportId);
+}
+
+function parseNuxtSidearmSeason(html, sportId) {
   const array = parseNuxtPayload(html);
   if (!array) return new Map();
   const holder = array.find(
@@ -251,6 +262,459 @@ export function parseSidearmSeason(html, sportId) {
   }
   for (const [key, player] of byPlayer) {
     if (Object.keys(player.stats).length === 0) byPlayer.delete(key);
+  }
+  return byPlayer;
+}
+
+/* ------------------------------------------- legacy Sidearm stats tables */
+
+// The older Sidearm template prints the same cumulative numbers as HTML
+// tables, one table per category. Column labels are short codes (GP, AVG,
+// 3PT%). These maps turn those columns into the same stat keys the Nuxt
+// payload uses, so both templates feed one player record.
+const LEGACY_BASKETBALL_TABLES = {
+  Overall: {
+    GP: "gamesPlayed",
+    GS: "gamesStarted",
+    MIN: "minutesPlayed",
+    "MIN/G": "minutesPerGame",
+    FGM: "fieldGoals",
+    FGA: "fieldGoalsAttempted",
+    "FG%": "fieldGoalsPercentage",
+    "3PT": "threePointFieldGoals",
+    "3PTA": "threePointFieldGoalsAttempted",
+    "3PT%": "threePointFieldGoalsPercentage",
+    FT: "freeThrows",
+    FTM: "freeThrows",
+    FTA: "freeThrowsAttempted",
+    "FT%": "freeThrowsPercentage",
+    PTS: "points",
+    AVG: "pointsPerGame",
+    "OFF REB": "reboundsOffensive",
+    "DEF REB": "reboundsDefensive",
+    REB: "rebounds",
+    "REB/G": "reboundsPerGame",
+    PF: "personalFouls",
+    AST: "assists",
+    TO: "turnovers",
+    STL: "steals",
+    BLK: "blocks",
+  },
+  Averages: {
+    GP: "gamesPlayed",
+    "MIN/G": "minutesPerGame",
+    "FG%": "fieldGoalsPercentage",
+    "3PT%": "threePointFieldGoalsPercentage",
+    "FT%": "freeThrowsPercentage",
+    "OFF REB": "reboundsOffensivePerGame",
+    "DEF REB": "reboundsDefensivePerGame",
+    "REB/G": "reboundsPerGame",
+    "AST/G": "assistsPerGame",
+    STL: "stealsPerGame",
+    BLK: "blocksPerGame",
+    "PTS/G": "pointsPerGame",
+  },
+};
+
+const LEGACY_BASEBALL_TABLES = {
+  Batting: {
+    AVG: "battingAverage",
+    OPS: "ops",
+    "GP-GS": ["gamesPlayed", "gamesStarted"],
+    AB: "atBats",
+    R: "runs",
+    H: "hits",
+    "2B": "doubles",
+    "3B": "triples",
+    HR: "homeRuns",
+    RBI: "runsBattedIn",
+    TB: "totalBases",
+    "SLG%": "sluggingPercentage",
+    BB: "walks",
+    HBP: "hitByPitch",
+    SO: "hittingStrikeouts",
+    GDP: "groundedIntoDoublePlay",
+    "OB%": "onBasePercentage",
+    SF: "sacrificeFlies",
+    SH: "sacrificeHits",
+    SB: "legacyStolenBases",
+  },
+  Pitching: {
+    ERA: "earnedRunAverage",
+    WHIP: "whip",
+    "W-L": ["wins", "losses"],
+    "APP-GS": ["appearances", "gamesStarted"],
+    CG: "gamesCompleted",
+    SHO: "legacyShutoutPair",
+    SV: "saves",
+    IP: "inningsPitched",
+    H: "hitsAllowed",
+    R: "runsAllowed",
+    ER: "earnedRunsAllowed",
+    BB: "walksAllowed",
+    SO: "pitchingStrikeouts",
+    "2B": "doublesAllowed",
+    "3B": "triplesAllowed",
+    HR: "homeRunsAllowed",
+    AB: "opponentsAtBats",
+    "B/AVG": "opponentsBattingAverage",
+    WP: "wildPitches",
+    HBP: "hitBatters",
+    BK: "balks",
+    SFA: "sacrificeFliesAllowed",
+    SHA: "sacrificeHitsAllowed",
+  },
+  Fielding: {
+    TC: "totalChances",
+    PO: "putouts",
+    A: "assists",
+    E: "errors",
+    "FLD%": "fieldingPercentage",
+    DP: "doublePlays",
+    SBA: "stolenBasesAgainst",
+    CSB: "caughtStealingBy",
+    PB: "passedBalls",
+    CI: "catchersInterference",
+  },
+};
+
+const LEGACY_FOOTBALL_TABLES = {
+  Rushing: {
+    GP: "gamesPlayed",
+    ATT: "rushingAttempts",
+    Gain: "rushingGain",
+    Loss: "rushingLoss",
+    Net: "rushingNet",
+    AVG: "rushingAverage",
+    TD: "rushingTouchdowns",
+    Long: "rushingLongest",
+    "AVG/G": "rushingAveragePerGame",
+  },
+  Passing: {
+    GP: "gamesPlayed",
+    RTG: "passingEfficiency",
+    CMP: "passingCompletions",
+    COMP: "passingCompletions",
+    ATT: "passingAttempts",
+    INT: "passingInterceptions",
+    "%": "passingPercentage",
+    YDS: "passingYards",
+    TD: "passingTouchdowns",
+    Long: "passingLongest",
+    "AVG/G": "passingAveragePerGame",
+  },
+  Receiving: {
+    GP: "gamesPlayed",
+    NO: "receivingReceptions",
+    YDS: "receivingYards",
+    AVG: "receivingAverage",
+    TD: "receivingTouchdowns",
+    Long: "receivingLongest",
+    "AVG/G": "receivingAveragePerGame",
+  },
+  Defensive: {
+    GP: "gamesPlayed",
+    Solo: "defensiveTacklesUnassisted",
+    ASST: "defensiveTacklesAssisted",
+    TOT: "defensiveTotalTackles",
+    "TFL-YDS": ["defensiveTotalTacklesForLoss", "defensiveTackleForLossYards"],
+    "SCK-YDS": ["defensiveTotalSacks", "defensiveSackYardsForLoss"],
+    "Sacks-YDS": ["defensiveTotalSacks", "defensiveSackYardsForLoss"],
+    INT: "defensivePassesIntercepted",
+    BU: "defensivePassBreakups",
+    QBH: "defensiveQuarterbackHurries",
+    FR: "defensiveFumblesRecovered",
+    FF: "defensiveFumblesForces",
+    KICK: "defensiveBlockedKicks",
+    SAF: "defensiveSafety",
+  },
+  Punting: {
+    NO: "puntingAttempts",
+    YDS: "puntingYards",
+    AVG: "puntingAverage",
+    Long: "puntingLongest",
+    TB: "puntingTouchbacks",
+    FC: "puntingFairCatches",
+    I20: "puntingInside20",
+    "50+": "puntingFiftyPlus",
+    BLK: "puntingBlocked",
+  },
+  "Field Goals": {
+    "FGM-FGA": ["fieldgoalMade", "fieldgoalAttempts"],
+    "%": "fieldgoalPercentage",
+    Long: "fieldgoalLongestFieldGoal",
+    BLK: "fieldgoalBlocked",
+  },
+  Kickoffs: {
+    NO: "kickoffAttempts",
+    YDS: "kickoffYards",
+    AVG: "kickoffAverage",
+    TB: "kickoffTouchbacks",
+    OB: "kickoffOutofBounds",
+  },
+  "Punt Return": {
+    NO: "puntReturns",
+    YDS: "puntreturnYards",
+    AVG: "puntreturnAverage",
+    TD: "puntreturnTouchdowns",
+    Long: "puntreturnLongest",
+  },
+  "Kickoff Return": {
+    NO: "kickReturns",
+    YDS: "kickreturnYards",
+    AVG: "kickreturnAverage",
+    TD: "kickreturnTouchdowns",
+    Long: "kickreturnLongest",
+  },
+  Scoring: {
+    TD: "scoringTouchdowns",
+    FG: "scoringFieldgoals",
+    SAF: "scoringSafeties",
+    KICK: ["scoringPatKicksMade", "scoringPatKicksAtt"],
+    RUSH: ["scoringPatRushesMade", "scoringPatRushesAtt"],
+    RCV: "scoringPatReceptions",
+    PASS: ["scoringPatPassesMade", "scoringPatPassesAtt"],
+    DXP: "scoringDxp",
+    PTS: "scoringPoints",
+  },
+};
+
+const LEGACY_SOCCER_TABLES = {
+  Offensive: {
+    GP: "gamesPlayed",
+    GS: "gamesStarted",
+    G: "goals",
+    A: "assists",
+    PTS: "points",
+    SH: "shots",
+    "SH%": "shotPercentage",
+    SOG: "shotsOnGoal",
+    "SOG%": "shotsOnGoalPercentage",
+    GW: "gameWinners",
+  },
+  Goalkeeping: {
+    GP: "gamesPlayed",
+    GS: "gamesStarted",
+    MIN: "legacyClockMinutes",
+    GA: "goalsAllowed",
+    GAA: "goalsAgainstAverage",
+    SV: "saves",
+    "SV%": "savesPercentage",
+    W: "wins",
+    L: "losses",
+    T: "ties",
+    "SHO/CBO": "legacyShutoutPair",
+    SF: "shotsFaced",
+    SHO: "shutouts",
+  },
+};
+
+const LEGACY_VOLLEYBALL_TABLES = {
+  Offensive: {
+    SP: "setsPlayed",
+    MP: "gamesPlayed",
+    MS: "gamesStarted",
+    PTS: "points",
+    "PTS/S": "pointsPerSet",
+    K: "kills",
+    "K/S": "killsPerSet",
+    E: "attackErrors",
+    TA: "attackTotalAttempts",
+    PCT: "hittingPercentage",
+    A: "setAssists",
+    "A/S": "assistsPerSet",
+    SA: "serviceAces",
+    "SA/S": "serviceAcesPerSet",
+    SE: "serviceErrors",
+  },
+  Defensive: {
+    labels: {
+      SP: "setsPlayed",
+      DIG: "digs",
+      "DIG/S": "digsPerSet",
+      "RE/S": "receptionErrorsPerSet",
+      BS: "solos",
+      BA: "blockAssists",
+      BLK: "totalBlocks",
+      "BLK/S": "blocksPerSet",
+      BE: "blockErrors",
+      BHE: "ballHandlingErrors",
+    },
+    // The defensive table prints three RE columns in a row (errors, attempts,
+    // percentage) with the same data-label, so the cell order names them.
+    sequences: {
+      RE: ["receptionErrors", "totalReceptionAttempts", "receptionPercentage"],
+    },
+  },
+};
+
+const LEGACY_TABLES = {
+  football: LEGACY_FOOTBALL_TABLES,
+  mbball: LEGACY_BASKETBALL_TABLES,
+  wbball: LEGACY_BASKETBALL_TABLES,
+  baseball: LEGACY_BASEBALL_TABLES,
+  softball: LEGACY_BASEBALL_TABLES,
+  wsoc: LEGACY_SOCCER_TABLES,
+  wvball: LEGACY_VOLLEYBALL_TABLES,
+};
+
+function legacyText(fragment) {
+  return decodeHtmlEntities(String(fragment || "").replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Only individual cumulative tables; team, game-by-game and conference tables are skipped. */
+function isLegacyIndividualTable(caption) {
+  if (!caption) return false;
+  if (/Conference|Game|High|Category|Leaders|Participation|Superlative|Team|Opponent/i.test(caption)) return false;
+  if (/^Individual Player Averages$/i.test(caption)) return true;
+  return (/^Individual\b/i.test(caption) || /^Overall Individual\b/i.test(caption)) && /Statistics$/i.test(caption);
+}
+
+/** "Individual Overall Batting Statistics" -> "Batting". */
+function legacyCategory(caption) {
+  if (/^Overall Individual Statistics$/i.test(caption)) return "Overall";
+  if (/^Individual Player Averages$/i.test(caption)) return "Averages";
+  const match = caption.match(/^Individual (?:Overall )?(.+?) Statistics$/i);
+  return match ? match[1].trim() : "";
+}
+
+function legacyTableConfig(sportId, category) {
+  const tables = LEGACY_TABLES[sportId];
+  if (!tables) return null;
+  const key = Object.keys(tables).find((name) => name.toLowerCase() === category.toLowerCase());
+  return key ? tables[key] : null;
+}
+
+/** Player name and Sidearm bio id from the row's bio link. */
+function legacyRowPlayer(row) {
+  for (const anchor of row.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const attrs = anchor[1];
+    const text = legacyText(anchor[2]);
+    const bioId =
+      (attrs.match(/data-player-id="(\d+)"/i) || [])[1] ||
+      (attrs.match(/\/roster\/[a-z0-9-]+\/(\d+)\b/i) || [])[1];
+    if (!bioId) continue;
+    if (!text || /^(?:view|full) bio$/i.test(text)) continue;
+    return { name: text, bioId };
+  }
+  return null;
+}
+
+function addLegacyStat(stats, key, value) {
+  if (value === undefined || !key) return;
+  const existing = stats[key];
+  if (existing === undefined) {
+    stats[key] = value;
+  } else if (BIGGEST_WINS.has(key)) {
+    stats[key] = Math.max(existing, value);
+  } else if (existing === 0 && value !== 0) {
+    stats[key] = value;
+  }
+}
+
+function applyLegacyValues(stats, spec, raw) {
+  if (Array.isArray(spec)) {
+    const parts = String(raw)
+      .split(/[-/]/)
+      .map((part) => part.trim());
+    spec.forEach((key, index) => {
+      if (parts[index] === undefined) return;
+      addLegacyStat(stats, key, archiveNumber(parts[index], key));
+    });
+    return;
+  }
+  if (spec === "legacyStolenBases") {
+    // "19-25" means 19 steals in 25 attempts.
+    const parts = String(raw).split(/[-/]/).map((part) => part.trim());
+    const made = archiveNumber(parts[0], "stolenBases");
+    const attempts = parts[1] === undefined ? undefined : archiveNumber(parts[1], "stolenBasesAttemps");
+    addLegacyStat(stats, "stolenBases", made);
+    addLegacyStat(stats, "stolenBasesAttemps", attempts);
+    if (made !== undefined && attempts !== undefined && attempts >= made) {
+      addLegacyStat(stats, "caughtStealing", attempts - made);
+    }
+    return;
+  }
+  if (spec === "legacyShutoutPair") {
+    // "5-0" or "4/0" means solo shutouts and combined shutouts.
+    const parts = String(raw).split(/[-/]/).map((part) => part.trim());
+    addLegacyStat(stats, "shutouts", archiveNumber(parts[0], "shutouts"));
+    addLegacyStat(stats, "combinedShutouts", archiveNumber(parts[1], "combinedShutouts"));
+    return;
+  }
+  if (spec === "legacyClockMinutes") {
+    // Goalkeeper minutes print as "970:24" (minutes:seconds).
+    const clock = String(raw).trim().match(/^(\d+):(\d{1,2})$/);
+    if (clock) {
+      const minutes = Number(clock[1]) + Number(clock[2]) / 60;
+      addLegacyStat(stats, "minutesPlayed", Number(minutes.toFixed(1)));
+      return;
+    }
+    addLegacyStat(stats, "minutesPlayed", archiveNumber(raw, "minutesPlayed"));
+    return;
+  }
+  addLegacyStat(stats, spec, archiveNumber(raw, spec));
+}
+
+/** Parse one older Sidearm cumulative stats page (server-rendered HTML tables). */
+export function parseLegacySidearmSeason(html, sportId) {
+  const text = String(html || "");
+  if (!text || !LEGACY_TABLES[sportId]) return new Map();
+  if (!/sidearm-cume-stats|sidearm-table/i.test(text)) return new Map();
+
+  const byPlayer = new Map();
+  for (const tableMatch of text.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
+    const table = tableMatch[0];
+    const caption = legacyText((table.match(/<caption[^>]*>([\s\S]*?)<\/caption>/i) || [])[1] || "");
+    if (!isLegacyIndividualTable(caption)) continue;
+    const config = legacyTableConfig(sportId, legacyCategory(caption));
+    if (!config) continue;
+    const labels = config.labels || config;
+    const sequences = config.sequences || {};
+
+    const body = (table.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i) || [])[1] || "";
+    for (const rowMatch of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const row = rowMatch[1];
+      const who = legacyRowPlayer(row);
+      if (!who) continue;
+
+      const cells = [...row.matchAll(/<(?:td|th)\b([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi)].map((cell) => ({
+        attrs: cell[1],
+        label: ((cell[1].match(/data-label="([^"]*)"/i) || [])[1] || "").trim(),
+        text: legacyText(cell[2]),
+      }));
+
+      const jerseyCell = cells.find((cell) => !cell.label && /^#?\d{1,2}$/.test(cell.text));
+      const number = jerseyCell ? jerseyCell.text.replace(/^#/, "") : undefined;
+
+      const stats = {};
+      const sequenceUse = new Map();
+      for (const cell of cells) {
+        const label = cell.label;
+        if (!label || /^BIO$/i.test(label)) continue;
+        if (sequences[label]) {
+          const used = sequenceUse.get(label) || 0;
+          sequenceUse.set(label, used + 1);
+          const keys = sequences[label];
+          applyLegacyValues(stats, keys[Math.min(used, keys.length - 1)], cell.text);
+          continue;
+        }
+        const spec = labels[label];
+        if (!spec) continue;
+        applyLegacyValues(stats, spec, cell.text);
+      }
+      if (Object.keys(stats).length === 0) continue;
+
+      const key = `bio:${who.bioId}`;
+      const player = byPlayer.get(key) || { name: who.name, bioId: who.bioId, number, stats: {} };
+      if (!player.number && number) player.number = number;
+      for (const [statKey, value] of Object.entries(stats)) {
+        addLegacyStat(player.stats, statKey, value);
+      }
+      byPlayer.set(key, player);
+    }
   }
   return byPlayer;
 }
@@ -417,6 +881,25 @@ function seasonRank(label) {
     }
   }
   return start * 10000 + end;
+}
+
+/**
+ * Sidearm names its cumulative stats page by the year the season starts, so
+ * 2026-27 basketball is /stats/2026 and the 2025-26 archive is /stats/2025.
+ * Calendar-year sports use the season year itself. Returns the current season
+ * first, then each archive season the sport publishes.
+ */
+export function sidearmSeasonsForSport(sport) {
+  const seasonText = String(sport.season);
+  const currentYear = seasonText.match(/\d{4}/)?.[0] ?? seasonText;
+  const seasons = [{ year: currentYear, label: seasonText, current: true }];
+  for (const entry of sport.archive || []) {
+    const year = String(entry.year);
+    const label = String(entry.label);
+    if (seasons.some((item) => item.label === label || item.year === year)) continue;
+    seasons.push({ year, label, current: false });
+  }
+  return seasons;
 }
 
 /** Sort season labels newest first, keeping the current season at the top. */

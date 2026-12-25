@@ -7,13 +7,35 @@ even when the marketing version stays the same.
 
 ## [1.0.0] - 2026-12-24 (beta candidate)
 
+### Review corrections (December 25, 2026)
+
+- Sidearm cumulative stats pages are now read from both templates: the newer
+  Nuxt data payload and the older server-rendered HTML tables. Western Michigan
+  and Sacramento State use the older template, so their football, basketball,
+  baseball, softball, soccer and volleyball players now get their school
+  numbers instead of only the few athletes who appeared on NCAA leaderboards.
+- Basketball cumulative stats pages use the Sidearm season start year
+  (`/stats/2026` for 2026-27 and `/stats/2025` for 2025-26). The fetch used to
+  request `/stats/2027` (an empty page) and shift every archive label forward
+  by one season. School pages now fill current-season basketball stats for all
+  roster athletes, and earlier seasons keep the correct labels.
+- The unused duplicate legacy parser in `scripts/fetch-mac-stats.mjs` was
+  removed. One shared parser in `scripts/lib/sidearmStatsParsing.mjs` handles
+  both templates, and `scripts/verify-stats-ingestion.mjs` covers legacy
+  football, basketball, volleyball and baseball tables plus the season-year
+  rule.
+- Documentation no longer lists Western Michigan wrestling, gymnastics and
+  swimming as roster failures: Western Michigan does not sponsor those sports
+  and their pages return 404. Sacramento State is only fetched for football.
+
 ### Final beta development priorities
 
 - Individual player statistics now come from every school's Sidearm cumulative
   stats pages for the current season and earlier seasons. NCAA current-season
-  leaderboards fill per-game averages and the live basketball season. Rows are
-  matched per school by Sidearm roster bio id, exact full name, or a unique
-  jersey number plus last name; conflicting or ambiguous rows are rejected.
+  leaderboards fill per-game averages and any key a school page does not
+  publish. Rows are matched per school by Sidearm roster bio id, exact full
+  name, or a unique jersey number plus last name; conflicting or ambiguous rows
+  are rejected.
 - Real zeros from the school pages are kept as 0. Unavailable values (`-1`,
   blank, `-`) are left out, so missing never looks like zero. Previously
   verified numbers fill any season or key a failed import does not return, and

@@ -85,20 +85,29 @@ spring rosters that already show next season do not hide this season's
 athletes.
 - Each school's cumulative stats pages (`/sports/<sport>/stats/<year>`) are the
   primary individual statistics source for the current season and earlier
-  seasons. Rows are matched inside one school by Sidearm roster bio id first,
-  then an exact full name, then a unique last name plus jersey number. A stale
-  stats-page bio id needs a matching jersey number or compatible first name to
-  match; ambiguous rows are rejected, never guessed.
+  seasons. Newer Sidearm sites ship the numbers in a Nuxt data payload; older
+  Sidearm sites (Western Michigan and Sacramento State) publish the same tables
+  as HTML, and both templates are parsed into the same player records. Sidearm
+  numbers its pages by the season start year, so 2026-27 basketball is
+  `/stats/2026` and 2025-26 is `/stats/2025`. Rows are matched inside one school
+  by Sidearm roster bio id first, then an exact full name, then a unique last
+  name plus jersey number. A stale stats-page bio id needs a matching jersey
+  number or compatible first name to match; ambiguous rows are rejected, never
+  guessed.
 - School pages keep real zeros and leave out unavailable values (`-1`, blank or
-  `-`). NCAA current-season leaderboards fill per-game averages and the live
-  basketball season until the schools publish their cumulative pages. Earlier
-  seasons come from the schools' archives. Previously verified numbers fill any
-  season or key a failed or partial import does not return.
+  `-`). NCAA current-season leaderboards fill per-game averages and any key a
+  school page does not publish. Earlier seasons come from the schools' archives.
+  Previously verified numbers fill any season or key a failed or partial import
+  does not return.
 - Unavailable sources: tennis pages publish win-loss match records, not numeric
   statistics; wrestling, gymnastics and swimming pages publish no cumulative
   numeric player tables (empty or PDF only). Those sports keep their rosters
-  without invented numbers. Some Western Michigan pages fail; previous verified
-  rows are kept when a roster or stats page cannot be read.
+  without invented numbers. Ohio men's and women's basketball, volleyball and
+  field hockey and Eastern Michigan lacrosse return empty roster pages right
+  now, so their previous verified rows are kept. Western Michigan does not
+  sponsor wrestling, gymnastics or women's swimming (those pages return 404);
+  previous verified rows are kept whenever a roster or stats page cannot be
+  read.
 - `docs/stats-coverage.md` reports coverage by school, sport and season, and
   `npm run stats:coverage` rebuilds it. `npm run verify:data` checks it is
   current.

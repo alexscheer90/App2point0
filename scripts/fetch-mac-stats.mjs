@@ -10,15 +10,19 @@
  *     player statistics. They cover the current season (when published) and
  *     earlier seasons for the whole roster, not only the league leaders. Rows
  *     are tied to roster athletes by Sidearm roster bio id first, then by an
- *     exact full name or a unique jersey number plus last name.
+ *     exact full name or a unique jersey number plus last name. Newer Sidearm
+ *     pages ship a Nuxt data payload; older Sidearm sites (Western Michigan,
+ *     Sacramento State) publish the same cumulative tables as HTML, so both
+ *     templates are parsed. Sidearm numbers its pages by the season start
+ *     year: 2026-27 basketball is /stats/2026 and 2025-26 is /stats/2025.
  *   - Each school's Sidearm roster page: where jersey numbers, heights, weights,
  *     academic year, hometown, last school, headshots and roster bio ids come
  *     from.
  *   - NCAA (https://ncaa-api.henrygd.me, MIT): conference standings, team stat
  *     leaderboards, and current-season individual leaderboards. The current
- *     leaderboards fill per-game averages and cover the live basketball season
- *     until the schools publish their cumulative pages. Earlier NCAA individual
- *     leaderboards are no longer the career source.
+ *     leaderboards fill per-game averages and any key a school page does not
+ *     publish. Earlier NCAA individual leaderboards are no longer the career
+ *     source.
  *   - getsomemaction.com: the conference's own standings page for every sport it
  *     sponsors, which is where win-loss records come from for the sports ncaa.com
  *     does not publish standings for (baseball, softball, soccer, volleyball,
@@ -54,6 +58,7 @@ import {
   matchStatsEntry,
   parseSidearmSeason as parseSidearmStatsPage,
   preserveSeasonStats,
+  sidearmSeasonsForSport,
 } from "./lib/sidearmStatsParsing.mjs";
 import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
 
@@ -173,12 +178,13 @@ const SPORTS = [
     macPath: "mbball",
     season: "2026-27",
     // Winter sports archive by the season's ending year.
+    // Basketball pages use the season start year: /stats/2025 is 2025-26.
     archive: [
-      { year: "2026", label: "2025-26" },
-      { year: "2025", label: "2024-25" },
-      { year: "2024", label: "2023-24" },
-      { year: "2023", label: "2022-23" },
-      { year: "2022", label: "2021-22" },
+      { year: "2025", label: "2025-26" },
+      { year: "2024", label: "2024-25" },
+      { year: "2023", label: "2023-24" },
+      { year: "2022", label: "2022-23" },
+      { year: "2021", label: "2021-22" },
     ],
     pastSeasons: ["2025", "2024", "2023"],
     teamStats: [
@@ -211,12 +217,13 @@ const SPORTS = [
     sportId: "wbball",
     macPath: "wbball",
     season: "2026-27",
+    // Basketball pages use the season start year: /stats/2025 is 2025-26.
     archive: [
-      { year: "2026", label: "2025-26" },
-      { year: "2025", label: "2024-25" },
-      { year: "2024", label: "2023-24" },
-      { year: "2023", label: "2022-23" },
-      { year: "2022", label: "2021-22" },
+      { year: "2025", label: "2025-26" },
+      { year: "2024", label: "2024-25" },
+      { year: "2023", label: "2023-24" },
+      { year: "2022", label: "2022-23" },
+      { year: "2021", label: "2021-22" },
     ],
     pastSeasons: ["2025", "2024", "2023"],
     teamStats: [
@@ -817,245 +824,16 @@ function findRosterEntry(roster, name) {
 
 /* ----------------------------------------------------------- team archives */
 
-/**
- * Sidearm keeps one cumulative stats page per season at
- * /sports/<sport>/stats/<year>, and that page ships the season's numbers as JSON
- * in its __NUXT_DATA__ payload. The rendered tables only carry a sport's first
- * category (football shows passing, baseball shows hitting), so the payload is
- * the one complete source: every player's totals for every category.
- */
-const PAYLOAD_META = new Set([
-  "playerName",
-  "playerUrl",
-  "playerImageUrl",
-  "playerUniform",
-  "playerUniform2",
-  "playerRosterBioId",
-  "nameFromStats",
-  "isAFooterStat",
-  "number",
-  "meetsMinHittingStats",
-  "meetsMinPitchingStats",
-  "meetsMinFieldingStats",
-]);
-
-// Fields repeated by every category for the same player; they are not prefixed.
-const SHARED_STAT_FIELDS = new Set(["gamesPlayed", "gamesStarted", "gamesPlayedAndStarted"]);
-
-const AGGREGATE_ROWS = new Set(["team", "opponents", "total", "totals"]);
-
-// How many games a player got into, as opposed to what they did in them. Baseball
-// and softball repeat these per category (a pitcher's batting games, her fielding
-// games), so the largest is the number of games she actually appeared in.
-const BIGGEST_WINS = new Set([
-  "gamesPlayed",
-  "gamesStarted",
-  "gamesPlayedAndStarted",
-  "appearances",
-  "minutesPlayed",
-  "setsPlayed",
-]);
-
-// A zero in a counting stat is worth showing ("0 home runs"); a zero in a rate
-// is not (a hitter does not have a 0.00 ERA). Everything else that is zero is
-// dropped so a career view stays readable.
-const KEEP_ZERO = new Set([
-  "gamesPlayed",
-  "gamesStarted",
-  "appearances",
-  "atBats",
-  "totalPlateAppearances",
-  "setsPlayed",
-  "points",
-  "goals",
-  "assists",
-  "hits",
-  "homeRuns",
-  "runsBattedIn",
-  "stolenBases",
-  "kills",
-  "receptions",
-  "digs",
-  "totalTackles",
-]);
-
-// Columns some school templates publish that describe the page rather than the
-// player (lacrosse ships "count" and elapsed "seconds").
-const IGNORED_ARCHIVE_FIELDS = new Set(["count", "matches", "seconds", "totalTimeInSeconds"]);
-
-function parseNuxtPayload(html) {
-  const match = String(html || "").match(/id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[1]);
-  } catch {
-    return null;
-  }
-}
-
-/** Nuxt serializes state as a flat array in which integers index other entries. */
-function resolvePayload(array, value, depth = 0) {
-  if (depth > 12) return undefined;
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < array.length) {
-    const target = array[value];
-    if (Array.isArray(target)) return target.map((entry) => resolvePayload(array, entry, depth + 1));
-    if (target && typeof target === "object") {
-      const resolved = {};
-      for (const [key, entry] of Object.entries(target)) {
-        resolved[key] = resolvePayload(array, entry, depth + 1);
-      }
-      return resolved;
-    }
-    return target;
-  }
-  return value;
-}
-
-/** "Gleason, Tucker" -> "Gleason Tucker" -> normalized "gleason tucker". */
-function personKey(raw) {
-  let name = String(raw || "").trim();
-  if (name.includes(",")) {
-    const [last, first] = name.split(",");
-    name = `${first.trim()} ${last.trim()}`;
-  }
-  return normalizeName(name);
-}
-
-function archiveNumber(raw, key) {
-  if (raw === null || raw === undefined) return undefined;
-  const text = String(raw).replace(/[%,]/g, "").trim();
-  if (text === "" || text === "-") return undefined;
-  const value = Number(text);
-  if (!Number.isFinite(value)) return undefined;
-  // Sidearm writes -1 for a column that does not apply to this player.
-  if (value === -1) return undefined;
-  if (/percentage/i.test(key)) {
-    return Math.abs(value) <= 1 ? Number((value * 100).toFixed(1)) : value;
-  }
-  return value;
-}
-
-/** Named fields per category, plus whatever is nested a level down. */
-function flattenStatRow(row) {
-  const leaves = [];
-  const walk = (source, group) => {
-    for (const [key, value] of Object.entries(source)) {
-      if (PAYLOAD_META.has(key)) continue;
-      if (value && typeof value === "object") {
-        walk(value, key.replace(/Stats$/i, "").toLowerCase());
-      } else {
-        leaves.push({ leaf: key, group, value });
-      }
-    }
-  };
-  walk(row, "");
-  return leaves;
-}
-
-/**
- * Every player's totals for one archived season, keyed by normalized name.
- * Football publishes one category per position group with generic column names
- * (attempts, yards, average), so those categories always prefix their fields;
- * the other sports only prefix where two categories share a column name.
- */
-function parseSidearmSeason(html, sportId) {
-  const array = parseNuxtPayload(html);
-  if (!array) return new Map();
-  const holder = array.find(
-    (entry) => entry && typeof entry === "object" && !Array.isArray(entry) && "overallIndividualStats" in entry
-  );
-  if (!holder) return new Map();
-  const overall = resolvePayload(array, holder.overallIndividualStats);
-  if (!overall || typeof overall !== "object") return new Map();
-
-  // A sport is published as one player list, or as one list per category
-  // (football). Each list also appears a second time for conference games only.
-  const rows = [];
-  const collect = (value, category) => {
-    if (Array.isArray(value)) {
-      for (const row of value) {
-        if (!row || typeof row !== "object" || row.isAFooterStat) continue;
-        const name = String(row.playerName || "").trim();
-        if (!name || AGGREGATE_ROWS.has(name.toLowerCase())) continue;
-        rows.push({ name, number: rosterField(row.playerUniform), category, leaves: flattenStatRow(row) });
-      }
-      return;
-    }
-    if (!value || typeof value !== "object") return;
-    for (const [key, child] of Object.entries(value)) {
-      if (/conference/i.test(key)) continue;
-      const label = key.replace(/^individual/i, "").replace(/Stats$/i, "").toLowerCase();
-      collect(child, label || category);
-    }
-  };
-  collect(overall, "");
-  if (rows.length === 0) return new Map();
-
-  // A column name that appears in more than one nested group needs its group in
-  // the key, otherwise two different numbers land under the same label.
-  const groupsByLeaf = new Map();
-  for (const row of rows) {
-    for (const { leaf, group } of row.leaves) {
-      if (!group) continue;
-      if (!groupsByLeaf.has(leaf)) groupsByLeaf.set(leaf, new Set());
-      groupsByLeaf.get(leaf).add(group);
-    }
-  }
-  // Only football reuses generic column names (attempts, yards, average) across
-  // its categories; everywhere else the field names already say what they are.
-  const prefixCategory = sportId === "football";
-  const keyFor = (leaf, group, category) => {
-    if (group) {
-      if ((groupsByLeaf.get(leaf)?.size || 0) <= 1) return leaf;
-      return group + leaf.charAt(0).toUpperCase() + leaf.slice(1);
-    }
-    if (!prefixCategory || !category || SHARED_STAT_FIELDS.has(leaf)) return leaf;
-    return category + leaf.charAt(0).toUpperCase() + leaf.slice(1);
-  };
-
-  const byPlayer = new Map();
-  for (const row of rows) {
-    const key = personKey(row.name);
-    if (!key) continue;
-    const player = byPlayer.get(key) || { name: row.name, number: row.number, stats: {} };
-    if (!player.number && row.number) player.number = row.number;
-    for (const { leaf, group, value } of row.leaves) {
-      // The payload repeats grouped stats as flattened copies (attackStatsKills
-      // next to attackStats.kills); the grouped form is the one to keep.
-      if (IGNORED_ARCHIVE_FIELDS.has(leaf) || /^[a-z0-9]+Stats[A-Z]/.test(leaf)) continue;
-      const statKey = keyFor(leaf, group, row.category);
-      const number = archiveNumber(value, statKey);
-      if (number === undefined) continue;
-      if (number === 0 && !KEEP_ZERO.has(statKey)) continue;
-      // Baseball and softball repeat every column in each category, so a pitcher's
-      // empty batting line can arrive after the real one. Keep the number that
-      // was actually played.
-      const existing = player.stats[statKey];
-      if (existing === undefined) {
-        player.stats[statKey] = number;
-      } else if (BIGGEST_WINS.has(statKey)) {
-        player.stats[statKey] = Math.max(existing, number);
-      } else if (existing === 0 && number !== 0) {
-        player.stats[statKey] = number;
-      }
-    }
-    byPlayer.set(key, player);
-  }
-  for (const [key, player] of byPlayer) {
-    if (Object.keys(player.stats).length === 0) byPlayer.delete(key);
-  }
-  return byPlayer;
-}
-
 async function fetchSidearmSeason(host, sportId, year) {
   const sportPath = ROSTER_PATHS[sportId];
   if (!host || !sportPath) return null;
   try {
     const html = await getText(`https://${host}/sports/${sportPath}/stats/${year}`, 1);
     if (!html) return null;
-    // Sports that publish only PDFs or empty pages have no Nuxt stats payload.
-    if (!html.includes("overallIndividualStats")) return null;
-    return parseSidearmStatsPage(html, sportId);
+    // parseSidearmStatsPage reads both the newer Nuxt payload and the older
+    // Sidearm HTML tables. PDF-only or empty pages return an empty map.
+    const entries = parseSidearmStatsPage(html, sportId);
+    return entries.size > 0 ? entries : null;
   } catch (error) {
     console.warn(`   ! archive ${host} ${sportId} ${year}: ${error.message}`);
     return null;
@@ -1066,18 +844,6 @@ function rosterField(value) {
   if (value === undefined || value === null) return undefined;
   const text = String(value).trim();
   return text ? text : undefined;
-}
-
-/** Same rule as the roster: exact name, then a unique last name. */
-function matchArchiveEntry(archive, name) {
-  if (!archive || archive.size === 0) return undefined;
-  const key = personKey(name);
-  if (archive.has(key)) return archive.get(key);
-  const lastName = key.split(" ").pop();
-  if (!lastName) return undefined;
-  const matches = [...archive.entries()].filter(([candidate]) => candidate.split(" ").pop() === lastName);
-  if (matches.length === 1) return matches[0][1];
-  return undefined;
 }
 
 function pickRosterFields(entry) {
@@ -1117,22 +883,6 @@ async function readExistingGenerated(file, parser) {
   } catch {
     return null;
   }
-}
-
-/** Current season first, then every archive season the sport publishes. */
-function sidearmSeasonsForSport(sport) {
-  const seasonText = String(sport.season);
-  const currentYear = seasonText.includes("-")
-    ? String(Number(seasonText.slice(0, 4)) + 1)
-    : seasonText;
-  const seasons = [{ year: currentYear, label: seasonText, current: true }];
-  for (const entry of sport.archive || []) {
-    const year = String(entry.year);
-    const label = String(entry.label);
-    if (seasons.some((item) => item.label === label || item.year === year)) continue;
-    seasons.push({ year, label, current: false });
-  }
-  return seasons;
 }
 
 /** Run async work with a small fixed number of workers, keeping input order. */

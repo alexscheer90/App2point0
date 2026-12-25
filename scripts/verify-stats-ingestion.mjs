@@ -14,8 +14,10 @@ import {
   createRosterIndex,
   hasNumericStats,
   matchStatsEntry,
+  parseLegacySidearmSeason,
   parseSidearmSeason,
   preserveSeasonStats,
+  sidearmSeasonsForSport,
   sortSeasonLabels,
 } from "./lib/sidearmStatsParsing.mjs";
 import {
@@ -134,6 +136,216 @@ assert.equal(twoWay.stats.earnedRunAverage, 2.5);
 // A page without the payload or without rows returns no entries.
 assert.equal(parseSidearmSeason("<html></html>", "football").size, 0);
 assert.equal(parseSidearmSeason(nuxtHtml({}), "football").size, 0);
+
+// --- Older Sidearm template (HTML tables; Western Michigan, Sacramento State) ---
+const legacyFootballHtml = `
+  <html><body><article class="sidearm-cume-stats">
+    <table>
+      <caption>Individual Defensive Statistics</caption>
+      <tbody>
+        <tr>
+          <td>12</td>
+          <td><a data-player-id="5001">Moore, Dillon</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="Solo">46</td>
+          <td data-label="ASST">31</td>
+          <td data-label="TOT">77.0</td>
+          <td data-label="TFL-YDS">8.0-35</td>
+          <td data-label="SCK-YDS">3.5-26</td>
+          <td data-label="INT">3</td>
+          <td data-label="BU">0</td>
+          <td data-label="QBH">1</td>
+          <td data-label="FR">0</td>
+          <td data-label="FF">1</td>
+          <td data-label="KICK">0</td>
+          <td data-label="SAF">0</td>
+          <td data-label="BIO"><a href="/sports/football/roster/dillon-moore/5001">View Bio</a></td>
+        </tr>
+      </tbody>
+      <tfoot><tr><td></td><th>Total</th><td data-label="GP">13</td><td data-label="TOT">900</td></tr></tfoot>
+    </table>
+    <table>
+      <caption>Individual Conference Defensive Statistics</caption>
+      <tbody><tr><td>9</td><td><a data-player-id="5099">Conf, Only</a></td><td data-label="GP">6</td></tr></tbody>
+    </table>
+  </article></body></html>`;
+const legacyFootball = parseSidearmSeason(legacyFootballHtml, "football");
+assert.equal(legacyFootball.size, 1, "legacy tables keep player rows and skip totals and conference tables");
+const moore = legacyFootball.get("bio:5001");
+assert.ok(moore, "legacy rows are keyed by the Sidearm player id");
+assert.equal(moore.number, "12");
+assert.equal(moore.stats.gamesPlayed, 13);
+assert.equal(moore.stats.defensiveTacklesUnassisted, 46);
+assert.equal(moore.stats.defensiveTacklesAssisted, 31);
+assert.equal(moore.stats.defensiveTotalTackles, 77);
+assert.equal(moore.stats.defensiveTotalTacklesForLoss, 8);
+assert.equal(moore.stats.defensiveTackleForLossYards, 35);
+assert.equal(moore.stats.defensiveTotalSacks, 3.5);
+assert.equal(moore.stats.defensiveSackYardsForLoss, 26);
+assert.equal(moore.stats.defensivePassBreakups, 0, "a real zero in a legacy table is kept");
+assert.equal(parseLegacySidearmSeason(legacyFootballHtml, "football").size, 1);
+assert.equal(parseSidearmSeason(legacyFootballHtml, "mbball").size, 0, "an unknown table for another sport adds nothing");
+
+const legacyBasketballHtml = `
+  <html><body><article class="sidearm-cume-stats">
+    <table>
+      <caption>Overall Individual Statistics</caption>
+      <tbody>
+        <tr>
+          <td>11</td>
+          <td><a data-player-id="6001">Kiudulas, Augustinas</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="GS">12</td>
+          <td data-label="MIN">302</td>
+          <td data-label="MIN/G">23.2</td>
+          <td data-label="FGM">52</td>
+          <td data-label="FGA">114</td>
+          <td data-label="FG%">.456</td>
+          <td data-label="3PT">14</td>
+          <td data-label="3PTA">44</td>
+          <td data-label="3PT%">.318</td>
+          <td data-label="FT">40</td>
+          <td data-label="FTA">64</td>
+          <td data-label="FT%">.625</td>
+          <td data-label="PTS">158</td>
+          <td data-label="AVG">12.2</td>
+          <td data-label="OFF REB">15</td>
+          <td data-label="DEF REB">44</td>
+          <td data-label="REB">59</td>
+          <td data-label="REB/G">4.5</td>
+          <td data-label="PF">36</td>
+          <td data-label="AST">24</td>
+          <td data-label="TO">34</td>
+          <td data-label="STL">7</td>
+          <td data-label="BLK">2</td>
+          <td data-label="BIO"><a href="/sports/mens-basketball/roster/augustinas-kiudulas/6001">View Bio</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
+      <caption>Individual Player Averages</caption>
+      <tbody>
+        <tr>
+          <td>11</td>
+          <td><a data-player-id="6001">Kiudulas, Augustinas</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="MIN/G">23.2</td>
+          <td data-label="OFF REB">1.2</td>
+          <td data-label="DEF REB">3.4</td>
+          <td data-label="REB/G">4.5</td>
+          <td data-label="AST/G">1.8</td>
+          <td data-label="STL">0.5</td>
+          <td data-label="BLK">0.2</td>
+          <td data-label="PTS/G">12.2</td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
+      <caption>Conference Individual Statistics</caption>
+      <tbody><tr><td>9</td><td><a data-player-id="6099">Conf, Only</a></td><td data-label="GP">4</td></tr></tbody>
+    </table>
+  </article></body></html>`;
+const legacyBasketball = parseSidearmSeason(legacyBasketballHtml, "mbball");
+assert.equal(legacyBasketball.size, 1, "legacy basketball totals and averages merge into one athlete");
+const kiudulas = legacyBasketball.get("bio:6001");
+assert.equal(kiudulas.stats.fieldGoalsPercentage, 45.6, "legacy percentages use the same 0-100 scale");
+assert.equal(kiudulas.stats.threePointFieldGoalsPercentage, 31.8);
+assert.equal(kiudulas.stats.freeThrowsPercentage, 62.5);
+assert.equal(kiudulas.stats.points, 158);
+assert.equal(kiudulas.stats.pointsPerGame, 12.2);
+assert.equal(kiudulas.stats.steals, 7);
+assert.equal(kiudulas.stats.stealsPerGame, 0.5, "averages table supplies per-game numbers");
+assert.equal(kiudulas.stats.assistsPerGame, 1.8);
+assert.equal(kiudulas.stats.blocksPerGame, 0.2);
+
+const legacyVolleyballHtml = `
+  <html><body><article class="sidearm-cume-stats">
+    <table>
+      <caption>Individual Overall Defensive Statistics</caption>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><a data-player-id="7001">Swiercz, Izzy</a></td>
+          <td data-label="SP">107</td>
+          <td data-label="DIG">247</td>
+          <td data-label="DIG/S">2.31</td>
+          <td data-label="RE">10</td>
+          <td data-label="RE">316</td>
+          <td data-label="RE">.968</td>
+          <td data-label="RE/S">0.09</td>
+          <td data-label="BS">3</td>
+          <td data-label="BA">45</td>
+          <td data-label="BLK">48.0</td>
+          <td data-label="BLK/S">0.45</td>
+          <td data-label="BE">4</td>
+          <td data-label="BHE">0</td>
+          <td data-label="BIO"><a href="/sports/womens-volleyball/roster/izzy-swiercz/7001">View Bio</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </article></body></html>`;
+const legacyVolleyball = parseLegacySidearmSeason(legacyVolleyballHtml, "wvball").get("bio:7001");
+assert.equal(legacyVolleyball.stats.receptionErrors, 10, "repeated RE columns use cell order");
+assert.equal(legacyVolleyball.stats.totalReceptionAttempts, 316);
+assert.equal(legacyVolleyball.stats.receptionPercentage, 96.8);
+assert.equal(legacyVolleyball.stats.receptionErrorsPerSet, 0.09);
+assert.equal(legacyVolleyball.stats.totalBlocks, 48);
+assert.equal(legacyVolleyball.stats.blocksPerSet, 0.45);
+
+const legacyBaseballHtml = `
+  <html><body><article class="sidearm-cume-stats">
+    <table>
+      <caption>Individual Overall Batting Statistics</caption>
+      <tbody>
+        <tr>
+          <td>2</td>
+          <td><a data-player-id="8001">Mally, Tanner</a></td>
+          <td data-label="AVG">.446</td>
+          <td data-label="OPS">1.082</td>
+          <td data-label="GP-GS">50-50</td>
+          <td data-label="AB">195</td>
+          <td data-label="H">87</td>
+          <td data-label="SB">19-25</td>
+          <td data-label="SLG%">.528</td>
+          <td data-label="BIO"><a href="/sports/baseball/roster/tanner-mally/8001">View Bio</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </article></body></html>`;
+const legacyBaseball = parseSidearmSeason(legacyBaseballHtml, "baseball").get("bio:8001");
+assert.equal(legacyBaseball.stats.battingAverage, 0.446, "batting average keeps its .xxx scale");
+assert.equal(legacyBaseball.stats.ops, 1.082);
+assert.equal(legacyBaseball.stats.gamesPlayed, 50);
+assert.equal(legacyBaseball.stats.gamesStarted, 50);
+assert.equal(legacyBaseball.stats.stolenBases, 19);
+assert.equal(legacyBaseball.stats.stolenBasesAttemps, 25);
+assert.equal(legacyBaseball.stats.caughtStealing, 6);
+assert.equal(legacyBaseball.stats.sluggingPercentage, 52.8);
+
+// Sidearm links the 2026-27 basketball season to /stats/2026, not /stats/2027.
+assert.deepEqual(
+  sidearmSeasonsForSport({
+    season: "2026-27",
+    archive: [
+      { year: "2025", label: "2025-26" },
+      { year: "2024", label: "2024-25" },
+    ],
+  }),
+  [
+    { year: "2026", label: "2026-27", current: true },
+    { year: "2025", label: "2025-26", current: false },
+    { year: "2024", label: "2024-25", current: false },
+  ],
+  "split-year sports use the season start year for the stats page",
+);
+assert.deepEqual(
+  sidearmSeasonsForSport({ season: "2026", archive: [{ year: "2025", label: "2025" }] }),
+  [
+    { year: "2026", label: "2026", current: true },
+    { year: "2025", label: "2025", current: false },
+  ],
+  "calendar-year sports keep the season year",
+);
 
 // --- Athlete matching -------------------------------------------------------
 const rosterPlayers = [

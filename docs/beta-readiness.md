@@ -1,6 +1,6 @@
 # Public beta readiness
 
-Status: December 24, 2026. This page tracks the Development Priorities list
+Status: December 25, 2026. This page tracks the Development Priorities list
 against the code. "Checked" means an automated check or a live request in this
 workspace or in GitHub Actions passed. Native Android and iOS builds compile on
 GitHub Actions (see `docs/native-builds.md`); the sandbox has no Android SDK or
@@ -55,9 +55,13 @@ Xcode, so physical device testing is still needed (see the list below).
   came from NCAA leaderboards; and roster bio IDs were not stored. The fetch
   now reads each school's Sidearm cumulative page
   (`/sports/<sport>/stats/<year>`) as the primary source for the current and
-  archive seasons, and uses NCAA current leaderboards for per-game averages and
-  the live basketball season (school 2026-27 basketball pages are not published
-  yet). It matches each row inside one school by Sidearm bio ID, then exact
+  archive seasons. Newer Sidearm pages ship the numbers in a Nuxt data payload;
+  older Sidearm sites (Western Michigan and Sacramento State) render the same
+  cumulative tables as HTML, and both templates are parsed into the same player
+  records. Sidearm links a season by its start year, so 2026-27 basketball is
+  `/stats/2026` and 2025-26 is `/stats/2025`. NCAA current leaderboards fill
+  per-game averages and any key a school page does not publish. It matches each
+  row inside one school by Sidearm bio ID, then exact
   full name (token order insensitive, accents normalized), then unique last name
   plus jersey number. A bio-ID conflict needs extra proof (same jersey number
   for an exact name, or compatible first name for last name plus number); the
@@ -67,39 +71,49 @@ Xcode, so physical device testing is still needed (see the list below).
   Real zeros from school pages stay as 0; `-1`, blank and `-` are unavailable
   and dropped.
 - Regenerated all rosters, team statistics and individual statistics on
-  December 24, 2026: 124 team stat blocks and 3,574 players across 14 sports and
-  13 schools, with 1,865 players (52%) holding current-season statistics (was
-  325) and 2,199 (62%) holding statistics in any season. The data file exports
-  `macPlayersUpdatedAt` (`2026-12-24T23:52:48.678Z`), shown as "Last successful
+  December 25, 2026: 124 team stat blocks and 3,574 players across 14 sports and
+  13 schools, with 2,296 players (64%) holding current-season statistics (was
+  325 before the school-page import and 1,865 before this pass) and 2,426 (68%)
+  holding statistics in any season. The data file exports
+  `macPlayersUpdatedAt` (`2026-12-25T03:16:44.692Z`), shown as "Last successful
   data update" on team and player screens and exposed by `/api/status` and the
-  roster response header `X-Players-Updated-At`. The count changed from 3,617
-  because calendar-year sports now use the roster for the 2026 statistics
-  season and one accent-variant duplicate identity was merged.
-- Individual coverage: 5,481 player-season lines, 3,772 with reported numbers,
-  99,806 stat values and 36,442 real zero values. By sport (current / any
-  season): football 676 / 721, baseball 321 / 340, women's soccer 220 / 239,
-  softball 204 / 217, volleyball 154 / 156, field hockey 124 / 127, women's
-  lacrosse 99 / 118, men's basketball 38 / 146, women's basketball 29 / 135.
+  roster response header `X-Players-Updated-At`. The player count stayed at
+  3,574 after the earlier change from 3,617 (calendar-year sports use the roster
+  for the 2026 statistics season and one accent-variant duplicate identity was
+  merged).
+- Individual coverage: 5,641 player-season lines, 4,363 with reported numbers,
+  120,678 stat values and 41,750 real zero values. By sport (current / any
+  season): football 801 / 849, baseball 346 / 365, women's soccer 243 / 262,
+  softball 221 / 235, volleyball 164 / 166, field hockey 124 / 127, women's
+  lacrosse 99 / 118, men's basketball 156 / 157, women's basketball 142 / 147.
   Wrestling, gymnastics, men's and women's tennis and women's swimming have 0
-  numeric lines. `docs/stats-coverage.md` lists players, current and any-season
-  counts and seasons with statistics by school and sport, with reported zero
-  values and the last successful update; `npm run stats:coverage` rebuilds it
-  and `npm run stats:coverage -- --check` fails when it is out of date. The
-  refresh workflow commits it.
+  numeric lines. Men's and women's basketball current-season pages now fill
+  every roster athlete at 11 of 13 schools; Ohio's 2026-27 pages are empty, so
+  its 4 men and 2 women carry their previous verified numbers. Western
+  Michigan's older Sidearm pages now give current numbers for football (65 of
+  104), men's basketball (13 of 14), women's basketball (13 of 13), baseball
+  (28 of 30), softball (20 of 21), women's soccer (27 of 29) and volleyball (13
+  of 13); Sacramento State football has 72 of 116. `docs/stats-coverage.md`
+  lists players, current and any-season counts and seasons with statistics by
+  school and sport, with reported zero values and the last successful update;
+  `npm run stats:coverage` rebuilds it and `npm run stats:coverage -- --check`
+  fails when it is out of date. The refresh workflow commits it.
 - Unavailable sources and limits: tennis publishes win/loss text records, not
   numeric stats; wrestling, gymnastics, swimming and diving pages are empty or
-  PDF only; some school pages fail to return a readable roster (Ohio basketball,
-  volleyball and field hockey; Western Michigan wrestling, gymnastics and
-  swimming; Eastern Michigan lacrosse), so previous verified players are kept
-  there; Sacramento State returns 500 or an empty page for sports it does not
-  sponsor. Current basketball stats cover only the players on NCAA leaderboards
-  until schools publish 2026-27 cumulative pages. Archive seasons cover
-  athletes who are still on the current or season roster, so lines for players
-  who have left the roster are not added unless they were preserved from
-  earlier verified data. Identical stats are not invented for missing rows.
+  PDF only; some school roster pages return empty shells (Ohio men's and
+  women's basketball, volleyball and field hockey; Eastern Michigan lacrosse),
+  so previous verified players are kept there. Western Michigan does not
+  sponsor wrestling, gymnastics or women's swimming (those pages return 404).
+  Sacramento State is a football-only MAC affiliate, so it is only fetched for
+  football; its football pages use the older Sidearm HTML tables, which are now
+  parsed. Archive seasons cover athletes who are still on the current or season
+  roster, so lines for players who have left the roster are not added unless
+  they were preserved from earlier verified data. Older Sidearm pages publish
+  fewer per-game columns than newer pages, so a few derived averages are absent
+  rather than calculated. Identical stats are not invented for missing rows.
 - Data audit of the regenerated file: 0 rows matching known staff, staff-like
   rows or Team IMPACT; seasons 3,574/3,574; position 92%; eligibility year 94%;
-  jersey number 86%; image 89%; 2,199 players have numeric statistics in at
+  jersey number 86%; image 89%; 2,426 players have numeric statistics in at
   least one season. Two same-school names appear in two sports (Kent State
   lacrosse/soccer and Ohio football/wrestling), which are real dual-sport
   athletes, not staff duplicates.
@@ -109,9 +123,13 @@ Xcode, so physical device testing is still needed (see the list below).
   accent-variant duplicate identity (`Núria` / `Nuria Jurjo`) is now merged.
   `generatedDataValidation.mjs` treats duplicate player identities per
   school/sport as errors, not warnings.
-- `scripts/verify-stats-ingestion.mjs` covers parser, matching and preservation
-  fixtures plus committed-data guards; `scripts/verify-stats-presentation.ts`
-  checks sport groups, zeros, sorting and every committed player line.
+- `scripts/verify-stats-ingestion.mjs` covers Nuxt payload and older Sidearm HTML
+  fixtures (football, basketball, volleyball and baseball), matching, the
+  season-year rule, preservation fixtures and committed-data guards;
+  `scripts/verify-stats-presentation.ts` checks sport groups, zeros, sorting
+  and every committed player line. The unused duplicate legacy parser in
+  `scripts/fetch-mac-stats.mjs` was removed; one shared parser handles both
+  templates.
   `npm run verify:data`, `verify-roster-ingestion.mjs`,
   `verify-stats-ingestion.mjs` and `verify-stats-presentation.ts` pass.
 
@@ -619,9 +637,11 @@ physical device or live event.
   stat blocks, 14 sports, 0 staff rows, 0 Team IMPACT rows, 0 duplicate
   identities or season labels; seasons/positions/years/numbers/bio IDs/stats
   checked by `scripts/verify-roster-ingestion.mjs` and `npm run verify:data`.
-  Individual statistics now cover 1,865 players in the current season (was
-  325) and 2,199 in any season; `docs/stats-coverage.md` lists coverage by
-  school, sport and season.
+  Individual statistics now cover 2,296 players in the current season (was 325
+  before the school-page import) and 2,426 in any season; basketball school
+  pages use the Sidearm start-year link, and older Sidearm HTML tables at
+  Western Michigan and Sacramento State are parsed. `docs/stats-coverage.md`
+  lists coverage by school, sport and season.
 - [x] Automated regression fixtures for next-gen/legacy parsing, staff-like
   rows, known staff names, Team IMPACT rows, Sidearm stats parsing/matching,
   zero versus unavailable, season preservation and committed-file checks are
@@ -781,7 +801,7 @@ physical device or live event.
 
 | Check | Result |
 | --- | --- |
-| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 3,574 players, 1,865 with current-season stats, 2,199 with stats in any season, 9 sports covered; stats-coverage report matches; overwrite guards passed |
+| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 3,574 players, 2,296 with current-season stats, 2,426 with stats in any season, 9 sports covered; stats-coverage report matches; overwrite guards passed |
 | `npm run check` (`tsc`) | passed (exit 0) |
 | `npm run test:services` | passed (exit 0): 70 service `ok` lines plus scenarios, standings, live scores, fan blogs, security, roster ingestion, statistics ingestion, statistics presentation, beta session and uptime check scripts |
 | `npm run build` | passed: web bundle and `dist/index.js` built |
