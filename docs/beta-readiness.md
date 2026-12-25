@@ -664,10 +664,10 @@ physical device or live event.
   settings and other screens that display remote images.
 - [x] Local bundled/public logos remain as before. Broken external images do
   not leave broken icons or empty boxes because the fallback keeps the same
-  container size. The Today screen and the Toledo Players tab were checked in
-  the preview browser during this pass (Toledo showed 283 players with a data
-  update time, no staff names and loaded logos); other screens were not
-  individually reviewed.
+  container size. The Today screen was checked in the preview browser during an
+  earlier pass, and the Toledo Players tab was checked again in this pass (279
+  players with a data update time, no staff names and loaded logos; see the
+  player statistics section); other screens were not individually reviewed.
 
 ### 4. Production infrastructure
 
@@ -732,7 +732,10 @@ physical device or live event.
 
 - [x] Android debug APK and unsigned iOS Simulator app builds compile in
   GitHub Actions: Native app builds run 51671261546 on `62e5b0c` passed the
-  Android and iOS jobs (with the finalized icons and splash screens).
+  Android and iOS jobs with the finalized icons and splash screens. On
+  `6701a57`, run 51693452785 built the Android debug APK; its iOS job was
+  cancelled by GitHub after 15 minutes queued for a macOS runner without
+  starting. Run 51681230180 on `4878ddb` built and uploaded both artifacts.
 - [ ] Signed iOS release build/archive and signed Android App Bundle: blocked
   (no Apple Developer or Google Play signing credentials, keystore or store
   records).
@@ -787,8 +790,8 @@ physical device or live event.
 | `npm run beta:summary` (earlier pass on `62e5b0c`) | passed (exit 0): Markdown summary printed; crash email/token redacted |
 | `node scripts/stress-test.mjs --skip-build` (earlier pass on `62e5b0c`) | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
 | Native icon/splash files | generated and inspected: iOS 1024×1024 RGB no alpha; Android mipmaps 48–192 px plus 108–432 px adaptive foregrounds on navy background; iOS 2732×2732 splash; Play icon 512×512 |
-| GitHub Actions CI run 51671261650 | passed on `62e5b0c` (final beta code commit) |
-| GitHub Actions Native app builds run 51671261546 | passed on `62e5b0c`: Android debug APK and iOS Simulator app both built and uploaded |
+| GitHub Actions CI run 51693452763 | passed on `6701a57` (remaining development corrections) |
+| GitHub Actions Native app builds run 51693452785 | Android debug APK passed on `6701a57`; iOS job cancelled by GitHub after 15 min queued for a macOS runner, not run. Run 51681230180 on `4878ddb` passed both the Android APK and iOS Simulator app; run 51671261546 on `62e5b0c` also passed both |
 
 Still blocked outside this workspace: Render deployment and public URL,
 production API configuration, external alert destination activation
