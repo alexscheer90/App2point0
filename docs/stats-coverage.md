@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-25T03:37:37.678Z
-Last successful statistical update: 2026-12-25T03:16:44.692Z
+Generated: 2026-12-25T04:34:44.781Z
+Last successful statistical update: 2026-12-25T04:14:56.965Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -15,7 +15,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Players with no reported stats | 1148 |
 | Player-season lines | 5641 |
 | Player-season lines with stats | 4363 |
-| Reported stat values | 120678 |
+| Reported stat values | 120636 |
 | Reported zero values | 41750 |
 
 ## Coverage by school and sport
@@ -149,7 +149,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2026-27 | Women's Basketball | 142 | 142 | 5459 |
 | 2026 | Baseball | 346 | 346 | 12903 |
 | 2026 | Field Hockey | 124 | 124 | 1597 |
-| 2026 | Football | 801 | 801 | 17366 |
+| 2026 | Football | 801 | 801 | 17324 |
 | 2026 | Softball | 221 | 221 | 8111 |
 | 2026 | Women's Lacrosse | 99 | 99 | 3308 |
 | 2026 | Women's Soccer | 243 | 243 | 2811 |
@@ -201,7 +201,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Baseball | 2026 | 32 | 32 | 1232 |
 | Akron | Baseball | 2025 | 9 | 9 | 334 |
 | Akron | Baseball | 2024 | 2 | 2 | 74 |
-| Akron | Football | 2026 | 64 | 64 | 1339 |
+| Akron | Football | 2026 | 64 | 64 | 1335 |
 | Akron | Football | 2025 | 31 | 31 | 672 |
 | Akron | Football | 2024 | 11 | 11 | 187 |
 | Akron | Men's Basketball | 2026-27 | 14 | 14 | 560 |
@@ -238,7 +238,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ball State | Field Hockey | 2025 | 14 | 14 | 188 |
 | Ball State | Field Hockey | 2024 | 6 | 6 | 72 |
 | Ball State | Field Hockey | 2023 | 4 | 4 | 48 |
-| Ball State | Football | 2026 | 61 | 61 | 1369 |
+| Ball State | Football | 2026 | 61 | 61 | 1365 |
 | Ball State | Football | 2025 | 14 | 14 | 291 |
 | Ball State | Football | 2024 | 8 | 8 | 165 |
 | Ball State | Men's Basketball | 2026-27 | 13 | 13 | 520 |
@@ -268,7 +268,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Bowling Green | Baseball | 2024 | 10 | 10 | 368 |
 | Bowling Green | Baseball | 2023 | 7 | 7 | 242 |
 | Bowling Green | Baseball | 2022 | 1 | 1 | 36 |
-| Bowling Green | Football | 2026 | 56 | 56 | 1271 |
+| Bowling Green | Football | 2026 | 56 | 56 | 1269 |
 | Bowling Green | Football | 2025 | 22 | 22 | 412 |
 | Bowling Green | Football | 2024 | 6 | 6 | 83 |
 | Bowling Green | Football | 2023 | 1 | 1 | 4 |
@@ -293,7 +293,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Bowling Green | Women's Volleyball | 2025 | 12 | 12 | 360 |
 | Bowling Green | Women's Volleyball | 2024 | 5 | 5 | 150 |
 | Bowling Green | Women's Volleyball | 2023 | 2 | 2 | 60 |
-| Buffalo | Football | 2026 | 57 | 57 | 1203 |
+| Buffalo | Football | 2026 | 57 | 57 | 1200 |
 | Buffalo | Football | 2025 | 16 | 16 | 335 |
 | Buffalo | Football | 2024 | 10 | 10 | 181 |
 | Buffalo | Football | 2023 | 2 | 2 | 23 |
@@ -323,7 +323,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Central Michigan | Field Hockey | 2025 | 15 | 15 | 190 |
 | Central Michigan | Field Hockey | 2024 | 8 | 8 | 106 |
 | Central Michigan | Field Hockey | 2023 | 3 | 3 | 36 |
-| Central Michigan | Football | 2026 | 56 | 56 | 1212 |
+| Central Michigan | Football | 2026 | 56 | 56 | 1209 |
 | Central Michigan | Football | 2025 | 16 | 16 | 304 |
 | Central Michigan | Football | 2024 | 4 | 4 | 60 |
 | Central Michigan | Football | 2023 | 1 | 1 | 17 |
@@ -351,7 +351,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Eastern Michigan | Baseball | 2026 | 35 | 35 | 1288 |
 | Eastern Michigan | Baseball | 2025 | 16 | 16 | 616 |
 | Eastern Michigan | Baseball | 2024 | 2 | 2 | 100 |
-| Eastern Michigan | Football | 2026 | 61 | 61 | 1300 |
+| Eastern Michigan | Football | 2026 | 61 | 61 | 1299 |
 | Eastern Michigan | Football | 2025 | 28 | 28 | 547 |
 | Eastern Michigan | Football | 2024 | 7 | 7 | 152 |
 | Eastern Michigan | Football | 2023 | 2 | 2 | 38 |
@@ -379,7 +379,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Kent State | Field Hockey | 2025 | 14 | 14 | 167 |
 | Kent State | Field Hockey | 2024 | 8 | 8 | 93 |
 | Kent State | Field Hockey | 2023 | 3 | 3 | 36 |
-| Kent State | Football | 2026 | 67 | 67 | 1478 |
+| Kent State | Football | 2026 | 67 | 67 | 1476 |
 | Kent State | Football | 2025 | 29 | 29 | 582 |
 | Kent State | Football | 2024 | 11 | 11 | 178 |
 | Kent State | Football | 2023 | 1 | 1 | 6 |
@@ -422,7 +422,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Massachusetts | Field Hockey | 2023 | 5 | 5 | 59 |
 | Massachusetts | Field Hockey | 2022 | 1 | 1 | 11 |
 | Massachusetts | Field Hockey | 2021 | 1 | 1 | 10 |
-| Massachusetts | Football | 2026 | 60 | 60 | 1341 |
+| Massachusetts | Football | 2026 | 60 | 60 | 1339 |
 | Massachusetts | Football | 2025 | 26 | 26 | 524 |
 | Massachusetts | Football | 2024 | 6 | 6 | 123 |
 | Massachusetts | Football | 2023 | 3 | 3 | 24 |
@@ -459,7 +459,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Miami (OH) | Field Hockey | 2025 | 18 | 18 | 226 |
 | Miami (OH) | Field Hockey | 2024 | 9 | 9 | 118 |
 | Miami (OH) | Field Hockey | 2023 | 6 | 6 | 70 |
-| Miami (OH) | Football | 2026 | 57 | 57 | 1351 |
+| Miami (OH) | Football | 2026 | 57 | 57 | 1348 |
 | Miami (OH) | Football | 2025 | 22 | 22 | 442 |
 | Miami (OH) | Football | 2024 | 12 | 12 | 197 |
 | Miami (OH) | Football | 2023 | 5 | 5 | 91 |
@@ -490,7 +490,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ohio | Baseball | 2024 | 1 | 1 | 38 |
 | Ohio | Baseball | 2023 | 1 | 1 | 38 |
 | Ohio | Field Hockey | 2026 | 4 | 4 | 8 |
-| Ohio | Football | 2026 | 61 | 61 | 1342 |
+| Ohio | Football | 2026 | 61 | 61 | 1336 |
 | Ohio | Football | 2025 | 22 | 22 | 373 |
 | Ohio | Football | 2024 | 9 | 9 | 155 |
 | Ohio | Football | 2023 | 1 | 1 | 17 |
@@ -501,7 +501,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ohio | Softball | 2023 | 4 | 4 | 151 |
 | Ohio | Women's Basketball | 2026-27 | 2 | 2 | 2 |
 | Ohio | Women's Volleyball | 2026 | 3 | 3 | 3 |
-| Sacramento State | Football | 2026 | 72 | 72 | 1428 |
+| Sacramento State | Football | 2026 | 72 | 72 | 1425 |
 | Sacramento State | Football | 2025 | 16 | 16 | 345 |
 | Sacramento State | Football | 2024 | 6 | 6 | 174 |
 | Sacramento State | Football | 2023 | 3 | 3 | 56 |
@@ -510,7 +510,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Baseball | 2025 | 12 | 12 | 441 |
 | Toledo | Baseball | 2024 | 7 | 7 | 261 |
 | Toledo | Baseball | 2023 | 2 | 2 | 58 |
-| Toledo | Football | 2026 | 64 | 64 | 1383 |
+| Toledo | Football | 2026 | 64 | 64 | 1377 |
 | Toledo | Football | 2025 | 24 | 24 | 392 |
 | Toledo | Football | 2024 | 8 | 8 | 150 |
 | Toledo | Football | 2023 | 3 | 3 | 36 |
@@ -541,7 +541,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Western Michigan | Baseball | 2025 | 17 | 17 | 610 |
 | Western Michigan | Baseball | 2024 | 11 | 11 | 381 |
 | Western Michigan | Baseball | 2023 | 4 | 4 | 163 |
-| Western Michigan | Football | 2026 | 65 | 65 | 1349 |
+| Western Michigan | Football | 2026 | 65 | 65 | 1346 |
 | Western Michigan | Football | 2025 | 26 | 26 | 523 |
 | Western Michigan | Football | 2024 | 7 | 7 | 140 |
 | Western Michigan | Football | 2023 | 2 | 2 | 30 |

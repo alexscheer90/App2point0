@@ -24,6 +24,11 @@ even when the marketing version stays the same.
   both templates, and `scripts/verify-stats-ingestion.mjs` covers legacy
   football, basketball, volleyball and baseball tables plus the season-year
   rule.
+- Football per-game yardage now uses one key per category
+  (`passingYardsPerGame`, `rushingYardsPerGame`, `receivingYardsPerGame`) for
+  both Sidearm templates and NCAA fill. Player details show each per-game
+  value once instead of twice, and earlier data with the old
+  `*AveragePerGame` keys is read into the same key.
 - Documentation no longer lists Western Michigan wrestling, gymnastics and
   swimming as roster failures: Western Michigan does not sponsor those sports
   and their pages return 404. Sacramento State is only fetched for football.

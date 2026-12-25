@@ -167,9 +167,6 @@ const COMMON_LABELS: Record<string, string> = {
   matchesPlayed: "Matches Played",
 
   // School cumulative stat page keys
-  passingAveragePerGame: "Passing Yards Per Game",
-  rushingAveragePerGame: "Rushing Yards Per Game",
-  receivingAveragePerGame: "Receiving Yards Per Game",
   puntreturnAverage: "Punt Return Average",
   puntreturnYards: "Punt Return Yards",
   puntreturnTouchdowns: "Punt Return Touchdowns",

@@ -96,7 +96,9 @@ athletes.
   guessed.
 - School pages keep real zeros and leave out unavailable values (`-1`, blank or
   `-`). NCAA current-season leaderboards fill per-game averages and any key a
-  school page does not publish. Earlier seasons come from the schools' archives.
+  school page does not publish. Football per-game yardage from the school
+  tables (`AVG/G`) and the NCAA leaderboard uses one key per category, so each
+  per-game value appears once. Earlier seasons come from the schools' archives.
   Previously verified numbers fill any season or key a failed or partial import
   does not return.
 - Unavailable sources: tennis pages publish win-loss match records, not numeric

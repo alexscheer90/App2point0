@@ -75,14 +75,14 @@ Xcode, so physical device testing is still needed (see the list below).
   13 schools, with 2,296 players (64%) holding current-season statistics (was
   325 before the school-page import and 1,865 before this pass) and 2,426 (68%)
   holding statistics in any season. The data file exports
-  `macPlayersUpdatedAt` (`2026-12-25T03:16:44.692Z`), shown as "Last successful
+  `macPlayersUpdatedAt` (`2026-12-25T04:14:56.965Z`), shown as "Last successful
   data update" on team and player screens and exposed by `/api/status` and the
   roster response header `X-Players-Updated-At`. The player count stayed at
   3,574 after the earlier change from 3,617 (calendar-year sports use the roster
   for the 2026 statistics season and one accent-variant duplicate identity was
   merged).
 - Individual coverage: 5,641 player-season lines, 4,363 with reported numbers,
-  120,678 stat values and 41,750 real zero values. By sport (current / any
+  120,636 stat values and 41,750 real zero values. By sport (current / any
   season): football 801 / 849, baseball 346 / 365, women's soccer 243 / 262,
   softball 221 / 235, volleyball 164 / 166, field hockey 124 / 127, women's
   lacrosse 99 / 118, men's basketball 156 / 157, women's basketball 142 / 147.
@@ -93,7 +93,9 @@ Xcode, so physical device testing is still needed (see the list below).
   Michigan's older Sidearm pages now give current numbers for football (65 of
   104), men's basketball (13 of 14), women's basketball (13 of 13), baseball
   (28 of 30), softball (20 of 21), women's soccer (27 of 29) and volleyball (13
-  of 13); Sacramento State football has 72 of 116. `docs/stats-coverage.md`
+  of 13); Sacramento State football has 72 of 116. Football per-game yardage
+  from both Sidearm templates and the NCAA leaderboard now uses one key per
+  category, so player details show each per-game value once. `docs/stats-coverage.md`
   lists players, current and any-season counts and seasons with statistics by
   school and sport, with reported zero values and the last successful update;
   `npm run stats:coverage` rebuilds it and `npm run stats:coverage -- --check`
@@ -125,11 +127,12 @@ Xcode, so physical device testing is still needed (see the list below).
   school/sport as errors, not warnings.
 - `scripts/verify-stats-ingestion.mjs` covers Nuxt payload and older Sidearm HTML
   fixtures (football, basketball, volleyball and baseball), matching, the
-  season-year rule, preservation fixtures and committed-data guards;
-  `scripts/verify-stats-presentation.ts` checks sport groups, zeros, sorting
-  and every committed player line. The unused duplicate legacy parser in
-  `scripts/fetch-mac-stats.mjs` was removed; one shared parser handles both
-  templates.
+  season-year rule, per-game key unification, preservation of old per-game
+  keys and committed-data guards (including rejection of the old duplicate
+  football per-game keys); `scripts/verify-stats-presentation.ts` checks sport
+  groups, zeros, sorting and every committed player line. The unused duplicate
+  legacy parser in `scripts/fetch-mac-stats.mjs` was removed; one shared parser
+  handles both templates.
   `npm run verify:data`, `verify-roster-ingestion.mjs`,
   `verify-stats-ingestion.mjs` and `verify-stats-presentation.ts` pass.
 
@@ -797,7 +800,7 @@ physical device or live event.
 - [x] Existing branding, navigation, screens and intentionally hidden
   features preserved.
 
-### Verified results on the final working tree (December 24, 2026)
+### Verified results on the final working tree (December 25, 2026)
 
 | Check | Result |
 | --- | --- |
@@ -806,12 +809,12 @@ physical device or live event.
 | `npm run test:services` | passed (exit 0): 70 service `ok` lines plus scenarios, standings, live scores, fan blogs, security, roster ingestion, statistics ingestion, statistics presentation, beta session and uptime check scripts |
 | `npm run build` | passed: web bundle and `dist/index.js` built |
 | `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` on a fresh production-mode database (port 3299) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/beta/summary`, crash redaction, `playersUpdatedAt` on `/api/status`, `X-Players-Updated-At` and `storage.durable: true` on `/api/health` and `/api/status` |
-| Preview browser check of the Players tab on Toledo at 390 px width | passed: 105 football players, 81 stat sort choices, Rushing Yards Per Game sort (78.5, 65.2, 41.4, then "Not reported"), grouped detail stats with real zeros, four seasons for Connor Walendzak, missing-stats message for Ahmad Carwise, update time visible, no horizontal overflow |
+| Preview browser check of the Players tab at 390 px width | passed: Western Michigan football (104 players) sort list has 43 choices, including one Rushing Yards Per Game and one Receiving Yards Per Game, with no duplicate labels; Jalen Buckley detail shows Rushing Yards Per Game once per section (91.5 yards per game, 206 attempts, 1,098 net yards, 14 touchdowns; seasons 2026, 2025, 2024); Western Michigan men's basketball (14 players) Augustinas Kiudulas shows 2026-27 13 games, 12 starts, 302 minutes, 12.2 points per game and 4.5 rebounds per game; Sacramento State football (116 players) Adam Taylor shows 2026 defensive and kick-return stats |
 | `npm run beta:summary` (earlier pass on `62e5b0c`) | passed (exit 0): Markdown summary printed; crash email/token redacted |
 | `node scripts/stress-test.mjs --skip-build` (earlier pass on `62e5b0c`) | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
 | Native icon/splash files | generated and inspected: iOS 1024×1024 RGB no alpha; Android mipmaps 48–192 px plus 108–432 px adaptive foregrounds on navy background; iOS 2732×2732 splash; Play icon 512×512 |
-| GitHub Actions CI run 51693452763 | passed on `6701a57` (remaining development corrections) |
-| GitHub Actions Native app builds run 51693452785 | Android debug APK passed on `6701a57`; iOS job cancelled by GitHub after 15 min queued for a macOS runner, not run. Run 51681230180 on `4878ddb` passed both the Android APK and iOS Simulator app; run 51671261546 on `62e5b0c` also passed both |
+| GitHub Actions CI run 51723365910 | passed on `52f1053` (basketball and legacy Sidearm ingestion corrections) |
+| GitHub Actions Native app builds run 51723365936 | passed on `52f1053`: Android debug APK and iOS Simulator app both passed |
 
 Still blocked outside this workspace: Render deployment and public URL,
 production API configuration, external alert destination activation

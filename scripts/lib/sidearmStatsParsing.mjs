@@ -224,7 +224,12 @@ function parseNuxtSidearmSeason(html, sportId) {
       return group + capitalise(leaf);
     }
     if (SHARED_STAT_FIELDS.has(leaf)) return leaf;
-    if (sportId === "football" && category) return category + capitalise(leaf);
+    if (sportId === "football" && category) {
+      // The football AVG/G column is per-game yards. Use the same key as the
+      // NCAA per-game leaderboard so one stat never appears under two keys.
+      const name = leaf === "averagePerGame" ? "yardsPerGame" : leaf;
+      return category + capitalise(name);
+    }
     if (ambiguous.has(leaf) && category) return category + capitalise(leaf);
     return leaf;
   };
@@ -388,7 +393,7 @@ const LEGACY_FOOTBALL_TABLES = {
     AVG: "rushingAverage",
     TD: "rushingTouchdowns",
     Long: "rushingLongest",
-    "AVG/G": "rushingAveragePerGame",
+    "AVG/G": "rushingYardsPerGame",
   },
   Passing: {
     GP: "gamesPlayed",
@@ -401,7 +406,7 @@ const LEGACY_FOOTBALL_TABLES = {
     YDS: "passingYards",
     TD: "passingTouchdowns",
     Long: "passingLongest",
-    "AVG/G": "passingAveragePerGame",
+    "AVG/G": "passingYardsPerGame",
   },
   Receiving: {
     GP: "gamesPlayed",
@@ -410,7 +415,7 @@ const LEGACY_FOOTBALL_TABLES = {
     AVG: "receivingAverage",
     TD: "receivingTouchdowns",
     Long: "receivingLongest",
-    "AVG/G": "receivingAveragePerGame",
+    "AVG/G": "receivingYardsPerGame",
   },
   Defensive: {
     GP: "gamesPlayed",
@@ -862,11 +867,30 @@ export function hasNumericStats(stats) {
   return Object.values(stats).some((value) => typeof value === "number" && Number.isFinite(value));
 }
 
+// Earlier generated data stored the school per-game yardage columns under
+// keys ending in AveragePerGame. They are the same numbers as the per-game
+// yard keys, so old data is read into the one canonical key.
+const STAT_KEY_ALIASES = {
+  passingAveragePerGame: "passingYardsPerGame",
+  rushingAveragePerGame: "rushingYardsPerGame",
+  receivingAveragePerGame: "receivingYardsPerGame",
+};
+
 function numericStats(stats) {
   if (!stats || typeof stats !== "object" || Array.isArray(stats)) return {};
-  return Object.fromEntries(
-    Object.entries(stats).filter(([, value]) => typeof value === "number" && Number.isFinite(value)),
-  );
+  const clean = {};
+  for (const [key, value] of Object.entries(stats)) {
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const canonical = STAT_KEY_ALIASES[key];
+    if (canonical) {
+      // The school cumulative page is the primary source, so its old value
+      // wins over an older NCAA copy of the same number.
+      clean[canonical] = value;
+    } else if (clean[key] === undefined) {
+      clean[key] = value;
+    }
+  }
+  return clean;
 }
 
 function seasonRank(label) {

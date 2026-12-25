@@ -60,6 +60,7 @@ const footballHtml = nuxtHtml({
       playerUniform: "12",
       playerRosterBioId: "1001",
       yards: 250,
+      averagePerGame: 125,
       touchdowns: 0,
       interceptions: -1,
     },
@@ -74,7 +75,24 @@ const footballHtml = nuxtHtml({
     { playerName: "Team", playerUniform: "", yards: 350, touchdowns: 1, interceptions: 2, isAFooterStat: true },
   ],
   rushingStats: [
-    { playerName: "Doe, Jane", playerUniform: "12", playerRosterBioId: "1001", attempts: 4, yards: 22 },
+    {
+      playerName: "Doe, Jane",
+      playerUniform: "12",
+      playerRosterBioId: "1001",
+      attempts: 4,
+      yards: 22,
+      averagePerGame: 31,
+    },
+  ],
+  receivingStats: [
+    {
+      playerName: "Doe, Jane",
+      playerUniform: "12",
+      playerRosterBioId: "1001",
+      receptions: 6,
+      yards: 88,
+      averagePerGame: 44,
+    },
   ],
 });
 const footballEntries = parseSidearmSeason(footballHtml, "football");
@@ -86,6 +104,12 @@ assert.equal(jane.stats.passingTouchdowns, 0, "a real zero from the source is ke
 assert.equal("passingInterceptions" in jane.stats, false, "-1 is unavailable and left out");
 assert.equal(jane.stats.rushingAttempts, 4, "football category keys do not collide");
 assert.equal(jane.stats.rushingYards, 22);
+assert.equal(jane.stats.passingYardsPerGame, 125, "Nuxt AVG/G uses the per-game yards key");
+assert.equal(jane.stats.rushingYardsPerGame, 31);
+assert.equal(jane.stats.receivingYardsPerGame, 44);
+assert.equal("passingAveragePerGame" in jane.stats, false, "old duplicate per-game key is not created");
+assert.equal("rushingAveragePerGame" in jane.stats, false);
+assert.equal("receivingAveragePerGame" in jane.stats, false);
 const rick = footballEntries.get("bio:1002");
 assert.equal(rick.stats.passingYards, 100);
 assert.equal(rick.stats.passingTouchdowns, 1);
@@ -141,6 +165,42 @@ assert.equal(parseSidearmSeason(nuxtHtml({}), "football").size, 0);
 const legacyFootballHtml = `
   <html><body><article class="sidearm-cume-stats">
     <table>
+      <caption>Individual Passing Statistics</caption>
+      <tbody>
+        <tr>
+          <td>12</td>
+          <td><a data-player-id="5001">Moore, Dillon</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="YDS">1200</td>
+          <td data-label="AVG/G">92.3</td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
+      <caption>Individual Rushing Statistics</caption>
+      <tbody>
+        <tr>
+          <td>12</td>
+          <td><a data-player-id="5001">Moore, Dillon</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="Net">700</td>
+          <td data-label="AVG/G">53.8</td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
+      <caption>Individual Receiving Statistics</caption>
+      <tbody>
+        <tr>
+          <td>12</td>
+          <td><a data-player-id="5001">Moore, Dillon</a></td>
+          <td data-label="GP">13</td>
+          <td data-label="YDS">410</td>
+          <td data-label="AVG/G">31.5</td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
       <caption>Individual Defensive Statistics</caption>
       <tbody>
         <tr>
@@ -183,6 +243,12 @@ assert.equal(moore.stats.defensiveTackleForLossYards, 35);
 assert.equal(moore.stats.defensiveTotalSacks, 3.5);
 assert.equal(moore.stats.defensiveSackYardsForLoss, 26);
 assert.equal(moore.stats.defensivePassBreakups, 0, "a real zero in a legacy table is kept");
+assert.equal(moore.stats.passingYardsPerGame, 92.3, "legacy AVG/G uses the per-game yards key");
+assert.equal(moore.stats.rushingYardsPerGame, 53.8);
+assert.equal(moore.stats.receivingYardsPerGame, 31.5);
+assert.equal("passingAveragePerGame" in moore.stats, false, "legacy AVG/G does not create the old duplicate key");
+assert.equal("rushingAveragePerGame" in moore.stats, false);
+assert.equal("receivingAveragePerGame" in moore.stats, false);
 assert.equal(parseLegacySidearmSeason(legacyFootballHtml, "football").size, 1);
 assert.equal(parseSidearmSeason(legacyFootballHtml, "mbball").size, 0, "an unknown table for another sport adds nothing");
 
@@ -436,6 +502,33 @@ assert.deepEqual(carried.seasonStats, previousPlayer.seasonStats);
 const empty = preserveSeasonStats({ currentSeason: "2026-27", currentStats: {}, history: {} });
 assert.deepEqual(empty, { stats: {}, seasonStats: [{ season: "2026-27", stats: {} }] });
 
+// Old per-game yardage aliases are read into the canonical per-game key.
+const unifiedOld = preserveSeasonStats({
+  currentSeason: "2026",
+  currentStats: { rushingYardsPerGame: 90 },
+  history: {},
+  previousPlayer: {
+    seasonStats: [
+      { season: "2026", stats: { rushingYardsPerGame: 75, rushingAveragePerGame: 80 } },
+      { season: "2025", stats: { receivingAveragePerGame: 30, passingAveragePerGame: 5 } },
+    ],
+  },
+});
+assert.deepEqual(unifiedOld.stats, { rushingYardsPerGame: 90 });
+assert.deepEqual(unifiedOld.seasonStats[1], {
+  season: "2025",
+  stats: { receivingYardsPerGame: 30, passingYardsPerGame: 5 },
+});
+const carriedUnified = preserveSeasonStats({
+  currentSeason: "2026",
+  currentStats: {},
+  history: {},
+  previousPlayer: {
+    seasonStats: [{ season: "2026", stats: { rushingYardsPerGame: 75, rushingAveragePerGame: 80 } }],
+  },
+});
+assert.deepEqual(carriedUnified.stats, { rushingYardsPerGame: 80 }, "old school per-game value wins over its NCAA copy");
+
 // A new season is added above old ones without removing them.
 const newSeason = preserveSeasonStats({
   currentSeason: "2027",
@@ -505,6 +598,15 @@ assert.equal(
   true,
   `committed generated data must pass validation: ${committed.errors.slice(0, 5).join(" | ")}`,
 );
+const oldPerGameKeys = ["passingAveragePerGame", "rushingAveragePerGame", "receivingAveragePerGame"];
+for (const player of players) {
+  const statLines = [player.stats, ...(player.seasonStats ?? []).map((line) => line.stats)];
+  for (const line of statLines) {
+    for (const key of oldPerGameKeys) {
+      assert.equal(key in (line ?? {}), false, `${player.id} must not keep the old duplicate key ${key}`);
+    }
+  }
+}
 
 const cloned = () => structuredClone({ teamStats, players });
 const hasError = (result, fragment) =>
