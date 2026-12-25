@@ -296,7 +296,8 @@ function apnsConfig(): ApnsConfig | null {
       key,
       keyId,
       teamId,
-      bundleId: process.env.APNS_BUNDLE_ID?.trim() || "com.mobilemaction.app",
+      // APNs topic must match the iPhone app's bundle identifier.
+      bundleId: process.env.APNS_BUNDLE_ID?.trim() || "CSC-POD.MAC-APP-Like-ESPN",
       host: process.env.APNS_HOST?.trim() || (sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com"),
     };
   } catch (error) {

@@ -97,23 +97,28 @@ FCM_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
 
 ### iPhone (APNs)
 
-1. In Xcode, open `ios/App/App.xcodeproj`, select the App target, open
-   Signing & Capabilities, and add the **Push Notifications** capability.
-   Add **Background Modes** with **Remote notifications** checked.
-2. In the Apple Developer portal, make an APNs key (`.p8`) and note its Key ID
-   and your Team ID.
+1. The iOS project includes the **Push Notifications** entitlement
+   (`ios/App/App/App.entitlements`, `aps-environment`) and **Background Modes**
+   with **Remote notifications** in `Info.plist`. In the Apple Developer portal,
+   enable **Push Notifications** for the App ID `CSC-POD.MAC-APP-Like-ESPN` and
+   use an App Store provisioning profile for that App ID that includes the
+   `aps-environment` entitlement.
+2. Make an APNs key (`.p8`) for the Apple Developer team and note its Key ID
+   and Team ID.
 3. Give the server:
 
 ```
 APNS_KEY_FILE=/path/to/AuthKey_XXXXXXXXXX.p8
 APNS_KEY_ID=XXXXXXXXXX
 APNS_TEAM_ID=YYYYYYYYYY
-APNS_BUNDLE_ID=com.mobilemaction.app
+APNS_BUNDLE_ID=CSC-POD.MAC-APP-Like-ESPN
 APNS_PRODUCTION=true
 ```
 
-Use `APNS_PRODUCTION=false` for builds installed from Xcode; use `true` for
-TestFlight and the App Store.
+`APNS_BUNDLE_ID` is the APNs topic and must match the iOS bundle identifier
+`CSC-POD.MAC-APP-Like-ESPN`. Do not use the Android package name
+`com.mobilemaction.app` here. Use `APNS_PRODUCTION=false` for builds installed
+from Xcode; use `true` for TestFlight and the App Store.
 
 The AppDelegate already forwards the APNs registration callbacks to Capacitor.
 

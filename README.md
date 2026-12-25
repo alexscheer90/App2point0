@@ -174,9 +174,12 @@ process crashes outside the WebView are not captured.
 
 ## Phone apps
 
-The Capacitor config is `capacitor.config.ts` (app id `com.mobilemaction.app`,
-version `1.0.0`, build `1`). App icons and splash screens use the existing MAC
-shield on MAC navy.
+The shared Capacitor config is `capacitor.config.ts` (app id
+`com.mobilemaction.app`; Android keeps application ID `com.mobilemaction.app`,
+version `1.0.0`, build `1`). The iOS Xcode project uses the existing App Store
+Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.0`, and
+Codemagic increments the build number for TestFlight. App icons and splash
+screens use the existing MAC shield on MAC navy.
 
 ```bash
 VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
@@ -187,7 +190,8 @@ npm run cap:ios       # Xcode on a Mac
 CI builds the Android debug APK and unsigned iOS Simulator app on every push
 to `main` (`docs/native-builds.md`). Those default builds compile against
 `https://example.invalid`; functional builds need a deployed API URL. Signed
-store builds and store upload steps are in `docs/release-process.md`.
+iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
+`docs/release-process.md`.
 
 ## Documentation
 

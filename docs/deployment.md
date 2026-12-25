@@ -82,7 +82,7 @@ dashboard, never in Git, `render.yaml` values, or phone builds.
 | `NCAA_OFFICIAL_BASE` | optional | Defaults to `https://sdataprod.ncaa.com` (box score fallback). |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | If empty, the server creates a Web Push key pair on first start and stores it in SQLite. |
 | `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | optional | Android push; set only when a Firebase service account exists. |
-| `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | optional | iPhone push; set only when the Apple key exists. |
+| `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | optional | iPhone push; `APNS_BUNDLE_ID` must match the iOS bundle ID `CSC-POD.MAC-APP-Like-ESPN` (the APNs topic). Set only when the Apple key exists. |
 | `PORT` | supplied by Render | Do not set manually. The server binds `0.0.0.0`. |
 
 Build-time phone settings (not server secrets):

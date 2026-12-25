@@ -1,22 +1,28 @@
 # Codemagic CI/CD workflow for signed iOS builds and TestFlight distribution.
 #
+# This workflow targets the existing App Store Connect app "Mobile #MACtion":
+#   Bundle ID: CSC-POD.MAC-APP-Like-ESPN
+#   Apple App ID: 6463467308
+#   SKU: 111946
+#
 # Setup in Codemagic before the first build:
 # 1. Connect the GitHub repository and select this codemagic.yaml.
 # 2. Add an App Store Connect integration named "Mobile MACtion" with an
-#    App Manager API key.
+#    App Manager API key that can access the existing app.
 # 3. In Code signing identities, upload or fetch an Apple Distribution
-#    certificate and an App Store provisioning profile for com.mobilemaction.app.
+#    certificate and an App Store provisioning profile for
+#    CSC-POD.MAC-APP-Like-ESPN. Enable Push Notifications on that App ID and
+#    use a profile that includes the aps-environment entitlement.
 # 4. Add VITE_API_BASE_URL in Environment variables with the production HTTPS
 #    API origin (no trailing path, credentials or admin key).
-# 5. Optional: add APP_STORE_APPLE_ID (General > App Information > Apple ID in
-#    App Store Connect) so the build number starts after the latest TestFlight
-#    build. Without it, the workflow uses Codemagic's incrementing BUILD_NUMBER.
 #
 # No Apple credentials, certificates, private keys or API keys are stored in
-# this file. The workflow uploads the signed IPA to App Store Connect and
-# TestFlight only; it does not submit the app for public App Store release.
+# this file. The workflow uploads the signed IPA to the existing App Store
+# Connect app and TestFlight only; it does not submit the app for public App
+# Store release.
 #
 # Builds start manually in Codemagic because no automatic trigger is defined.
+# Android keeps its own application ID com.mobilemaction.app.
 
 workflows:
   ios-testflight:
@@ -28,10 +34,13 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.mobilemaction.app
+        bundle_identifier: "CSC-POD.MAC-APP-Like-ESPN"
       vars:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
+        BUNDLE_ID: "CSC-POD.MAC-APP-Like-ESPN"
+        APP_STORE_APPLE_ID: "6463467308"
+        APP_STORE_SKU: "111946"
       node: 24
       xcode: latest # Capacitor 9 requires Xcode 27 or newer; latest is the newest stable Xcode
     scripts:
@@ -63,10 +72,8 @@ workflows:
       - name: Increment build number
         script: |
           set -e
-          LATEST_BUILD_NUMBER=""
-          if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
-            LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
-          fi
+          # APP_STORE_APPLE_ID is the existing App Store Connect app.
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID")
           case "$LATEST_BUILD_NUMBER" in
             ''|*[!0-9]*) LATEST_BUILD_NUMBER=0 ;;
           esac
@@ -76,6 +83,7 @@ workflows:
           else
             NEXT_BUILD_NUMBER=$FALLBACK_BUILD_NUMBER
           fi
+          echo "App Store Connect Apple ID: $APP_STORE_APPLE_ID (SKU $APP_STORE_SKU)"
           echo "Next iOS build number: $NEXT_BUILD_NUMBER"
           echo "$NEXT_BUILD_NUMBER" > "$CM_BUILD_DIR/ios_build_number.txt"
       - name: Set up code signing
@@ -98,6 +106,8 @@ workflows:
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
     publishing:
       app_store_connect:
+        # Upload to the existing App Store Connect app (bundle ID
+        # CSC-POD.MAC-APP-Like-ESPN, Apple ID 6463467308, SKU 111946).
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false

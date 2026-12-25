@@ -531,13 +531,19 @@ signing key, hardware or a live event.
 
 iOS
 
-- [ ] Apple Developer signing and provisioning: no Apple account, team,
-  certificate, provisioning profile or App Store Connect record here.
-- [x] Bundle identifier, version and build numbers finalized:
-  `com.mobilemaction.app`, `1.0.0`, build `1` (iOS and Android aligned).
-- [ ] Signed release build: not generated (needs Apple signing).
-- [ ] App Store Connect upload and TestFlight distribution: not done (needs
-  the Apple account and signed archive).
+- [x] Existing App Store Connect application reused for iOS: **Mobile #MACtion**,
+  bundle ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`.
+- [ ] Apple Developer signing and provisioning: distribution certificate and
+  App Store provisioning profile for `CSC-POD.MAC-APP-Like-ESPN` (with Push
+  Notifications enabled) still need to be added to Codemagic.
+- [x] Bundle identifier, version and build numbers finalized: iOS
+  `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.0`, automatic build
+  number increment from TestFlight/latest Codemagic build; Android remains
+  `com.mobilemaction.app`, version `1.0.0`, build `1`.
+- [ ] Signed release build: not generated (needs Apple signing in Codemagic).
+- [ ] App Store Connect upload and TestFlight distribution: Codemagic workflow
+  prepared (`submit_to_testflight: true`, `submit_to_app_store: false`); not
+  run yet (needs signing assets and `VITE_API_BASE_URL` in Codemagic).
 - [x] Unsigned iOS Simulator build passes in CI and uploads an artifact.
 
 Android

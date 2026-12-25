@@ -1,9 +1,11 @@
 # Release process
 
-Status: unsigned debug builds compile in GitHub Actions. Signed App Store,
-TestFlight and Google Play builds are **not produced yet** because this
-workspace has no Apple Developer account, Google Play Console account, signing
-keys or store records.
+Status: unsigned debug builds compile in GitHub Actions. The iOS app reuses the
+existing App Store Connect application **Mobile #MACtion** (bundle ID
+`CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`). Codemagic is
+configured for signed TestFlight builds; a build needs the Apple Distribution
+certificate, App Store provisioning profile and `VITE_API_BASE_URL` in
+Codemagic. Google Play signing is still not configured.
 
 ## Version numbering
 
@@ -12,18 +14,21 @@ Current release candidate:
 | Place | Version | Build number |
 | --- | --- | --- |
 | `package.json` and web app `__APP_VERSION__` | `1.0.0` | n/a |
-| `android/app/build.gradle` | `versionName "1.0.0"` | `versionCode 1` |
-| `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 1.0.0` | `CURRENT_PROJECT_VERSION = 1` |
-| Bundle / application id | `com.mobilemaction.app` | n/a |
+| Android: `android/app/build.gradle` | `versionName "1.0.0"` | `versionCode 1` |
+| Android application ID | `com.mobilemaction.app` | n/a |
+| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.0` | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
+| iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 
 Rules:
 
 - Marketing versions use Semantic Versioning: `MAJOR.MINOR.PATCH`. Use patch
   for fixes, minor for compatible features, major for breaking changes.
-- Increase Android `versionCode` and iOS `CURRENT_PROJECT_VERSION` by at least
-  one for **every** upload to TestFlight or Play, even for the same marketing
-  version. Store uploads reject a reused build number.
-- Update all three version places together and add an entry to `CHANGELOG.md`.
+- Increase Android `versionCode` by at least one for **every** upload to Play,
+  even for the same marketing version. Store uploads reject a reused build
+  number. Codemagic increments the iOS build number automatically from the
+  latest TestFlight build before each upload.
+- Update the version places that change together and add an entry to
+  `CHANGELOG.md`.
 - No feature work is planned for the 1.0.0 beta; changes should be fixes,
   deployment, compliance or validation only.
 
@@ -134,24 +139,47 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-### Signed archive and TestFlight (needs Apple Developer account)
+### Signed TestFlight build (Codemagic, existing App Store Connect app)
 
-Not run yet: no Apple Developer team, distribution certificate, App Store
-Connect app record or provisioning profile exists here.
+Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 
-1. In Apple Developer, create the App ID `com.mobilemaction.app` (if not
-   present), then create the app record in App Store Connect with bundle id
-   `com.mobilemaction.app`.
-2. In Xcode (`npm run cap:ios`), select the App target, set the signing team,
-   confirm automatic signing and the Push Notifications capability when push is
-   configured. Add APNs key details to the server environment
-   (`docs/push-alerts.md`).
-3. Build with the production API URL, choose **Product → Archive**, then
-   **Distribute App → App Store Connect → Upload**.
+| Setting | Value |
+| --- | --- |
+| Bundle ID | `CSC-POD.MAC-APP-Like-ESPN` |
+| Apple App ID | `6463467308` |
+| SKU | `111946` |
+| Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
+| Marketing version | `2.0.0` |
+| Build number | incremented automatically in Codemagic from the latest TestFlight build (or `BUILD_NUMBER` when no build exists) |
+| Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`) |
+
+Not run yet: the Codemagic App Store Connect integration named `Mobile MACtion`,
+Apple Distribution certificate and App Store provisioning profile for
+`CSC-POD.MAC-APP-Like-ESPN` still need to be configured.
+
+1. In Apple Developer, confirm the App ID `CSC-POD.MAC-APP-Like-ESPN` has
+   **Push Notifications** enabled, then create or refresh an App Store
+   provisioning profile for it that includes `aps-environment`. The Xcode
+   project has the matching Push Notifications entitlement in
+   `ios/App/App/App.entitlements`.
+2. In Codemagic, add the App Store Connect integration `Mobile MACtion`, upload
+   or fetch the Apple Distribution certificate and the provisioning profile
+   for `CSC-POD.MAC-APP-Like-ESPN`, and set the environment variable
+   `VITE_API_BASE_URL` to the production HTTPS API origin. Do not commit
+   credentials or keys.
+3. Run the `iOS Signed Build and TestFlight` workflow manually. It runs
+   `npm ci`, `npm run build:web`, `npx cap sync ios`, increments the build
+   number, signs the archive and uploads the signed IPA to the existing app in
+   App Store Connect.
 4. In App Store Connect, wait for processing, complete Test Export Compliance
-   and the App Privacy answers (`docs/store-compliance.md`), add internal
-   testers, then external testers/TestFlight review.
-5. Keep the build number (`CURRENT_PROJECT_VERSION`) unique for each upload.
+   and the App Privacy answers (`docs/store-compliance.md`), then add internal
+   testers and external testers/TestFlight review.
+5. Public App Store release is not automatic. Submit the approved TestFlight
+   build for App Store review only when beta testing is complete.
+
+For a local signed build on a Mac, keep the bundle ID
+`CSC-POD.MAC-APP-Like-ESPN`, set the same production `VITE_API_BASE_URL`, and
+increment the build number for each upload.
 
 ## Rollback procedure
 
@@ -193,7 +221,8 @@ Connect app record or provisioning profile exists here.
       `/support` checked on the public URL.
 - [ ] Functional phone build compiled with the production `VITE_API_BASE_URL`.
 - [ ] Signed Android AAB uploaded to internal/closed testing (needs account).
-- [ ] Signed iOS archive uploaded to TestFlight (needs account).
+- [ ] Signed iOS build uploaded to TestFlight by Codemagic for the existing app
+      (needs signing assets and `VITE_API_BASE_URL` in Codemagic).
 - [ ] Physical-device checks completed (install, push, deep links, background
       audio, layouts, offline recovery, update retention).
 - [ ] Store listings, privacy forms, screenshots and support contact checked.
@@ -203,5 +232,6 @@ Connect app record or provisioning profile exists here.
 - Known issues and remaining gaps: `docs/beta-readiness.md`.
 - Installable artifacts that exist today: CI Android debug APK and unsigned iOS
   Simulator app (compilation-only API by default). Functional/signed beta
-  builds for testers are blocked by missing Apple/Google accounts, signing keys
-  and a deployed production URL.
+  builds for testers are blocked by missing signing assets in Codemagic, the
+  Google Play account and a deployed production URL. The iOS app reuses the
+  existing App Store Connect app `CSC-POD.MAC-APP-Like-ESPN`.

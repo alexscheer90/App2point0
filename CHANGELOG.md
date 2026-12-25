@@ -7,6 +7,18 @@ even when the marketing version stays the same.
 
 ## [1.0.0] - 2026-12-24 (beta candidate)
 
+### Existing App Store Connect app for iOS (December 25, 2026)
+
+- The iOS app now targets the existing App Store Connect application **Mobile
+  #MACtion**: bundle ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`,
+  SKU `111946`. The Xcode project bundle ID and marketing version (`2.0.0`) are
+  updated, and the Codemagic workflow uses the existing bundle ID and Apple ID
+  for App Store signing, provisioning and TestFlight uploads (no automatic
+  App Store release).
+- Added the iOS Push Notifications entitlement and updated the server's default
+  APNs topic to `CSC-POD.MAC-APP-Like-ESPN` so alerts target the legacy bundle
+  ID. Android keeps application ID `com.mobilemaction.app` and version `1.0.0`.
+
 ### Remaining priorities: data reliability and coverage (December 25, 2026)
 
 - Data timestamps now separate the last successful source update from the last

@@ -4,7 +4,10 @@
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).
 
-App version: `1.0.0`, build number `1` (`com.mobilemaction.app`).
+Android app: version `1.0.0`, build number `1` (`com.mobilemaction.app`).
+iOS app: version `2.0.0`, build number `1` in the Xcode project
+(`CSC-POD.MAC-APP-Like-ESPN`); Codemagic increments the build number for each
+TestFlight upload.
 
 | Job | Runner | Result | Artifact |
 | --- | --- | --- | --- |
@@ -77,7 +80,7 @@ in its own zip file).
   (20,602,894 bytes).
 - iOS job `159558372232`: the job waited about 5 minutes for a macOS runner,
   then built with Xcode 26.6 and Simulator SDK 26.5. `BUILD SUCCEEDED`;
-  `App.app` (`com.mobilemaction.app`, version 1.0.0, build 1) was packed into
+  `App.app` (then `com.mobilemaction.app`, version 1.0.0, build 1) was packed into
   a 15 MB zip and uploaded as `ios-simulator-app` (15,375,133 bytes).
 - This follows a cancelled iOS attempt on commit `b5f7500` (run 51610097042):
   that job was cancelled after about 15 minutes with 0 steps and no runner

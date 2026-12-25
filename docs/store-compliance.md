@@ -202,8 +202,12 @@ Scores, Standings, a School page, #MSCnarios, MACtion Live, News and Settings.
 ## 7. Before submission checklist
 
 - [ ] Backend deployed; `/privacy` and `/support` return 200 over HTTPS.
-- [ ] Bundle identifier `com.mobilemaction.app`, version `1.0.0`, build `1`
-      confirmed in the signed builds; increase build number for each upload.
+- [ ] iOS: existing App Store Connect app `Mobile #MACtion` (bundle ID
+      `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`),
+      version `2.0.0`, build number from Codemagic/TestFlight confirmed in the
+      signed build.
+- [ ] Android: application ID `com.mobilemaction.app`, version `1.0.0`, build
+      `1` confirmed in the signed build; increase `versionCode` for each upload.
 - [ ] Apple App Privacy answers match the shipped build.
 - [ ] Google Play Data Safety form matches the shipped build.
 - [ ] Content rating, ads declaration, account declaration and news/app
