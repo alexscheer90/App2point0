@@ -220,6 +220,7 @@ const SchoolProfile = () => {
   const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId);
   const players = playersResult?.players;
   const playersUpdatedAt = playersResult?.updatedAt ?? null;
+  const playersRefreshedAt = playersResult?.refreshedAt ?? null;
   const statsSportId =
     teamStats && teamStats.length > 0
       ? selectedSportForStats && teamStats.some((stat) => stat.sportId === selectedSportForStats)
@@ -818,11 +819,18 @@ const SchoolProfile = () => {
                 } 
                 title={`${school.name} ${selectedSportForPlayers && selectedSportForPlayers !== "all" ? sportLabel(selectedSportForPlayers) : ""} Players`}
               />
-              <p className="mt-3 text-right text-xs text-muted-foreground">
-                {playersUpdatedAt
-                  ? `Last successful data update: ${formatDataUpdateTime(playersUpdatedAt)}`
-                  : "Last successful data update: not recorded"}
-              </p>
+              <div className="mt-3 text-right text-xs text-muted-foreground">
+                <p>
+                  {playersUpdatedAt
+                    ? `Last successful data update: ${formatDataUpdateTime(playersUpdatedAt)}`
+                    : "Last successful data update: not recorded"}
+                </p>
+                <p>
+                  {playersRefreshedAt
+                    ? `Last refresh attempt: ${formatDataUpdateTime(playersRefreshedAt)}`
+                    : "Last refresh attempt: not recorded"}
+                </p>
+              </div>
             </>
           ) : (
             <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">

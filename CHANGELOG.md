@@ -7,6 +7,33 @@ even when the marketing version stays the same.
 
 ## [1.0.0] - 2026-12-24 (beta candidate)
 
+### Remaining priorities: data reliability and coverage (December 25, 2026)
+
+- Data timestamps now separate the last successful source update from the last
+  refresh attempt. Each player season line has an optional `updatedAt` (retained
+  numbers keep their old stamp); `macPlayersUpdatedAt` is the newest line
+  stamp and `macPlayersRefreshedAt` is the completed refresh run time.
+  `/api/status` and roster responses expose both (`playersUpdatedAt` /
+  `playersRefreshedAt`, `X-Players-Updated-At` / `X-Players-Refreshed-At`).
+  SchoolProfile shows both times, player season cards show when each season was
+  updated, and Settings has a Data Sources card with player timestamps and each
+  feed's status, last attempt and last success.
+- Verified the five existing identical-stat warnings against the official
+  cumulative pages (Akron, Ball State, Toledo and Western Michigan football);
+  the 14 additional warnings from the new importers were also checked against
+  their source rows (3 tennis, 1 Central Michigan wrestling, 10 Kent State
+  wrestling).
+- Ohio's short Sidearm slugs (`mbball`, `wbball`, `wvball`, `fhockey`, `wswim`)
+  fix its roster and cumulative stats pages: men's basketball now has 15
+  players with current-season stats and women's basketball 13 of 16.
+- New importers add wrestling stats PDFs (Buffalo, Central Michigan, Kent State
+  and Ohio's 2025-26 archive) and tennis singles/doubles W-L records (2026-27
+  and 2025-26 through 2023-24 archives). Gymnastics uses the
+  `womens-gymnastics` roster path and Miami's combined men's/women's swimming
+  roster is skipped; those two sports remain standings/rosters only. Coverage
+  rises from 9 to 12 sports with statistics: 3,755 players, 2,449 with
+  current-season stats and 2,636 with stats in any season.
+
 ### Review corrections (December 25, 2026)
 
 - Sidearm cumulative stats pages are now read from both templates: the newer

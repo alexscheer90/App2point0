@@ -330,6 +330,12 @@ function checkPlayers(players, errors, warnings) {
           seenSeasons.add(line.season);
         }
         checkStatValues(line.stats, `${lineWhere}.stats`, errors);
+        if (
+          line.updatedAt !== undefined &&
+          (typeof line.updatedAt !== "string" || Number.isNaN(Date.parse(line.updatedAt)))
+        ) {
+          errors.push(`${lineWhere}.updatedAt is not a valid date.`);
+        }
 
         // Identical multi-key stat lines for two athletes in the same school,
         // sport and season deserve a look, but two backup players can really

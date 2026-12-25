@@ -231,11 +231,14 @@ export const playerSchema = z.object({
   // One entry per season, newest first: the current season and earlier ones
   // from the school's own cumulative stats pages, filled by the current NCAA
   // leaderboards when a school page is not published yet.
+  // updatedAt on a season line is the time that source last supplied numbers
+  // for it (ISO 8601). Preserved numbers keep their original timestamp.
   seasonStats: z
     .array(
       z.object({
         season: z.string(),
         stats: z.record(z.string(), z.number()),
+        updatedAt: z.string().optional(),
       })
     )
     .optional(),

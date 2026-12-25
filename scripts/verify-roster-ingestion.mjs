@@ -197,6 +197,17 @@ assert.equal(
   false,
   "the player data update time must be a valid date",
 );
+const refreshedMatch = playersText.match(/export const macPlayersRefreshedAt = "([^"]+)";/);
+assert.ok(refreshedMatch, "generated player data must export its last refresh attempt time");
+assert.equal(
+  Number.isNaN(Date.parse(refreshedMatch[1])),
+  false,
+  "the player data refresh time must be a valid date",
+);
+assert.ok(
+  Date.parse(refreshedMatch[1]) >= Date.parse(updatedMatch[1]),
+  "the refresh attempt cannot be earlier than the last successful update",
+);
 const leakedStaff = players.filter((player) => /^(brandon hannum|carrie schonter-cherry)$/i.test(player.name.trim()));
 assert.equal(leakedStaff.length, 0, "committed player data must not include known staff");
 const staffRows = players.filter((player) => looksLikeStaffRow(player));

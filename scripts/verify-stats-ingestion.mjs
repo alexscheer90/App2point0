@@ -24,6 +24,11 @@ import {
   buildStatsCoverage,
   formatStatsCoverageMarkdown,
 } from "./lib/statsCoverage.mjs";
+import { parseTennisSeason } from "./lib/tennisStatsParsing.mjs";
+import {
+  wrestlingSeasonFromFileName,
+  wrestlingSeasonFromText,
+} from "./lib/wrestlingStatsParsing.mjs";
 import {
   parsePlayersFile,
   parseTeamStatsFile,
@@ -413,6 +418,76 @@ assert.deepEqual(
   "calendar-year sports keep the season year",
 );
 
+// --- Tennis cumulative stats pages -----------------------------------------
+const tennisNuxt = parseTennisSeason(
+  nuxtHtml({
+    individualStats: {
+      singles: [
+        {
+          playerName: "Doe, Jane",
+          playerUniform: "1",
+          playerRosterBioId: "1001",
+          overall: "10-2",
+          dual: "6-1",
+          tour: "2-0",
+          conf: "4-1",
+        },
+        // A player listed at two lineup spots has their records summed.
+        {
+          playerName: "Doe, Jane",
+          playerUniform: "1",
+          playerRosterBioId: "1001",
+          overall: "2-1",
+          dual: "0-0",
+          tour: "0-0",
+          conf: "0-0",
+        },
+        { playerName: "Total", overall: "12-3", dual: "6-1", tour: "2-0", conf: "4-1", isAFooterStat: true },
+      ],
+      doubles: [
+        {
+          playerName: "Doe, Jane",
+          playerUniform: "1",
+          playerRosterBioId: "1001",
+          overall: "8-4",
+          dual: "5-2",
+          tour: "1-0",
+          conf: "3-0",
+        },
+      ],
+    },
+  }),
+);
+assert.equal(tennisNuxt.size, 1, "tennis singles and doubles rows merge into one athlete");
+const janeTennis = [...tennisNuxt.values()][0];
+assert.equal(janeTennis.name, "Doe, Jane");
+assert.equal(janeTennis.stats.singlesOverallWins, 12);
+assert.equal(janeTennis.stats.singlesOverallLosses, 3);
+assert.equal(janeTennis.stats.singlesDualWins, 6);
+assert.equal(janeTennis.stats.singlesConferenceLosses, 1);
+assert.equal(janeTennis.stats.singlesWinPercentage, 80);
+assert.equal(janeTennis.stats.doublesOverallWins, 8);
+assert.equal(janeTennis.stats.doublesWinPercentage, 66.7);
+assert.equal("bioId" in janeTennis, false, "tennis rows omit stale stats-page bio ids");
+
+const tennisTable = parseTennisSeason(`
+  <table>
+    <tr><th>Singles</th><th>Overall</th><th>Dual</th><th>Tour</th><th>Conf</th></tr>
+    <tr><td>Roe, Rick</td><td>3-2</td><td>2-1</td><td>0-0</td><td>1-1</td></tr>
+    <tr><td>Total</td><td>3-2</td><td>2-1</td><td>0-0</td><td>1-1</td></tr>
+  </table>`);
+assert.equal(tennisTable.size, 1, "legacy tennis tables skip the Total row");
+assert.equal([...tennisTable.values()][0].stats.singlesOverallWins, 3);
+assert.equal([...tennisTable.values()][0].stats.singlesWinPercentage, 60);
+
+// --- Wrestling season labels -------------------------------------------------
+assert.equal(wrestlingSeasonFromFileName("/documents/2026/12/21/26-27_wrestling_stats.pdf"), "2026-27");
+assert.equal(wrestlingSeasonFromFileName("WRE_Stats_2026-27_.docx__1_.pdf"), "2026-27");
+assert.equal(wrestlingSeasonFromFileName("Wrestling_Stats_Post-NCAAs.pdf"), null);
+assert.equal(wrestlingSeasonFromText("2025-26 Ohio Bobcats Wrestling Statistics"), "2025-26");
+assert.equal(wrestlingSeasonFromText("KENT STATE 2026-2027 WRESTLING STATS"), "2026-27");
+assert.equal(wrestlingSeasonFromText("Final score 2026-12"), null, "a month is not a season");
+
 // --- Athlete matching -------------------------------------------------------
 const rosterPlayers = [
   { id: "p1", name: "Jane Doe", number: "12", rosterBioId: "1001", stats: {}, seasonStats: [] },
@@ -463,6 +538,19 @@ const duplicateNumberIndex = createRosterIndex([
   { id: "n2", name: "Blake Smith", number: "5", rosterBioId: "4002" },
 ]);
 assert.equal(matchStatsEntry({ name: "Sam Smith", number: "5" }, duplicateNumberIndex), null);
+// School PDFs and older tables have no jersey number or bio id and sometimes
+// print a short first name. A unique last name plus a compatible first name
+// matches; a different first name or a shared last name is rejected.
+const pdfIndex = createRosterIndex([
+  { id: "w1", name: "Zac Belverio", rosterBioId: "5001" },
+  { id: "w2", name: "Nicholas Molchak", rosterBioId: "5002" },
+  { id: "w3", name: "Alex Smith", rosterBioId: "5003" },
+  { id: "w4", name: "Jordan Smith", rosterBioId: "5004" },
+]);
+assert.equal(matchStatsEntry({ name: "Zachary Belverio" }, pdfIndex)?.id, "w1");
+assert.equal(matchStatsEntry({ name: "Nick Molchak" }, pdfIndex)?.id, "w2");
+assert.equal(matchStatsEntry({ name: "Sam Belverio" }, pdfIndex), null);
+assert.equal(matchStatsEntry({ name: "Sam Smith" }, pdfIndex), null);
 
 // --- Historical preservation -------------------------------------------------
 const previousPlayer = {
@@ -501,6 +589,79 @@ assert.deepEqual(carried.seasonStats, previousPlayer.seasonStats);
 // No previous data and no current data: one empty current line, no invented zero.
 const empty = preserveSeasonStats({ currentSeason: "2026-27", currentStats: {}, history: {} });
 assert.deepEqual(empty, { stats: {}, seasonStats: [{ season: "2026-27", stats: {} }] });
+
+// Timestamps separate a fresh source update from numbers that were retained.
+const runStamp = "2026-12-25T10:00:00.000Z";
+const stampedPrevious = {
+  id: "p1",
+  seasonStats: [
+    { season: "2026", stats: { passingYards: 200 }, updatedAt: "2026-01-01T00:00:00.000Z" },
+    { season: "2025", stats: { passingYards: 190 }, updatedAt: "2025-06-01T00:00:00.000Z" },
+  ],
+};
+const freshMix = preserveSeasonStats({
+  currentSeason: "2026",
+  currentStats: { passingYards: 320 },
+  history: { "2025": { passingYards: 210 } },
+  previousPlayer: stampedPrevious,
+  updatedAt: runStamp,
+  previousUpdatedAt: "2026-01-01T00:00:00.000Z",
+});
+assert.equal(freshMix.seasonStats.find((line) => line.season === "2026").updatedAt, runStamp);
+assert.equal(freshMix.seasonStats.find((line) => line.season === "2025").updatedAt, runStamp);
+const cachedOnly = preserveSeasonStats({
+  currentSeason: "2026",
+  currentStats: {},
+  history: {},
+  previousPlayer: stampedPrevious,
+  updatedAt: runStamp,
+  previousUpdatedAt: "2026-12-20T00:00:00.000Z",
+});
+assert.equal(
+  cachedOnly.seasonStats.find((line) => line.season === "2026").updatedAt,
+  "2026-01-01T00:00:00.000Z",
+  "retained current-season numbers keep their original timestamp",
+);
+assert.equal(
+  cachedOnly.seasonStats.find((line) => line.season === "2025").updatedAt,
+  "2025-06-01T00:00:00.000Z",
+);
+const migratedStamp = preserveSeasonStats({
+  currentSeason: "2026",
+  currentStats: {},
+  history: {},
+  previousPlayer: { seasonStats: [{ season: "2026", stats: { passingYards: 200 } }] },
+  updatedAt: runStamp,
+  previousUpdatedAt: "2026-12-20T00:00:00.000Z",
+});
+assert.equal(
+  migratedStamp.seasonStats[0].updatedAt,
+  "2026-12-20T00:00:00.000Z",
+  "an old line without its own stamp uses the previous file update time",
+);
+assert.equal(
+  "updatedAt" in freshMix.seasonStats[0] && freshMix.seasonStats[0].updatedAt === runStamp,
+  true,
+);
+// A zero fresh number is still fresh; a preserved empty line gets no stamp.
+const zeroFresh = preserveSeasonStats({
+  currentSeason: "2026-27",
+  currentStats: { wrestlingFalls: 0 },
+  history: {},
+  previousPlayer: { seasonStats: [{ season: "2026-27", stats: {} }] },
+  updatedAt: runStamp,
+  previousUpdatedAt: "2026-12-20T00:00:00.000Z",
+});
+assert.equal(zeroFresh.seasonStats[0].updatedAt, runStamp);
+const emptyCarried = preserveSeasonStats({
+  currentSeason: "2026-27",
+  currentStats: {},
+  history: {},
+  previousPlayer: { seasonStats: [{ season: "2026-27", stats: {} }] },
+  updatedAt: runStamp,
+  previousUpdatedAt: "2026-12-20T00:00:00.000Z",
+});
+assert.deepEqual(emptyCarried.seasonStats, [{ season: "2026-27", stats: {} }]);
 
 // Old per-game yardage aliases are read into the canonical per-game key.
 const unifiedOld = preserveSeasonStats({

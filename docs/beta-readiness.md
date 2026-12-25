@@ -26,8 +26,10 @@ Xcode, so physical device testing is still needed (see the list below).
   each sport and 70% of each school/sport group. A failed check exits non-zero
   and leaves the verified files untouched. Writes use a temp file and rename,
   so a crash cannot leave a half-written file. Identical stat lines with real
-  numbers are warnings, not errors: four football backup lines were checked and
-  are real. `npm run verify:data` also runs negative guard checks (dropping one
+  numbers are warnings, not errors: five football backup lines were checked
+  against the official cumulative pages and are real (Akron, Ball State,
+  Toledo, Western Michigan; details in the December 25 data-reliability section
+  below). `npm run verify:data` also runs negative guard checks (dropping one
   school/sport group or one team block must fail).
 - School roster pages: coach and staff cards (bio links under `/roster/coaches/`
   or `/roster/staff/`) are skipped, and Team IMPACT honorary members (name with
@@ -75,21 +77,25 @@ Xcode, so physical device testing is still needed (see the list below).
   13 schools, with 2,296 players (64%) holding current-season statistics (was
   325 before the school-page import and 1,865 before this pass) and 2,426 (68%)
   holding statistics in any season. The data file exports
-  `macPlayersUpdatedAt` (`2026-12-25T04:14:56.965Z`), shown as "Last successful
-  data update" on team and player screens and exposed by `/api/status` and the
-  roster response header `X-Players-Updated-At`. The player count stayed at
-  3,574 after the earlier change from 3,617 (calendar-year sports use the roster
-  for the 2026 statistics season and one accent-variant duplicate identity was
-  merged).
+  `macPlayersUpdatedAt`, shown as "Last successful data update" on team and
+  player screens and exposed by `/api/status` and the roster response header
+  `X-Players-Updated-At`. That pass's value was `2026-12-25T04:14:56.965Z`;
+  the later data-reliability pass below adds per-season timestamps and a
+  separate `macPlayersRefreshedAt` / `X-Players-Refreshed-At`. The player count
+  stayed at 3,574 after the earlier change from 3,617 (calendar-year sports use
+  the roster for the 2026 statistics season and one accent-variant duplicate
+  identity was merged).
 - Individual coverage: 5,641 player-season lines, 4,363 with reported numbers,
   120,636 stat values and 41,750 real zero values. By sport (current / any
   season): football 801 / 849, baseball 346 / 365, women's soccer 243 / 262,
   softball 221 / 235, volleyball 164 / 166, field hockey 124 / 127, women's
   lacrosse 99 / 118, men's basketball 156 / 157, women's basketball 142 / 147.
-  Wrestling, gymnastics, men's and women's tennis and women's swimming have 0
-  numeric lines. Men's and women's basketball current-season pages now fill
-  every roster athlete at 11 of 13 schools; Ohio's 2026-27 pages are empty, so
-  its 4 men and 2 women carry their previous verified numbers. Western
+  At that point wrestling, gymnastics, men's and women's tennis and women's
+  swimming had 0 numeric lines; the later pass below adds wrestling and tennis
+  statistics. Men's and women's basketball current-season pages then filled
+  every roster athlete at 11 of 13 schools; Ohio's 2026-27 pages were empty
+  until the short-slug fix below restored its rosters and pages (15 men and 13
+  women with current-season numbers). Western
   Michigan's older Sidearm pages now give current numbers for football (65 of
   104), men's basketball (13 of 14), women's basketball (13 of 13), baseball
   (28 of 30), softball (20 of 21), women's soccer (27 of 29) and volleyball (13
@@ -100,12 +106,17 @@ Xcode, so physical device testing is still needed (see the list below).
   school and sport, with reported zero values and the last successful update;
   `npm run stats:coverage` rebuilds it and `npm run stats:coverage -- --check`
   fails when it is out of date. The refresh workflow commits it.
-- Unavailable sources and limits: tennis publishes win/loss text records, not
-  numeric stats; wrestling, gymnastics, swimming and diving pages are empty or
-  PDF only; some school roster pages return empty shells (Ohio men's and
-  women's basketball, volleyball and field hockey; Eastern Michigan lacrosse),
-  so previous verified players are kept there. Western Michigan does not
-  sponsor wrestling, gymnastics or women's swimming (those pages return 404).
+- Unavailable sources and limits: tennis cumulative pages publish win-loss
+  records (now imported as numeric singles and doubles records by the tennis
+  importer); wrestling pages are empty or PDF only (now imported from school
+  PDFs for Buffalo, Central Michigan, Kent State and Ohio; Eastern Michigan has
+  no PDF and Ohio's only PDF is 2025-26); gymnastics and swimming and diving
+  still publish no cumulative player statistics. Ohio men's and women's
+  basketball, volleyball, field hockey and swimming roster pages now load
+  through Ohio's short Sidearm slugs; Eastern Michigan lacrosse still returns
+  an empty shell, so previous verified players are kept there. Western Michigan
+  does not sponsor wrestling, gymnastics or women's swimming (those pages
+  return 404).
   Sacramento State is a football-only MAC affiliate, so it is only fetched for
   football; its football pages use the older Sidearm HTML tables, which are now
   parsed. Archive seasons cover athletes who are still on the current or season
@@ -821,3 +832,150 @@ production API configuration, external alert destination activation
 (`PRODUCTION_API_URL`), off-site backup storage, Apple/Google signing accounts
 and store records, physical devices, push credentials, real store screenshots,
 live-event validation and legal clearance.
+
+## Remaining priorities — December 25, 2026 (data reliability and coverage)
+
+Scope of this pass: data reliability, statistical coverage, repeat automated
+validation and updated limitation/blocker notes. No redesign, navigation change
+or unrelated feature was added. Deployment and store items below still need
+external accounts, credentials or hardware.
+
+### 1. Data reliability
+
+- [x] Last refresh attempt is separate from the last successful source update:
+  - Every season line in `server/data/macPlayers.ts` now has optional
+    `updatedAt` (when the source last supplied numbers for that line).
+  - `preserveSeasonStats` stamps fresh source numbers with the run time and
+    keeps the old timestamp when numbers are retained from the previous file;
+    older lines without their own stamp use the previous file's
+    `macPlayersUpdatedAt`.
+  - `macPlayersUpdatedAt` is now the newest line timestamp (last successful
+    statistical update). The new `macPlayersRefreshedAt` is the time of the
+    completed refresh run, even when no new numbers arrived.
+  - `/api/status` sends both `playersUpdatedAt` and `playersRefreshedAt`; roster
+    responses send `X-Players-Updated-At` and `X-Players-Refreshed-At`, both
+    exposed through CORS. `usePlayers` reads both headers. SchoolProfile shows
+    "Last successful data update" and "Last refresh attempt"; PlayerCard shows
+    "Updated ..." on each season line; Settings has a Data Sources card with
+    the player timestamps and each feed's status, last attempt, last success and
+    last error when not OK. The Settings and SchoolProfile changes were checked
+    by typecheck/build and API smoke, not viewed in a browser here.
+  - This run produced `macPlayersUpdatedAt = 2026-12-25T18:40:05.102Z` and
+    `macPlayersRefreshedAt = 2026-12-25T18:40:05.102Z`. Of 4,684 numeric season
+    lines, 4,336 received the run timestamp and 348 retained the earlier
+    timestamp `2026-12-25T04:14:56.965Z` (for example Akron men's and women's
+    basketball 2025-26 archive lines that were not re-read this run). A failed
+    archive fetch therefore did not move the retained line's time forward.
+- [x] Five existing identical-stat warnings verified on the official cumulative
+  pages with the same parser (`parseSidearmSeason`):
+  - Akron football 2026: Charlie Volpe and Brandon Smith (12 GP, 1 tackle, 1
+    solo, 0 assists); Ty Watkins and DaWayne Galloway Jr. (3 GP, 4 tackles, 3
+    solo, 1 assist).
+  - Ball State football 2025: Eli Hohlt and Caden Britton (12 GP, 1 tackle, 1
+    solo, 0 assists).
+  - Toledo football 2026: Tyler Hackenbracht and Jordan Fox (2 GP, 2 tackles, 0
+    solo, 2 assists).
+  - Western Michigan football 2026: Carlos Mitchell Jr. and Angelo Chapman (1
+    GP, 1 tackle, 1 solo, 0 assists).
+- [x] New identical-stat warnings from the added importers were also checked
+  against the source rows. The refresh now reports 19 warnings: the 5 verified
+  football lines plus 14 real duplicates from the new sports. In tennis,
+  Bowling Green women's 2024-25 (Lucia Gaio and Qianyu Liu repeat Konstantina
+  Adamopoulou: 1-0 singles and 1-0 doubles) and Buffalo women's 2025-26 (Maria
+  Glowacka repeats Julia Laspro: 0-2 singles and 0-2 doubles, 0-1 conference)
+  come from distinct rows on the official cumulative pages. In Central Michigan
+  wrestling, David McCarthy Jr. and Cristian Haslem both appear in the PDF with
+  3-4 overall/tournament, 2 bonus wins, 1 fall and 1 technical fall. In Kent
+  State wrestling, ten repeated lines come from distinct PDF rows (for example
+  Braxton Quaintance, Jake Landis and Ronald Dimmerling repeat Aiden Milam's
+  4-4 overall, 0-0 dual/MAC, 4-4 tournament line; Holden Martin, Jake Jonker
+  and Tommy Reed repeat Billy Hoelscher's 0-2 line). These are real ties in
+  small records, not wrong athlete associations.
+
+### 2. Statistical coverage
+
+- [x] Ohio basketball and roster gaps: Ohio's short Sidearm slugs (`mbball`,
+  `wbball`, `wvball`, `fhockey`, `wswim`) are now used for both rosters and
+  cumulative stats pages. Ohio men's basketball has 15 players with 15
+  current-season stat lines (2026-27, plus 2025-26); Ohio women's basketball
+  has 16 players with 13 current-season lines (2026-27) and 14 with stats in
+  any season. Ohio volleyball has 16 players (15 current), field hockey 23 (23
+  current) and women's swimming and diving 26 roster players (no cumulative
+  player stats feed).
+- [x] Wrestling importer: `scripts/lib/pdfTextExtraction.mjs` reads the PDFs
+  (classic/compressed objects, Form XObjects, ToUnicode maps, text positioning)
+  and `scripts/lib/wrestlingStatsParsing.mjs` maps the four school layouts by
+  column x position so blank cells do not shift columns. `fetch-mac-stats.mjs`
+  finds each school's wrestling statistics PDF link and downloads it through
+  `/documents/download/`. Results: Buffalo 31 of 32 rows matched (2026-27),
+  Central Michigan 24 of 24 (2026-27), Kent State 37 of 38 (2026-27) and Ohio
+  16 of 24 under 2025-26 because Ohio's only PDF is the 2025-26 archive.
+  Eastern Michigan publishes no wrestling stats PDF. Total: 153 wrestling
+  roster players, 92 with current-season stats and 108 with stats in any
+  season. Columns missing from a layout stay absent; printed zeros are kept.
+- [x] Tennis importer: `scripts/lib/tennisStatsParsing.mjs` reads singles and
+  doubles win-loss records from the newer Nuxt payload and older HTML tables,
+  sums a player's lineup rows and skips Total/percentage rows. Stats-page bio
+  ids are dropped because they can differ from current roster bio ids; matching
+  uses the athlete's full name. Seasons are addressed by label: current 2026-27
+  and archives 2025-26, 2024-25 and 2023-24. Results: men's tennis has 34 roster
+  players, 14 with archive stats (27 stat lines) and 0 current; women's tennis
+  has 79 roster players, 8 current (Eastern Michigan, the only school with a
+  2026-27 page) and 34 with stats in any season (57 lines).
+- [x] Gymnastics and swimming/diving: documented limitation, no invented
+  numbers. Gymnastics uses the `womens-gymnastics` roster path, which adds the
+  available rosters (120 players across six schools) with MAC standings only.
+  Women's swimming and diving has 212 roster players across eight schools with
+  MAC standings only; Miami's `swimming-and-diving` page lists men and women
+  together, so it is skipped for women's swimming. Neither sport publishes a
+  cumulative player statistics table.
+- [x] Preserved data and safeguards: `preserveSeasonStats` keeps previously
+  verified numbers and their timestamps; standings-only sports now keep previous
+  verified players when a roster page fails (and for skipped rosters). The
+  validation guards still pass (overall/group keep ratios, coverage floors,
+  no duplicate identities/bio ids/seasons, current stats equal the first season
+  line), and a season line's `updatedAt`, when present, must be a valid date.
+  Team stat blocks remain at 124; players rose from 3,574 to 3,755 because the
+  Ohio, gymnastics and swimming roster pages now load.
+- [x] Coverage totals after the pass: 3,755 players, 2,449 with current-season
+  stats (65%), 2,636 with any-season stats (70%), 5,990 player-season lines
+  (4,684 with numbers), 126,767 stat values and 43,063 real zeros across 12
+  sports with statistics (was 9). `docs/stats-coverage.md` was regenerated.
+
+### 3. Beta deployment — remaining blockers
+
+- [ ] Deploy the production backend on the configured 2 GB plan (`1c-2g` in
+  `render.yaml`): blocked; this workspace has no Render account or API key.
+  The Render signup/setup button was shown in chat. Steps remain in
+  `docs/deployment.md`.
+- [ ] Production API endpoints (`VITE_API_BASE_URL` for native builds): blocked
+  until the public HTTPS URL exists.
+- [ ] External uptime monitoring activation: prepared in
+  `.github/workflows/uptime-check.yml`; it skips until the repository variable
+  `PRODUCTION_API_URL` is set after deployment. Local alert-logic checks pass.
+- [ ] Automated off-site backups: local daily backups and restore were already
+  verified; copies currently sit on the same Render disk. Off-site copies need
+  Render disk snapshots or separate storage credentials.
+- [ ] Signed iOS/Android release builds, TestFlight and Google Play closed
+  testing, physical-device/push/connectivity recovery checks: blocked on Apple
+  and Google accounts, signing assets, store records and hardware. CI still
+  builds the Android debug APK and unsigned iOS Simulator app.
+
+### 4. Final validation on this working tree
+
+| Check | Result |
+| --- | --- |
+| `npm run fetch:stats` | passed: 124 team stat blocks, 3,755 players, 2,449 with current-season stats, 2,636 with any-season stats; validation passed before writing |
+| `npm run check` (`tsc`) | passed (exit 0) |
+| `npm run verify:data` | passed: coverage matches, overwrite guards passed; 19 identical-stat warnings all checked against source rows (5 football, 3 tennis, 1 Central Michigan wrestling, 10 Kent State wrestling) |
+| `npm run test:services` | passed (exit 0): service, scenarios, standings, live scores, fan blogs, security, roster ingestion (3,755 players, 0 staff rows), statistics ingestion (12 sports covered), statistics presentation (3,755 players), beta session and uptime checks |
+| `npm run build` | passed: web bundle and `dist/index.js` built |
+| `npm run smoke` on a fresh production-mode database (port 3299, `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1`) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/status` with valid `playersUpdatedAt`/`playersRefreshedAt`, and `X-Players-Updated-At`/`X-Players-Refreshed-At` on the roster response with refreshed time not earlier than updated time |
+| New tests added | timestamp retention/migration in `verify-stats-ingestion.mjs`, tennis Nuxt/legacy-table fixtures, wrestling season-label fixtures, PDF/legacy name fallback matching, wrestler/tennis presentation groups and committed wrestling/tennis assertions in `verify-stats-presentation.ts`, and refreshed timestamp/header checks in `verify-roster-ingestion.mjs` and `smoke-api.mjs` |
+
+Documentation updated: `README.md` (pipeline and timestamps), `docs/live-scores.md`
+(statistics are separate from score feeds), `docs/stats-coverage.md`
+(regenerated), `CHANGELOG.md` and this page. Existing branding, navigation and
+intentionally hidden features were preserved; the only UI additions are the
+Settings Data Sources card, the SchoolProfile refresh-attempt line and the
+per-season update time on player cards.

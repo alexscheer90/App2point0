@@ -4,8 +4,10 @@ import { apiUrl } from "../lib/apiBase";
 
 export interface SchoolPlayersResult {
   players: Player[];
-  /** Time of the last successful roster/statistics data generation, when sent. */
+  /** Time of the last successful source statistics update, when sent. */
   updatedAt: string | null;
+  /** Time of the last completed refresh attempt, when sent. */
+  refreshedAt: string | null;
 }
 
 /**
@@ -13,7 +15,8 @@ export interface SchoolPlayersResult {
  *
  * The full roster file is about 2.6 MB, so it is not part of the app bundle.
  * The server holds it and answers one school at a time. The response header
- * `X-Players-Updated-At` carries the last successful data update time.
+ * `X-Players-Updated-At` carries the last successful source update time, and
+ * `X-Players-Refreshed-At` carries the last completed refresh attempt.
  */
 export function usePlayers(schoolId: string, sportId: string = "all") {
   return useQuery<SchoolPlayersResult>({
@@ -24,7 +27,11 @@ export function usePlayers(schoolId: string, sportId: string = "all") {
       );
       if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
       const players = (await res.json()) as Player[];
-      return { players, updatedAt: res.headers.get("X-Players-Updated-At") || null };
+      return {
+        players,
+        updatedAt: res.headers.get("X-Players-Updated-At") || null,
+        refreshedAt: res.headers.get("X-Players-Refreshed-At") || null,
+      };
     },
     staleTime: 1000 * 60 * 30,
     enabled: !!schoolId,

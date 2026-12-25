@@ -290,6 +290,51 @@ const COMMON_LABELS: Record<string, string> = {
   blockAssists: "Block Assists",
   gameWinningShots: "Game-Winning Shots",
   gameTyingGoals: "Game-Tying Goals",
+
+  // Wrestling (school stats PDFs)
+  wrestlingOverallWins: "Overall Wins",
+  wrestlingOverallLosses: "Overall Losses",
+  wrestlingWinPercentage: "Win Percentage",
+  wrestlingDualWins: "Dual Wins",
+  wrestlingDualLosses: "Dual Losses",
+  wrestlingConferenceWins: "MAC Wins",
+  wrestlingConferenceLosses: "MAC Losses",
+  wrestlingTournamentWins: "Tournament Wins",
+  wrestlingTournamentLosses: "Tournament Losses",
+  wrestlingCareerWins: "Career Wins",
+  wrestlingCareerLosses: "Career Losses",
+  wrestlingBonusWins: "Bonus-Point Wins",
+  wrestlingFalls: "Falls",
+  wrestlingTechnicalFalls: "Technical Falls",
+  wrestlingMajorDecisions: "Major Decisions",
+  wrestlingSuddenVictoryWins: "Sudden Victory Wins",
+  wrestlingTakedowns: "Takedowns",
+  wrestlingNearFall2: "Near Fall (2)",
+  wrestlingNearFall3: "Near Fall (3)",
+  wrestlingNearFall4: "Near Fall (4)",
+  wrestlingReversals: "Reversals",
+  wrestlingEscapes: "Escapes",
+  wrestlingRidingTime: "Riding Time",
+
+  // Tennis (school cumulative pages)
+  singlesOverallWins: "Singles Overall Wins",
+  singlesOverallLosses: "Singles Overall Losses",
+  singlesWinPercentage: "Singles Win %",
+  singlesDualWins: "Singles Dual Wins",
+  singlesDualLosses: "Singles Dual Losses",
+  singlesConferenceWins: "Singles Conference Wins",
+  singlesConferenceLosses: "Singles Conference Losses",
+  singlesTournamentWins: "Singles Tournament Wins",
+  singlesTournamentLosses: "Singles Tournament Losses",
+  doublesOverallWins: "Doubles Overall Wins",
+  doublesOverallLosses: "Doubles Overall Losses",
+  doublesWinPercentage: "Doubles Win %",
+  doublesDualWins: "Doubles Dual Wins",
+  doublesDualLosses: "Doubles Dual Losses",
+  doublesConferenceWins: "Doubles Conference Wins",
+  doublesConferenceLosses: "Doubles Conference Losses",
+  doublesTournamentWins: "Doubles Tournament Wins",
+  doublesTournamentLosses: "Doubles Tournament Losses",
 };
 
 const ACRONYMS: Record<string, string> = {
@@ -614,6 +659,79 @@ interface PlayerGroupConfig {
   prefixes?: string[];
 }
 
+const WRESTLING_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  {
+    id: "record",
+    label: "Record",
+    keys: [
+      "wrestlingOverallWins",
+      "wrestlingOverallLosses",
+      "wrestlingWinPercentage",
+      "wrestlingDualWins",
+      "wrestlingDualLosses",
+      "wrestlingConferenceWins",
+      "wrestlingConferenceLosses",
+      "wrestlingTournamentWins",
+      "wrestlingTournamentLosses",
+      "wrestlingCareerWins",
+      "wrestlingCareerLosses",
+    ],
+    prefixes: ["wrestlingoverall", "wrestlingdual", "wrestlingconference", "wrestlingtournament", "wrestlingcareer", "wrestlingwinpercentage"],
+  },
+  {
+    id: "wins-by-type",
+    label: "Wins by Type",
+    keys: [
+      "wrestlingBonusWins",
+      "wrestlingFalls",
+      "wrestlingTechnicalFalls",
+      "wrestlingMajorDecisions",
+      "wrestlingSuddenVictoryWins",
+    ],
+    prefixes: ["wrestlingbonuswins", "wrestlingfalls", "wrestlingtechnicalfalls", "wrestlingmajordecisions", "wrestlingsuddenvictory"],
+  },
+  {
+    id: "match-stats",
+    label: "Match Stats",
+    prefixes: ["wrestlingtakedowns", "wrestlingnearfall", "wrestlingreversals", "wrestlingescapes", "wrestlingridingtime"],
+  },
+];
+
+const TENNIS_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  {
+    id: "singles",
+    label: "Singles",
+    keys: [
+      "singlesOverallWins",
+      "singlesOverallLosses",
+      "singlesWinPercentage",
+      "singlesDualWins",
+      "singlesDualLosses",
+      "singlesConferenceWins",
+      "singlesConferenceLosses",
+      "singlesTournamentWins",
+      "singlesTournamentLosses",
+    ],
+    prefixes: ["singles"],
+  },
+  {
+    id: "doubles",
+    label: "Doubles",
+    keys: [
+      "doublesOverallWins",
+      "doublesOverallLosses",
+      "doublesWinPercentage",
+      "doublesDualWins",
+      "doublesDualLosses",
+      "doublesConferenceWins",
+      "doublesConferenceLosses",
+      "doublesTournamentWins",
+      "doublesTournamentLosses",
+    ],
+    prefixes: ["doubles"],
+  },
+];
+
 // Player stat categories follow the school cumulative stat pages. Explicit
 // keys keep important numbers first; prefixes catch the other keys those pages
 // publish. Any remaining key goes under Other so nothing is dropped.
@@ -779,6 +897,9 @@ const PLAYER_GROUPS: Record<string, PlayerGroupConfig[]> = {
     },
     { id: "games", label: "Matches & Sets", keys: ["gamesPlayed", "matchesPlayed", "setsPlayed"] },
   ],
+  wrestling: WRESTLING_PLAYER_GROUPS,
+  mten: TENNIS_PLAYER_GROUPS,
+  wten: TENNIS_PLAYER_GROUPS,
 };
 
 /** True when a stat key belongs to one player group config. */

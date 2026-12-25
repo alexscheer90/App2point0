@@ -187,9 +187,45 @@ assert.equal(statLabel("pitchingStrikeouts"), "Pitching Strikeouts");
 const unknownPlayerGroup = getPlayerStatGroups("wsoc", { goals: 2, newThing: 4 });
 assert.deepEqual(unknownPlayerGroup.map((group) => group.label), ["Attack", "Other"]);
 assert.equal(unknownPlayerGroup[1].entries[0].key, "newThing");
-assert.deepEqual(getPlayerStatGroups("wrestling", { wins: 3 }), [
+assert.deepEqual(getPlayerStatGroups("gym", { wins: 3 }), [
   { id: "statistics", label: "Statistics", entries: [{ key: "wins", label: "Wins", value: 3, formatted: "3" }] },
 ]);
+
+// Wrestling PDF stats and tennis cumulative stats have their own groups and labels.
+const wrestlingGroups = getPlayerStatGroups("wrestling", {
+  wrestlingOverallWins: 8,
+  wrestlingOverallLosses: 6,
+  wrestlingWinPercentage: 57.1,
+  wrestlingFalls: 3,
+  wrestlingTechnicalFalls: 1,
+  wrestlingMajorDecisions: 3,
+  wrestlingTakedowns: 10,
+  wrestlingEscapes: 15,
+});
+assert.deepEqual(wrestlingGroups.map((group) => group.label), ["Record", "Wins by Type", "Match Stats"]);
+assert.equal(
+  wrestlingGroups[0].entries.find((entry) => entry.key === "wrestlingWinPercentage")?.formatted,
+  "57.1%",
+);
+assert.equal(statLabel("wrestlingTechnicalFalls"), "Technical Falls");
+
+const tennisGroups = getPlayerStatGroups("wten", {
+  singlesOverallWins: 10,
+  singlesOverallLosses: 2,
+  singlesWinPercentage: 83.3,
+  doublesOverallWins: 8,
+  doublesOverallLosses: 4,
+  doublesWinPercentage: 66.7,
+});
+assert.deepEqual(tennisGroups.map((group) => group.label), ["Singles", "Doubles"]);
+assert.equal(
+  tennisGroups[0].entries.find((entry) => entry.key === "singlesOverallWins")?.label,
+  "Singles Overall Wins",
+);
+assert.equal(
+  tennisGroups[1].entries.find((entry) => entry.key === "doublesWinPercentage")?.formatted,
+  "66.7%",
+);
 assert.deepEqual(getPlayerStatGroups("football", {}), []);
 
 // Sport-specific sorting: reported values sort first, missing values stay last
@@ -247,6 +283,12 @@ for (const player of players) {
       assert.ok(entry.label.length > 0);
       assert.ok(entry.formatted.length > 0);
     }
+    if (entries.length > 0) {
+      assert.ok(
+        formatDataUpdateTime(season.updatedAt).length > 0,
+        `${player.id} season ${season.season} must record when its source last updated it`,
+      );
+    }
     if (checkedPlayers < 120) {
       const seasonGroups = getPlayerStatGroups(player.sportId, season.stats);
       const seasonShown = seasonGroups.flatMap((group) => group.entries.map((entry) => entry.key));
@@ -262,6 +304,22 @@ for (const player of players) {
   }
   checkedPlayers += 1;
 }
+
+// The committed data includes the specialized wrestling and tennis imports.
+const wrestlingWithStats = players.filter(
+  (player) => player.sportId === "wrestling" && getPlayerStatGroups(player.sportId, player.stats).length > 0,
+);
+const tennisWithStats = players.filter(
+  (player) =>
+    (player.sportId === "mten" || player.sportId === "wten") &&
+    (player.seasonStats ?? []).some((line) => Object.keys(line.stats ?? {}).length > 0),
+);
+assert.ok(wrestlingWithStats.length > 0, "committed wrestling data includes imported school PDF statistics");
+assert.ok(tennisWithStats.length > 0, "committed tennis data includes cumulative school statistics");
+assert.ok(
+  players.some((player) => player.sportId === "wrestling" && player.schoolId === "ohio" && (player.seasonStats ?? []).some((line) => line.season === "2025-26" && Object.keys(line.stats ?? {}).length > 0)),
+  "Ohio's 2025-26 wrestling PDF is stored under its own season",
+);
 
 // Committed football players sort by a real stat with missing values last.
 const footballPlayers = players.filter((player) => player.sportId === "football");

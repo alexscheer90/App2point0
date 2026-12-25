@@ -276,6 +276,11 @@ async function main() {
       expectArray(body.feeds, "feeds") ??
       expectString(body.playersUpdatedAt, "playersUpdatedAt") ??
       (Number.isNaN(Date.parse(body.playersUpdatedAt)) ? "playersUpdatedAt is not a date" : null) ??
+      expectString(body.playersRefreshedAt, "playersRefreshedAt") ??
+      (Number.isNaN(Date.parse(body.playersRefreshedAt)) ? "playersRefreshedAt is not a date" : null) ??
+      (Date.parse(body.playersRefreshedAt) >= Date.parse(body.playersUpdatedAt)
+        ? null
+        : "playersRefreshedAt is earlier than playersUpdatedAt") ??
       expectObject(body.storage, "storage") ??
       (body.storage?.durable === true ? null : "storage.durable is not true") ??
       expectObject(body.securityFlags, "securityFlags") ??
@@ -292,6 +297,13 @@ async function main() {
       const updatedAt = headers.get("x-players-updated-at") || "";
       if (!updatedAt || Number.isNaN(Date.parse(updatedAt))) {
         return "X-Players-Updated-At header is missing or not a date";
+      }
+      const refreshedAt = headers.get("x-players-refreshed-at") || "";
+      if (!refreshedAt || Number.isNaN(Date.parse(refreshedAt))) {
+        return "X-Players-Refreshed-At header is missing or not a date";
+      }
+      if (Date.parse(refreshedAt) < Date.parse(updatedAt)) {
+        return "X-Players-Refreshed-At is earlier than X-Players-Updated-At";
       }
       const arrayError = expectArray(body, "players");
       if (arrayError) return arrayError;

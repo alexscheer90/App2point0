@@ -75,7 +75,10 @@ These sports have no working public scoreboard today:
 
 For these sports the app still shows the MAC schedule, the game time and the
 team logos. It shows no score, because there is no score to read. It does not
-invent one.
+invent one. Individual statistics are separate from the live score feed: the
+stats refresh imports school-published wrestling PDFs and tennis cumulative
+records, while gymnastics and swimming/diving publish no cumulative player
+statistics (see `README.md`).
 
 To add them later, write one more provider with the same shape as
 `server/services/ncaaScoreboardService.ts` and call it from `/api/espn/scores`:

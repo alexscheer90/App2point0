@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { ChevronRight, User, MapPin, School, BarChart, Info, History } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
-import { buildStatEntries, formatSeason, getPlayerStatGroups, statLabel } from '@shared/statPresentation';
+import { buildStatEntries, formatDataUpdateTime, formatSeason, getPlayerStatGroups, statLabel } from '@shared/statPresentation';
 
 interface PlayerCardProps {
   player: Player;
@@ -73,11 +73,18 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
           const groups = getPlayerStatGroups(player.sportId, season.stats);
           return (
             <div key={season.season} className="rounded-md border p-2">
-              <div className="mb-1 flex items-center justify-between text-xs font-semibold">
+              <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold">
                 <span>{season.season} season</span>
-                {season.season === seasons[0]?.season && (
-                  <Badge variant="outline" className="text-[10px]">Current</Badge>
-                )}
+                <span className="flex items-center gap-1.5">
+                  {season.updatedAt && formatDataUpdateTime(season.updatedAt) && (
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      Updated {formatDataUpdateTime(season.updatedAt)}
+                    </span>
+                  )}
+                  {season.season === seasons[0]?.season && (
+                    <Badge variant="outline" className="text-[10px]">Current</Badge>
+                  )}
+                </span>
               </div>
               {groups.length > 0 ? (
                 <div className="space-y-2">

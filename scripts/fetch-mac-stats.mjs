@@ -61,6 +61,11 @@ import {
   sidearmSeasonsForSport,
 } from "./lib/sidearmStatsParsing.mjs";
 import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
+import { parseTennisSeason } from "./lib/tennisStatsParsing.mjs";
+import {
+  parseWrestlingPdf,
+  wrestlingSeasonFromFileName,
+} from "./lib/wrestlingStatsParsing.mjs";
 
 const BASE = "https://ncaa-api.henrygd.me";
 const REQUEST_GAP_MS = 240;
@@ -106,7 +111,7 @@ const ROSTER_PATHS = {
   fhockey: "field-hockey",
   wlax: "womens-lacrosse",
   wrestling: "wrestling",
-  gym: "gymnastics",
+  gym: "womens-gymnastics",
   mten: "mens-tennis",
   wten: "womens-tennis",
   wswim: "womens-swimming-and-diving",
@@ -120,15 +125,57 @@ const ROSTER_PATHS = {
   track: "track-and-field",
 };
 
+// Some schools use short Sidearm sport paths. Ohio's long basketball,
+// volleyball, field hockey and swimming paths do not resolve; its short slugs do.
+const SPORT_PATH_OVERRIDES = {
+  "ohiobobcats.com": {
+    mbball: "mbball",
+    wbball: "wbball",
+    wvball: "wvball",
+    fhockey: "fhockey",
+    wswim: "wswim",
+  },
+};
+
+// Miami's swimming-and-diving roster page lists the men's and women's teams in
+// one table, so it cannot be imported as the women's roster.
+const SKIP_ROSTER_SPORTS = new Set(["miamioh|wswim"]);
+
+function sportPathFor(host, sportId) {
+  return SPORT_PATH_OVERRIDES[host]?.[sportId] || ROSTER_PATHS[sportId];
+}
+
+function shouldSkipRoster(schoolId, sportId) {
+  return SKIP_ROSTER_SPORTS.has(`${schoolId}|${sportId}`);
+}
+
 // Sports the conference sponsors that ncaa.com has no team/individual stats feed
 // for. The MAC standings page still ranks them, so they get a record block.
+// Wrestling and tennis also have school-published individual stats importers;
+// gymnastics and swimming/diving have no cumulative school stats feed.
 const STANDINGS_ONLY_SPORTS = [
-  { sportId: "wrestling", path: "wrestling" },
-  { sportId: "gym", path: "gym" },
-  { sportId: "mten", path: "mten" },
-  { sportId: "wten", path: "wten" },
-  { sportId: "wswim", path: "wswim" },
+  { sportId: "wrestling", path: "wrestling", season: "2026-27", importer: "wrestling" },
+  { sportId: "gym", path: "gym", season: "2027", importer: null },
+  {
+    sportId: "mten",
+    path: "mten",
+    season: "2026-27",
+    standingsSeason: "2026",
+    importer: "tennis",
+  },
+  {
+    sportId: "wten",
+    path: "wten",
+    season: "2026-27",
+    standingsSeason: "2026",
+    importer: "tennis",
+  },
+  { sportId: "wswim", path: "wswim", season: "2026-27", importer: null },
 ];
+
+// Tennis cumulative pages are addressed by season label, including the current
+// season, not by the season start year. Older seasons fill the career view.
+const TENNIS_ARCHIVE_SEASONS = ["2025-26", "2024-25", "2023-24"];
 
 const SPORTS = [
   {
@@ -751,7 +798,7 @@ async function fetchMacStandings(path) {
  * fall back to that season's roster archive, for example /roster/2026.
  */
 async function fetchRoster(host, sportId, season = "") {
-  const sportPath = ROSTER_PATHS[sportId];
+  const sportPath = sportPathFor(host, sportId);
   if (!host || !sportPath) return new Map();
   const base = `https://${host}/sports/${sportPath}/roster`;
   const seasonText = String(season || "");
@@ -825,7 +872,7 @@ function findRosterEntry(roster, name) {
 /* ----------------------------------------------------------- team archives */
 
 async function fetchSidearmSeason(host, sportId, year) {
-  const sportPath = ROSTER_PATHS[sportId];
+  const sportPath = sportPathFor(host, sportId);
   if (!host || !sportPath) return null;
   try {
     const html = await getText(`https://${host}/sports/${sportPath}/stats/${year}`, 1);
@@ -836,6 +883,169 @@ async function fetchSidearmSeason(host, sportId, year) {
     return entries.size > 0 ? entries : null;
   } catch (error) {
     console.warn(`   ! archive ${host} ${sportId} ${year}: ${error.message}`);
+    return null;
+  }
+}
+
+/* ------------------------------------------------ JSON/document helpers */
+
+/** Fetch a binary document. Returns null when the response is not a PDF. */
+async function getBuffer(url, attempts = 2) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36",
+          Accept: "application/pdf,*/*",
+        },
+      });
+      if (res.ok) {
+        const buffer = Buffer.from(await res.arrayBuffer());
+        await sleep(ROSTER_GAP_MS);
+        if (buffer.subarray(0, 5).toString() === "%PDF-") return buffer;
+        console.warn(`   ! document is not a PDF: ${url}`);
+        return null;
+      }
+      if (res.status === 404) {
+        await sleep(ROSTER_GAP_MS);
+        return null;
+      }
+    } catch {
+      // Retry below.
+    }
+    await sleep(900 * (attempt + 1));
+  }
+  return null;
+}
+
+/** Sidearm document pages embed the PDF; /documents/download/ serves the file. */
+function toPdfDownloadUrl(href, host) {
+  const url = new URL(href, `https://${host}/`);
+  const sameSite = url.hostname === host || url.hostname.endsWith(`.${host}`);
+  if (sameSite) {
+    if (/^\/documents\//i.test(url.pathname) && !/^\/documents\/download\//i.test(url.pathname)) {
+      url.pathname = `/documents/download/${url.pathname.replace(/^\/documents\//i, "")}`;
+    }
+    url.search = "";
+  }
+  return url.href;
+}
+
+function extractAnchors(html) {
+  const anchors = [];
+  for (const match of String(html).matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = decodeHtmlEntities(match[1]).trim();
+    const text = decodeHtmlEntities(stripTags(match[2])).replace(/\s+/g, " ").trim();
+    anchors.push({ href, text });
+  }
+  return anchors;
+}
+
+/** True when text or a file name mentions "2026-27" as "2026-27" or "26-27". */
+function seasonMentioned(text, season) {
+  const clean = String(text ?? "");
+  const match = String(season ?? "").match(/^(\d{4})-(\d{2})$/);
+  if (!match) return clean.includes(String(season));
+  const pattern = new RegExp(`(?:${match[1]}|${match[1].slice(2)})[-_/ ]?${match[2]}(?!\\d)`);
+  return pattern.test(clean);
+}
+
+/** Sort key from a Sidearm document path such as /documents/2026/12/21/. */
+function documentDateScore(href) {
+  const match = String(href).match(/\/documents\/(?:download\/)?(\d{4})\/(\d{1,2})\/(\d{1,2})\//);
+  if (!match) return 0;
+  return Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]);
+}
+
+/**
+ * Pick the wrestling statistics PDF linked from a school's wrestling stats
+ * page. Prefer the current season when the link or file name names it; if no
+ * link names the current season, take the newest published statistics PDF
+ * (its own text decides the season).
+ */
+function pickWrestlingPdf(html, host, currentSeason) {
+  const candidates = [];
+  for (const anchor of extractAnchors(html)) {
+    if (!anchor.href || /^(#|javascript:|mailto:)/i.test(anchor.href)) continue;
+    if (!/\/documents\//i.test(anchor.href)) continue;
+    let url;
+    try {
+      url = new URL(anchor.href, `https://${host}/`);
+    } catch {
+      continue;
+    }
+    if (!/\.pdf$/i.test(url.pathname)) continue;
+    let fileName = url.pathname.split("/").pop() || "";
+    try {
+      fileName = decodeURIComponent(fileName);
+    } catch {
+      // Keep the raw file name.
+    }
+    const label = `${anchor.text} ${fileName}`;
+    if (/record[\s_-]*book|media[\s_-]*guide|ticket|promo|eada|academic|champions|history|facilit|guide/i.test(label)) {
+      continue;
+    }
+    const isWrestlingFile = /(wrestl|wre)/i.test(fileName) && /stat/i.test(fileName);
+    const isWrestlingText = /\bwrestling\b/i.test(anchor.text);
+    if (!isWrestlingFile && !isWrestlingText) continue;
+    if (!/\b(stats?|statistics)\b/i.test(anchor.text) && !isWrestlingFile) continue;
+    candidates.push({
+      href: anchor.href,
+      fileName,
+      url: toPdfDownloadUrl(anchor.href, host),
+      mentionsSeason: seasonMentioned(`${anchor.text} ${fileName}`, currentSeason),
+      dateScore: documentDateScore(anchor.href),
+      statisticsText: /\bstatistics\b/i.test(anchor.text) ? 1 : 0,
+    });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort(
+    (a, b) =>
+      Number(b.mentionsSeason) - Number(a.mentionsSeason) ||
+      b.dateScore - a.dateScore ||
+      b.statisticsText - a.statisticsText ||
+      a.fileName.localeCompare(b.fileName),
+  );
+  return candidates[0];
+}
+
+async function fetchWrestlingSeason(host, currentSeason) {
+  const page = await getText(`https://${host}/sports/${sportPathFor(host, "wrestling")}/stats`);
+  if (!page) return null;
+  const candidate = pickWrestlingPdf(page, host, currentSeason);
+  if (!candidate) return null;
+  const buffer = await getBuffer(candidate.url);
+  if (!buffer) return null;
+  let parsed;
+  try {
+    parsed = parseWrestlingPdf(buffer);
+  } catch (error) {
+    console.warn(`   ! wrestling PDF ${host}: ${error.message}`);
+    return null;
+  }
+  if (!parsed.format || parsed.entries.size === 0) return null;
+  const season =
+    parsed.season ||
+    wrestlingSeasonFromFileName(candidate.href) ||
+    wrestlingSeasonFromFileName(candidate.url);
+  if (!season) {
+    console.warn(`   ! wrestling PDF ${host}: no season label; skipped`);
+    return null;
+  }
+  return { url: candidate.url, season, format: parsed.format, entries: parsed.entries };
+}
+
+async function fetchTennisSeason(host, sportId, seasonLabel) {
+  const sportPath = sportPathFor(host, sportId);
+  if (!host || !sportPath) return null;
+  try {
+    const html = await getText(`https://${host}/sports/${sportPath}/stats/${seasonLabel}`);
+    if (!html) return null;
+    const entries = parseTennisSeason(html);
+    return entries.size > 0 ? entries : null;
+  } catch (error) {
+    console.warn(`   ! tennis ${host} ${sportId} ${seasonLabel}: ${error.message}`);
     return null;
   }
 }
@@ -883,6 +1093,13 @@ async function readExistingGenerated(file, parser) {
   } catch {
     return null;
   }
+}
+
+/** Read a generated timestamp constant such as macPlayersUpdatedAt. */
+function readTimestampConst(source, name) {
+  if (!source) return null;
+  const match = source.match(new RegExp(`export const ${name} = "([^"]+)"`));
+  return match ? match[1] : null;
 }
 
 /** Run async work with a small fixed number of workers, keeping input order. */
@@ -948,9 +1165,19 @@ async function main() {
   const updated = new Date().toISOString();
   // Read the existing files first. Their verified numbers fill any season or
   // key that a failed or partial source fetch does not return this run.
+  const previousPlayersSource = await readFile(OUT_PLAYERS, "utf8").catch(() => null);
+  const previousPlayersUpdatedAt = readTimestampConst(previousPlayersSource, "macPlayersUpdatedAt");
+  let previousPlayers = null;
+  if (previousPlayersSource) {
+    try {
+      previousPlayers = parsePlayersFile(previousPlayersSource);
+    } catch {
+      previousPlayers = null;
+    }
+  }
   const previous = {
     teamStats: await readExistingGenerated(OUT_TEAM_STATS, parseTeamStatsFile),
-    players: await readExistingGenerated(OUT_PLAYERS, parsePlayersFile),
+    players: previousPlayers,
   };
   const previousIndex = buildPreviousIndex(previous.players);
   // Previous verified rows by school and sport, used when a school roster page
@@ -1255,6 +1482,8 @@ async function main() {
         currentStats,
         history: sidearmHistory.get(player.id) || {},
         previousPlayer: findPreviousPlayer(player, previousIndex),
+        updatedAt: updated,
+        previousUpdatedAt: previousPlayersUpdatedAt,
       });
       player.stats = preserved.stats;
       player.seasonStats = preserved.seasonStats;
@@ -1266,12 +1495,17 @@ async function main() {
   }
 
   // Sports ncaa.com has no stats feed for still publish a MAC standings table,
-  // so they get a conference record block rather than being left out.
+  // so they get a conference record block rather than being left out. Wrestling
+  // and tennis also import the school-published individual stats described in
+  // the header; gymnastics and swimming/diving keep standings and rosters only.
   for (const sport of STANDINGS_ONLY_SPORTS) {
     console.log(`\n== ${sport.sportId} (MAC standings)`);
     const mac = await fetchMacStandings(sport.path);
-    const season = seasonFromTitle(mac.title, "2026");
-    console.log(`   standings rows for MAC schools: ${mac.records.size} (season ${season})`);
+    const teamSeason = seasonFromTitle(mac.title, sport.standingsSeason || sport.season);
+    const playerSeason = sport.season;
+    console.log(
+      `   standings rows for MAC schools: ${mac.records.size} (team season ${teamSeason}, player season ${playerSeason})`,
+    );
     for (const school of SCHOOLS) {
       if (!schoolPlaysSport(school.id, sport.sportId)) continue;
       const record = mac.records.get(school.id);
@@ -1284,30 +1518,63 @@ async function main() {
         stats.winPercentage = Number((((wins + ties / 2) / (wins + losses + ties)) * 100).toFixed(1));
       }
       teamStats.push({
-        id: `${school.id}-${sport.sportId}-${season}`,
+        id: `${school.id}-${sport.sportId}-${teamSeason}`,
         schoolId: school.id,
         sportId: sport.sportId,
-        season,
+        season: teamSeason,
         stats,
         lastUpdated: updated,
       });
     }
 
     // Rosters for sports with no NCAA stat feed: every player comes from the
-    // school's own roster page.
+    // school's own roster page. Three schools are read at once; iteration below
+    // keeps SCHOOLS order.
+    const rosterSchools = SCHOOLS.filter((school) => schoolPlaysSport(school.id, sport.sportId));
     const rosters = new Map();
-    for (const school of SCHOOLS) {
-      if (!schoolPlaysSport(school.id, sport.sportId)) continue;
+    await mapLimit(rosterSchools, 3, async (school) => {
+      if (shouldSkipRoster(school.id, sport.sportId)) {
+        console.warn(
+          `   ! roster ${school.id} ${sport.sportId}: combined men's and women's roster is not imported`,
+        );
+        rosters.set(school.id, new Map());
+        return;
+      }
       try {
-        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId, season));
+        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId, playerSeason));
       } catch (error) {
         console.warn(`   ! roster ${school.id}: ${error.message}`);
         rosters.set(school.id, new Map());
       }
-    }
-    for (const school of SCHOOLS) {
-      if (!schoolPlaysSport(school.id, sport.sportId)) continue;
+    });
+
+    const playerMap = new Map();
+    for (const school of rosterSchools) {
       const roster = rosters.get(school.id) || new Map();
+      if (roster.size === 0) {
+        // Keep a group whose roster page could not be read (or is skipped)
+        // instead of silently dropping verified athletes.
+        const previousRows = previousByGroup.get(`${school.id}|${sport.sportId}`) || [];
+        if (previousRows.length > 0) {
+          console.warn(
+            `   ! roster ${school.id} ${sport.sportId}: no players read; keeping ${previousRows.length} previous verified players`,
+          );
+          for (const previous of previousRows) {
+            playerMap.set(previous.id, {
+              ...previous,
+              stats: { ...(previous.stats || {}) },
+              seasonStats: Array.isArray(previous.seasonStats)
+                ? previous.seasonStats.map((line) => ({
+                    season: line.season,
+                    stats: { ...(line.stats || {}) },
+                    ...(line.updatedAt ? { updatedAt: line.updatedAt } : {}),
+                  }))
+                : [{ season: playerSeason, stats: {} }],
+            });
+          }
+        }
+        continue;
+      }
       for (const entry of roster.values()) {
         const rosterFields = pickRosterFields(entry);
         const player = {
@@ -1326,24 +1593,125 @@ async function main() {
           imageUrl: entry.imageUrl,
           number: entry.number,
           stats: {},
-          seasonStats: [{ season, stats: {} }],
+          seasonStats: [{ season: playerSeason, stats: {} }],
         };
         Object.assign(player, rosterFields);
-        const preserved = preserveSeasonStats({
-          currentSeason: season,
-          currentStats: {},
-          history: {},
-          previousPlayer: findPreviousPlayer(player, previousIndex),
-        });
-        player.stats = preserved.stats;
-        player.seasonStats = preserved.seasonStats;
-        players.push(player);
+        playerMap.set(player.id, player);
       }
     }
+
+    const rosterIndexes = new Map();
+    for (const school of rosterSchools) {
+      const schoolPlayers = [...playerMap.values()].filter((player) => player.schoolId === school.id);
+      rosterIndexes.set(school.id, createRosterIndex(schoolPlayers));
+    }
+
+    const importedCurrent = new Map(); // player.id -> current-season stats
+    const importedHistory = new Map(); // player.id -> { season label: stats }
+    const applyEntries = (school, seasonLabel, entries) => {
+      if (!entries || entries.size === 0) return 0;
+      let matched = 0;
+      for (const entry of entries.values()) {
+        const player = matchStatsEntry(entry, rosterIndexes.get(school.id));
+        if (!player) continue;
+        matched += 1;
+        if (seasonLabel === playerSeason) {
+          importedCurrent.set(player.id, {
+            ...(importedCurrent.get(player.id) || {}),
+            ...entry.stats,
+          });
+        } else {
+          const history = importedHistory.get(player.id) || {};
+          history[seasonLabel] = { ...(history[seasonLabel] || {}), ...entry.stats };
+          importedHistory.set(player.id, history);
+        }
+      }
+      return matched;
+    };
+
+    const activeSchools = rosterSchools.filter((school) => (rosters.get(school.id)?.size ?? 0) > 0);
+
+    if (sport.importer === "wrestling") {
+      const wrestlingResults = await mapLimit(activeSchools, 2, async (school) => ({
+        school,
+        result: await fetchWrestlingSeason(school.roster, playerSeason),
+      }));
+      for (const { school, result } of wrestlingResults) {
+        if (!result) {
+          console.warn(`   ! wrestling ${school.id} ${playerSeason}: no readable statistics PDF`);
+          continue;
+        }
+        const matched = applyEntries(school, result.season, result.entries);
+        console.log(
+          `   wrestling ${result.season.padEnd(8)} ${school.id.padEnd(16)} players=${String(matched).padStart(3)} rows=${String(result.entries.size).padStart(3)}`,
+        );
+      }
+    }
+
+    if (sport.importer === "tennis") {
+      const seasons = [
+        playerSeason,
+        ...TENNIS_ARCHIVE_SEASONS.filter((label) => label !== playerSeason),
+      ].map((label) => ({ label, current: label === playerSeason }));
+      const tasks = [];
+      for (const season of seasons) {
+        for (const school of activeSchools) tasks.push({ school, season });
+      }
+      const tennisResults = await mapLimit(tasks, 3, async ({ school, season }) => ({
+        school,
+        season,
+        entries: await fetchTennisSeason(school.roster, sport.sportId, season.label),
+      }));
+      let missingCurrent = 0;
+      for (const { school, season, entries } of tennisResults) {
+        if (!entries || entries.size === 0) {
+          if (season.current) missingCurrent += 1;
+          continue;
+        }
+        const matched = applyEntries(school, season.label, entries);
+        console.log(
+          `   tennis ${season.label.padEnd(8)} ${school.id.padEnd(16)} players=${String(matched).padStart(3)} rows=${String(entries.size).padStart(3)}`,
+        );
+      }
+      if (missingCurrent > 0) {
+        console.log(
+          `   tennis ${playerSeason}: ${missingCurrent} of ${activeSchools.length} schools have no cumulative stats page yet`,
+        );
+      }
+    }
+
+    for (const player of playerMap.values()) {
+      const preserved = preserveSeasonStats({
+        currentSeason: playerSeason,
+        currentStats: importedCurrent.get(player.id) || {},
+        history: importedHistory.get(player.id) || {},
+        previousPlayer: findPreviousPlayer(player, previousIndex),
+        updatedAt: updated,
+        previousUpdatedAt: previousPlayersUpdatedAt,
+      });
+      player.stats = preserved.stats;
+      player.seasonStats = preserved.seasonStats;
+      players.push(player);
+    }
+
+    console.log(`   roster details for ${playerMap.size} players`);
   }
 
   teamStats.sort((a, b) => a.schoolId.localeCompare(b.schoolId) || a.sportId.localeCompare(b.sportId));
   players.sort((a, b) => a.schoolId.localeCompare(b.schoolId) || a.name.localeCompare(b.name));
+
+  // Last successful statistical update is the newest timestamp on any season
+  // line. Preserved lines keep their old timestamp, so a failed refresh does not
+  // move it forward. The refresh timestamp always records this completed run.
+  const statStamps = [];
+  for (const player of players) {
+    for (const line of player.seasonStats || []) {
+      if (typeof line.updatedAt === "string" && line.updatedAt) statStamps.push(line.updatedAt);
+    }
+  }
+  statStamps.sort();
+  const playersUpdatedAt = statStamps[statStamps.length - 1] || previousPlayersUpdatedAt || updated;
+  const playersRefreshedAt = updated;
 
   const header = (what) =>
     `// @ts-nocheck\n` +
@@ -1357,9 +1725,12 @@ async function main() {
       `import { TeamStat } from "@shared/schema";\n\n` +
       `export const macTeamStats: TeamStat[] = ${JSON.stringify(teamStats, null, 2)};\n`;
   const playersContent =
-    header(`${players.length} players from the school rosters and cumulative stats pages, generated ${updated}.`) +
+    header(
+      `${players.length} players from the school rosters and cumulative stats pages; last data update ${playersUpdatedAt}, refresh run ${playersRefreshedAt}.`,
+    ) +
       `import { Player } from "@shared/schema";\n\n` +
-      `export const macPlayersUpdatedAt = ${JSON.stringify(updated)};\n\n` +
+      `export const macPlayersUpdatedAt = ${JSON.stringify(playersUpdatedAt)};\n` +
+      `export const macPlayersRefreshedAt = ${JSON.stringify(playersRefreshedAt)};\n\n` +
       `export const macPlayers = ${JSON.stringify(players, null, 2)} as unknown as Player[];\n`;
 
   // Check the new data before it can replace the verified files. A partial run
@@ -1380,7 +1751,7 @@ async function main() {
       `${validation.counts.playersWithAnyStats} with stats in any season.`,
   );
 
-  const coverage = buildStatsCoverage(players, { updatedAt: updated });
+  const coverage = buildStatsCoverage(players, { updatedAt: playersUpdatedAt });
   const coverageContent = formatStatsCoverageMarkdown(coverage);
 
   await writeFileAtomic(OUT_TEAM_STATS, teamStatsContent);

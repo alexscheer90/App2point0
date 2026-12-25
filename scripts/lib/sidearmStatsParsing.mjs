@@ -737,6 +737,7 @@ export function createRosterIndex(players) {
   const byName = new Map();
   const byNameTokens = new Map();
   const byNumberLastName = new Map();
+  const byLastName = new Map();
   for (const player of players) {
     if (!player || typeof player.name !== "string") continue;
     const bioId = rosterField(player.rosterBioId);
@@ -755,6 +756,10 @@ export function createRosterIndex(players) {
       byNameTokens.get(tokenKey).push(player);
     }
     const lastName = nameKey.split(" ").pop();
+    if (lastName) {
+      if (!byLastName.has(lastName)) byLastName.set(lastName, []);
+      byLastName.get(lastName).push(player);
+    }
     const number = normalizeJerseyNumber(player.number);
     if (lastName && number) {
       const key = `${lastName}|${number}`;
@@ -762,7 +767,7 @@ export function createRosterIndex(players) {
       byNumberLastName.get(key).push(player);
     }
   }
-  return { byBioId, byName, byNameTokens, byNumberLastName };
+  return { byBioId, byName, byNameTokens, byNumberLastName, byLastName };
 }
 
 function uniqueMatch(candidates) {
@@ -795,6 +800,56 @@ function firstNamesCompatible(entryName, rosterName) {
     entryFirst.startsWith(rosterFirst) ||
     rosterFirst.startsWith(entryFirst)
   );
+}
+
+// Common short forms used on school stat sheets. Each list is one name group.
+const FIRST_NAME_GROUPS = [
+  ["nicholas", "nick", "nicky"],
+  ["nathan", "nate", "nat"],
+  ["ronald", "ron", "ronnie"],
+  ["charles", "charlie", "chuck", "chas"],
+  ["christopher", "chris"],
+  ["aidan", "aiden"],
+  ["zachary", "zach", "zac", "zack"],
+  ["patrick", "pat", "paddy"],
+  ["michael", "mike", "mikey", "mick"],
+  ["william", "will", "bill", "billy"],
+  ["robert", "rob", "bobby", "bob"],
+  ["james", "jim", "jimmy", "jamie"],
+  ["joseph", "joe", "joey"],
+  ["daniel", "dan", "danny"],
+  ["matthew", "matt"],
+  ["anthony", "tony"],
+  ["andrew", "andy", "drew"],
+  ["benjamin", "ben", "benny"],
+  ["samuel", "sam", "sammy"],
+  ["alexander", "alex"],
+  ["jonathan", "jon"],
+  ["john", "johnny", "jack"],
+  ["timothy", "tim", "timmy"],
+  ["thomas", "tom", "tommy"],
+  ["edward", "ed", "eddie", "ted"],
+  ["david", "dave"],
+  ["stephen", "steven", "steve"],
+  ["gregory", "greg"],
+  ["kenneth", "ken", "kenny"],
+  ["lawrence", "larry"],
+  ["raymond", "ray"],
+];
+
+function canonicalFirstName(name) {
+  const first = personKey(name).split(" ")[0] ?? "";
+  if (!first) return null;
+  for (const group of FIRST_NAME_GROUPS) {
+    if (group.includes(first)) return group[0];
+  }
+  return null;
+}
+
+function firstNamesMatchWithAlias(entryName, rosterName) {
+  if (firstNamesCompatible(entryName, rosterName)) return true;
+  const entryCanonical = canonicalFirstName(entryName);
+  return Boolean(entryCanonical && entryCanonical === canonicalFirstName(rosterName));
 }
 
 /**
@@ -856,6 +911,19 @@ export function matchStatsEntry(entry, index) {
       return acceptNameMatch(candidate, entry, bioId, index, () =>
         firstNamesCompatible(entry.name, candidate.name),
       );
+    }
+  }
+
+  // School PDFs and older tables print no jersey number or bio id, and often
+  // use a short first name ("Zac" for "Zachary"). Allow that only when the
+  // last name belongs to exactly one roster athlete and the first names agree.
+  if (!bioId && lastName) {
+    const candidates = index.byLastName?.get(lastName) ?? [];
+    if (
+      candidates.length === 1 &&
+      firstNamesMatchWithAlias(entry.name, candidates[0].name)
+    ) {
+      return candidates[0];
     }
   }
   return null;
@@ -944,8 +1012,19 @@ export function sortSeasonLabels(labels, currentSeason) {
  * so a failed or partial page fetch cannot erase known statistics. A real zero
  * counts as a number, so it is kept too.
  */
-export function preserveSeasonStats({ currentSeason, currentStats, history = {}, previousPlayer = null }) {
-  const currentLine = { season: currentSeason, stats: numericStats(currentStats) };
+export function preserveSeasonStats({
+  currentSeason,
+  currentStats,
+  history = {},
+  previousPlayer = null,
+  updatedAt = null,
+  previousUpdatedAt = null,
+}) {
+  const freshStamp = typeof updatedAt === "string" && updatedAt ? updatedAt : null;
+  const oldFallbackStamp =
+    typeof previousUpdatedAt === "string" && previousUpdatedAt ? previousUpdatedAt : null;
+  const currentLine = { season: currentSeason, stats: numericStats(currentStats), updatedAt: null };
+  if (hasNumericStats(currentLine.stats)) currentLine.updatedAt = freshStamp;
   const lines = new Map();
   lines.set(currentSeason, currentLine);
 
@@ -956,13 +1035,16 @@ export function preserveSeasonStats({ currentSeason, currentStats, history = {},
     if (!hasNumericStats(clean)) continue;
     if (label === currentSeason) {
       currentLine.stats = { ...clean, ...currentLine.stats };
+      if (freshStamp && !currentLine.updatedAt) currentLine.updatedAt = freshStamp;
       continue;
     }
     const existing = lines.get(label);
     if (!existing) {
-      lines.set(label, { season: label, stats: clean });
+      lines.set(label, { season: label, stats: clean, updatedAt: freshStamp });
     } else {
+      const hadStats = hasNumericStats(existing.stats);
       existing.stats = { ...clean, ...existing.stats };
+      if (!hadStats && freshStamp) existing.updatedAt = freshStamp;
     }
   }
 
@@ -972,14 +1054,22 @@ export function preserveSeasonStats({ currentSeason, currentStats, history = {},
       if (!line || typeof line.season !== "string") continue;
       const old = numericStats(line.stats);
       if (!hasNumericStats(old)) continue;
+      const oldStamp =
+        (typeof line.updatedAt === "string" && line.updatedAt ? line.updatedAt : null) ??
+        oldFallbackStamp;
       if (line.season === currentSeason) {
+        const hadStats = hasNumericStats(currentLine.stats);
         currentLine.stats = { ...old, ...currentLine.stats };
+        // Only retained numbers get the old timestamp; fresh numbers keep the run time.
+        if (!hadStats) currentLine.updatedAt = oldStamp;
       } else {
         const existing = lines.get(line.season);
         if (!existing) {
-          lines.set(line.season, { season: line.season, stats: old });
+          lines.set(line.season, { season: line.season, stats: old, updatedAt: oldStamp });
         } else {
+          const hadStats = hasNumericStats(existing.stats);
           existing.stats = { ...old, ...existing.stats };
+          if (!hadStats) existing.updatedAt = oldStamp;
         }
       }
     }
@@ -991,7 +1081,9 @@ export function preserveSeasonStats({ currentSeason, currentStats, history = {},
       const line = lines.get(label);
       if (!line) return null;
       if (label !== currentSeason && !hasNumericStats(line.stats)) return null;
-      return { season: label, stats: line.stats };
+      const result = { season: label, stats: line.stats };
+      if (line.updatedAt) result.updatedAt = line.updatedAt;
+      return result;
     })
     .filter(Boolean);
 

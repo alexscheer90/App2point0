@@ -93,7 +93,9 @@ athletes.
   by Sidearm roster bio id first, then an exact full name, then a unique last
   name plus jersey number. A stale stats-page bio id needs a matching jersey
   number or compatible first name to match; ambiguous rows are rejected, never
-  guessed.
+  guessed. School PDFs and older tables without a bio id or number may match a
+  unique last name when the first name agrees (including short forms such as
+  Zac/Zachary), never a shared last name or a different first name.
 - School pages keep real zeros and leave out unavailable values (`-1`, blank or
   `-`). NCAA current-season leaderboards fill per-game averages and any key a
   school page does not publish. Football per-game yardage from the school
@@ -101,15 +103,29 @@ athletes.
   per-game value appears once. Earlier seasons come from the schools' archives.
   Previously verified numbers fill any season or key a failed or partial import
   does not return.
-- Unavailable sources: tennis pages publish win-loss match records, not numeric
-  statistics; wrestling, gymnastics and swimming pages publish no cumulative
-  numeric player tables (empty or PDF only). Those sports keep their rosters
-  without invented numbers. Ohio men's and women's basketball, volleyball and
-  field hockey and Eastern Michigan lacrosse return empty roster pages right
-  now, so their previous verified rows are kept. Western Michigan does not
-  sponsor wrestling, gymnastics or women's swimming (those pages return 404);
-  previous verified rows are kept whenever a roster or stats page cannot be
-  read.
+- Specialized importers add the sports that use other formats:
+  - Wrestling (`scripts/lib/wrestlingStatsParsing.mjs`): reads the stats PDFs
+    linked from each school's wrestling statistics page (Buffalo, Central
+    Michigan, Kent State, Ohio). Layouts are matched by column x positions so
+    blank cells do not shift columns. The PDF's own text or file name sets the
+    season, so Ohio's only PDF (2025-26) is stored under 2025-26, not as the
+    current season.
+  - Tennis (`scripts/lib/tennisStatsParsing.mjs`): reads singles and doubles
+    win-loss records from the newer Nuxt payload and older HTML tables for
+    2026-27 and archives 2025-26, 2024-25 and 2023-24. Rows for the same athlete
+    are summed; Total and percentage rows are skipped. Stats-page bio ids are
+    ignored because they can differ from the current roster bio ids.
+  - Roster paths: Ohio uses its short Sidearm slugs (`mbball`, `wbball`,
+    `wvball`, `fhockey`, `wswim`), which fixes those empty roster pages; the
+    women's gymnastics roster path is `womens-gymnastics`. Miami's
+    `swimming-and-diving` roster combines men and women, so it is not imported
+    for women's swimming and diving.
+- Unavailable sources: gymnastics and swimming/diving pages publish no
+  cumulative player statistics (empty pages, top-times lists or PDFs only), so
+  those sports keep their rosters without invented numbers. Eastern Michigan
+  publishes no wrestling stats PDF. Western Michigan does not sponsor
+  wrestling, gymnastics or women's swimming (those pages return 404). Previous
+  verified rows are kept whenever a roster or stats page cannot be read.
 - `docs/stats-coverage.md` reports coverage by school, sport and season, and
   `npm run stats:coverage` rebuilds it. `npm run verify:data` checks it is
   current.
@@ -123,8 +139,14 @@ athletes.
   and the roster can sort by sport-specific stats. Missing values are omitted
   or marked "Not reported"; a real zero shows as 0.
 - Team and player stat screens show the season and the last successful data
-  update time. `/api/status` and the roster response header
-  `X-Players-Updated-At` expose the generated player data time.
+  update time. `/api/status` exposes `playersUpdatedAt` (the newest successful
+  source update on any season line) and `playersRefreshedAt` (the last
+  completed refresh run); roster responses send the same values in
+  `X-Players-Updated-At` and `X-Players-Refreshed-At`. Each season line carries
+  an optional `updatedAt`; retained numbers keep their original timestamp, so a
+  failed refresh never moves the successful-update time. Settings shows a Data
+  Sources card with the player timestamps and each feed's status, last attempt
+  and last success.
 - `.github/workflows/refresh-data.yml` refreshes the generated files and
   coverage report daily and commits only those files after validation.
 
