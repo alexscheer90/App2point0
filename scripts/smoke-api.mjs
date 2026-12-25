@@ -264,7 +264,9 @@ async function main() {
       expectObject(body, "body") ??
       (body.ok === true ? null : "ok is not true") ??
       (typeof body.uptime === "number" ? null : "uptime is not a number") ??
-      expectString(body.version, "version"),
+      expectString(body.version, "version") ??
+      expectObject(body.storage, "storage") ??
+      (body.storage?.durable === true ? null : "storage.durable is not true"),
   });
   await check("GET", "/api/status", {
     statuses: [200],
@@ -275,6 +277,7 @@ async function main() {
       expectString(body.playersUpdatedAt, "playersUpdatedAt") ??
       (Number.isNaN(Date.parse(body.playersUpdatedAt)) ? "playersUpdatedAt is not a date" : null) ??
       expectObject(body.storage, "storage") ??
+      (body.storage?.durable === true ? null : "storage.durable is not true") ??
       expectObject(body.securityFlags, "securityFlags") ??
       (typeof body.securityFlags.total === "number" ? null : "securityFlags.total is not a number") ??
       (typeof body.securityFlags.devices === "number"

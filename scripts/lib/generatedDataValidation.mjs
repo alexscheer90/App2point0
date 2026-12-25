@@ -8,11 +8,14 @@
  * verified statistics with an incomplete set. scripts/verify-generated-data.mjs
  * runs the same checks on the committed files in CI and the data workflow.
  *
- * The floors below come from the verified set (December 2026): 124 team stat
- * blocks for 14 sports across all 13 schools, and 4,609 players. They leave
- * room for normal roster changes while stopping a whole feed or school from
- * silently dropping out.
+ * The roster floors come from the verified set (December 2026): 124 team stat
+ * blocks for 14 sports across all 13 schools, and about 3,600 athletes. The
+ * statistics floors guard the coverage added by the school cumulative stats
+ * import. All floors leave room for normal roster changes while stopping a
+ * whole feed, school or season of statistics from silently dropping out.
  */
+
+import { buildStatsCoverage } from "./statsCoverage.mjs";
 
 /** The 13 football/basketball/etc. members the fetch script reads. */
 export const EXPECTED_SCHOOLS = [
@@ -57,6 +60,14 @@ export const EXPECTED_PLAYER_SPORTS = EXPECTED_TEAM_STAT_SPORTS;
 export const MIN_TEAM_STAT_COUNT = 90;
 export const MIN_PLAYER_COUNT = 2500;
 export const MIN_PLAYERS_PER_SCHOOL = 25;
+
+// Individual statistics floors. The school cumulative pages cover most fall and
+// spring rosters; the current basketball season comes from NCAA leaderboards
+// until the schools publish their cumulative pages. Update these floors with
+// the measured coverage when a new season is verified.
+export const MIN_PLAYERS_WITH_CURRENT_STATS = 1500;
+export const MIN_PLAYERS_WITH_ANY_STATS = 1800;
+export const MIN_STATS_SPORTS = 9;
 
 // Roster staff who were previously stored as athletes. They must never come
 // back; the roster parser rejects staff cards by their bio link.
@@ -219,6 +230,28 @@ function checkTeamStats(teamStats, errors, warnings) {
   }
 }
 
+function normalizeIdentityName(name) {
+  return String(name ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function numericStatValueCount(stats) {
+  if (!isPlainObject(stats)) return 0;
+  return Object.values(stats).filter((value) => typeof value === "number" && Number.isFinite(value)).length;
+}
+
+function statsSignature(stats) {
+  return JSON.stringify(
+    Object.keys(stats)
+      .sort()
+      .map((key) => [key, stats[key]]),
+  );
+}
+
 function checkPlayers(players, errors, warnings) {
   if (!Array.isArray(players)) {
     errors.push("macPlayers is not an array.");
@@ -231,6 +264,9 @@ function checkPlayers(players, errors, warnings) {
   const schools = new Set(EXPECTED_SCHOOLS);
   const sports = new Set(EXPECTED_PLAYER_SPORTS);
   const ids = new Map();
+  const identities = new Map();
+  const rosterBioIds = new Map();
+  const statSignatures = new Map();
 
   players.forEach((player, index) => {
     const where = `macPlayers[${index}]`;
@@ -243,6 +279,30 @@ function checkPlayers(players, errors, warnings) {
     if (!schools.has(player.schoolId)) errors.push(`${where}.schoolId "${player.schoolId}" is not a MAC school.`);
     if (!sports.has(player.sportId)) errors.push(`${where}.sportId "${player.sportId}" is not a supported player sport.`);
     if (!isNonEmptyString(player.name)) errors.push(`${where}.name is missing.`);
+
+    const identity = `${player.schoolId}|${player.sportId}|${normalizeIdentityName(player.name)}`;
+    if (isNonEmptyString(player.name)) {
+      if (identities.has(identity)) {
+        errors.push(
+          `${where} "${player.name}" duplicates ${identities.get(identity)} in ${player.schoolId}/${player.sportId}; duplicate athlete rows are not allowed.`,
+        );
+      } else {
+        identities.set(identity, player.id);
+      }
+    }
+    if (player.rosterBioId !== undefined && player.rosterBioId !== null && !isNonEmptyString(player.rosterBioId)) {
+      errors.push(`${where}.rosterBioId must be a non-empty string when present.`);
+    }
+    if (isNonEmptyString(player.rosterBioId)) {
+      const bioKey = `${player.schoolId}|${player.sportId}|${player.rosterBioId}`;
+      if (rosterBioIds.has(bioKey)) {
+        errors.push(
+          `${where} shares Sidearm roster bio id "${player.rosterBioId}" with ${rosterBioIds.get(bioKey)}; check for a wrong athlete association.`,
+        );
+      } else {
+        rosterBioIds.set(bioKey, player.id);
+      }
+    }
     if (isKnownStaffPlayer(player)) {
       errors.push(`${where} "${player.name}" is roster staff, not an athlete.`);
     } else if (isTeamImpactRow(player)) {
@@ -256,6 +316,7 @@ function checkPlayers(players, errors, warnings) {
     if (!Array.isArray(player.seasonStats) || player.seasonStats.length === 0) {
       errors.push(`${where}.seasonStats is empty.`);
     } else {
+      const seenSeasons = new Set();
       player.seasonStats.forEach((line, lineIndex) => {
         const lineWhere = `${where}.seasonStats[${lineIndex}]`;
         if (!isPlainObject(line)) {
@@ -263,8 +324,58 @@ function checkPlayers(players, errors, warnings) {
           return;
         }
         if (!isNonEmptyString(line.season)) errors.push(`${lineWhere}.season is missing.`);
+        else if (seenSeasons.has(line.season)) {
+          errors.push(`${lineWhere}.season "${line.season}" appears more than once for one player.`);
+        } else {
+          seenSeasons.add(line.season);
+        }
         checkStatValues(line.stats, `${lineWhere}.stats`, errors);
+
+        // Identical multi-key stat lines for two athletes in the same school,
+        // sport and season deserve a look, but two backup players can really
+        // have the same small stat line (for example one carry for two yards).
+        // Report this as a warning so a real line is never blocked; duplicate
+        // bio ids and mismatched current stats are hard errors above.
+        if (isPlainObject(line.stats)) {
+          const numbers = numericStatValueCount(line.stats);
+          const gameCountKeys = new Set([
+            "gamesPlayed",
+            "gamesStarted",
+            "gamesPlayedAndStarted",
+            "appearances",
+            "minutesPlayed",
+            "setsPlayed",
+          ]);
+          // Ignore lines that only differ from zero by games played: two
+          // athletes who each appeared briefly can really share that line.
+          const hasNonZero = Object.entries(line.stats).some(
+            ([key, value]) =>
+              !gameCountKeys.has(key) &&
+              typeof value === "number" &&
+              Number.isFinite(value) &&
+              value !== 0,
+          );
+          if (numbers >= 4 && hasNonZero && isNonEmptyString(line.season)) {
+            const signature = `${player.schoolId}|${player.sportId}|${line.season}|${statsSignature(line.stats)}`;
+            if (statSignatures.has(signature)) {
+              warnings.push(
+                `${lineWhere} repeats the exact statistics of ${statSignatures.get(signature)} for ${player.schoolId}/${player.sportId} ${line.season}; check for a wrong athlete association.`,
+              );
+            } else {
+              statSignatures.set(signature, player.id);
+            }
+          }
+        }
       });
+
+      const firstLine = isPlainObject(player.seasonStats[0]) ? player.seasonStats[0] : null;
+      if (firstLine && isPlainObject(firstLine.stats) && isPlainObject(player.stats)) {
+        if (statsSignature(player.stats) !== statsSignature(firstLine.stats)) {
+          errors.push(
+            `${where}.stats does not match the first season line (${firstLine.season}); the current-season numbers must match.`,
+          );
+        }
+      }
     }
   });
 
@@ -288,6 +399,103 @@ function checkPlayers(players, errors, warnings) {
     errors.push(
       `macPlayers id "${id}" appears ${count} times; check for HTML-encoded names in the source feeds.`,
     );
+  }
+}
+
+function compareCoverage(label, before, after, ratio, errors) {
+  if (!Number.isFinite(before) || before <= 0) return;
+  const minimum = Math.max(1, Math.floor(before * ratio));
+  if (after < minimum) {
+    errors.push(
+      `${label} dropped from ${before} to ${after}; at least ${minimum} (${Math.round(ratio * 100)}%) are required to replace verified statistics.`,
+    );
+  }
+}
+
+/**
+ * Automated coverage guard for individual statistics. It checks absolute
+ * floors so a regression to leaderboard-only stats cannot pass, and compares
+ * against the previous verified file so a failed school page or a bad match
+ * cannot quietly remove a season or a school's numbers.
+ */
+function checkStatsCoverage(players, previous, errors, warnings) {
+  if (!Array.isArray(players) || players.length === 0) return;
+  const coverage = buildStatsCoverage(players);
+  const hasFullRoster = players.length >= MIN_PLAYER_COUNT;
+  if (hasFullRoster) {
+    if (coverage.totals.playersWithCurrentStats < MIN_PLAYERS_WITH_CURRENT_STATS) {
+      errors.push(
+        `Only ${coverage.totals.playersWithCurrentStats} players have current-season statistics; at least ${MIN_PLAYERS_WITH_CURRENT_STATS} are required.`,
+      );
+    }
+    if (coverage.totals.playersWithAnyStats < MIN_PLAYERS_WITH_ANY_STATS) {
+      errors.push(
+        `Only ${coverage.totals.playersWithAnyStats} players have statistics in any season; at least ${MIN_PLAYERS_WITH_ANY_STATS} are required.`,
+      );
+    }
+    const sportsWithStats = coverage.bySport.filter((sport) => sport.anyWithStats > 0).length;
+    if (sportsWithStats < MIN_STATS_SPORTS) {
+      errors.push(
+        `Individual statistics cover ${sportsWithStats} sports; at least ${MIN_STATS_SPORTS} are required.`,
+      );
+    }
+  }
+
+  if (!previous || !Array.isArray(previous.players) || previous.players.length === 0) return;
+  const baseline = previousAthletes(previous.players);
+  const before = buildStatsCoverage(baseline);
+  compareCoverage(
+    "Individual statistics coverage (players with any season stats)",
+    before.totals.playersWithAnyStats,
+    coverage.totals.playersWithAnyStats,
+    0.85,
+    errors,
+  );
+  compareCoverage(
+    "Current-season statistics coverage",
+    before.totals.playersWithCurrentStats,
+    coverage.totals.playersWithCurrentStats,
+    0.85,
+    errors,
+  );
+  compareCoverage(
+    "Player-season stat lines",
+    before.totals.seasonLinesWithStats,
+    coverage.totals.seasonLinesWithStats,
+    0.85,
+    errors,
+  );
+
+  const afterBySport = new Map(coverage.bySport.map((sport) => [sport.sportId, sport]));
+  for (const prevSport of before.bySport) {
+    if (prevSport.anyWithStats < 5) continue;
+    compareCoverage(
+      `Individual statistics coverage for sport "${prevSport.sportId}"`,
+      prevSport.anyWithStats,
+      afterBySport.get(prevSport.sportId)?.anyWithStats ?? 0,
+      0.75,
+      errors,
+    );
+  }
+
+  const afterByGroup = new Map(
+    coverage.bySchoolSport.map((group) => [`${group.schoolId}/${group.sportId}`, group]),
+  );
+  for (const prevGroup of before.bySchoolSport) {
+    if (prevGroup.anyWithStats < 5) continue;
+    compareCoverage(
+      `Individual statistics coverage for school/sport "${prevGroup.schoolId}/${prevGroup.sportId}"`,
+      prevGroup.anyWithStats,
+      afterByGroup.get(`${prevGroup.schoolId}/${prevGroup.sportId}`)?.anyWithStats ?? 0,
+      0.7,
+      errors,
+    );
+  }
+
+  for (const sport of coverage.bySport) {
+    if (sport.players >= 20 && sport.currentWithStats === 0) {
+      warnings.push(`No current-season individual statistics for ${sport.sportId}.`);
+    }
   }
 }
 
@@ -353,6 +561,7 @@ export function validateGeneratedData({ teamStats, players, previous = null }) {
 
   checkTeamStats(teamStats, errors, warnings);
   checkPlayers(players, errors, warnings);
+  checkStatsCoverage(players, previous, errors, warnings);
 
   if (previous) {
     if (Array.isArray(teamStats)) {
@@ -382,6 +591,7 @@ export function validateGeneratedData({ teamStats, players, previous = null }) {
     }
   }
 
+  const coverage = Array.isArray(players) ? buildStatsCoverage(players) : null;
   return {
     ok: errors.length === 0,
     errors,
@@ -389,6 +599,12 @@ export function validateGeneratedData({ teamStats, players, previous = null }) {
     counts: {
       teamStats: Array.isArray(teamStats) ? teamStats.length : 0,
       players: Array.isArray(players) ? players.length : 0,
+      playersWithCurrentStats: coverage?.totals.playersWithCurrentStats ?? 0,
+      playersWithAnyStats: coverage?.totals.playersWithAnyStats ?? 0,
+      seasonLinesWithStats: coverage?.totals.seasonLinesWithStats ?? 0,
+      statsBySport: Object.fromEntries(
+        (coverage?.bySport ?? []).map((sport) => [sport.sportId, sport.anyWithStats]),
+      ),
       teamStatsBySport: Object.fromEntries(countBy(teamStats ?? [], "sportId")),
       playersBySport: Object.fromEntries(countBy(players ?? [], "sportId")),
       teamStatsBySchool: Object.fromEntries(countBy(teamStats ?? [], "schoolId")),

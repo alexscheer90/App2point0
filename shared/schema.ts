@@ -224,9 +224,13 @@ export const playerSchema = z.object({
   bio: z.string().optional(),
   imageUrl: z.string().optional(),
   sportId: z.string(),
+  // Sidearm roster bio id (the trailing number on the athlete's bio URL), used
+  // to tie statistics to the right athlete across seasons.
+  rosterBioId: z.string().optional(),
   stats: z.record(z.string(), z.number()).optional(),
-  // One entry per season, newest first: the current season from the national
-  // leaderboards, earlier ones from the school's own stats archive.
+  // One entry per season, newest first: the current season and earlier ones
+  // from the school's own cumulative stats pages, filled by the current NCAA
+  // leaderboards when a school page is not published yet.
   seasonStats: z
     .array(
       z.object({

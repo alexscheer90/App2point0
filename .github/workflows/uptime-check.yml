@@ -3,6 +3,9 @@ name: Production uptime check
 # Set the repository variable PRODUCTION_API_URL (Settings > Secrets and
 # variables > Actions > Variables) to the public HTTPS backend origin after the
 # first Render deploy. Until it is set, the scheduled run skips without error.
+# The check fails when /api/health or /api/status is not healthy, when durable
+# database storage is reported unavailable (even if /api/health still answers
+# HTTP 200), or when any production feed is down.
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -20,68 +23,17 @@ jobs:
   uptime:
     runs-on: ubuntu-latest
     steps:
-      - name: Check production health endpoint
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check production health, durable storage and feeds
         env:
           PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL }}
-        run: |
-          url="${PRODUCTION_API_URL%/}"
-          if [ -z "$url" ]; then
-            echo "PRODUCTION_API_URL is not set. Skipping the uptime check."
-            echo "::notice::Set the repository variable PRODUCTION_API_URL after the backend is deployed."
-            exit 0
-          fi
-          case "$url" in
-            https://*) ;;
-            *) echo "::error::PRODUCTION_API_URL must start with https://"; exit 1 ;;
-          esac
-          healthy=0
-          for attempt in 1 2 3; do
-            code=$(curl -sS -o /tmp/maction-health.json -w "%{http_code}" --max-time 15 "$url/api/health" 2>/tmp/maction-curl.err || true)
-            if [ "$code" = "200" ] && node -e 'const fs=require("fs"); const data=JSON.parse(fs.readFileSync("/tmp/maction-health.json","utf8")); process.exit(data && data.ok===true ? 0 : 1);' 2>/dev/null; then
-              echo "Healthy: $url/api/health returned HTTP 200 with ok=true."
-              healthy=1
-              break
-            fi
-            echo "Attempt $attempt failed (HTTP ${code:-none}): $(cat /tmp/maction-curl.err 2>/dev/null || true)"
-            sleep 10
-          done
-          if [ "$healthy" -ne 1 ]; then
-            echo "::error::Production health check failed for $url/api/health"
-            exit 1
-          fi
-      - name: Check production feed health
-        env:
-          PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL }}
-        run: |
-          url="${PRODUCTION_API_URL%/}"
-          if [ -z "$url" ]; then
-            echo "PRODUCTION_API_URL is not set. Skipping the feed health check."
-            exit 0
-          fi
-          code=$(curl -sS -o /tmp/maction-status.json -w "%{http_code}" --max-time 20 "$url/api/status" 2>/tmp/maction-status.err || true)
-          if [ "$code" != "200" ]; then
-            echo "::error::Production /api/status returned HTTP ${code:-none}: $(cat /tmp/maction-status.err 2>/dev/null || true)"
-            exit 1
-          fi
-          node - <<'NODE'
-          const fs = require("fs");
-          const data = JSON.parse(fs.readFileSync("/tmp/maction-status.json", "utf8"));
-          const feeds = Array.isArray(data.feeds) ? data.feeds : [];
-          const down = feeds.filter((feed) => feed.status === "down");
-          const count = (status) => feeds.filter((feed) => feed.status === status).length;
-          console.log(`Feed health: ${feeds.length} feeds, ${count("ok")} ok, ${count("degraded")} degraded, ${down.length} down.`);
-          if (data.ok !== true) {
-            console.error("Status body is not ok.");
-            process.exit(1);
-          }
-          if (down.length > 0) {
-            for (const feed of down) {
-              console.log(`DOWN: ${feed.label || feed.id || "feed"} (last success: ${feed.lastSuccessAt || "never"})`);
-            }
-            console.error(`${down.length} production feed(s) are down.`);
-            process.exit(1);
-          }
-          NODE
+          UPTIME_ATTEMPTS: "3"
+          UPTIME_TIMEOUT_MS: "15000"
+          UPTIME_RETRY_DELAY_MS: "10000"
+        run: node scripts/check-production-health.mjs
       - name: Report failure in an issue
         if: failure()
         env:
@@ -90,7 +42,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Production health check failed"
-          body="The scheduled production health or feed check for ${PRODUCTION_API_URL%/} failed at $(date -u +%Y-%m-%dT%H:%M:%SZ). See the failed run: $RUN_URL"
+          body="The scheduled production health, durable database storage or feed check for ${PRODUCTION_API_URL%/} failed at $(date -u +%Y-%m-%dT%H:%M:%SZ). See the failed run: $RUN_URL"
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"

@@ -1,6 +1,6 @@
 import { MAC_NAVY } from "../theme/brand";
 import SafeImage from "@/components/SafeImage";
-import React, { useState } from 'react';
+import React from 'react';
 import { Player } from '@shared/schema';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,12 +9,47 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { ChevronRight, User, MapPin, School, BarChart, Info, History } from 'lucide-react';
 import { useSchool } from '@/hooks/useSchool';
-import { buildStatEntries, formatSeason } from '@shared/statPresentation';
+import { buildStatEntries, formatSeason, getPlayerStatGroups, statLabel } from '@shared/statPresentation';
 
 interface PlayerCardProps {
   player: Player;
   compact?: boolean;
+  /** When the roster is sorted by a stat, show that value on the compact card. */
+  highlightStatKey?: string;
 }
+
+/** Sport-specific stat groups with formatted values; 0 shows as 0, gaps are omitted. */
+const PlayerStatGroups: React.FC<{
+  sportId: string;
+  stats: Record<string, number | undefined | null> | undefined | null;
+}> = ({ sportId, stats }) => {
+  const groups = getPlayerStatGroups(sportId, stats);
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.id} className="mt-2 first:mt-0">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {group.label}
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+            {group.entries.map((entry) => (
+              <div key={entry.key} className="flex justify-between text-xs">
+                <span className="text-muted-foreground">{entry.label}</span>
+                <span className="font-medium">{entry.formatted}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+};
+
+const StatsNote: React.FC = () => (
+  <p className="mb-2 text-xs text-muted-foreground">
+    Only numbers published by the school are shown. A 0 is a real value; a missing statistic is unavailable.
+  </p>
+);
 
 /**
  * Season-by-season numbers. The first entry is the current season; earlier ones
@@ -35,7 +70,7 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
       </h4>
       <div className="space-y-2">
         {seasons.map(season => {
-          const entries = buildStatEntries(season.stats);
+          const groups = getPlayerStatGroups(player.sportId, season.stats);
           return (
             <div key={season.season} className="rounded-md border p-2">
               <div className="mb-1 flex items-center justify-between text-xs font-semibold">
@@ -44,12 +79,21 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
                   <Badge variant="outline" className="text-[10px]">Current</Badge>
                 )}
               </div>
-              {entries.length > 0 ? (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                  {entries.map(entry => (
-                    <div key={entry.key} className="flex justify-between text-xs">
-                      <span className="text-muted-foreground">{entry.label}</span>
-                      <span className="font-medium">{entry.formatted}</span>
+              {groups.length > 0 ? (
+                <div className="space-y-2">
+                  {groups.map(group => (
+                    <div key={group.id}>
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        {group.label}
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                        {group.entries.map(entry => (
+                          <div key={entry.key} className="flex justify-between text-xs">
+                            <span className="text-muted-foreground">{entry.label}</span>
+                            <span className="font-medium">{entry.formatted}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -69,8 +113,7 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
   );
 };
 
-const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
-  const [showDetails, setShowDetails] = useState(false);
+const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false, highlightStatKey }) => {
   const { data: school } = useSchool(player.schoolId);
   
   // Helper function to convert hex color to rgba with opacity
@@ -99,7 +142,8 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
     .filter(Boolean)
     .join(' · ');
   const currentSeason = player.seasonStats?.[0]?.season;
-  const statEntries = buildStatEntries(player.stats);
+  const highlightEntry = highlightStatKey ? buildStatEntries(player.stats, [highlightStatKey])[0] : null;
+  const hasCurrentStats = getPlayerStatGroups(player.sportId, player.stats).length > 0;
   
   // Compact version (for list views)
   if (compact) {
@@ -133,6 +177,14 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                 </div>
                 {measurables && (
                   <div className="text-xs text-muted-foreground">{measurables}</div>
+                )}
+                {highlightStatKey && (
+                  <div className="text-xs text-muted-foreground">
+                    {statLabel(highlightStatKey)}:{' '}
+                    <span className="font-medium text-foreground">
+                      {highlightEntry ? highlightEntry.formatted : 'Not reported'}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
@@ -189,21 +241,19 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
                     </div>
                   )}
                   
-                  {statEntries.length > 0 && (
+                  {hasCurrentStats ? (
                     <div className="mt-4">
                       <h4 className="text-sm font-medium mb-2 flex items-center gap-1">
                         <BarChart className="h-4 w-4" />
                         Statistics{currentSeason ? ` · ${formatSeason(currentSeason)}` : ''}
                       </h4>
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                        {statEntries.map((entry) => (
-                          <div key={entry.key} className="text-sm flex justify-between">
-                            <span className="text-muted-foreground">{entry.label}:</span>
-                            <span className="font-medium">{entry.formatted}</span>
-                          </div>
-                        ))}
-                      </div>
+                      <StatsNote />
+                      <PlayerStatGroups sportId={player.sportId} stats={player.stats} />
                     </div>
+                  ) : (
+                    <p className="mt-4 text-xs text-muted-foreground">
+                      No statistics reported for this season by the school.
+                    </p>
                   )}
 
                   <SeasonBreakdown player={player} />
@@ -291,37 +341,22 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false }) => {
           </div>
         )}
         
-        {statEntries.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold flex items-center gap-1">
-                <BarChart className="h-4 w-4" />
-                Statistics{currentSeason ? ` · ${formatSeason(currentSeason)}` : ''}
-              </h3>
-              {statEntries.length > 6 && (
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={() => setShowDetails(!showDetails)}
-                  className="text-xs"
-                >
-                  {showDetails ? 'Show Less' : 'Show All'}
-                </Button>
-              )}
-            </div>
-            
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-              {statEntries
-                .slice(0, showDetails ? undefined : 6)
-                .map((entry) => (
-                  <div key={entry.key} className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">{entry.label}</span>
-                    <span className="font-medium">{entry.formatted}</span>
-                  </div>
-              ))}
-            </div>
+        <div>
+          <div className="mb-2">
+            <h3 className="font-semibold flex items-center gap-1">
+              <BarChart className="h-4 w-4" />
+              Statistics{currentSeason ? ` · ${formatSeason(currentSeason)}` : ''}
+            </h3>
           </div>
-        )}
+          {hasCurrentStats ? (
+            <>
+              <StatsNote />
+              <PlayerStatGroups sportId={player.sportId} stats={player.stats} />
+            </>
+          ) : (
+            <p className="mb-2 text-sm text-muted-foreground">No statistics reported for this season by the school.</p>
+          )}
+        </div>
 
         <SeasonBreakdown player={player} />
       </CardContent>

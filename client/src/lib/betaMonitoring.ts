@@ -129,7 +129,13 @@ export function setBetaConsent(enabled: boolean): void {
   }
 }
 
+/** True only while the document is visible; hidden apps send no new events. */
+function isDocumentVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState === "visible";
+}
+
 export function trackAppOpen(): void {
+  if (!isDocumentVisible()) return;
   beginNewDayIfNeeded();
   const id = installId();
   if (!id || appOpenSent) return;
@@ -143,6 +149,7 @@ export function trackAppOpen(): void {
 }
 
 export function trackFeature(pathname: string): void {
+  if (!isDocumentVisible()) return;
   if (beginNewDayIfNeeded()) {
     // A route change after midnight should also record the new day's app open.
     trackAppOpen();
@@ -163,18 +170,22 @@ export function trackFeature(pathname: string): void {
 
 /**
  * Track foreground and background transitions. Going to the background marks
- * the session; coming back starts a fresh session and sends app_open and the
- * current screen category again. Staying visible across midnight UTC also
- * starts a new day's session. Listens for WebView visibility, pause, resume,
- * focus, blur and page events, and checks once a minute. Call the returned
- * function to stop listening.
+ * the session; a genuine return to the foreground starts a fresh session and
+ * sends app_open and the current screen category again. Staying visible across
+ * midnight UTC also starts a new day's session. Listens for WebView visibility,
+ * pause, resume, focus, blur and page events. The once-a-minute check only runs
+ * while the document is visible: a hidden or backgrounded app never sends a new
+ * session or app_open. Call the returned function to stop listening.
  */
 export function installBetaSessionTracking(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => {};
   const onBackground = () => {
     inBackground = true;
   };
-  const onResume = () => {
+  const onForeground = () => {
+    // focus, resume and pageshow can fire while the WebView is still hidden.
+    // Only a visible document counts as a real return to the foreground.
+    if (!isDocumentVisible()) return;
     const returning = inBackground;
     const dayChanged = beginNewDayIfNeeded();
     inBackground = false;
@@ -184,24 +195,37 @@ export function installBetaSessionTracking(): () => void {
     trackFeature(currentScreen());
   };
   const onVisibility = () => {
-    if (document.visibilityState === "visible") onResume();
+    if (isDocumentVisible()) onForeground();
     else onBackground();
+  };
+  const onTimer = () => {
+    if (!isDocumentVisible()) return;
+    if (inBackground) {
+      // A missed resume event still counts once the app is visible again.
+      onForeground();
+      return;
+    }
+    // Same visible session: only a UTC day rollover starts a new session.
+    if (beginNewDayIfNeeded()) {
+      trackAppOpen();
+      trackFeature(currentScreen());
+    }
   };
   document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("pause", onBackground);
-  document.addEventListener("resume", onResume);
-  window.addEventListener("focus", onResume);
+  document.addEventListener("resume", onForeground);
+  window.addEventListener("focus", onForeground);
   window.addEventListener("blur", onBackground);
-  window.addEventListener("pageshow", onResume);
+  window.addEventListener("pageshow", onForeground);
   window.addEventListener("pagehide", onBackground);
-  const timer = window.setInterval(onResume, 60_000);
+  const timer = window.setInterval(onTimer, 60_000);
   return () => {
     document.removeEventListener("visibilitychange", onVisibility);
     document.removeEventListener("pause", onBackground);
-    document.removeEventListener("resume", onResume);
-    window.removeEventListener("focus", onResume);
+    document.removeEventListener("resume", onForeground);
+    window.removeEventListener("focus", onForeground);
     window.removeEventListener("blur", onBackground);
-    window.removeEventListener("pageshow", onResume);
+    window.removeEventListener("pageshow", onForeground);
     window.removeEventListener("pagehide", onBackground);
     window.clearInterval(timer);
   };

@@ -43,14 +43,15 @@ keys or provider settings. Useful variables:
 ## Checks
 
 ```bash
-npm run verify:data        # generated team stats and player/roster data
+npm run verify:data        # generated team stats, player/roster data and coverage report
 npm run check              # TypeScript, client and server
 npm run test:services      # data, roster, stats, scores, scenarios, security,
-                           # storage, standby, beta monitoring and API metrics
+                           # storage, standby, beta monitoring, uptime checks and API metrics
 npm run build              # web bundle and server bundle
 npm run smoke              # API smoke test (see docs/release-process.md)
 npm run stress             # HTTP, WebSocket, database-lock and outage checks
 npm run beta:summary       # readable beta monitoring summary (admin key needed)
+npm run stats:coverage     # rebuild docs/stats-coverage.md from the player data
 ```
 
 The smoke test runs against a running server; the release checklist in
@@ -73,21 +74,48 @@ database and admin key.
 
 ## Data pipeline
 
-`npm run fetch:stats` builds `client/src/data/macTeamStats.ts` and
-`server/data/macPlayers.ts` from NCAA statistics and school Sidearm rosters.
+`npm run fetch:stats` builds `client/src/data/macTeamStats.ts`,
+`server/data/macPlayers.ts` and `docs/stats-coverage.md` from the schools' own
+Sidearm pages, MAC standings and NCAA feeds.
 
 - Roster parsing (`scripts/lib/rosterParsing.mjs`) skips coach and staff bio
-  links and keeps only athlete cards.
-- `scripts/lib/generatedDataValidation.mjs` rejects staff rows and staff-like
-  rows with no athlete fields, checks duplicate IDs, seasons, stats, coverage
-  and guards against partial overwrites before either file is replaced.
-- Team statistics use sport-specific categories from `shared/statPresentation.ts`
-  and omit missing values instead of showing zero.
+  links and keeps only athlete cards. It keeps the Sidearm roster bio id for
+each athlete. Calendar-year sports use the roster for the stats season, so
+spring rosters that already show next season do not hide this season's
+athletes.
+- Each school's cumulative stats pages (`/sports/<sport>/stats/<year>`) are the
+  primary individual statistics source for the current season and earlier
+  seasons. Rows are matched inside one school by Sidearm roster bio id first,
+  then an exact full name, then a unique last name plus jersey number. A stale
+  stats-page bio id needs a matching jersey number or compatible first name to
+  match; ambiguous rows are rejected, never guessed.
+- School pages keep real zeros and leave out unavailable values (`-1`, blank or
+  `-`). NCAA current-season leaderboards fill per-game averages and the live
+  basketball season until the schools publish their cumulative pages. Earlier
+  seasons come from the schools' archives. Previously verified numbers fill any
+  season or key a failed or partial import does not return.
+- Unavailable sources: tennis pages publish win-loss match records, not numeric
+  statistics; wrestling, gymnastics and swimming pages publish no cumulative
+  numeric player tables (empty or PDF only). Those sports keep their rosters
+  without invented numbers. Some Western Michigan pages fail; previous verified
+  rows are kept when a roster or stats page cannot be read.
+- `docs/stats-coverage.md` reports coverage by school, sport and season, and
+  `npm run stats:coverage` rebuilds it. `npm run verify:data` checks it is
+  current.
+- `scripts/lib/generatedDataValidation.mjs` rejects staff rows, duplicate
+  athlete identities, duplicate roster bio ids, duplicate season labels,
+  current-season mismatches and statistics coverage drops. It warns when two
+  athletes share an identical stat line, which can be a real backup line but
+  deserves review.
+- Team and player statistics use sport-specific categories from
+  `shared/statPresentation.ts`. Player cards group numbers by sport category,
+  and the roster can sort by sport-specific stats. Missing values are omitted
+  or marked "Not reported"; a real zero shows as 0.
 - Team and player stat screens show the season and the last successful data
   update time. `/api/status` and the roster response header
   `X-Players-Updated-At` expose the generated player data time.
-- `.github/workflows/refresh-data.yml` refreshes the generated files daily and
-  commits only those files after validation.
+- `.github/workflows/refresh-data.yml` refreshes the generated files and
+  coverage report daily and commits only those files after validation.
 
 ## Server and beta monitoring
 
@@ -98,7 +126,9 @@ for Render setup, backups, restore steps, uptime/feed checks and alerting.
 Opt-in beta monitoring is off by default and uses no third-party analytics SDK:
 
 - anonymous hashed install ID, daily/monthly active counts, D1/D7 retention,
-  feature categories, foreground/background-aware sessions;
+  feature categories, foreground/background-aware sessions; the once-a-minute
+  timer runs only while visible, so a backgrounded app sends no new `app_open`;
+  `scripts/verify-beta-session.ts` is the regression test;
 - scheduled retention cleanup for usage rows (120 days), crash reports and
   feedback (90 days);
 - crash message/stack redaction for emails, tokens, query strings, UUIDs, IP

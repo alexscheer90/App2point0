@@ -99,6 +99,8 @@ assert.deepEqual(
   "names must be decoded and whitespace collapsed",
 );
 assert.equal(nextGen[0].number, "12");
+assert.equal(nextGen[0].bioId, "1001", "next-gen roster cards keep the Sidearm bio id from the bio link");
+assert.equal(nextGen[1].bioId, "1002");
 assert.equal(nextGen[0].position, "G");
 assert.equal(nextGen[0].year, "SO");
 assert.equal(nextGen[0].height, "5-8");
@@ -133,6 +135,7 @@ assert.equal(legacy.length, 1, "legacy roster must keep only the athlete");
 assert.equal(legacy[0].name, "John Smith");
 assert.equal(legacy[0].number, "21");
 assert.equal(legacy[0].year, "FR");
+assert.equal(legacy[0].bioId, "301", "legacy roster cards keep the Sidearm bio id from the bio link");
 
 assert.equal(playersFromSidearmRoster(nextGenHtml).length, 2);
 assert.equal(playersFromSidearmRoster(legacyHtml).length, 1);
@@ -252,7 +255,7 @@ const pct = (count) => Math.round((count / players.length) * 100);
 assert.ok(pct(withPosition) >= 80, `position coverage is too low: ${pct(withPosition)}%`);
 assert.ok(pct(withYear) >= 80, `eligibility year coverage is too low: ${pct(withYear)}%`);
 assert.ok(pct(withNumber) >= 75, `uniform number coverage is too low: ${pct(withNumber)}%`);
-assert.ok(withStats >= 150, `only ${withStats} players have reported statistics`);
+assert.ok(withStats >= 1500, `only ${withStats} players have reported statistics`);
 
 console.log(
   `Roster ingestion checks passed: parser fixtures kept 3 athletes and dropped 4 staff/coach cards; ` +

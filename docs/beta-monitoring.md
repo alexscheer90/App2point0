@@ -38,9 +38,15 @@ Privacy limits:
   the current screen category, and lets each category count once in the new
   session. A reader who returns several times in one UTC day still counts once
   in daily active users.
+- The once-a-minute timer only checks while the document is visible. A hidden
+  or backgrounded app never starts a session or sends `app_open`; hidden
+  `focus`, `resume` and `pageshow` events are ignored too. Only a genuine
+  visible return starts a fresh session, and duplicate foreground events do
+  not send a second `app_open` or `screen_view`.
 - If the app stays open past midnight UTC, or resumes on a later day, it starts
   a new session for that UTC day. It sends `app_open` and the current screen
   category again so the reader counts as active and returning on the new day.
+  The timer performs this day check only while visible.
 - The beta ID is not a phone ID, hardware ID, advertising ID or account.
 - Turning the switch off stops new reports and deletes the local beta ID. The
   existing hashed rows expire under the retention limits below.
@@ -216,6 +222,13 @@ release build, not copied blindly from this file.
 - `scripts/smoke-api.mjs` checks invalid public bodies (400), crash write
   redaction, admin rejection (403) and admin response shapes (200) for metrics,
   crashes, feedback and the combined summary.
+- `scripts/verify-beta-session.ts` is a regression test that drives the real
+  client tracker with fake window/document/localStorage/fetch objects. It
+  reproduces the old background timer bug: hidden timer ticks and hidden
+  focus/resume/pageshow events must send nothing; a visible return sends one
+  `app_open` and one `screen_view`; duplicate foreground events and visible
+  timer ticks send no duplicates; a missed resume event is handled once by the
+  timer when the document becomes visible again.
 - `npm run check`, `npm run test:services` and `npm run build` cover the client
   hook and server route code.
 

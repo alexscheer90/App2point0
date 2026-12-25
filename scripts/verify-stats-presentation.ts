@@ -14,8 +14,11 @@ import {
   formatDataUpdateTime,
   formatSeason,
   formatStatValue,
+  getPlayerStatGroups,
+  getPlayerStatSortKeys,
   getTeamStatGroups,
   latestUpdateTime,
+  sortPlayersByStat,
   statLabel,
 } from "../shared/statPresentation";
 import { parseTeamStatsFile, parsePlayersFile } from "./lib/generatedDataValidation.mjs";
@@ -142,25 +145,146 @@ for (const block of teamStats) {
 
 // Player stat keys are formatted and missing entries are skipped.
 const players = parsePlayersFile(await readFile(path.join(ROOT, "server/data/macPlayers.ts"), "utf8"));
+
+// Sport-specific player categories: every reported number lands once, real
+// zeros stay visible, and unknown keys are kept under Other.
+const footballGroups = getPlayerStatGroups("football", {
+  passingYards: 250,
+  passingTouchdowns: 0,
+  rushingAttempts: 5,
+  defensiveTotal: 3,
+  gamesPlayed: 2,
+});
+assert.deepEqual(
+  footballGroups.map((group) => group.label),
+  ["Passing", "Rushing", "Defense", "Games"],
+  "football player categories follow the school stat page sections",
+);
+assert.equal(
+  footballGroups[0].entries.find((entry) => entry.key === "passingTouchdowns")?.formatted,
+  "0",
+  "a real zero is shown as 0, not omitted",
+);
+assert.equal(
+  footballGroups[0].entries.some((entry) => entry.key === "passingInterceptions"),
+  false,
+  "an unavailable stat is not shown",
+);
+
+const baseballGroups = getPlayerStatGroups("baseball", {
+  homeRuns: 0,
+  hits: 3,
+  pitchingStrikeouts: 10,
+  fieldingPercentage: 98.5,
+});
+assert.deepEqual(
+  baseballGroups.map((group) => group.label),
+  ["Batting", "Pitching", "Fielding"],
+);
+assert.equal(baseballGroups[0].entries.find((entry) => entry.key === "homeRuns")?.formatted, "0");
+assert.equal(statLabel("pitchingStrikeouts"), "Pitching Strikeouts");
+
+const unknownPlayerGroup = getPlayerStatGroups("wsoc", { goals: 2, newThing: 4 });
+assert.deepEqual(unknownPlayerGroup.map((group) => group.label), ["Attack", "Other"]);
+assert.equal(unknownPlayerGroup[1].entries[0].key, "newThing");
+assert.deepEqual(getPlayerStatGroups("wrestling", { wins: 3 }), [
+  { id: "statistics", label: "Statistics", entries: [{ key: "wins", label: "Wins", value: 3, formatted: "3" }] },
+]);
+assert.deepEqual(getPlayerStatGroups("football", {}), []);
+
+// Sport-specific sorting: reported values sort first, missing values stay last
+// and are never treated as zero; real zeros sort as numbers.
+const sortable = [
+  { id: "a", stats: { passingYards: 0 } },
+  { id: "b", stats: {} },
+  { id: "c", stats: { passingYards: 50 } },
+  { id: "d", stats: { passingYards: 0 } },
+];
+assert.deepEqual(sortPlayersByStat(sortable, "passingYards", "desc").map((player) => player.id), [
+  "c",
+  "a",
+  "d",
+  "b",
+]);
+assert.deepEqual(sortPlayersByStat(sortable, "passingYards", "asc").map((player) => player.id), [
+  "a",
+  "d",
+  "c",
+  "b",
+]);
+assert.deepEqual(
+  getPlayerStatSortKeys("football", [
+    { stats: { gamesPlayed: 2, passingYards: 250, rushingAttempts: 5, unknownStat: 1 } },
+  ]).map((option) => option.key),
+  ["passingYards", "rushingAttempts", "gamesPlayed", "unknownStat"],
+);
+
 let checkedPlayers = 0;
+let checkedSeasonLines = 0;
+let checkedStatValues = 0;
 for (const player of players) {
-  for (const line of player.seasonStats ?? []) {
-    const entries = buildStatEntries(line.stats);
+  const numericKeys = Object.keys(player.stats ?? {}).filter((key) =>
+    Number.isFinite(player.stats[key]),
+  );
+  const groups = getPlayerStatGroups(player.sportId, player.stats);
+  const shownKeys = groups.flatMap((group) => group.entries.map((entry) => entry.key));
+  assert.deepEqual(
+    [...shownKeys].sort(),
+    [...numericKeys].sort(),
+    `${player.id} must group every reported current stat exactly once`,
+  );
+  for (const season of player.seasonStats ?? []) {
+    const entries = buildStatEntries(season.stats);
+    const seasonNumericCount = Object.values(season.stats ?? {}).filter(
+      (value) => typeof value === "number" && Number.isFinite(value),
+    ).length;
     assert.equal(
       entries.length,
-      Object.values(line.stats ?? {}).filter((value) => typeof value === "number" && Number.isFinite(value)).length,
-      `${player.id} season ${line.season} must not add or drop values`,
+      seasonNumericCount,
+      `${player.id} season ${season.season} must not add or drop values`,
     );
     for (const entry of entries) {
       assert.ok(entry.label.length > 0);
       assert.ok(entry.formatted.length > 0);
     }
+    if (checkedPlayers < 120) {
+      const seasonGroups = getPlayerStatGroups(player.sportId, season.stats);
+      const seasonShown = seasonGroups.flatMap((group) => group.entries.map((entry) => entry.key));
+      const seasonKeys = Object.keys(season.stats ?? {}).filter((key) => Number.isFinite(season.stats[key]));
+      assert.deepEqual(
+        [...seasonShown].sort(),
+        [...seasonKeys].sort(),
+        `${player.id} season ${season.season} must group every reported value exactly once`,
+      );
+      checkedSeasonLines += 1;
+      checkedStatValues += entries.length;
+    }
   }
   checkedPlayers += 1;
-  if (checkedPlayers >= 60) break;
 }
+
+// Committed football players sort by a real stat with missing values last.
+const footballPlayers = players.filter((player) => player.sportId === "football");
+const footballSortKeys = getPlayerStatSortKeys("football", footballPlayers);
+assert.ok(footballSortKeys.some((option) => option.key === "passingYards"));
+const sortedPassing = sortPlayersByStat(footballPlayers, "passingYards", "desc");
+let seenMissing = false;
+let previousValue = Number.POSITIVE_INFINITY;
+for (const player of sortedPassing) {
+  const raw = player.stats?.passingYards;
+  const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  if (value === null) {
+    seenMissing = true;
+    continue;
+  }
+  assert.equal(seenMissing, false, "players without passing yards must sort after reported values");
+  assert.ok(value <= previousValue, "passing yards must sort high to low");
+  previousValue = value;
+}
+assert.ok(seenMissing, "some football players have no passing yards and sort last");
 
 console.log(
   `Statistics presentation checks passed: ${teamStats.length} team blocks use sport-specific categories, ` +
-    `season and update time; missing values are omitted; ${checkedPlayers} player stat lines checked.`,
+    `season and update time; missing values are omitted; player sport groups and stat sorting checked; ` +
+    `${checkedPlayers} players, ${checkedSeasonLines} detailed season lines, ${checkedStatValues} stat values checked.`,
 );

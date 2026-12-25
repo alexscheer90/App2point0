@@ -16,53 +16,104 @@ Xcode, so physical device testing is still needed (see the list below).
 - New data is built in memory and checked before writing
   (`scripts/lib/generatedDataValidation.mjs`): at least 90 team-stat blocks and
   2,500 players, all 13 schools and all 14 stat sports, at least 25 players per
-  school, required fields, finite stats and a season line per player. Counts
-  must also keep at least 80% of the committed total and 70% of each school,
-  each sport, and each school/sport group. A failed check exits non-zero and
-  leaves the verified files untouched. Writes use a temp file and rename, so a
-  crash cannot leave a half-written file. `npm run verify:data` also runs
-  negative guard checks (dropping one school/sport group or one team block must
-  fail).
+  school, required fields, finite stats, a season line per player, one row per
+  player identity per school and sport (diacritic-normalized name), unique bio
+  IDs and season labels inside each school/sport, and current stats equal to
+  the first season line. Statistics floors require at least 1,500 players with
+  current-season stats, 1,800 with any-season stats and 9 sports with reported
+  statistics. Counts must keep at least 80% of the committed roster total and
+  70% of each school/sport group; coverage must keep 85% of the total, 75% of
+  each sport and 70% of each school/sport group. A failed check exits non-zero
+  and leaves the verified files untouched. Writes use a temp file and rename,
+  so a crash cannot leave a half-written file. Identical stat lines with real
+  numbers are warnings, not errors: four football backup lines were checked and
+  are real. `npm run verify:data` also runs negative guard checks (dropping one
+  school/sport group or one team block must fail).
 - School roster pages: coach and staff cards (bio links under `/roster/coaches/`
   or `/roster/staff/`) are skipped, and Team IMPACT honorary members (name with
-  `(Team IMPACT)` or position `Team IMPACT Player`) are skipped. When a school's
-  current roster page has no players (it has flipped to next season and shows
-  only coaches), the fetch reads that season's roster archive instead, for
-  example `gozips.com/sports/football/roster/2026`.
+  `(Team IMPACT)` or position `Team IMPACT Player`) are skipped. For
+  calendar-year sports the fetch reads the roster for the statistics season
+  first (`/roster/2026` for 2026 baseball, softball and lacrosse), then the
+  base roster and older archives; split-year sports use the base roster. If no
+  roster players can be read, the previous verified players for that school and
+  sport are kept.
 - `scripts/verify-roster-ingestion.mjs` checks next-gen and legacy parser
   fixtures (athletes kept; coach, staff and Team IMPACT cards dropped), rejects
   known staff names (Toledo's Brandon Hannum and Carrie Schonter-Cherry),
   staff-like rows with no athlete fields and Team IMPACT rows, and checks the
   committed file for those rows plus season lines, eligibility years, positions,
-  numbers and finite statistics. It runs in `npm run test:services`.
-- `.github/workflows/refresh-data.yml` runs on Node 24, runs
-  `node scripts/verify-generated-data.mjs` after the fetches, fails if any file
-  outside the three generated files changed, and commits
-  `client/src/data/espnTeamLogos.ts`, `client/src/data/macTeamStats.ts` and
-  `server/data/macPlayers.ts`.
-- Regenerated all rosters and team statistics on December 24, 2026 at
-  20:52:55 UTC: 124 team stat blocks and 3,617 players across 14 sports and 13
-  schools (was 4,551 rows; 934 coach, staff, Team IMPACT and no-field rows were
-  removed). The data file exports `macPlayersUpdatedAt`
-  (`2026-12-24T20:52:55.507Z`), shown on team and player screens and exposed by
-  `/api/status` and the roster response header `X-Players-Updated-At`.
+  numbers, bio IDs and finite statistics. It runs in `npm run test:services`.
+- `.github/workflows/refresh-data.yml` runs on Node 24, runs `npm run fetch:stats`
+  and `npm run fetch:logos`, then `npm run verify:data`, fails if any file
+  outside the four generated files changed, and commits
+  `client/src/data/espnTeamLogos.ts`, `client/src/data/macTeamStats.ts`,
+  `server/data/macPlayers.ts` and `docs/stats-coverage.md`.
+- Why only 325 of 3,617 players had numeric statistics before: the fetch used
+  only NCAA leaderboards, which list national leaders rather than every roster
+  athlete; school cumulative stats pages were not read for roster athletes;
+  zero values were dropped; archive seasons were attached only to players who
+  came from NCAA leaderboards; and roster bio IDs were not stored. The fetch
+  now reads each school's Sidearm cumulative page
+  (`/sports/<sport>/stats/<year>`) as the primary source for the current and
+  archive seasons, and uses NCAA current leaderboards for per-game averages and
+  the live basketball season (school 2026-27 basketball pages are not published
+  yet). It matches each row inside one school by Sidearm bio ID, then exact
+  full name (token order insensitive, accents normalized), then unique last name
+  plus jersey number. A bio-ID conflict needs extra proof (same jersey number
+  for an exact name, or compatible first name for last name plus number); the
+  stale bio ID becomes an alias and the roster bio ID stays canonical.
+  Ambiguous matches are rejected. Missing seasons or keys left by a failed
+  import are filled from the previous verified numbers (`preserveSeasonStats`).
+  Real zeros from school pages stay as 0; `-1`, blank and `-` are unavailable
+  and dropped.
+- Regenerated all rosters, team statistics and individual statistics on
+  December 24, 2026: 124 team stat blocks and 3,574 players across 14 sports and
+  13 schools, with 1,865 players (52%) holding current-season statistics (was
+  325) and 2,199 (62%) holding statistics in any season. The data file exports
+  `macPlayersUpdatedAt` (`2026-12-24T23:52:48.678Z`), shown as "Last successful
+  data update" on team and player screens and exposed by `/api/status` and the
+  roster response header `X-Players-Updated-At`. The count changed from 3,617
+  because calendar-year sports now use the roster for the 2026 statistics
+  season and one accent-variant duplicate identity was merged.
+- Individual coverage: 5,481 player-season lines, 3,772 with reported numbers,
+  99,806 stat values and 36,442 real zero values. By sport (current / any
+  season): football 676 / 721, baseball 321 / 340, women's soccer 220 / 239,
+  softball 204 / 217, volleyball 154 / 156, field hockey 124 / 127, women's
+  lacrosse 99 / 118, men's basketball 38 / 146, women's basketball 29 / 135.
+  Wrestling, gymnastics, men's and women's tennis and women's swimming have 0
+  numeric lines. `docs/stats-coverage.md` lists players, current and any-season
+  counts and seasons with statistics by school and sport, with reported zero
+  values and the last successful update; `npm run stats:coverage` rebuilds it
+  and `npm run stats:coverage -- --check` fails when it is out of date. The
+  refresh workflow commits it.
+- Unavailable sources and limits: tennis publishes win/loss text records, not
+  numeric stats; wrestling, gymnastics, swimming and diving pages are empty or
+  PDF only; some school pages fail to return a readable roster (Ohio basketball,
+  volleyball and field hockey; Western Michigan wrestling, gymnastics and
+  swimming; Eastern Michigan lacrosse), so previous verified players are kept
+  there; Sacramento State returns 500 or an empty page for sports it does not
+  sponsor. Current basketball stats cover only the players on NCAA leaderboards
+  until schools publish 2026-27 cumulative pages. Archive seasons cover
+  athletes who are still on the current or season roster, so lines for players
+  who have left the roster are not added unless they were preserved from
+  earlier verified data. Identical stats are not invented for missing rows.
 - Data audit of the regenerated file: 0 rows matching known staff, staff-like
-  rows or Team IMPACT; seasons 3,617/3,617; position 92%; eligibility year 90%
-  (FR 898, SO 711, JR 777, SR 661, GR 211, not listed 359); jersey number 85%;
-  image 88%; 325 players have numeric statistics. Two same-school names appear
-  in two sports (Kent State lacrosse/soccer and Ohio football/wrestling), which
-  are real dual-sport athletes, not staff duplicates. The fetch logged that
-  `wmubroncos.com` roster pages for wrestling, gymnastics and women's swimming
-  could not be read; those groups were also absent from the previous file, so
-  no verified players were lost.
-- `scripts/fetch-mac-stats.mjs` now decodes HTML entities in roster names and
-  fields before building player IDs. The two duplicate ID rows
-  (`Payton O'Malley` and `D'Shawntae Jones`) were merged into single entries
-  with their full stats and roster fields. `generatedDataValidation.mjs` now
-  treats duplicate player IDs as errors, not warnings.
-- `npm run verify:data` passes (124 blocks, 3,617 players, 14 sports, 0
-  duplicate player IDs); `verify-roster-ingestion.mjs` and
-  `verify-stats-presentation.ts` pass in `npm run test:services`.
+  rows or Team IMPACT; seasons 3,574/3,574; position 92%; eligibility year 94%;
+  jersey number 86%; image 89%; 2,199 players have numeric statistics in at
+  least one season. Two same-school names appear in two sports (Kent State
+  lacrosse/soccer and Ohio football/wrestling), which are real dual-sport
+  athletes, not staff duplicates.
+- `scripts/fetch-mac-stats.mjs` decodes HTML entities in roster names and
+  fields before building player IDs. Earlier duplicate ID rows (`Payton
+  O'Malley` and `D'Shawntae Jones`) are merged into single entries, and the
+  accent-variant duplicate identity (`Núria` / `Nuria Jurjo`) is now merged.
+  `generatedDataValidation.mjs` treats duplicate player identities per
+  school/sport as errors, not warnings.
+- `scripts/verify-stats-ingestion.mjs` covers parser, matching and preservation
+  fixtures plus committed-data guards; `scripts/verify-stats-presentation.ts`
+  checks sport groups, zeros, sorting and every committed player line.
+  `npm run verify:data`, `verify-roster-ingestion.mjs`,
+  `verify-stats-ingestion.mjs` and `verify-stats-presentation.ts` pass.
 
 ### #MSCnarios championship logic
 
@@ -194,8 +245,10 @@ Xcode, so physical device testing is still needed (see the list below).
   current game discovered from the public NCAA scoreboard mirror), authorized
   standings and RSS imports when `SMOKE_IMPORT_KEY` is set (missing/wrong key,
   missing URL, non-allowlisted URL and successful GET/POST), and the legacy
-  live-statistics routes' JSON 404 contract. The last local run passed 46
-  checks with 0 skips. `/api/highlights` accepts either a 200 with videos or
+  live-statistics routes' JSON 404 contract. `/api/health` and `/api/status` now
+  report `storage.durable`, and the smoke test requires it to be `true`. The
+  last local run passed 57 checks with 0 skips. `/api/highlights` accepts
+  either a 200 with videos or
   the documented 503 with Retry-After when YouTube's public RSS feed is down.
 - Native build checks: `.github/workflows/native-builds.yml` builds the
   Android debug APK (`android-debug-apk` artifact) and the iOS Simulator app
@@ -562,13 +615,17 @@ physical device or live event.
 - [x] Toledo staff Brandon Hannum and Carrie Schonter-Cherry are absent from
   all sports in the regenerated file; the validator rejects those names and
   any staff-like row with no athlete fields.
-- [x] All schools and sports regenerated and audited: 3,617 players, 124 team
-  stat blocks, 14 sports, 0 staff rows, 0 Team IMPACT rows, 0 duplicate IDs;
-  seasons/positions/years/numbers/stats checked by
-  `scripts/verify-roster-ingestion.mjs` and `npm run verify:data`.
+- [x] All schools and sports regenerated and audited: 3,574 players, 124 team
+  stat blocks, 14 sports, 0 staff rows, 0 Team IMPACT rows, 0 duplicate
+  identities or season labels; seasons/positions/years/numbers/bio IDs/stats
+  checked by `scripts/verify-roster-ingestion.mjs` and `npm run verify:data`.
+  Individual statistics now cover 1,865 players in the current season (was
+  325) and 2,199 in any season; `docs/stats-coverage.md` lists coverage by
+  school, sport and season.
 - [x] Automated regression fixtures for next-gen/legacy parsing, staff-like
-  rows, known staff names, Team IMPACT rows and committed-file checks are part
-  of `npm run test:services`.
+  rows, known staff names, Team IMPACT rows, Sidearm stats parsing/matching,
+  zero versus unavailable, season preservation and committed-file checks are
+  part of `npm run test:services`.
 
 ### 2. Statistics presentation
 
@@ -577,11 +634,26 @@ physical device or live event.
 - [x] Baseball and softball no longer show a Yardage (football) category;
   `verify-stats-presentation.ts` checks every committed team block.
 - [x] Missing values are omitted (team cards) or shown as "—" with a note
-  (game comparisons), not as zero; a real zero still shows as zero.
+  (game comparisons), not as zero; a real zero still shows as zero. Player
+  cards group reported numbers by sport category, show "Not reported" when the
+  sorted stat is missing, and keep zeros as 0.
+- [x] The Players tab can sort by sport-specific stats (high to low or low to
+  high). Athletes with a reported number come first and athletes without one
+  stay at the end; missing is never treated as zero.
 - [x] Season and last successful data update are shown on team stat cards and
   player stat headings; the generated player update time is exported as
   `macPlayersUpdatedAt`, sent in `/api/status` and the `X-Players-Updated-At`
-  header, and shown in the school Players tab.
+  header, and shown in the school Players tab as "Last successful data
+  update". Season by Season lists earlier archive seasons and says when a
+  season has no reported numbers.
+- [x] Checked the Players tab in the preview browser at a 390 px mobile width
+  on December 24, 2026: Toledo showed 105 football players after the sport
+  filter, the sort list offered 81 football stats, sorting by Rushing Yards
+  Per Game showed 78.5, 65.2 and 41.4 before "Not reported" rows, player
+  details showed grouped categories with real zeros, Connor Walendzak listed
+  2026, 2025, 2024 and 2023 seasons, a player with no current stats showed the
+  "No statistics reported" message, the update time was visible and the page
+  had no horizontal overflow. Other schools and screens were not rechecked.
 
 ### 3. Image handling
 
@@ -606,11 +678,17 @@ physical device or live event.
 - [ ] Configure production API endpoints for iOS and Android: blocked until
   the public HTTPS URL exists; the native workflow and `VITE_API_BASE_URL`
   steps are ready.
-- [x] Uptime and feed-failure alert workflow prepared in
-  `.github/workflows/uptime-check.yml`: checks `/api/health` (3 tries) and
-  `/api/status` (fails when any feed is `down`), then fails the workflow and
-  opens/comments on the issue `Production health check failed`. It skips
-  until the repository variable `PRODUCTION_API_URL` is set after deployment.
+- [x] Uptime, durable-storage and feed-failure alert workflow prepared in
+  `.github/workflows/uptime-check.yml`: runs `scripts/check-production-health.mjs`
+  (logic in `scripts/lib/uptimeChecks.mjs`), which checks `/api/health` and
+  `/api/status` with retries. It fails when either response is not HTTP 200,
+  when `storage.durable` is not `true` (the database can fail while
+  `/api/health` still answers), or when `/api/status` lists any feed as `down`.
+  On failure it fails the workflow and opens/comments on the issue `Production
+  health check failed`. It skips until the repository variable
+  `PRODUCTION_API_URL` is set after deployment. Local checks simulate database
+  storage failure, down feeds, provider errors and timeouts; not run against a
+  live production URL because none exists yet.
 - [x] Automated local backups (daily, seven copies) and restore procedure are
   implemented and were verified locally with `RESTART_RESTORE_OK`.
 - [ ] Off-site backup copies are not configured: backups currently sit on the
@@ -630,6 +708,12 @@ physical device or live event.
   in background and start a fresh session (with `app_open` and current screen
   category) when it returns. Daily active users remain unique per hashed
   install per UTC day.
+- [x] 60-second session timer fixed: the timer runs only while the document is
+  visible, and hidden focus/resume/pageshow events do not start a session or
+  send `app_open`. Genuine foreground returns start one session and send one
+  `app_open` without duplicate events. `scripts/verify-beta-session.ts` is a
+  regression test for hidden timer ticks and foreground return, and runs in
+  `npm run test:services`.
 - [x] DAU/MAU and D1/D7 retention checks pass, including new sessions on
   return from background and on a new UTC day.
 - [x] Scheduled retention cleanup runs 90 s after startup and every 6 h, with
@@ -694,13 +778,14 @@ physical device or live event.
 
 | Check | Result |
 | --- | --- |
-| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 3,617 players; overwrite guards passed |
+| `npm run verify:data` | passed: 124 team stat blocks, 14 sports, 3,574 players, 1,865 with current-season stats, 2,199 with stats in any season, 9 sports covered; stats-coverage report matches; overwrite guards passed |
 | `npm run check` (`tsc`) | passed (exit 0) |
-| `npm run test:services` | passed (exit 0): 68 service `ok` lines plus scenarios, standings, live scores, fan blogs, security, roster ingestion and stats presentation scripts |
+| `npm run test:services` | passed (exit 0): 70 service `ok` lines plus scenarios, standings, live scores, fan blogs, security, roster ingestion, statistics ingestion, statistics presentation, beta session and uptime check scripts |
 | `npm run build` | passed: web bundle and `dist/index.js` built |
-| `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` on a fresh production-mode database (port 3299) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/beta/summary`, crash redaction, `playersUpdatedAt` on `/api/status` and `X-Players-Updated-At` |
-| `npm run beta:summary` against that server | passed (exit 0): Markdown summary printed; crash email/token redacted |
-| `node scripts/stress-test.mjs --skip-build --out=/tmp/maction-stress-final.json` | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
+| `npm run smoke` with `SMOKE_IMPORT_KEY` and `SMOKE_WRITE_SECURITY=1` on a fresh production-mode database (port 3299) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/beta/summary`, crash redaction, `playersUpdatedAt` on `/api/status`, `X-Players-Updated-At` and `storage.durable: true` on `/api/health` and `/api/status` |
+| Preview browser check of the Players tab on Toledo at 390 px width | passed: 105 football players, 81 stat sort choices, Rushing Yards Per Game sort (78.5, 65.2, 41.4, then "Not reported"), grouped detail stats with real zeros, four seasons for Connor Walendzak, missing-stats message for Ahmad Carwise, update time visible, no horizontal overflow |
+| `npm run beta:summary` (earlier pass on `62e5b0c`) | passed (exit 0): Markdown summary printed; crash email/token redacted |
+| `node scripts/stress-test.mjs --skip-build` (earlier pass on `62e5b0c`) | completed in 128.6 s with 0 harness errors; health ramp all 200 (c=500: 1,526.5 req/s, p95 1,645.55 ms); roster 800×200; DB lock 503 after 660.15 ms, health max 20.64 ms; WS idle 0/1000 open; payloads 1/16/101 MiB rejected 1009; fast outage 1 provider call for 40 requests; hanging provider groups 15.3 s with 0 client timeouts; RSS peak 469.6 MB |
 | Native icon/splash files | generated and inspected: iOS 1024×1024 RGB no alpha; Android mipmaps 48–192 px plus 108–432 px adaptive foregrounds on navy background; iOS 2732×2732 splash; Play icon 512×512 |
 | GitHub Actions CI run 51671261650 | passed on `62e5b0c` (final beta code commit) |
 | GitHub Actions Native app builds run 51671261546 | passed on `62e5b0c`: Android debug APK and iOS Simulator app both built and uploaded |

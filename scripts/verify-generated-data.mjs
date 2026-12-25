@@ -56,7 +56,9 @@ async function main() {
     `Generated data check passed: ${result.counts.teamStats} team stat blocks across ` +
       `${Object.keys(result.counts.teamStatsBySport).length} sports and ` +
       `${result.counts.players} players across ` +
-      `${Object.keys(result.counts.playersBySport).length} sports.`,
+      `${Object.keys(result.counts.playersBySport).length} sports; ` +
+      `${result.counts.playersWithCurrentStats} players have current-season individual stats, ` +
+      `${result.counts.playersWithAnyStats} have stats in any season.`,
   );
 
   // Regression checks for the overwrite guard. These use the committed rows as

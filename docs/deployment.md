@@ -186,10 +186,13 @@ still needs one check against the live Render service after it exists.
 
 Existing server endpoints:
 
-- `GET /api/health` — fast liveness check; no provider or database work. Use it
-  as the Render health check and as the target of an external uptime monitor.
+- `GET /api/health` — fast liveness check; no provider or database work. It
+  returns `{ ok: true, uptime, version, storage: { durable } }`. Use it as the
+  Render health check and as the target of an external uptime monitor; the
+  `storage.durable` flag lets a monitor alert when SQLite storage is unavailable
+  even though the API still answers HTTP 200.
 - `GET /api/status` — feed health (`ok`, `degraded`, `down`, last success time),
-  recent error count, storage flag and security flag summary.
+  recent error count, `storage.durable` and security flag summary.
 - `GET /api/beta/metrics` (admin key) — daily/monthly active beta users,
   retention, feature use, crash and feedback counts, plus in-memory API route
   counts, average/max duration and 4xx/5xx counts since process start.
@@ -204,18 +207,34 @@ Existing server endpoints:
 `.github/workflows/uptime-check.yml` runs every 10 minutes. After the backend
 is deployed, add the repository variable `PRODUCTION_API_URL` (Settings →
 Secrets and variables → Actions → Variables) with the public HTTPS origin, for
-example `https://mobile-maction-api.onrender.com`. The job then:
+example `https://mobile-maction-api.onrender.com`. The job checks out the repo
+and runs `node scripts/check-production-health.mjs`, which:
 
-- requests `/api/health` up to three times and expects HTTP 200 with `ok: true`;
-- requests `/api/status` and fails when it is not HTTP 200 or when any feed has
-  `status: "down"` (the log lists the down feeds and their last success time).
+- requests `/api/health` up to three times and requires HTTP 200, `ok: true`
+  and `storage.durable: true`;
+- requests `/api/status` up to three times and requires HTTP 200, `ok: true`,
+  `storage.durable: true` and no feed with `status: "down"` (the log lists the
+  down feeds and their last success time);
+- keeps checking `/api/status` even when `/api/health` fails, so the alert
+  names both the health failure and the database or feed cause;
+- fails on network errors, provider HTTP errors, invalid JSON and timeouts.
 
+A false or missing `storage.durable` flag fails the job even when `/api/health`
+still answers HTTP 200, so an unavailable durable database produces an alert.
 On failure, the workflow fails and opens or comments on the issue
 `Production health check failed` with the failed run link. GitHub sends
 failed-workflow email according to each user's notification settings. Until
 the variable is set, the job skips without error. This check runs outside
-Render, so it can report a full service outage or a feed failure. Render's own
-health check restarts an unhealthy service.
+Render, so it can report a full service outage, database storage failure or a
+feed failure. Render's own health check restarts an unhealthy service.
+
+`node scripts/verify-uptime-checks.mjs` checks the alert logic against
+simulated database failure (HTTP 200 with `storage.durable: false`), missing
+storage flags, down feeds, 503/502 provider errors, invalid JSON, request
+timeouts, recovery after a temporary 503, the CLI skip when the URL is unset,
+and real local mock HTTP servers. It runs as part of `npm run test:services`.
+The simulated responses are not a live production alert test: the deployed
+URL is still needed for that.
 
 Still needs an external account or destination (not configured here):
 

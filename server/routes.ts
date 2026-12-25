@@ -70,9 +70,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerPublicPages(app);
 
   // A fast answer for hosts and uptime checks. It touches no cache and no
-  // outside site, so it stays up when a school site is slow.
+  // outside site, so it stays up when a school site is slow. The storage flag
+  // lets the uptime check alert when the durable database is unavailable even
+  // though this endpoint still answers HTTP 200.
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, uptime: Math.round(process.uptime()), version: APP_VERSION });
+    res.json({
+      ok: true,
+      uptime: Math.round(process.uptime()),
+      version: APP_VERSION,
+      storage: { durable: isDatabaseAvailable() },
+    });
   });
 
   // Health and last update time for every outside data feed. The Settings

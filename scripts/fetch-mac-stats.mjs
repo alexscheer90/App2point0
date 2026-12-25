@@ -5,25 +5,28 @@
  *   npm run fetch:stats
  *
  * Sources
+ *   - Each school's own Sidearm cumulative statistics pages
+ *     (/sports/<sport>/stats/<year>) are the primary source for individual
+ *     player statistics. They cover the current season (when published) and
+ *     earlier seasons for the whole roster, not only the league leaders. Rows
+ *     are tied to roster athletes by Sidearm roster bio id first, then by an
+ *     exact full name or a unique jersey number plus last name.
+ *   - Each school's Sidearm roster page: where jersey numbers, heights, weights,
+ *     academic year, hometown, last school, headshots and roster bio ids come
+ *     from.
  *   - NCAA (https://ncaa-api.henrygd.me, MIT): conference standings, team stat
- *     leaderboards, individual stat leaderboards for the current and past seasons.
- *   - Each school's own Sidearm athletics site: the current roster page, which is
- *     where jersey numbers, heights, weights, academic year, hometown, last school
- *     and headshots come from. Those fields are not published by the NCAA feeds.
- *
+ *     leaderboards, and current-season individual leaderboards. The current
+ *     leaderboards fill per-game averages and cover the live basketball season
+ *     until the schools publish their cumulative pages. Earlier NCAA individual
+ *     leaderboards are no longer the career source.
  *   - getsomemaction.com: the conference's own standings page for every sport it
  *     sponsors, which is where win-loss records come from for the sports ncaa.com
  *     does not publish standings for (baseball, softball, soccer, volleyball,
  *     field hockey, lacrosse, wrestling, gymnastics, tennis, swimming).
- *   - Each school's Sidearm season archive (/sports/<sport>/stats/<year>), which
- *     holds that season's cumulative numbers for the whole team. Those pages
- *     embed the season as JSON, so every player's totals are available rather
- *     than only the league leaders.
  *
- * Career stats come from the school archives, so every current player gets a
- * line for each season they played there. The NCAA leaderboards are still read
- * for earlier seasons and fill in whatever the archive does not carry. Nothing is
- * estimated: a season with no data is simply absent.
+ * Every current player gets a line for each season the school published. Nothing
+ * is estimated: a missing value stays absent, a real 0 from the source is kept,
+ * and a failed page keeps the previously verified numbers.
  *
  * MAC membership for 2026: Northern Illinois has left and Sacramento State is a
  * football-only affiliate, so Sacramento State is only looked up for football.
@@ -46,6 +49,13 @@ import {
   stripTags,
   toClass,
 } from "./lib/rosterParsing.mjs";
+import {
+  createRosterIndex,
+  matchStatsEntry,
+  parseSidearmSeason as parseSidearmStatsPage,
+  preserveSeasonStats,
+} from "./lib/sidearmStatsParsing.mjs";
+import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
 
 const BASE = "https://ncaa-api.henrygd.me";
 const REQUEST_GAP_MS = 240;
@@ -54,6 +64,7 @@ const ARCHIVE_GAP_MS = 300;
 const OUT_TEAM_STATS = path.resolve("client/src/data/macTeamStats.ts");
 // The server reads players from server/data/macPlayers.ts (server/routes.ts).
 const OUT_PLAYERS = path.resolve("server/data/macPlayers.ts");
+const OUT_COVERAGE = path.resolve("docs/stats-coverage.md");
 
 // ncaa.com prints shortened school names; map them onto the app's school ids.
 // `roster` is the school's athletics host, `sports` limits affiliate members to
@@ -469,8 +480,8 @@ async function getJson(route) {
   throw new Error(`Failed to fetch ${route}`);
 }
 
-async function getText(url) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+async function getText(url, attempts = 3) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const res = await fetch(url, {
       headers: {
         "User-Agent":
@@ -736,22 +747,39 @@ async function fetchRoster(host, sportId, season = "") {
   const sportPath = ROSTER_PATHS[sportId];
   if (!host || !sportPath) return new Map();
   const base = `https://${host}/sports/${sportPath}/roster`;
-  const html = await getText(base);
-  if (!html) {
-    console.warn(`   ! roster ${host} ${sportId}: page could not be read`);
-    return new Map();
+  const seasonText = String(season || "");
+  const seasonYear = Number(seasonText.match(/\b(20\d{2})\b/)?.[1] ?? 0);
+
+  const readPlayers = async (url, label) => {
+    try {
+      const html = await getText(url);
+      if (!html) return [];
+      return playersFromSidearmRoster(html);
+    } catch (error) {
+      console.warn(`   ! roster ${host} ${sportId} (${label}): ${error.message}`);
+      return [];
+    }
+  };
+
+  let raw = [];
+  if (/^\d{4}$/.test(seasonText)) {
+    // Calendar-year sports: the stats season roster is the right athlete list.
+    // Spring sports such as baseball and lacrosse already show next season on
+    // the default roster page while their latest stats are for this year.
+    raw = await readPlayers(`${base}/${seasonText}`, `season ${seasonText}`);
+    if (raw.length === 0) raw = await readPlayers(base, "current page");
+  } else {
+    // Basketball and other split-year seasons: the default page is the
+    // current roster, for example the 2026-27 team.
+    raw = await readPlayers(base, "current page");
   }
 
-  let raw = playersFromSidearmRoster(html);
-  if (raw.length === 0) {
-    const seasonYear = Number(String(season).match(/\b(20\d{2})\b/)?.[1] ?? 0);
-    const candidates = seasonYear
-      ? [String(seasonYear), String(seasonYear - 1)]
-      : [];
+  if (raw.length === 0 && seasonYear) {
+    const candidates = [String(seasonYear), String(seasonYear - 1)].filter(
+      (year) => year !== seasonText,
+    );
     for (const year of candidates) {
-      const archived = await getText(`${base}/${year}`);
-      if (!archived) continue;
-      const players = playersFromSidearmRoster(archived);
+      const players = await readPlayers(`${base}/${year}`, `archive ${year}`);
       if (players.length > 0) {
         console.warn(
           `   ! roster ${host} ${sportId}: current page has no players; using the ${year} roster`,
@@ -1023,12 +1051,11 @@ async function fetchSidearmSeason(host, sportId, year) {
   const sportPath = ROSTER_PATHS[sportId];
   if (!host || !sportPath) return null;
   try {
-    const html = await getText(`https://${host}/sports/${sportPath}/stats/${year}`);
+    const html = await getText(`https://${host}/sports/${sportPath}/stats/${year}`, 1);
     if (!html) return null;
-    // Older pages are plain markup rather than a Nuxt payload.
+    // Sports that publish only PDFs or empty pages have no Nuxt stats payload.
     if (!html.includes("overallIndividualStats")) return null;
-    await sleep(ARCHIVE_GAP_MS);
-    return parseSidearmSeason(html, sportId);
+    return parseSidearmStatsPage(html, sportId);
   } catch (error) {
     console.warn(`   ! archive ${host} ${sportId} ${year}: ${error.message}`);
     return null;
@@ -1064,6 +1091,7 @@ function pickRosterFields(entry) {
     hometown: rosterField(entry.hometown),
     previousSchool: rosterField(entry.previousSchool),
     imageUrl: rosterField(entry.imageUrl),
+    rosterBioId: rosterField(entry.bioId),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
@@ -1091,10 +1119,99 @@ async function readExistingGenerated(file, parser) {
   }
 }
 
+/** Current season first, then every archive season the sport publishes. */
+function sidearmSeasonsForSport(sport) {
+  const seasonText = String(sport.season);
+  const currentYear = seasonText.includes("-")
+    ? String(Number(seasonText.slice(0, 4)) + 1)
+    : seasonText;
+  const seasons = [{ year: currentYear, label: seasonText, current: true }];
+  for (const entry of sport.archive || []) {
+    const year = String(entry.year);
+    const label = String(entry.label);
+    if (seasons.some((item) => item.label === label || item.year === year)) continue;
+    seasons.push({ year, label, current: false });
+  }
+  return seasons;
+}
+
+/** Run async work with a small fixed number of workers, keeping input order. */
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+/** Previous verified players by id and by Sidearm bio id, for safe carry-forward. */
+function buildPreviousIndex(players) {
+  const byId = new Map();
+  const byBio = new Map();
+  for (const player of players ?? []) {
+    if (!player || typeof player.id !== "string") continue;
+    byId.set(player.id, player);
+    if (player.rosterBioId) {
+      byBio.set(`${player.schoolId}|${player.sportId}|${player.rosterBioId}`, player);
+    }
+  }
+  return { byId, byBio };
+}
+
+/**
+ * Find the previous row for the same athlete. A conflicting Sidearm bio id
+ * blocks the id or name match, so a recycled name cannot inherit old stats.
+ */
+function findPreviousPlayer(player, index) {
+  if (!index) return null;
+  const candidates = [];
+  const byId = index.byId.get(player.id);
+  if (byId) candidates.push(byId);
+  if (player.rosterBioId) {
+    const byBio = index.byBio.get(`${player.schoolId}|${player.sportId}|${player.rosterBioId}`);
+    if (byBio && !candidates.includes(byBio)) candidates.push(byBio);
+  }
+  for (const previous of candidates) {
+    if (previous.schoolId !== player.schoolId || previous.sportId !== player.sportId) continue;
+    if (
+      previous.rosterBioId &&
+      player.rosterBioId &&
+      String(previous.rosterBioId) !== String(player.rosterBioId)
+    ) {
+      continue;
+    }
+    return previous;
+  }
+  return null;
+}
+
 async function main() {
   const teamStats = [];
   const players = [];
   const updated = new Date().toISOString();
+  // Read the existing files first. Their verified numbers fill any season or
+  // key that a failed or partial source fetch does not return this run.
+  const previous = {
+    teamStats: await readExistingGenerated(OUT_TEAM_STATS, parseTeamStatsFile),
+    players: await readExistingGenerated(OUT_PLAYERS, parsePlayersFile),
+  };
+  const previousIndex = buildPreviousIndex(previous.players);
+  // Previous verified rows by school and sport, used when a school roster page
+  // cannot be read so those athletes are kept instead of silently dropped.
+  const previousByGroup = new Map();
+  for (const player of previous.players ?? []) {
+    if (!player || typeof player.schoolId !== "string" || typeof player.sportId !== "string") continue;
+    const key = `${player.schoolId}|${player.sportId}`;
+    if (!previousByGroup.has(key)) previousByGroup.set(key, []);
+    previousByGroup.get(key).push(player);
+  }
 
   for (const sport of SPORTS) {
     console.log(`\n== ${sport.sportId} (${sport.api})`);
@@ -1221,134 +1338,74 @@ async function main() {
       console.log(`   players ${category.key.padEnd(25)} rows=${String(rows.length).padStart(4)} MAC=${matched}`);
     }
 
-    // career numbers: the same leaderboards for earlier seasons
-    const seasonHistory = new Map(); // `${schoolId}:${name}` -> { season: {key: value} }
-    const labelByPastSeason = new Map();
-    const usedSeasonLabels = new Set([sport.season]);
-    for (const pastSeason of sport.pastSeasons || []) {
-      for (const category of playerCategories) {
-        let list;
-        try {
-          // Earlier seasons are only used for the players we already track, so read
-          // deeper into each national list to find them.
-          list = await fetchStatList(`/stats/${sport.api}/${pastSeason}/individual/${category.id}`, 12);
-        } catch (error) {
-          console.warn(`   ! ${pastSeason} ${category.key}: ${error.message}`);
-          continue;
-        }
-
-        // Archived years are not available for every season. When a year resolves
-        // to the page already loaded, skip it instead of filing the same numbers
-        // under a second season.
-        const label = sport.calendarSeasons
-          ? seasonLabelFromUpdated(list.updated, pastSeason)
-          : pastSeason;
-        if (!labelByPastSeason.has(pastSeason)) {
-          if (usedSeasonLabels.has(label)) {
-            labelByPastSeason.set(pastSeason, null);
-            continue;
-          }
-          labelByPastSeason.set(pastSeason, label);
-          usedSeasonLabels.add(label);
-        } else if (labelByPastSeason.get(pastSeason) !== label) {
-          continue;
-        }
-
-        let matched = 0;
-        for (const row of list.rows) {
-          const schoolId = schoolIdFor(row.Team);
-          if (!schoolId || !row.Name || !schoolPlaysSport(schoolId, sport.sportId)) continue;
-          const key = `${schoolId}:${row.Name}`;
-          if (!playerMap.has(key)) continue; // only current players get a career view
-          let value = headlineValue(row);
-          if (value === undefined) continue;
-          if (category.scale && Math.abs(value) <= 1) value = Number((value * category.scale).toFixed(1));
-          matched += 1;
-          if (!seasonHistory.has(key)) seasonHistory.set(key, {});
-          const seasons = seasonHistory.get(key);
-          if (!seasons[label]) seasons[label] = {};
-          seasons[label][category.key] = value;
-        }
-        console.log(`   ${label.padEnd(8)} ${category.key.padEnd(25)} rows=${String(list.rows.length).padStart(4)} MAC=${matched}`);
-      }
-    }
-
-    // Season archives, for the career view: the school publishes a cumulative
-    // stats page for every season, so a player gets a line for each year they
-    // were there instead of only the years they made a national leaderboard.
-    const archive = new Map(); // schoolId -> Map(personKey -> { label: stats })
-    let archivedSeasons = 0;
-    for (const entry of sport.archive || []) {
-      for (const school of SCHOOLS) {
-        if (!schoolPlaysSport(school.id, sport.sportId)) continue;
-        const tracked = [...playerMap.values()].filter((player) => player.schoolId === school.id);
-        if (tracked.length === 0) continue;
-        const season = await fetchSidearmSeason(school.roster, sport.sportId, entry.year);
-        if (!season || season.size === 0) {
-          console.warn(`   ! archive ${school.id} ${entry.year}: nothing published`);
-          continue;
-        }
-        if (!archive.has(school.id)) archive.set(school.id, new Map());
-        const byPlayer = archive.get(school.id);
-        for (const [key, player] of season) {
-          const seasons = byPlayer.get(key) || {};
-          seasons[entry.label] = player.stats;
-          byPlayer.set(key, seasons);
-          archivedSeasons += 1;
-        }
-      }
-    }
-    console.log(`   archive player-seasons: ${archivedSeasons}`);
-
-    // rosters, for the fields the NCAA feeds do not publish
-    const rosters = new Map();
-    for (const school of SCHOOLS) {
-      if (!schoolPlaysSport(school.id, sport.sportId)) continue;
+    // Rosters: jersey numbers, heights, weights, academic year, hometown, last
+    // school, headshots and the Sidearm roster bio id. Fetched three schools at
+    // once; results keep school order.
+    const rosterSchools = SCHOOLS.filter((school) => schoolPlaysSport(school.id, sport.sportId));
+    const rosterResults = await mapLimit(rosterSchools, 3, async (school) => {
       try {
-        rosters.set(school.id, await fetchRoster(school.roster, sport.sportId, sport.season));
+        return [school.id, await fetchRoster(school.roster, sport.sportId, sport.season)];
       } catch (error) {
         console.warn(`   ! roster ${school.id}: ${error.message}`);
-        rosters.set(school.id, new Map());
+        return [school.id, new Map()];
+      }
+    });
+    const rosters = new Map(rosterResults);
+
+    // If a school roster page could not be read, keep that group's previous
+    // verified athletes. The preserve step below then keeps their verified
+    // numbers too. Add them before roster-only players so every downstream
+    // lookup sees the full group.
+    const carriedGroups = new Map();
+    for (const school of rosterSchools) {
+      const roster = rosters.get(school.id);
+      if (roster && roster.size > 0) continue;
+      const previousRows = previousByGroup.get(`${school.id}|${sport.sportId}`) || [];
+      if (previousRows.length === 0) continue;
+      carriedGroups.set(school.id, previousRows);
+      console.warn(
+        `   ! roster ${school.id} ${sport.sportId}: no players read; keeping ${previousRows.length} previous verified players`,
+      );
+      for (const previous of previousRows) {
+        const key = `${school.id}:${normalizeName(previous.name)}`;
+        if (playerMap.has(key)) continue;
+        playerMap.set(key, {
+          ...previous,
+          stats: { ...(previous.stats || {}) },
+          seasonStats: Array.isArray(previous.seasonStats)
+            ? previous.seasonStats.map((line) => ({ season: line.season, stats: { ...(line.stats || {}) } }))
+            : [{ season: sport.season, stats: {} }],
+        });
       }
     }
 
-    let archiveHits = 0;
+    // Attach roster fields to the NCAA leaderboard players.
     for (const player of playerMap.values()) {
+      if (carriedGroups.has(player.schoolId)) continue;
       const roster = rosters.get(player.schoolId) || new Map();
       Object.assign(player, pickRosterFields(findRosterEntry(roster, player.name)));
-
-      const history = seasonHistory.get(`${player.schoolId}:${normalizeName(player.name)}`) || {};
-      const archived = matchArchiveEntry(archive.get(player.schoolId) || new Map(), player.name);
-      if (archived) {
-        for (const [label, stats] of Object.entries(archived)) {
-          history[label] = { ...(history[label] || {}), ...stats };
-          archiveHits += 1;
-        }
-      }
-      const seasonStats = [{ season: sport.season, stats: { ...player.stats } }];
-      for (const season of Object.keys(history).sort().reverse()) {
-        seasonStats.push({ season, stats: history[season] });
-      }
-      player.seasonStats = seasonStats;
     }
 
-    let rosterHits = 0;
-    for (const player of playerMap.values()) {
-      if (player.number || player.height || player.imageUrl) rosterHits += 1;
-    }
-    // Roster-only players: a school's Sidearm roster lists every athlete, but
-    // only national leaders appear in the NCAA feeds. Add everyone on the roster
-    // so the team page is complete; they simply carry no stat line yet.
+    // Roster-only players: every athlete on the school roster, even with no
+    // NCAA leaderboard row. Their numbers come from the school cumulative pages.
     const knownNames = new Set(
-      [...playerMap.values()].map((p) => `${p.schoolId}|${normalizeName(p.name)}`)
+      [...playerMap.values()].map((player) => `${player.schoolId}|${normalizeName(player.name)}`),
     );
-    for (const school of SCHOOLS) {
-      if (!schoolPlaysSport(school.id, sport.sportId)) continue;
+    // Sidearm bio ids are unique within one school site, not across schools.
+    const knownBioKeys = new Set(
+      [...playerMap.values()]
+        .filter((player) => player.rosterBioId)
+        .map((player) => `${player.schoolId}|${player.rosterBioId}`),
+    );
+    for (const school of rosterSchools) {
       const roster = rosters.get(school.id) || new Map();
       for (const entry of roster.values()) {
         const key = `${school.id}|${normalizeName(entry.name)}`;
         if (knownNames.has(key)) continue;
+        const bioKey = entry.bioId ? `${school.id}|${entry.bioId}` : null;
+        if (bioKey && knownBioKeys.has(bioKey)) continue;
         knownNames.add(key);
+        if (bioKey) knownBioKeys.add(bioKey);
         const rosterFields = pickRosterFields(entry);
         const player = {
           id: `${school.id}-${sport.sportId}-${normalizeName(entry.name)
@@ -1373,8 +1430,87 @@ async function main() {
       }
     }
 
+    // School cumulative statistics pages are the primary source for individual
+    // numbers: current season first (when the school has published it), then
+    // each archive season. Pages are read three at a time; matching and merging
+    // happen in school/season order. Each school gets its own index because
+    // Sidearm bio ids are only unique inside one school site.
+    const rosterIndexes = new Map();
+    for (const school of rosterSchools) {
+      const schoolPlayers = [...playerMap.values()].filter((player) => player.schoolId === school.id);
+      rosterIndexes.set(school.id, createRosterIndex(schoolPlayers));
+    }
+    const sidearmSeasons = sidearmSeasonsForSport(sport);
+    const seasonTasks = [];
+    for (const season of sidearmSeasons) {
+      for (const school of rosterSchools) {
+        seasonTasks.push({ school, season });
+      }
+    }
+    const sidearmResults = await mapLimit(seasonTasks, 3, async ({ school, season }) => ({
+      school,
+      season,
+      entries: await fetchSidearmSeason(school.roster, sport.sportId, season.year),
+    }));
+
+    const sidearmCurrent = new Map(); // player.id -> current-season stats
+    const sidearmHistory = new Map(); // player.id -> { season label: stats }
+    let sidearmPages = 0;
+    let sidearmMatched = 0;
+    let sidearmUnmatched = 0;
+    for (const { school, season, entries } of sidearmResults) {
+      if (!entries || entries.size === 0) {
+        console.warn(`   ! sidearm ${school.id} ${season.label}: no cumulative stats page`);
+        continue;
+      }
+      sidearmPages += 1;
+      let matched = 0;
+      for (const entry of entries.values()) {
+        const player = matchStatsEntry(entry, rosterIndexes.get(school.id));
+        if (!player) {
+          sidearmUnmatched += 1;
+          continue;
+        }
+        matched += 1;
+        if (season.current) {
+          sidearmCurrent.set(player.id, {
+            ...(sidearmCurrent.get(player.id) || {}),
+            ...entry.stats,
+          });
+        } else {
+          const history = sidearmHistory.get(player.id) || {};
+          history[season.label] = { ...(history[season.label] || {}), ...entry.stats };
+          sidearmHistory.set(player.id, history);
+        }
+      }
+      sidearmMatched += matched;
+      console.log(
+        `   sidearm ${season.label.padEnd(8)} ${school.id.padEnd(16)} players=${String(matched).padStart(3)} rows=${String(entries.size).padStart(3)}`,
+      );
+    }
+    console.log(
+      `   sidearm pages: ${sidearmPages}/${seasonTasks.length}, matched player-seasons: ${sidearmMatched}, unmatched stat rows: ${sidearmUnmatched}`,
+    );
+
+    // Finalize every athlete. School numbers lead; NCAA current leaderboard
+    // numbers fill missing keys; previously verified numbers fill any failed or
+    // missing season or key.
+    for (const player of playerMap.values()) {
+      const currentStats = {
+        ...(player.stats || {}),
+        ...(sidearmCurrent.get(player.id) || {}),
+      };
+      const preserved = preserveSeasonStats({
+        currentSeason: sport.season,
+        currentStats,
+        history: sidearmHistory.get(player.id) || {},
+        previousPlayer: findPreviousPlayer(player, previousIndex),
+      });
+      player.stats = preserved.stats;
+      player.seasonStats = preserved.seasonStats;
+    }
+
     console.log(`   roster details for ${playerMap.size} players`);
-    console.log(`   archived seasons attached: ${archiveHits}`);
 
     players.push(...playerMap.values());
   }
@@ -1443,6 +1579,14 @@ async function main() {
           seasonStats: [{ season, stats: {} }],
         };
         Object.assign(player, rosterFields);
+        const preserved = preserveSeasonStats({
+          currentSeason: season,
+          currentStats: {},
+          history: {},
+          previousPlayer: findPreviousPlayer(player, previousIndex),
+        });
+        player.stats = preserved.stats;
+        player.seasonStats = preserved.seasonStats;
         players.push(player);
       }
     }
@@ -1454,7 +1598,7 @@ async function main() {
   const header = (what) =>
     `// @ts-nocheck\n` +
     `// AUTO-GENERATED by scripts/fetch-mac-stats.mjs - do not edit by hand.\n` +
-    `// Sources: ncaa.com via https://ncaa-api.henrygd.me (MIT) and each school's Sidearm roster.\n` +
+    `// Sources: each school's Sidearm roster and cumulative stats pages, MAC standings, and ncaa.com via https://ncaa-api.henrygd.me (MIT).\n` +
     `// ${what}\n` +
     `// Regenerate with: npm run fetch:stats\n\n`;
 
@@ -1463,17 +1607,13 @@ async function main() {
       `import { TeamStat } from "@shared/schema";\n\n` +
       `export const macTeamStats: TeamStat[] = ${JSON.stringify(teamStats, null, 2)};\n`;
   const playersContent =
-    header(`${players.length} players from season leaderboards, generated ${updated}.`) +
+    header(`${players.length} players from the school rosters and cumulative stats pages, generated ${updated}.`) +
       `import { Player } from "@shared/schema";\n\n` +
       `export const macPlayersUpdatedAt = ${JSON.stringify(updated)};\n\n` +
       `export const macPlayers = ${JSON.stringify(players, null, 2)} as unknown as Player[];\n`;
 
   // Check the new data before it can replace the verified files. A partial run
   // (a feed or roster site down) must not overwrite good statistics.
-  const previous = {
-    teamStats: await readExistingGenerated(OUT_TEAM_STATS, parseTeamStatsFile),
-    players: await readExistingGenerated(OUT_PLAYERS, parsePlayersFile),
-  };
   const validation = validateGeneratedData({ teamStats, players, previous });
   for (const warning of validation.warnings) console.warn(`   ! ${warning}`);
   if (!validation.ok) {
@@ -1485,15 +1625,22 @@ async function main() {
   }
   console.log(
     `\nValidation passed: ${teamStats.length} team stat blocks (was ${previous.teamStats?.length ?? "none"}), ` +
-      `${players.length} players (was ${previous.players?.length ?? "none"}).`,
+      `${players.length} players (was ${previous.players?.length ?? "none"}), ` +
+      `${validation.counts.playersWithCurrentStats} with current-season stats, ` +
+      `${validation.counts.playersWithAnyStats} with stats in any season.`,
   );
+
+  const coverage = buildStatsCoverage(players, { updatedAt: updated });
+  const coverageContent = formatStatsCoverageMarkdown(coverage);
 
   await writeFileAtomic(OUT_TEAM_STATS, teamStatsContent);
   await writeFileAtomic(OUT_PLAYERS, playersContent);
+  await writeFileAtomic(OUT_COVERAGE, coverageContent);
 
   console.log(`\nWrote ${teamStats.length} team stat blocks and ${players.length} players.`);
   console.log(`  ${OUT_TEAM_STATS}`);
   console.log(`  ${OUT_PLAYERS}`);
+  console.log(`  ${OUT_COVERAGE}`);
 }
 
 main().catch((error) => {

@@ -9,6 +9,38 @@ even when the marketing version stays the same.
 
 ### Final beta development priorities
 
+- Individual player statistics now come from every school's Sidearm cumulative
+  stats pages for the current season and earlier seasons. NCAA current-season
+  leaderboards fill per-game averages and the live basketball season. Rows are
+  matched per school by Sidearm roster bio id, exact full name, or a unique
+  jersey number plus last name; conflicting or ambiguous rows are rejected.
+- Real zeros from the school pages are kept as 0. Unavailable values (`-1`,
+  blank, `-`) are left out, so missing never looks like zero. Previously
+  verified numbers fill any season or key a failed import does not return, and
+  failed school roster pages keep that school's previous verified players.
+- Player cards group numbers under sport-specific categories and show a short
+  note that 0 is real while a missing stat is unavailable. The player roster
+  can sort by name, position, or any sport-specific stat; athletes without a
+  reported number sort last. The school Players tab shows the last successful
+  statistical update time.
+- `docs/stats-coverage.md` reports individual statistics coverage by school,
+  sport and season. `npm run stats:coverage` rebuilds it and `npm run verify:data`
+  checks it matches the player data. Validation now rejects duplicate athlete
+  identities, duplicate roster bio ids, duplicate season labels and current
+  stats that differ from the first season line, blocks significant coverage
+  drops against the previous verified file, and warns on identical stat lines.
+  Unavailable sources (tennis win-loss records; wrestling, gymnastics and
+  swimming pages with no numeric tables) are documented.
+- The beta session timer now runs only while the app is visible. A hidden or
+  backgrounded app sends no new `app_open`, hidden focus/resume/pageshow events
+  are ignored, and duplicate foreground events do not duplicate events.
+  `scripts/verify-beta-session.ts` reproduces and guards the background timer
+  bug.
+- `/api/health` now includes `storage.durable`. The scheduled production uptime
+  check (`scripts/check-production-health.mjs`) fails when durable database
+  storage is unavailable even if `/api/health` answers HTTP 200, when any feed
+  is down, or when the status endpoint fails. Simulated database, provider,
+  timeout and recovery checks are in `scripts/verify-uptime-checks.mjs`.
 - The default bottom bar is now Today, Scores, GameDay and Standings. Live stays
   available in More and in the bottom bar editor, and saved bottom bar picks are
   kept.

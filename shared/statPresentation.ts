@@ -164,6 +164,120 @@ const COMMON_LABELS: Record<string, string> = {
   appearances: "Appearances",
   setsPlayed: "Sets Played",
   minutesPlayed: "Minutes Played",
+  matchesPlayed: "Matches Played",
+
+  // School cumulative stat page keys
+  passingAttempts: "Passing Attempts",
+  passingCompletions: "Completions",
+  passingYards: "Passing Yards",
+  passingTouchdowns: "Passing Touchdowns",
+  passingInterceptions: "Interceptions Thrown",
+  passingEfficiency: "Passing Efficiency",
+  passingLong: "Longest Pass",
+  rushingAttempts: "Rushing Attempts",
+  rushingGain: "Rushing Gain",
+  rushingLoss: "Rushing Loss",
+  rushingNet: "Rushing Net Yards",
+  rushingAverage: "Rushing Average",
+  rushingTouchdowns: "Rushing Touchdowns",
+  rushingLong: "Longest Rush",
+  receivingReceptions: "Receptions",
+  receivingYards: "Receiving Yards",
+  receivingAverage: "Receiving Average",
+  receivingTouchdowns: "Receiving Touchdowns",
+  receivingLong: "Longest Reception",
+  defensiveSolo: "Solo Tackles",
+  defensiveAssists: "Assisted Tackles",
+  defensiveTotal: "Total Tackles",
+  defensiveTacklesForLoss: "Tackles For Loss",
+  defensiveSacks: "Sacks",
+  defensiveInterceptions: "Interceptions",
+  defensivePassesDefended: "Passes Defended",
+  defensiveFumblesRecovered: "Fumbles Recovered",
+  defensiveForcedFumbles: "Forced Fumbles",
+  defensiveTouchdowns: "Defensive Touchdowns",
+  puntingAttempts: "Punts",
+  puntingYards: "Punt Yards",
+  puntingAverage: "Punt Average",
+  puntingLong: "Longest Punt",
+  puntingInside20: "Punts Inside 20",
+  fieldGoalAttempts: "Field Goal Attempts",
+  fieldGoalMade: "Field Goals Made",
+  fieldGoalLong: "Longest Field Goal",
+  fieldGoalsMade: "Field Goals Made",
+  kickoffAttempts: "Kickoffs",
+  kickoffYards: "Kickoff Yards",
+  kickoffAverage: "Kickoff Average",
+  kickoffTouchbacks: "Touchbacks",
+  puntReturns: "Punt Returns",
+  puntReturnYards: "Punt Return Yards",
+  puntReturnAverage: "Punt Return Average",
+  puntReturnTouchdowns: "Punt Return Touchdowns",
+  kickReturns: "Kick Returns",
+  kickReturnYards: "Kick Return Yards",
+  kickReturnAverage: "Kick Return Average",
+  kickReturnTouchdowns: "Kick Return Touchdowns",
+  scoringPoints: "Points",
+  scoringTouchdowns: "Touchdowns",
+
+  offensiveRebounds: "Offensive Rebounds",
+  defensiveRebounds: "Defensive Rebounds",
+  fieldGoals: "Field Goals",
+  fieldGoalsAttempted: "Field Goal Attempts",
+  threePointFieldGoals: "3-Point Field Goals",
+  threePointFieldGoalsAttempted: "3-Point Attempts",
+  freeThrows: "Free Throws",
+  freeThrowsAttempted: "Free Throw Attempts",
+  disqualifications: "Disqualifications",
+  assistOverTurnovers: "Assist / Turnover Ratio",
+
+  totalBases: "Total Bases",
+  caughtStealing: "Caught Stealing",
+  hitByPitch: "Hit By Pitch",
+  sacrificeFlies: "Sacrifice Flies",
+  sacrificeHits: "Sacrifice Hits",
+  groundedIntoDoublePlay: "Grounded Into Double Play",
+  pickedOff: "Picked Off",
+  hitsAllowed: "Hits Allowed",
+  runsAllowed: "Runs Allowed",
+  earnedRuns: "Earned Runs",
+  walksAllowed: "Walks Allowed",
+  homeRunsAllowed: "Home Runs Allowed",
+  wildPitches: "Wild Pitches",
+  balks: "Balks",
+  battersFaced: "Batters Faced",
+  completeGames: "Complete Games",
+  putouts: "Putouts",
+  errors: "Errors",
+  chances: "Chances",
+  doublePlays: "Double Plays",
+  passedBalls: "Passed Balls",
+  pitchingStrikeouts: "Pitching Strikeouts",
+  hittingStrikeouts: "Batting Strikeouts",
+  fieldingStrikeouts: "Fielding Strikeouts",
+  pitchingPickedOff: "Pitcher Picked Off",
+  fieldingPickedOff: "Fielder Picked Off",
+
+  penaltyKicks: "Penalty Kicks",
+  penaltyGoals: "Penalty Goals",
+  penaltyCorners: "Penalty Corners",
+  freePositionGoals: "Free Position Goals",
+  freePositionShots: "Free Position Shots",
+  manUpGoals: "Man-Up Goals",
+  goalsAgainst: "Goals Against",
+  shotsFaced: "Shots Faced",
+  shutouts: "Shutouts",
+  faceoffsWon: "Faceoffs Won",
+
+  attackAttempts: "Attack Attempts",
+  attackErrors: "Attack Errors",
+  serviceAces: "Service Aces",
+  serviceErrors: "Service Errors",
+  receptionErrors: "Reception Errors",
+  blockSolos: "Solo Blocks",
+  blockAssists: "Block Assists",
+  gameWinningShots: "Game-Winning Shots",
+  gameTyingGoals: "Game-Tying Goals",
 };
 
 const ACRONYMS: Record<string, string> = {
@@ -479,6 +593,272 @@ export function getTeamStatGroups(
   }
 
   return groups;
+}
+
+interface PlayerGroupConfig {
+  id: string;
+  label: string;
+  keys?: string[];
+  prefixes?: string[];
+}
+
+// Player stat categories follow the school cumulative stat pages. Explicit
+// keys keep important numbers first; prefixes catch the other keys those pages
+// publish. Any remaining key goes under Other so nothing is dropped.
+const PLAYER_GROUPS: Record<string, PlayerGroupConfig[]> = {
+  football: [
+    {
+      id: "passing",
+      label: "Passing",
+      keys: ["passingYardsPerGame", "passingYards", "passingTouchdowns", "passingCompletions", "passingAttempts", "passingInterceptions", "passingEfficiency", "passingLong"],
+      prefixes: ["passing"],
+    },
+    {
+      id: "rushing",
+      label: "Rushing",
+      keys: ["rushingYardsPerGame", "rushingNet", "rushingAttempts", "rushingAverage", "rushingTouchdowns", "rushingGain", "rushingLoss", "rushingLong"],
+      prefixes: ["rushing"],
+    },
+    {
+      id: "receiving",
+      label: "Receiving",
+      keys: ["receivingYardsPerGame", "receivingYards", "receivingReceptions", "receivingAverage", "receivingTouchdowns", "receivingLong"],
+      prefixes: ["receiving"],
+    },
+    {
+      id: "defense",
+      label: "Defense",
+      keys: ["totalTackles", "defensiveTotal", "defensiveSolo", "defensiveAssists", "defensiveTacklesForLoss", "defensiveSacks", "defensiveInterceptions", "interceptionsPerGame", "defensivePassesDefended", "defensiveFumblesRecovered", "defensiveForcedFumbles"],
+      prefixes: ["defensive", "tackle"],
+    },
+    {
+      id: "special-teams",
+      label: "Special Teams & Scoring",
+      keys: ["scoringPoints", "scoringTouchdowns", "fieldGoalsMade", "fieldGoalMade", "fieldGoalAttempts", "fieldGoalsPercentage", "puntingAverage", "puntingYards", "puntingAttempts", "puntingLong", "puntingInside20", "kickoffAverage", "kickoffYards", "kickoffAttempts", "kickoffTouchbacks", "puntReturnAverage", "puntReturnYards", "puntReturns", "kickReturnAverage", "kickReturnYards", "kickReturns"],
+      prefixes: ["punting", "fieldgoal", "kickoff", "puntreturn", "kickreturn", "scoring"],
+    },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted"] },
+  ],
+  mbball: [
+    {
+      id: "scoring",
+      label: "Scoring",
+      keys: ["pointsPerGame", "points", "fieldGoalPercentage", "fieldGoalsPercentage", "threePointFieldGoalsPercentage", "freeThrowsPercentage", "fieldGoals", "fieldGoalsAttempted", "threePointFieldGoals", "threePointFieldGoalsAttempted", "freeThrows", "freeThrowsAttempted", "minutesPerGame", "minutesPlayed"],
+      prefixes: ["point", "fieldgoal", "threepoint", "freethrow", "shot", "minute", "scoring"],
+    },
+    { id: "rebounding", label: "Rebounding", keys: ["reboundsPerGame", "rebounds", "offensiveRebounds", "defensiveRebounds"], prefixes: ["rebound"] },
+    { id: "playmaking", label: "Playmaking", keys: ["assistsPerGame", "assists", "stealsPerGame", "steals", "turnovers", "assistOverTurnovers", "assistTurnoverRatio"], prefixes: ["assist", "steal", "turnover"] },
+    { id: "defense", label: "Defense", keys: ["blocksPerGame", "blocks", "personalFouls", "fouls", "disqualifications"], prefixes: ["block", "foul", "disqualif"] },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted"] },
+  ],
+  wbball: [
+    {
+      id: "scoring",
+      label: "Scoring",
+      keys: ["pointsPerGame", "points", "fieldGoalPercentage", "fieldGoalsPercentage", "threePointFieldGoalsPercentage", "freeThrowsPercentage", "fieldGoals", "fieldGoalsAttempted", "threePointFieldGoals", "threePointFieldGoalsAttempted", "freeThrows", "freeThrowsAttempted", "minutesPerGame", "minutesPlayed"],
+      prefixes: ["point", "fieldgoal", "threepoint", "freethrow", "shot", "minute", "scoring"],
+    },
+    { id: "rebounding", label: "Rebounding", keys: ["reboundsPerGame", "rebounds", "offensiveRebounds", "defensiveRebounds"], prefixes: ["rebound"] },
+    { id: "playmaking", label: "Playmaking", keys: ["assistsPerGame", "assists", "stealsPerGame", "steals", "turnovers", "assistOverTurnovers", "assistTurnoverRatio"], prefixes: ["assist", "steal", "turnover"] },
+    { id: "defense", label: "Defense", keys: ["blocksPerGame", "blocks", "personalFouls", "fouls", "disqualifications"], prefixes: ["block", "foul", "disqualif"] },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted"] },
+  ],
+  baseball: [
+    {
+      id: "batting",
+      label: "Batting",
+      keys: ["battingAverage", "onBasePercentage", "sluggingPercentage", "ops", "atBats", "totalPlateAppearances", "runs", "hits", "doubles", "triples", "homeRuns", "runsBattedIn", "totalBases", "walks", "strikeouts", "hittingStrikeouts", "stolenBases", "caughtStealing", "hitByPitch", "sacrificeFlies", "sacrificeHits", "groundedIntoDoublePlay", "pickedOff"],
+      prefixes: ["batting", "hitting"],
+    },
+    {
+      id: "pitching",
+      label: "Pitching",
+      keys: ["earnedRunAverage", "whip", "inningsPitched", "wins", "losses", "saves", "appearances", "completeGames", "shutouts", "hitsAllowed", "runsAllowed", "earnedRuns", "walksAllowed", "strikeoutsPerNine", "homeRunsAllowed", "wildPitches", "balks", "battersFaced", "pitchingStrikeouts", "pitchingPickedOff"],
+      prefixes: ["pitching", "earnedrun", "whip", "innings", "strikeoutsper"],
+    },
+    { id: "fielding", label: "Fielding", keys: ["fieldingPercentage", "putouts", "assists", "errors", "chances", "doublePlays", "passedBalls", "fieldingStrikeouts", "fieldingPickedOff"], prefixes: ["fielding"] },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted"] },
+  ],
+  softball: [
+    {
+      id: "batting",
+      label: "Batting",
+      keys: ["battingAverage", "onBasePercentage", "sluggingPercentage", "ops", "atBats", "totalPlateAppearances", "runs", "hits", "doubles", "triples", "homeRuns", "runsBattedIn", "totalBases", "walks", "strikeouts", "hittingStrikeouts", "stolenBases", "caughtStealing", "hitByPitch", "sacrificeFlies", "sacrificeHits", "groundedIntoDoublePlay", "pickedOff"],
+      prefixes: ["batting", "hitting"],
+    },
+    {
+      id: "pitching",
+      label: "Pitching",
+      keys: ["earnedRunAverage", "whip", "inningsPitched", "wins", "losses", "saves", "appearances", "completeGames", "shutouts", "hitsAllowed", "runsAllowed", "earnedRuns", "walksAllowed", "strikeoutsPerNine", "homeRunsAllowed", "wildPitches", "balks", "battersFaced", "pitchingStrikeouts", "pitchingPickedOff"],
+      prefixes: ["pitching", "earnedrun", "whip", "innings", "strikeoutsper"],
+    },
+    { id: "fielding", label: "Fielding", keys: ["fieldingPercentage", "putouts", "assists", "errors", "chances", "doublePlays", "passedBalls", "fieldingStrikeouts", "fieldingPickedOff"], prefixes: ["fielding"] },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted"] },
+  ],
+  wsoc: [
+    {
+      id: "goalkeeping",
+      label: "Goalkeeping",
+      keys: ["goalsAgainstAverage", "savePercentage", "saves", "savesPerGame", "goalsAgainst", "goalsAgainstPerGame", "shutouts", "shutoutPercentage", "shotsFaced"],
+      prefixes: ["goalsagainst", "save", "shutout", "goalkeeper"],
+    },
+    {
+      id: "attack",
+      label: "Attack",
+      keys: ["pointsPerGame", "points", "goals", "goalsPerGame", "assists", "assistsPerGame", "shots", "shotsPerGame", "shotsOnGoal", "shotsOnGoalPerGame", "shotsOnGoalPercentage", "shotPercentage", "gameWinningGoals"],
+      prefixes: ["goal", "assist", "point", "shot", "gamewinning"],
+    },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted", "minutesPlayed"] },
+  ],
+  fhockey: [
+    {
+      id: "goalkeeping",
+      label: "Goalkeeping",
+      keys: ["goalsAgainstAverage", "savePercentage", "saves", "savesPerGame", "goalsAgainst", "goalsAgainstPerGame", "shutouts", "shutoutPercentage", "defensiveSaves", "shotsFaced"],
+      prefixes: ["goalsagainst", "save", "shutout", "goalkeeper", "defensivesave"],
+    },
+    {
+      id: "attack",
+      label: "Attack",
+      keys: ["pointsPerGame", "points", "goals", "goalsPerGame", "assists", "assistsPerGame", "shots", "shotsPerGame", "shotsOnGoal", "shotsOnGoalPercentage", "shotPercentage", "gameWinningGoals", "penaltyCorners", "penaltyCornersPerGame"],
+      prefixes: ["goal", "assist", "point", "shot", "gamewinning", "penaltycorner"],
+    },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted", "minutesPlayed"] },
+  ],
+  wlax: [
+    {
+      id: "goalkeeping",
+      label: "Goalkeeping",
+      keys: ["goalsAgainstAverage", "savePercentage", "saves", "goalsAgainst", "goalsAgainstPerGame", "shotsFaced"],
+      prefixes: ["goalsagainst", "save", "goalkeeper"],
+    },
+    {
+      id: "attack",
+      label: "Attack",
+      keys: ["points", "goals", "assists", "shots", "shotsOnGoal", "shotPercentage", "freePositionGoals", "freePositionShots", "freePositionPercentage", "freePositionGoalsPerGame", "manUpGoals", "gameWinningGoals"],
+      prefixes: ["goal", "assist", "point", "shot", "freeposition", "gamewinning", "manup"],
+    },
+    {
+      id: "defense-possession",
+      label: "Defense & Possession",
+      keys: ["groundBalls", "groundBallsPerGame", "drawControls", "drawControlsPerGame", "causedTurnovers", "causedTurnoversPerGame", "turnovers", "clearingPercentage", "faceoffsWon"],
+      prefixes: ["groundball", "drawcontrol", "causedturnover", "turnover", "clearing", "faceoff"],
+    },
+    { id: "games", label: "Games", keys: ["gamesPlayed", "gamesStarted", "minutesPlayed"] },
+  ],
+  wvball: [
+    {
+      id: "attack",
+      label: "Attack",
+      keys: ["pointsPerSet", "points", "killsPerSet", "kills", "hittingPercentage", "attackAttempts", "attackErrors", "attackPercentage"],
+      prefixes: ["attack", "kill", "hitting", "point"],
+    },
+    {
+      id: "setting-serving",
+      label: "Setting & Serving",
+      keys: ["assistsPerSet", "assists", "acesPerSet", "aces", "serviceAces", "serviceErrors"],
+      prefixes: ["assist", "ace", "service"],
+    },
+    {
+      id: "defense",
+      label: "Defense",
+      keys: ["digsPerSet", "digs", "blocksPerSet", "blocks", "blockSolos", "blockAssists", "receptionErrors"],
+      prefixes: ["dig", "block", "reception"],
+    },
+    { id: "games", label: "Matches & Sets", keys: ["gamesPlayed", "matchesPlayed", "setsPlayed"] },
+  ],
+};
+
+/** True when a stat key belongs to one player group config. */
+function matchesPlayerGroup(group: PlayerGroupConfig, key: string): boolean {
+  if ((group.keys ?? []).includes(key)) return true;
+  const lower = key.toLowerCase();
+  return (group.prefixes ?? []).some((prefix) => lower.startsWith(prefix.toLowerCase()));
+}
+
+/**
+ * Group one player's statistics under sport-specific categories. Every finite
+ * number is placed exactly once; keys that no category claims go under Other.
+ */
+export function getPlayerStatGroups(
+  sportId: string,
+  stats: Record<string, number | undefined | null> | undefined | null,
+): StatGroup[] {
+  const entries = buildStatEntries(stats);
+  if (entries.length === 0) return [];
+  const config = PLAYER_GROUPS[sportId];
+  if (!config) return [{ id: "statistics", label: "Statistics", entries }];
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  const used = new Set<string>();
+  const groups: StatGroup[] = [];
+  for (const group of config) {
+    const groupEntries = entries.filter(
+      (entry) => !used.has(entry.key) && matchesPlayerGroup(group, entry.key),
+    );
+    for (const entry of groupEntries) used.add(entry.key);
+    if (groupEntries.length > 0) {
+      groups.push({ id: group.id, label: group.label, entries: groupEntries });
+    }
+  }
+  const rest = entries.filter((entry) => !used.has(entry.key));
+  if (rest.length > 0) groups.push({ id: "other", label: "Other", entries: rest });
+  return groups;
+}
+
+/** Sortable current-season stat keys for one sport, in display group order. */
+export function getPlayerStatSortKeys(
+  sportId: string,
+  players: Array<{ stats?: Record<string, number | undefined | null> | null }>,
+): Array<{ key: string; label: string }> {
+  const present = new Set<string>();
+  for (const player of players ?? []) {
+    for (const [key, value] of Object.entries(player.stats ?? {})) {
+      if (typeof value === "number" && Number.isFinite(value)) present.add(key);
+    }
+  }
+  if (present.size === 0) return [];
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const config = PLAYER_GROUPS[sportId];
+  for (const group of config ?? []) {
+    for (const key of Array.from(present)) {
+      if (seen.has(key)) continue;
+      if (matchesPlayerGroup(group, key)) {
+        ordered.push(key);
+        seen.add(key);
+      }
+    }
+  }
+  const remaining = Array.from(present).filter((key) => !seen.has(key));
+  remaining.sort((a, b) => statLabel(a).localeCompare(statLabel(b)));
+  return [...ordered, ...remaining].map((key) => ({ key, label: statLabel(key) }));
+}
+
+/**
+ * Sort players by one current-season stat. Athletes with a reported number
+ * come first, high to low (or low to high); athletes without a number keep
+ * their order at the end and are never treated as zero.
+ */
+export function sortPlayersByStat<T extends { stats?: Record<string, number | undefined | null> | null }>(
+  players: T[],
+  statKey: string,
+  direction: "asc" | "desc" = "desc",
+): T[] {
+  const factor = direction === "asc" ? 1 : -1;
+  return players
+    .map((player, index) => {
+      const raw = player.stats?.[statKey];
+      const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+      return { player, index, value };
+    })
+    .sort((a, b) => {
+      if (a.value === null && b.value === null) return a.index - b.index;
+      if (a.value === null) return 1;
+      if (b.value === null) return -1;
+      const diff = (a.value - b.value) * factor;
+      return diff !== 0 ? diff : a.index - b.index;
+    })
+    .map((item) => item.player);
 }
 
 /** Season wording for headers: "2026-27 season" or "2026 season". */

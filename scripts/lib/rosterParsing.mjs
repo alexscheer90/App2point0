@@ -46,6 +46,8 @@ export function decodeHtmlEntities(value) {
 
 export function normalizeName(name) {
   return decodeHtmlEntities(name)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[.'\u2019,]/g, "")
     // Keep what is inside the brackets: "Miami (OH)" must not collide with
@@ -168,8 +170,13 @@ export function parseNextGenRoster(html) {
     const original = chunk.match(/src="(https?:\/\/[^"]+\.(?:jpg|jpeg|png|webp))"/i);
     const imageUrl = imageFromSidearmUrl(crop?.[1]) || original?.[1];
 
+    // The bio link ends with Sidearm's stable numeric roster id; the stats
+    // pages publish the same id, so it is the strongest athlete match key.
+    const bioId = chunk.match(/\/roster\/[a-z0-9-]+\/(\d+)\b/i)?.[1];
+
     players.push({
       name,
+      bioId,
       number: cleanText(readLabel(text, "Jersey Number")),
       position,
       year: toClass(cleanText(readLabel(text, "Academic Year"))),
@@ -224,6 +231,7 @@ export function parseLegacyRoster(html) {
 
     players.push({
       name: cleanText(rawName.trim()),
+      bioId: id,
       number: above("sidearm-roster-player-jersey-number"),
       position: position ? decodeHtmlEntities(position) : undefined,
       year: toClass(below("sidearm-roster-player-academic-year")),

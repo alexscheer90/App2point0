@@ -5,9 +5,10 @@ import PlayerCard from './PlayerCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { Users, UserPlus, Search, Filter } from 'lucide-react';
+import { Users, UserPlus, Search, Filter, ArrowUpDown } from 'lucide-react';
 import { useMacSports } from '@/hooks/useMacSports';
 import { useSchool } from '@/hooks/useSchool';
+import { getPlayerStatSortKeys, sortPlayersByStat } from '@shared/statPresentation';
 
 interface PlayerRosterProps {
   players: Player[];
@@ -23,6 +24,8 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
   const [selectedPosition, setSelectedPosition] = useState('all');
   const [selectedYear, setSelectedYear] = useState('all');
   const [selectedSport, setSelectedSport] = useState('all');
+  const [sortKey, setSortKey] = useState('position');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   
   const { data: sports } = useMacSports();
   const { data: school } = useSchool(players[0]?.schoolId || '');
@@ -70,9 +73,32 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
     
     return true;
   });
+
+  // Sport-specific stat sort options appear when the filtered list is one
+  // sport (for example after picking Football in the sport filter).
+  const filteredSports = new Set(filteredPlayers.map(player => player.sportId));
+  const singleSport =
+    filteredSports.size === 1 ? filteredPlayers[0]?.sportId ?? null : null;
+  const statSortOptions = singleSport ? getPlayerStatSortKeys(singleSport, filteredPlayers) : [];
+  const activeSortKey =
+    sortKey === 'position' || sortKey === 'name'
+      ? sortKey
+      : statSortOptions.some(option => `stat:${option.key}` === sortKey)
+        ? sortKey
+        : 'position';
+  const activeStatKey = activeSortKey.startsWith('stat:') ? activeSortKey.slice(5) : null;
   
-  // Group players by position
-  const groupedPlayers: GroupedPlayers = filteredPlayers.reduce((acc, player) => {
+  // Sort the filtered list. Stat sorts put athletes with a reported number
+  // first and athletes without one last; missing is never treated as 0.
+  let orderedPlayers = filteredPlayers;
+  if (activeSortKey === 'name') {
+    orderedPlayers = [...filteredPlayers].sort((a, b) => a.name.localeCompare(b.name));
+  } else if (activeStatKey) {
+    orderedPlayers = sortPlayersByStat(filteredPlayers, activeStatKey, sortDirection);
+  }
+
+  // Group players by position (the default view when no filters are applied)
+  const groupedPlayers: GroupedPlayers = orderedPlayers.reduce((acc, player) => {
     const position = player.position || 'Unspecified';
     if (!acc[position]) {
       acc[position] = [];
@@ -80,6 +106,8 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
     acc[position].push(player);
     return acc;
   }, {} as GroupedPlayers);
+  const groupByPosition =
+    activeSortKey === 'position' && selectedSport === 'all' && selectedYear === 'all' && selectedPosition === 'all';
   
   // Helper function to convert hex color to rgba with opacity
   const getBgColor = (hex: string, opacity: number = 0.15) => {
@@ -130,7 +158,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
             />
           </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {/* Sport filter - only show if there are multiple sports */}
             {uniqueSports.length > 1 && (
               <Select value={selectedSport} onValueChange={setSelectedSport}>
@@ -190,21 +218,52 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
                 </SelectContent>
               </Select>
             )}
+            {/* Sort: position grouping, name, or a sport-specific stat */}
+            <Select
+              value={activeSortKey}
+              onValueChange={(value) => {
+                setSortKey(value);
+                if (value.startsWith('stat:')) setSortDirection('desc');
+              }}
+            >
+              <SelectTrigger className="w-full">
+                <div className="flex items-center gap-2">
+                  <ArrowUpDown className="h-4 w-4" />
+                  <SelectValue placeholder="Sort" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="position">Sort: Position (default)</SelectItem>
+                <SelectItem value="name">Sort: Name (A–Z)</SelectItem>
+                {statSortOptions.map(option => (
+                  <SelectItem key={option.key} value={`stat:${option.key}`}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {activeStatKey && (
+              <Select
+                value={sortDirection}
+                onValueChange={(value) => setSortDirection(value as 'asc' | 'desc')}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Direction" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="desc">High to low</SelectItem>
+                  <SelectItem value="asc">Low to high</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
         </div>
         
         {/* Display players */}
         {filteredPlayers.length > 0 ? (
           <div>
-            {/* If sport or year filters are applied, don't group by position */}
-            {(selectedSport !== 'all' || selectedYear !== 'all' || selectedPosition !== 'all') ? (
-              <div className="space-y-4">
-                {filteredPlayers.map(player => (
-                  <PlayerCard key={player.id} player={player} compact />
-                ))}
-              </div>
-            ) : (
-              // Group by position when showing all
+            {groupByPosition ? (
+              // Group by position when showing all in the default order
               Object.entries(groupedPlayers).map(([position, positionPlayers]) => (
                 <div key={position} className="mb-6">
                   <h3 className="font-semibold mb-3 pb-1 border-b">
@@ -217,6 +276,17 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
                   </div>
                 </div>
               ))
+            ) : (
+              <div className="space-y-4">
+                {orderedPlayers.map(player => (
+                  <PlayerCard
+                    key={player.id}
+                    player={player}
+                    compact
+                    highlightStatKey={activeStatKey ?? undefined}
+                  />
+                ))}
+              </div>
             )}
           </div>
         ) : (

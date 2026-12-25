@@ -22,13 +22,13 @@ jobs:
       - run: npm run fetch:logos
       # The fetch script validates before writing; this checks the files on
       # disk too, so broken or incomplete statistics are never committed.
-      - name: Validate generated statistics and rosters
-        run: node scripts/verify-generated-data.mjs
+      - name: Validate generated statistics, rosters and coverage report
+        run: npm run verify:data
       - name: Check for unexpected file changes
         run: |
           changed=$(git status --porcelain | awk '{print $2}' | sort)
           echo "$changed"
-          unexpected=$(echo "$changed" | grep -v -E '^(client/src/data/espnTeamLogos\.ts|client/src/data/macTeamStats\.ts|server/data/macPlayers\.ts)$' || true)
+          unexpected=$(echo "$changed" | grep -v -E '^(client/src/data/espnTeamLogos\.ts|client/src/data/macTeamStats\.ts|server/data/macPlayers\.ts|docs/stats-coverage\.md)$' || true)
           if [ -n "$unexpected" ]; then
             echo "Unexpected files changed by the refresh:"
             echo "$unexpected"
@@ -38,10 +38,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add client/src/data/espnTeamLogos.ts client/src/data/macTeamStats.ts server/data/macPlayers.ts
+          git add client/src/data/espnTeamLogos.ts client/src/data/macTeamStats.ts server/data/macPlayers.ts docs/stats-coverage.md
           if git diff --cached --quiet; then
             echo "No data changes"
             exit 0
           fi
-          git commit -m "Refresh MAC stats and ESPN logos"
+          git commit -m "Refresh MAC stats, coverage report and ESPN logos"
           git push
