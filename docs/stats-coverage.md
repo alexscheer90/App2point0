@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-26T12:43:06.376Z
-Last successful statistical update: 2026-12-26T12:22:43.235Z
+Generated: 2026-12-27T12:57:36.093Z
+Last successful statistical update: 2026-12-27T12:37:20.161Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -10,13 +10,13 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Measure | Count |
 | --- | ---: |
 | Players | 3755 |
-| Players with current-season stats | 2449 (65%) |
-| Players with stats in any season | 2636 (70%) |
-| Players with no reported stats | 1119 |
+| Players with current-season stats | 2450 (65%) |
+| Players with stats in any season | 2637 (70%) |
+| Players with no reported stats | 1118 |
 | Player-season lines | 5990 |
-| Player-season lines with stats | 4684 |
-| Reported stat values | 126767 |
-| Reported zero values | 43063 |
+| Player-season lines with stats | 4685 |
+| Reported stat values | 126828 |
+| Reported zero values | 43111 |
 
 ## Coverage by school and sport
 
@@ -66,7 +66,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Buffalo | Women's Volleyball | 17 | 16 | 16 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Baseball | 38 | 32 | 34 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Field Hockey | 26 | 26 | 26 | 2026, 2025, 2024, 2023 |
-| Central Michigan | Football | 85 | 56 | 60 | 2026, 2025, 2024, 2023 |
+| Central Michigan | Football | 85 | 57 | 61 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Gymnastics | 20 | 0 | 0 | — |
 | Central Michigan | Men's Basketball | 15 | 14 | 14 | 2026-27, 2025-26, 2024-25 |
 | Central Michigan | Softball | 19 | 18 | 18 | 2026, 2025, 2024, 2023 |
@@ -157,7 +157,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2026-27 | Women's Tennis | 8 | 8 | 80 |
 | 2026 | Baseball | 346 | 346 | 12903 |
 | 2026 | Field Hockey | 143 | 143 | 1892 |
-| 2026 | Football | 801 | 801 | 17324 |
+| 2026 | Football | 802 | 802 | 17385 |
 | 2026 | Softball | 221 | 221 | 8111 |
 | 2026 | Women's Lacrosse | 99 | 99 | 3308 |
 | 2026 | Women's Soccer | 243 | 243 | 2811 |
@@ -346,7 +346,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Central Michigan | Field Hockey | 2025 | 15 | 15 | 190 |
 | Central Michigan | Field Hockey | 2024 | 8 | 8 | 106 |
 | Central Michigan | Field Hockey | 2023 | 3 | 3 | 36 |
-| Central Michigan | Football | 2026 | 56 | 56 | 1209 |
+| Central Michigan | Football | 2026 | 57 | 57 | 1270 |
 | Central Michigan | Football | 2025 | 16 | 16 | 304 |
 | Central Michigan | Football | 2024 | 4 | 4 | 60 |
 | Central Michigan | Football | 2023 | 1 | 1 | 17 |
