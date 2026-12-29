@@ -5,7 +5,6 @@ import { YoutubePlayer } from "@capgo/capacitor-youtube-player";
 import { AlertCircle, Play } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
 import { Skeleton } from "@/components/ui/skeleton";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import { useHighlights } from "../hooks/useHighlights";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -69,13 +68,9 @@ export default function HighlightPlayerPage() {
 
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/highlights" label="Highlights" />
-      </div>
       <PageHero
         kicker="Get Some MACtion"
         title="Highlight Reel"
-        subtitle="Watch the newest MAC highlight video inside the app."
         watermark="HIGHLIGHTS"
       />
 

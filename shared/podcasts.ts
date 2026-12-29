@@ -3,6 +3,7 @@
  * fetches feeds in this list, so a request cannot choose an arbitrary URL.
  */
 export const PODCAST_FEEDS = {
+  "ballstate-of-the-union-podcast": "https://anchor.fm/s/ff2439e8/podcast/rss",
   "bgsu-ziggycast": "https://rss.art19.com/bgsu-ziggycast",
   "bobcattracks": "https://rss.art19.com/bobcattracks",
   "call-to-maction":

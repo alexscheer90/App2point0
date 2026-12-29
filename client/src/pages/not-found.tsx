@@ -8,7 +8,6 @@ export default function NotFound() {
       <PageHero
         kicker="404 Error"
         title="Page Not Found"
-        subtitle="This page is not on the MAC schedule. Head back to Today for scores, news, and your team."
         watermark="404"
       />
       <div className="p-4">

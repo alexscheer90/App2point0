@@ -85,7 +85,6 @@ const SoundsPage = () => {
       <PageHero
         kicker="Fight songs & anthems"
         title="School Songs"
-        subtitle="Fight songs, alma maters and lyrics for every MAC school."
         watermark="SONGS"
       />
       <div className="p-4">

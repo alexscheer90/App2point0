@@ -20,7 +20,6 @@ import type { GameMedia } from '@shared/media';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
 import UpdatedAt from '../components/UpdatedAt';
-import BackLink from '../components/BackLink';
 import PageHero from '../components/PageHero';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
@@ -278,9 +277,6 @@ const GameDetails: React.FC = () => {
   if (isLoading && !game) {
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback="/scores" label="Scores" />
-        </div>
         <div className="flex justify-center items-center h-96">
           <Spinner size="large" />
         </div>
@@ -293,13 +289,9 @@ const GameDetails: React.FC = () => {
   if (error && !game) {
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback="/scores" label="Scores" />
-        </div>
         <PageHero
           kicker="Game Center"
           title="Temporarily Unavailable"
-          subtitle="The game feed did not answer."
           watermark="GAME DAY"
         />
         <div className="p-4">
@@ -319,13 +311,9 @@ const GameDetails: React.FC = () => {
     // If we have gameId but no game data yet
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback="/scores" label="Scores" />
-        </div>
         <PageHero
           kicker="Game Preview"
           title={gameId ? `Game ${gameId}` : "Game Preview"}
-          subtitle="This game has not yet started. Live stats will appear when it begins."
           watermark="GAME DAY"
         />
         <div className="p-4">
@@ -451,9 +439,6 @@ const GameDetails: React.FC = () => {
   
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/scores" label="Scores" />
-      </div>
       <PageHero
         kicker={`${sportDisplayName(game.sportId)} · Game Day`}
         title={`${awayName} at ${homeName}`}

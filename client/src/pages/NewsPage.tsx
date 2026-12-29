@@ -68,7 +68,6 @@ const NewsPage = () => {
       <PageHero
         kicker="Stories from every campus"
         title="News"
-        subtitle="Stories from every MAC campus, with your favorite school first."
         watermark="NEWS"
       />
       <div className="pt-4">
@@ -84,6 +83,7 @@ const NewsPage = () => {
           <SelectContent>
             <SelectItem value="all">All News</SelectItem>
             <SelectItem value="bythebelt">By The Belt</SelectItem>
+            <SelectItem value="national">National Media</SelectItem>
             {schools?.filter((school) => !school.affiliate).map((school) => (
               <SelectItem key={school.id} value={school.id}>
                 {school.name}
@@ -219,13 +219,24 @@ const NewsPage = () => {
 
               <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
 
-              {selectedNews.url && (
-                <Button asChild variant="outline" className="w-full">
-                  <Link href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}>
-                    Read Full Article
-                  </Link>
-                </Button>
-              )}
+              {selectedNews.url &&
+                (selectedNews.external ? (
+                  <Button asChild variant="outline" className="w-full">
+                    <a
+                      href={selectedNews.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Read full story on {selectedNews.source ?? "the outlet's site"}
+                    </a>
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" className="w-full">
+                    <Link href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}>
+                      Read Full Article
+                    </Link>
+                  </Button>
+                ))}
             </div>
           )}
         </DialogContent>

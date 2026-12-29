@@ -1,0 +1,281 @@
+/**
+ * Checks for the National Media news feed:
+ * - keyword filter keeps MAC stories and drops other stories;
+ * - short place names only count with a sport word (Buffalo Bills, Toledo Blade);
+ * - only the listed outlets stay in the feed;
+ * - direct outlet feeds and Google News feeds parse and filter correctly;
+ * - old stories are dropped;
+ * - one failing outlet does not stop the feed;
+ * - national stories stay out of school news and are marked external.
+ *
+ * No external network is used. Run with:
+ *   npx tsx scripts/verify-national-news.ts
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "maction-national-"));
+process.env.DATA_DB_PATH = path.join(tempDir, "national.sqlite");
+
+const shared = await import("../shared/nationalNews");
+const service = await import("../server/services/nationalNewsService");
+const newsService = await import("../server/services/newsService");
+
+/** An RFC 2822 date some days before now, so the recency check stays stable. */
+function rfcDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toUTCString();
+}
+
+async function run(): Promise<void> {
+  // 1. Keyword filter: MAC stories match.
+  const keep: [string, string | undefined][] = [
+    ["Toledo beats Buffalo for MAC championship", "toledo"],
+    ["Ball State hires a new football coach", "ballstate"],
+    ["Mid-American Conference announces 2027 schedule", undefined],
+    ["Central Michigan fires its coach after 2-10 season", "centralmichigan"],
+    ["Miami (OH) stuns Kent State in MAC basketball", "miamioh"],
+    ["UMass will join the Mid-American Conference", "massachusetts"],
+    ["Eastern Michigan football lands a transfer quarterback", "easternmichigan"],
+    ["Bowling Green football hires offensive coordinator", "bowlinggreen"],
+    ["Western Michigan wins the MAC West", "westernmichigan"],
+    ["Akron Zips fall in the MAC tournament", "akron"],
+    ["Ohio Bobcats football adds two commits", "ohio"],
+    ["Chippewas rally past Rockets", "centralmichigan"],
+    ["National analyst: MACtion is the best weeknight football", undefined],
+    ["Miami (Ohio) RedHawks guard earns All-MAC honors", "miamioh"],
+    ["Buffalo football hires a new coach", "buffalo"],
+    [
+      "Toledo: Mike Jacobs is planning to hire Anthony Soto as the new offensive coordinator for the Rockets",
+      "toledo",
+    ],
+    ["Toledo reportedly planning hire Anthony Soto as offensive coordinator", "toledo"],
+  ];
+  for (const [title, schoolId] of keep) {
+    const result = shared.matchMacStory(title);
+    assert.equal(result.matched, true, `should keep: ${title}`);
+    assert.equal(result.schoolId, schoolId, `school id for: ${title}`);
+  }
+  assert.equal(
+    shared.matchMacStory("Toledo beats Buffalo in MAC football championship").sport,
+    "Football",
+  );
+  console.log("ok - MAC keywords match conference names, school names and nicknames");
+
+  // 2. Keyword filter: other stories do not match.
+  const drop = [
+    "Ohio State beats Michigan in football",
+    "Miami Hurricanes basketball wins ACC opener",
+    "Buffalo Bills sign a quarterback",
+    "Buffalo Sabres trade a defenseman",
+    "Toledo Blade names new sports editor",
+    "MAC cosmetics launches a new lipstick line",
+    "Massachusetts state football playoffs begin",
+    "Pete Thamel reports on Georgia recruiting",
+    "Central Florida basketball wins at home",
+    "Wild weekend across college football",
+    "Illinois vs. Seattle Preview: Illini, Redhawks Put Win Streaks on Line Tuesday",
+    "Broncos Won't Mind their Slide in NFL Power Ranking Roundup, They Are in the Playoffs",
+  ];
+  for (const title of drop) {
+    const result = shared.matchMacStory(title);
+    assert.equal(result.matched, false, `should drop: ${title}`);
+  }
+  console.log("ok - unrelated stories are dropped, including short place names");
+
+  // 3. Outlet allowlist for Google News source names.
+  assert.equal(shared.outletForGoogleSource("ESPN")?.name, "ESPN");
+  assert.equal(shared.outletForGoogleSource("AP News")?.name, "AP News");
+  assert.equal(shared.outletForGoogleSource("CBS Sports")?.name, "CBS Sports");
+  assert.equal(shared.outletForGoogleSource("Yahoo Sports")?.name, "Yahoo Sports");
+  assert.equal(shared.outletForGoogleSource("Athlon Sports")?.name, "Athlon Sports");
+  assert.equal(shared.outletForGoogleSource("FootballScoop.com")?.name, "FootballScoop");
+  assert.equal(shared.outletForGoogleSource("247Sports")?.name, "247Sports");
+  assert.equal(shared.outletForGoogleSource("On3")?.name, "On3");
+  assert.equal(shared.outletForGoogleSource("Ball State University Athletics"), undefined);
+  assert.equal(shared.outletForGoogleSource("Mid-American Conference"), undefined);
+  assert.equal(shared.outletForGoogleSource("The New York Times"), undefined);
+  assert.ok(
+    shared.NATIONAL_NEWS_GOOGLE_QUERIES.some((query) =>
+      query.includes("site:footballscoop.com") && query.includes("coordinator"),
+    ),
+    "a Google News search covers coaching hires and staff changes",
+  );
+  console.log("ok - only the listed national outlets stay in the feed");
+
+  // 4. Direct outlet RSS parsing.
+  const cbs = shared.NATIONAL_NEWS_OUTLETS.find((outlet) => outlet.id === "cbs")!;
+  const directXml = `<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+<channel><title>CBS Sports Headlines</title>
+<item>
+  <title>Ball State hires a new football coach</title>
+  <link>https://www.cbssports.com/college-football/news/ball-state-hire/</link>
+  <description><![CDATA[<p>Ball State named a new head football coach on Tuesday.</p>]]></description>
+  <pubDate>${rfcDaysAgo(0)}</pubDate>
+  <media:content url="https://sports.cbsimg.net/images/ball-state.jpg" />
+</item>
+<item>
+  <title>Best promo code for tonight&apos;s NBA slate</title>
+  <link>https://www.cbssports.com/prediction/news/promo/</link>
+  <description>New users can claim a bonus.</description>
+  <pubDate>${rfcDaysAgo(0)}</pubDate>
+</item>
+<item>
+  <title>Toledo rallies past Buffalo in the MAC championship game</title>
+  <link>https://www.cbssports.com/college-football/news/toledo-mac-title/</link>
+  <description>Toledo won its 13th MAC championship.</description>
+  <pubDate>${rfcDaysAgo(2)}</pubDate>
+</item>
+<item>
+  <title>Ball State bowl win from an old season</title>
+  <link>https://www.cbssports.com/college-football/news/old-ball-state/</link>
+  <description>An old story that is too old for the feed.</description>
+  <pubDate>${rfcDaysAgo(shared.NATIONAL_NEWS_MAX_AGE_DAYS + 10)}</pubDate>
+</item>
+</channel></rss>`;
+  const direct = service.parseNationalFeed(directXml, cbs);
+  assert.equal(direct.length, 2, "only the recent MAC stories from the outlet feed stay");
+  assert.equal(direct[0].source, "CBS Sports");
+  assert.equal(direct[0].schoolId, "ballstate");
+  assert.equal(direct[0].external, true);
+  assert.equal(direct[0].sport, "Football");
+  assert.equal(direct[0].imageUrl, "https://sports.cbsimg.net/images/ball-state.jpg");
+  assert.match(direct[0].summary, /named a new head football coach/);
+  assert.equal(direct[1].schoolId, "toledo");
+  console.log("ok - outlet RSS feeds keep only recent MAC stories with source, school and sport");
+
+  // 5. Google News parsing: allowlisted outlet, MAC topic, no outlet suffix.
+  const googleXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Google News</title>
+<item>
+  <title>Miami (OH) stuns Toledo in MAC basketball - ESPN</title>
+  <link>https://news.google.com/rss/articles/cb-1</link>
+  <pubDate>${rfcDaysAgo(1)}</pubDate>
+  <source url="https://www.espn.com">ESPN</source>
+</item>
+<item>
+  <title>Buffalo Bills sign a quarterback - AP News</title>
+  <link>https://news.google.com/rss/articles/cb-2</link>
+  <pubDate>${rfcDaysAgo(1)}</pubDate>
+  <source url="https://apnews.com">AP News</source>
+</item>
+<item>
+  <title>Ball State football spring game set - Ball State University Athletics</title>
+  <link>https://news.google.com/rss/articles/cb-3</link>
+  <pubDate>${rfcDaysAgo(1)}</pubDate>
+  <source url="https://ballstatesports.com">Ball State University Athletics</source>
+</item>
+<item>
+  <title>Ohio State football preview - ESPN</title>
+  <link>https://news.google.com/rss/articles/cb-4</link>
+  <pubDate>${rfcDaysAgo(1)}</pubDate>
+  <source url="https://www.espn.com">ESPN</source>
+</item>
+<item>
+  <title>Akron football season recap from an old year - ESPN</title>
+  <link>https://news.google.com/rss/articles/cb-5</link>
+  <pubDate>${rfcDaysAgo(shared.NATIONAL_NEWS_MAX_AGE_DAYS + 10)}</pubDate>
+  <source url="https://www.espn.com">ESPN</source>
+</item>
+</channel></rss>`;
+  const google = service.parseGoogleNewsFeed(googleXml);
+  assert.equal(google.length, 1, "only a recent MAC story from a listed outlet stays");
+  assert.equal(google[0].source, "ESPN");
+  assert.equal(google[0].title, "Miami (OH) stuns Toledo in MAC basketball");
+  assert.equal(google[0].schoolId, "miamioh");
+  assert.equal(google[0].external, true);
+  assert.equal(google[0].sport, "Basketball");
+  console.log("ok - Google News items keep listed outlets only and drop the outlet suffix");
+
+  // 6. All feeds down with no saved copy: a clear error, no invented stories.
+  service.setNationalNewsFetcher(async () => {
+    throw new Error("503 down");
+  });
+  await assert.rejects(
+    () => service.fetchNationalNews(),
+    /503 down/,
+    "a total outage gives an error instead of an empty or fake feed",
+  );
+  assert.equal(newsService.isNewsStale("national"), true, "a failed national feed is stale");
+  service.clearNationalNewsCache();
+  console.log("ok - a full national outage gives a clear error");
+
+  // 7. Combined fetch: one outlet fails, duplicates collapse, newest first.
+  const cbsFeed = cbs.feedUrls[0];
+  const googleQueryPrefix = (query: string) =>
+    `https://news.google.com/rss/search?q=${encodeURIComponent(query)}`;
+  const cbsBasketball = `<?xml version="1.0"?><rss version="2.0"><channel><title>CBS</title>
+<item><title>Ball State hires a new football coach</title><link>https://www.cbssports.com/college-football/news/ball-state-hire/</link><pubDate>${rfcDaysAgo(0)}</pubDate><description>Ball State named a new head football coach on Tuesday.</description></item>
+<item><title>Kent State basketball wins MAC opener</title><link>https://www.cbssports.com/college-basketball/news/kent-state/</link><pubDate>${rfcDaysAgo(3)}</pubDate><description>Kent State won its MAC opener on Monday night.</description></item>
+</channel></rss>`;
+  const requested: string[] = [];
+  service.setNationalNewsFetcher(async (url) => {
+    requested.push(url);
+    if (url === cbsFeed) return directXml;
+    if (url === cbs.feedUrls[1]) return cbsBasketball;
+    if (url.startsWith(googleQueryPrefix(shared.NATIONAL_NEWS_GOOGLE_QUERIES[0]))) {
+      return googleXml;
+    }
+    if (url.startsWith("https://news.google.com/rss/search?q=")) return googleXml;
+    throw new Error("503 for " + url);
+  });
+
+  const items = await service.fetchNationalNews();
+  assert.ok(items.length >= 3, "the feed combines the working sources");
+  assert.ok(
+    items.every((item) => item.external === true),
+    "every national item opens on the outlet site",
+  );
+  assert.ok(
+    items.every((item) =>
+      [
+        "ESPN",
+        "AP News",
+        "CBS Sports",
+        "Yahoo Sports",
+        "Athlon Sports",
+        "FootballScoop",
+        "247Sports",
+        "On3",
+      ].includes(item.source ?? ""),
+    ),
+    "every item names one of the listed outlets",
+  );
+  const titles = items.map((item) => item.title);
+  assert.equal(
+    new Set(titles.map((title) => title.toLowerCase())).size,
+    titles.length,
+    "duplicate stories from two sources are removed",
+  );
+  for (let index = 1; index < items.length; index += 1) {
+    assert.ok(
+      new Date(items[index - 1].publishedAt).getTime() >=
+        new Date(items[index].publishedAt).getTime(),
+      "items are newest first",
+    );
+  }
+  assert.ok(requested.includes(cbsFeed), "the CBS Sports feed was requested");
+  assert.ok(
+    requested.some((url) => url.startsWith("https://news.google.com/rss/search?q=")),
+    "Google News searches were requested",
+  );
+  console.log("ok - the combined feed survives a failing source and removes repeats");
+
+  // 8. The news route uses the same source and reports stale state correctly.
+  const viaNews = await newsService.fetchNews("national");
+  assert.equal(viaNews.length, items.length, "fetchNews('national') returns the national feed");
+  assert.equal(newsService.isNewsStale("national"), false, "fresh national news is not stale");
+  assert.equal(newsService.isNewsStale(), false, "school news stale state ignores national news");
+  console.log("ok - /api/news?schoolId=national serves the national feed");
+
+  console.log("All national media checks passed.");
+}
+
+try {
+  await run();
+} finally {
+  service.setNationalNewsFetcher(null);
+  fs.rmSync(tempDir, { recursive: true, force: true });
+}

@@ -1,6 +1,11 @@
 import type { NewsItem } from "@shared/schema";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { recordFeedResult } from "./feedHealth";
+import {
+  clearNationalNewsCache,
+  fetchNationalNews,
+  isNationalNewsStale,
+} from "./nationalNewsService";
 
 /**
  * News from every MAC athletics site.
@@ -85,6 +90,7 @@ function activeFailure(key: string): FailureEntry | null {
 
 /** True when saved news is not verified yet, or the last try failed. */
 export function isNewsStale(schoolId?: string): boolean {
+  if (schoolId === "national") return isNationalNewsStale();
   if (schoolId && schoolId !== "all") {
     return hydratedKeys.has(schoolId) || Boolean(activeFailure(schoolId));
   }
@@ -359,6 +365,7 @@ export function clearNewsCache(): void {
   cache.clear();
   failures.clear();
   hydratedKeys.clear();
+  clearNationalNewsCache();
 }
 
 function runSchoolNewsFetch(
@@ -579,9 +586,14 @@ export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
   return runByTheBeltFetch(key, cached);
 }
 
-/** News for one school, for By The Belt, or for everyone sorted newest first. */
+/**
+ * News for one school, for By The Belt, for National Media, or for everyone
+ * sorted newest first. National Media stays out of the school and All News
+ * lists, so it only loads when the reader picks it.
+ */
 export async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
   if (schoolId === "bythebelt") return fetchByTheBeltNews();
+  if (schoolId === "national") return fetchNationalNews();
   if (schoolId && schoolId !== "all") return fetchSchoolNews(schoolId);
 
   const settled = await Promise.allSettled([

@@ -3,7 +3,6 @@ import SafeImage from "@/components/SafeImage";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { FAN_BLOG_SOURCES, type FanBlogBlock } from "@shared/fanBlogs";
 import { Skeleton } from "@/components/ui/skeleton";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import { useFanBlogPost } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
@@ -48,7 +47,6 @@ function Block({ block }: { block: FanBlogBlock }) {
 export default function ExternalFanBlogPostPage() {
   const params = useParams<{ source?: string; slug?: string }>();
   const source = FAN_BLOG_SOURCES.find((item) => item.id === params.source);
-  const backHref = source ? `/blogs?blog=${encodeURIComponent(source.id)}` : "/blogs";
   const {
     data: post,
     isLoading,
@@ -59,13 +57,9 @@ export default function ExternalFanBlogPostPage() {
   if (isLoading) {
     return (
       <div className="pb-6 page-enter" aria-label="Loading fan blog post">
-        <div className="px-4 pt-3">
-          <BackLink fallback={backHref} label="Fan Blogs" />
-        </div>
         <PageHero
           kicker={source?.name ?? "Fan Blogs"}
           title="Fan Blog"
-          subtitle="Loading this post from the blog feed."
           watermark="FAN BLOG"
         />
         <div className="p-4">
@@ -87,13 +81,9 @@ export default function ExternalFanBlogPostPage() {
   if (isError || !post) {
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback={backHref} label="Fan Blogs" />
-        </div>
         <PageHero
           kicker={source?.name ?? "Fan Blogs"}
           title="Fan Blog"
-          subtitle="Independent MAC coverage from around the web."
           watermark="FAN BLOG"
         />
         <div className="p-4">
@@ -135,9 +125,6 @@ export default function ExternalFanBlogPostPage() {
 
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback={backHref} label="Fan Blogs" />
-      </div>
       <PageHero
         kicker={post.schoolLabel || "Fan Blogs"}
         title="Fan Blog"

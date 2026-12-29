@@ -15,7 +15,6 @@ import {
   Newspaper,
   PenLine,
   PlayCircle,
-  Radio,
   School,
   Trophy,
   Utensils,
@@ -29,7 +28,6 @@ import {
  */
 export type BottomTabId =
   | "today"
-  | "live"
   | "scenarios"
   | "news"
   | "scores"
@@ -63,7 +61,6 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
   { id: "scores", label: "Scores", name: "Scores", path: "/scores", icon: FileText },
   { id: "standings", label: "Standings", name: "Standings", path: "/standings", icon: ChartBar },
   { id: "news", label: "News", name: "News", path: "/news", icon: Newspaper },
-  { id: "live", label: "Live", name: "MACtion Live", path: "/live", icon: Radio },
   {
     id: "scenarios",
     label: "#MSCnarios",
@@ -77,10 +74,9 @@ export const BOTTOM_TAB_SECTIONS: BottomTabSection[] = [
   { id: "history", label: "History", name: "Conference History", path: "/history", icon: BookOpen },
   {
     id: "championships",
-    // "Championship" is too wide for one tab at 320 px, so the bar wraps this
-    // label as "Champion" / "Tracker". Settings and the editor show the full name.
-    label: "Champion Tracker",
-    name: "Championship Tracker",
+    // A short bar label; Settings and the editor show the full name.
+    label: "Champs",
+    name: "This Year's Champions",
     path: "/championships",
     icon: Award,
   },

@@ -570,7 +570,6 @@ export default function ConferenceHistoryPage() {
       <PageHero
         kicker="MAC legacy"
         title="Conference History"
-        subtitle="A short history of the Mid-American Conference, founded in 1946 — and the big moments in every MAC sport, past and present."
         watermark="HISTORY"
       />
       <div className="p-4">

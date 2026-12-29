@@ -32,12 +32,24 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
   }
   
   const school = schools.find(s => s.id === news.schoolId);
-  // By The Belt and other outside sites set a source instead of a school id.
+  // By The Belt and national outlets set a source instead of a school id.
   const label = news.source ?? school?.name;
   
   if (!label) {
     return null;
   }
+
+  // Short badge for a story with no school logo: "BTB" for By The Belt,
+  // otherwise the outlet initials (ESPN -> ESP, CBS Sports -> CS).
+  const sourceBadge =
+    label === "By The Belt"
+      ? "BTB"
+      : label
+          .split(/\s+/)
+          .map((part) => part.charAt(0))
+          .join("")
+          .slice(0, 3)
+          .toUpperCase();
   
   const timeAgo = formatDistanceToNow(new Date(news.publishedAt), { addSuffix: true });
   
@@ -76,8 +88,8 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
             />
           </div>
         ) : (
-          <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-macnavy text-white text-xs font-bold">
-            BTB
+          <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-macnavy px-1 text-center text-white text-xs font-bold">
+            {sourceBadge}
           </div>
         )}
         <div className="flex-1">
@@ -99,7 +111,7 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
                     loading="lazy"
                   />
                 ) : (
-                  <span className="text-[7px] font-bold text-macgreenDark">BTB</span>
+                  <span className="text-[7px] font-bold text-macgreenDark">{sourceBadge}</span>
                 )}
               </div>
               <span className="text-xs text-gray-600">{label}{META_SEPARATOR}{timeAgo}</span>

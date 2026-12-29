@@ -149,7 +149,7 @@ No store screenshots exist in the repository. Capture real screens from a
 functional build (with the production API) at the sizes currently required by
 App Store Connect and Google Play; use the real app UI and real MAC data. Do not
 mock scores, invent screens or expose hidden screens. A suggested set: Today,
-Scores, Standings, a School page, #MSCnarios, MACtion Live, News and Settings.
+Scores, Standings, a School page, #MSCnarios, News and Settings.
 
 ### Draft listing copy
 

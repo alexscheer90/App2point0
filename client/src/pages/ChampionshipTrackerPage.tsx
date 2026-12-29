@@ -166,9 +166,8 @@ export default function ChampionshipTrackerPage() {
   return (
     <div className="pb-6">
       <PageHero
-        kicker="Every team title"
-        title="Championship Tracker"
-        subtitle={`${TRACKER_SEASON} season. Fall titles are final. Winter and spring titles will be added when decided.`}
+        kicker={`${TRACKER_SEASON} · MAC team titles`}
+        title="This Year's Champions"
         watermark="CHAMPIONS"
       />
       <div className="p-4">
@@ -189,6 +188,23 @@ export default function ChampionshipTrackerPage() {
         <p className="mt-2 text-center text-[10px] leading-snug text-muted-foreground">
           Tournament titles are part of postseason titles.
         </p>
+        <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+          {(["Fall", "Winter", "Spring"] as const).map((phase) => {
+            const complete = seasonEntries.some((entry) => entry.phase === phase);
+            return (
+              <span
+                key={phase}
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  complete
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-gray-100 text-gray-500"
+                }`}
+              >
+                {phase}: {complete ? "complete" : "not decided yet"}
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
@@ -312,8 +328,9 @@ export default function ChampionshipTrackerPage() {
           separate official regular-season title is listed.
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Last updated {TRACKER_UPDATED}. Fall titles only. Every entry links to
-          its source.
+          Last updated {TRACKER_UPDATED}. Fall champions are in. Winter and
+          spring champions will be added when decided. Every entry links to its
+          source.
         </p>
       </div>
       </div>

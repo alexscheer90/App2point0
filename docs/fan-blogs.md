@@ -1,7 +1,11 @@
 # Fan blogs and podcasts (MACtion Media)
 
-MACtion Media shows fan-made content from outside sites. It has two parts:
-Fan Blogs (`/blogs`) and Podcasts (`/podcasts`).
+MACtion Media shows fan-made and school-made content from outside sites. It
+has two sections: **Fan Media** (Fan Blogs at `/blogs` and Fan Podcasts at
+`/podcasts?group=fan`) and **School Media** (School Podcasts at
+`/podcasts?group=school`). Fan shows and school shows are never mixed in one
+list. The Podcasts page (`/podcasts`) shows the two lists in ABC order, one
+after the other.
 
 ## Fan blogs
 
@@ -101,21 +105,25 @@ sample RSS text. The setting is ignored when `NODE_ENV` is `production`.
 
 ## Podcasts
 
-`client/src/data/macPodcasts.ts` lists real MAC podcasts in ABC order. The
-Podcasts page (`/podcasts`) keeps every show and marks ended shows as
-**Archived**. **The MAC Sports Connection Podcast** ended in December 2025.
-It stays listed as an archive and keeps its in-app archive page at
-`/podcast`.
+`client/src/data/macPodcasts.ts` lists real MAC podcasts in ABC order. Every
+show has a `category`: `fan` for independent fan shows, or `school` for
+official school, conference or campus media shows. The Podcasts page
+(`/podcasts`) shows **Fan Podcasts** and **School Podcasts** as two separate
+lists and marks ended shows as **Archived**. **The MAC Sports Connection
+Podcast** ended in December 2025. It stays listed as a fan archive and keeps
+its in-app archive page at `/podcast`.
 
 All 16 external podcast links were checked on December 24, 2026 with a
 browser user agent and redirects followed. Every link answered HTTP 200. The
 Apple Podcasts link for This Week in Ball State Sports redirects to the same
-show under its current name, **Ball State Sports Network**.
+show under its current name, **Ball State Sports Network**. The **Ball State
+of the Union** fan podcast feed (`https://anchor.fm/s/ff2439e8/podcast/rss`)
+was added on December 29, 2026 and answered HTTP 200 with 85 episodes.
 
 Every listed show has an in-app page at `/podcasts/<id>` (the MAC Sports
 Connection archive stays at `/podcast`). Each page reads the show's public RSS
 feed and plays its episodes with the device audio player. The server only
-fetches the seven feeds in `shared/podcasts.ts`; it never fetches a URL from
+fetches the eight feeds in `shared/podcasts.ts`; it never fetches a URL from
 the request. `GET /api/podcasts/:id/feed` serves one show and the older
 `GET /api/fetch-podcast-rss` route still serves the MAC Sports Connection feed.
 Feeds are cached for 10 minutes; if a provider fails, the last saved copy is

@@ -26,7 +26,6 @@ const MORE_MENU_SECTION_IDS: BottomTabId[] = [
   "today",
   "scores",
   "standings",
-  "live",
   "scenarios",
   "schools",
   "championships",

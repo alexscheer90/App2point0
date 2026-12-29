@@ -74,7 +74,6 @@ const LocalEatsPage = () => {
       <PageHero
         kicker="Campus cities · Local flavor"
         title="Local Eats"
-        subtitle="Restaurants, bars and late-night spots around every MAC campus."
         watermark="LOCAL EATS"
       />
       <div className="px-4 pt-4">

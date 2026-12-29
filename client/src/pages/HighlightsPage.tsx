@@ -61,7 +61,6 @@ export default function HighlightsPage() {
       <PageHero
         kicker="Get Some MACtion"
         title="MAC Highlights"
-        subtitle="The newest videos from the conference's own YouTube channel, “Get Some MACtion.” Tap a video to watch it here, then go back to the feed."
         watermark="HIGHLIGHTS"
       />
       <div className="p-4">

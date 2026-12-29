@@ -7,6 +7,64 @@ even when the marketing version stays the same.
 
 ## [Unreleased] - 2026-12-29 (game-day theme and logo pass)
 
+### Back arrow on every page and navigation cleanup (December 29, 2026)
+
+- Removed **MACtion Live** (`/live`), because Today's Live Now panel and Scores
+  show the same games. The Fan Central card, the GameDay "Radio & Broadcast"
+  card, the More menu row and the bottom-bar pin option are gone. The old
+  `/live` path now opens Scores, so old shortcuts still work.
+- The Schedule changes list (postponed, cancelled, delayed and suspended games)
+  moved from the removed Live page to the top of Scores.
+
+- Renamed **Championship Tracker** to **This Year's Champions** (short tab label
+  "Champs"). The page shows the current 2026–27 MAC team titles and marks Fall
+  as complete, with Winter and Spring still to be decided. The Fan Central card
+  and the source-article return button use the new name.
+
+- Removed the descriptive sentence under each page title. Short data lines stay
+  where they carry facts: date and venue on a game, city and state on a school,
+  host on a podcast, and source on a fan blog post.
+
+- The header now shows a back arrow on every page except Today. It returns to
+  the previous page. If a page was opened with no history (for example from a
+  shared link), it goes to the nearest parent page, such as Scores for a game
+  or News for an article.
+- Removed the duplicate page-level Back buttons (the `BackLink` component) from
+  every page, because the header arrow now covers them.
+- Removed repeated links that went to the same page inside one screen: the
+  second "Full history" and "All MAC news" links on Today, the bottom "All
+  results" and "All upcoming games" links on Today (the "All scores" link is
+  still at the top), and the second "Legendary Moments" card on MAC Legacy that
+  opened the same Conference History page.
+
+### National Media news feed (December 29, 2026)
+
+- Added a **National Media** news source in the News page dropdown. It is
+  separate from the school news feed and All News. It reads CBS Sports, Yahoo
+  Sports and Athlon Sports RSS feeds plus fixed Google News searches for ESPN
+  and AP News.
+- Every story must match a MAC keyword: the Mid-American Conference, a MAC
+  school name, or a unique team nickname. Short place names such as Buffalo
+  and Toledo only count with a sport word, so Buffalo Bills, Toledo Blade and
+  Ohio State stories stay out. Only the listed outlets are kept.
+- Added FootballScoop (direct RSS and Google News), 247Sports and On3, plus a
+  Google News search for coaching hires, staff changes, transfers and
+  recruiting. This catches stories such as Toledo planning to hire Cal Poly
+  offensive coordinator Anthony Soto (FootballScoop, December 27, 2026).
+- National cards show the outlet name and open the full story on the outlet's
+  site. Each story carries its matched school and sport when known.
+- Added `shared/nationalNews.ts`, `server/services/nationalNewsService.ts`,
+  `docs/national-news.md` and `scripts/verify-national-news.ts`.
+
+### Separate fan and school media (December 29, 2026)
+
+- MACtion Media now has two sections: **Fan Media** (Fan Blogs and Fan
+  Podcasts) and **School Media** (School Podcasts). The Podcasts page shows
+  **Fan Podcasts** and **School Podcasts** as two separate lists, so the two
+  kinds of show are not mixed. Each show has a Fan show or School show tag.
+- Added the **Ball State of the Union** fan podcast to Fan Podcasts. It plays
+  in the app from its Anchor RSS feed and has a link to its show page.
+
 ### Game-day theme across the app (December 29, 2026)
 
 - Eastern Michigan's secondary color is now white (`#FFFFFF`) instead of the

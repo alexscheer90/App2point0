@@ -83,7 +83,6 @@ export default function BeyondMacPage() {
       <PageHero
         kicker="Varsity sports outside the MAC"
         title="Beyond the MAC"
-        subtitle="Some MAC full members also play varsity sports that the conference does not sponsor. Those teams compete in other leagues. These are their current homes."
         watermark="BEYOND"
       />
       <div className="p-4">

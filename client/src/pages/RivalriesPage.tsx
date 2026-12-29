@@ -40,7 +40,6 @@ const RivalriesPage = () => {
       <PageHero
         kicker="Trophy games"
         title="MAC Rivalries"
-        subtitle="Trophies, streaks and the series that never end. Tap a card for the full history."
         watermark="RIVALRY"
       />
 

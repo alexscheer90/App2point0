@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { ChevronRight, ExternalLink, MapPin, Radio, Ticket, Utensils } from "lucide-react";
+import { ChevronRight, ExternalLink, MapPin, Ticket, Utensils } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LogoPlate from "@/components/LogoPlate";
 import PageHero from "../components/PageHero";
@@ -36,12 +36,6 @@ const gameDayCards: HubCardProps[] = [
     title: "Local Eats",
     text: "Places to eat near every MAC campus, from quick stops to game-day favorites.",
   },
-  {
-    href: "/live",
-    icon: <Radio className="h-5 w-5" />,
-    title: "Radio & Broadcast",
-    text: "Live radio calls and watch links. Open any game for its broadcast options.",
-  },
 ];
 
 export default function GameDayPage() {
@@ -61,7 +55,6 @@ export default function GameDayPage() {
             MACtion <span className="not-italic">GameDay</span>
           </>
         }
-        subtitle="Everything fans need when attending a game: local eats, radio, tickets and official school links."
         watermark="GAMEDAY"
       />
 

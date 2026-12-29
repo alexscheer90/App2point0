@@ -77,7 +77,9 @@ export function newsMatchesFollowing(
   sports: string[],
 ): boolean {
   if (schools.length === 0 && sports.length === 0) return true;
-  if (schools.length > 0 && !schools.includes(item.schoolId)) return false;
+  // "national" is a conference-wide story (no single school), so it stays
+  // visible when the reader follows any school.
+  if (schools.length > 0 && item.schoolId !== "national" && !schools.includes(item.schoolId)) return false;
   if (sports.length > 0) {
     const ids = sportIdsForNews(item.sport);
     if (!ids.some((id) => sports.includes(id))) return false;

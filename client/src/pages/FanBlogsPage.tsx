@@ -15,7 +15,6 @@ import {
   type FanBlogSource,
   type FanBlogSourceStatus,
 } from "@shared/fanBlogs";
-import BackLink from "../components/BackLink";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
@@ -462,13 +461,9 @@ export default function FanBlogsPage() {
 
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/media" label="MACtion Media" />
-      </div>
       <PageHero
         kicker="MACTION"
         title="Fan Blogs"
-        subtitle="Stories from MAC fans. Read posts from fan blogs here in the app."
         watermark="FAN BLOGS"
       />
       <div className="px-4 pt-5">

@@ -4,21 +4,32 @@ import { ArrowLeft } from "lucide-react";
 import { useGoBack } from "../hooks/useGoBack";
 import { useTeamTheme } from "../hooks/useTeamTheme";
 
-// Pages reached by tapping a card. The main tab pages and the More
-// destinations are top level, so they keep the plain wordmark.
-const SUBPAGE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/"];
-
 /**
  * The app title: "Mobile" in italic, with the MACtion wordmark underneath.
  * The whole block is one link back to the Today home screen.
  */
 const HOME_PATH = "/today";
+
+/** Where the back arrow goes when the page was opened with no history. */
+function backFallback(location: string): string {
+  if (location.startsWith("/games/")) return "/scores";
+  if (location.startsWith("/schools/")) return "/schools";
+  if (location.startsWith("/news/article")) return "/news";
+  if (location.startsWith("/highlights/")) return "/highlights";
+  if (location.startsWith("/blogs/")) return "/media";
+  if (location.startsWith("/podcasts/") || location === "/podcast") return "/podcasts";
+  if (location === "/championship-history") return "/legacy";
+  if (location === "/legal") return "/settings";
+  return HOME_PATH;
+}
+
 const Header = () => {
   // The wordmark file may not be there yet; fall back to styled text.
   const [logoMissing, setLogoMissing] = useState(false);
   const [location] = useLocation();
-  const goBack = useGoBack(HOME_PATH);
-  const isSubPage = SUBPAGE_PREFIXES.some((prefix) => location.startsWith(prefix));
+  const goBack = useGoBack(backFallback(location));
+  // Every page except Today gets a back arrow to the previous page.
+  const showBack = location !== "/" && location !== "/today";
   const { favoriteSchool, theme } = useTeamTheme();
 
   return (
@@ -26,7 +37,7 @@ const Header = () => {
       {/* pad-safe-top keeps the title below the notch or the camera cut-out. */}
       <div className="pad-safe-top pad-safe-sides">
         <div className="app-header-inner">
-          {isSubPage && (
+          {showBack && (
             <button
               type="button"
               onClick={goBack}

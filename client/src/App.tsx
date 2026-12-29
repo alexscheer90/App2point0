@@ -25,7 +25,6 @@ import {
 
 // Every page loads on demand, so the first screen ships less code.
 const TodayPage = lazyLoad(() => import("./pages/TodayPage"), 'page');
-const LivePage = lazyLoad(() => import("./pages/LivePage"), 'page');
 const ScenariosPage = lazyLoad(() => import("./pages/ScenariosPage"), 'page');
 const ScoresPage = lazyLoad(() => import("./pages/ScoresPage"), 'page');
 const StandingsPage = lazyLoad(() => import("./pages/StandingsPage"), 'page');
@@ -56,6 +55,8 @@ const NotFound = lazyLoad(() => import("@/pages/not-found"), 'page');
 
 // Old Schedule bookmarks and home-screen shortcuts now open Scores.
 const LegacyScheduleRedirect = () => <Redirect to="/scores" replace />;
+// MACtion Live was removed because Scores and Today cover the same games.
+const LegacyLiveRedirect = () => <Redirect to="/scores" replace />;
 
 // Links that a reader may share. A cold phone launch on one of these keeps the
 // link instead of jumping to the home screen.
@@ -164,7 +165,7 @@ function App() {
                 <Switch>
                   <Route path="/" component={TodayPage} />
                   <Route path="/today" component={TodayPage} />
-                  <Route path="/live" component={LivePage} />
+                  <Route path="/live" component={LegacyLiveRedirect} />
                   <Route path="/scenarios" component={ScenariosPage} />
                   <Route path="/scores" component={ScoresPage} />
                   <Route path="/standings" component={StandingsPage} />

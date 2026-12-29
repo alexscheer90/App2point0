@@ -1,6 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import SafeImage from "@/components/SafeImage";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
@@ -189,17 +188,10 @@ const PodcastPage = () => {
 
   const top = (
     <>
-      <div className="px-4 pt-3">
-        <BackLink fallback="/podcasts" label="Podcasts" />
-      </div>
       <PageHero
         kicker={show?.schoolLabel || "MAC Podcasts"}
         title={pageTitle}
-        subtitle={
-          show
-            ? `${show.host}${show.archived ? " · Archived show" : ""}`
-            : "This show is not in the podcast list."
-        }
+        subtitle={show ? `${show.host}${show.archived ? " · Archived show" : ""}` : undefined}
         watermark="PODCAST"
       />
     </>

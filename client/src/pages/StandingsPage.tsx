@@ -162,7 +162,6 @@ const StandingsPage = () => {
       <PageHero
         kicker="Every sport · Every table"
         title="Standings"
-        subtitle="First place in each sport, conference champions and every full table."
         watermark="STANDINGS"
       />
       <div className="relative px-4 pt-4">

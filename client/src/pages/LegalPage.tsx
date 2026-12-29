@@ -1,4 +1,3 @@
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import {
   DEFAULT_SUPPORT_EMAIL,
@@ -43,13 +42,9 @@ function LegalSections({ sections }: { sections: LegalSection[] }) {
 const LegalPage = () => {
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/settings" label="Settings" />
-      </div>
       <PageHero
         kicker="Mobile #MACtion"
         title="Legal & Support"
-        subtitle="Privacy, terms of use, and how to reach the team."
         watermark="LEGAL"
       />
 

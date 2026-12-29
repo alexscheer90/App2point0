@@ -31,7 +31,6 @@ import { useSchoolSiteSchedule } from "../hooks/useSchoolSiteSchedule";
 import GameScoreCard from "../components/GameScoreCard";
 import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import StandingsTable from "../components/StandingsTable";
@@ -245,9 +244,6 @@ const SchoolProfile = () => {
   if (isSchoolLoading) {
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback="/schools" label="Schools" />
-        </div>
         <div className="p-4">
           <div className="gd-plain-card gd-padded">
             <Skeleton className="h-32 w-full" />
@@ -261,13 +257,9 @@ const SchoolProfile = () => {
   if (!school) {
     return (
       <div className="pb-6 page-enter">
-        <div className="px-4 pt-3">
-          <BackLink fallback="/schools" label="Schools" />
-        </div>
         <PageHero
           kicker="MAC Schools"
           title="School Not Found"
-          subtitle="This school is not in the MAC list."
           watermark="MACS"
         />
         <div className="p-4">
@@ -311,9 +303,6 @@ const SchoolProfile = () => {
   
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/schools" label="Schools" />
-      </div>
       <PageHero
         kicker={school.shortName ? `${school.shortName} · ${school.mascot ?? "MAC"}` : school.mascot ?? "MAC"}
         title={school.name}

@@ -160,6 +160,8 @@ export const newsItemSchema = z.object({
   sport: z.string().optional(),
   /** Set when a site other than a MAC school wrote the article, e.g. "By The Belt". */
   source: z.string().optional(),
+  /** True when the full story must open on the outlet's own site, not in the app reader. */
+  external: z.boolean().optional(),
 });
 
 export const rivalrySchema = z.object({

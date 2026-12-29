@@ -623,7 +623,6 @@ export default function ScenariosPage() {
       <PageHero
         kicker="Mobile MACtion · Build it"
         title="#MSCnarios"
-        subtitle="Build your championship scenario. Pick winners, then watch the order and bracket shift."
         watermark="SCENARIOS"
       />
       <section className="px-4 pt-3">

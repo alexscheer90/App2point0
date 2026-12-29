@@ -5,11 +5,9 @@ import {
   ChevronRight,
   Medal,
   Music,
-  Sparkles,
   Trophy,
   Users,
 } from "lucide-react";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
 
@@ -69,12 +67,6 @@ const legacyCards: HubCardProps[] = [
     title: "School Traditions",
     text: "Fight songs and alma maters from every MAC school.",
   },
-  {
-    href: "/history?section=moments",
-    icon: <Sparkles className="h-5 w-5" />,
-    title: "Legendary Moments",
-    text: "The upsets, streaks, and big days fans still talk about.",
-  },
 ];
 
 const notableAlumni = [
@@ -108,13 +100,9 @@ const notableAlumni = [
 export default function LegacyPage() {
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink fallback="/" label="Today" />
-      </div>
       <PageHero
         kicker="MACTION"
         title="MAC Legacy"
-        subtitle="Everything that celebrates the conference's identity and history."
         watermark="LEGACY"
       />
 

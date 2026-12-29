@@ -2,7 +2,6 @@ import SafeImage from "@/components/SafeImage";
 import { useMemo } from "react";
 import { Link, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
-import BackLink from "../components/BackLink";
 import PageHero from "../components/PageHero";
 import { useArticle, type ArticleBlock } from "../hooks/useArticle";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -50,32 +49,21 @@ export default function NewsArticlePage() {
   const fromChampionships = searchParams.get("from") === "championships";
   const returnHref = fromChampionships ? "/championships" : "/news";
   const returnLabel = fromChampionships
-    ? "Return to the Championship Tracker"
+    ? "Return to This Year's Champions"
     : "Return to the news feed";
   const fallbackText = fromChampionships
-    ? "The full text of this source is not available here. Go back to the Championship Tracker and try another source."
+    ? "The full text of this source is not available here. Go back to This Year's Champions and try another source."
     : "The full text of this story is not available here. Go back to the news feed and try another story.";
   const fallbackLabel = fromChampionships
-    ? "Back to the Championship Tracker"
+    ? "Back to This Year's Champions"
     : "Back to News";
   const { data: article, isLoading } = useArticle(articleUrl);
 
   return (
     <div className="pb-6 page-enter">
-      <div className="px-4 pt-3">
-        <BackLink
-          fallback={returnHref}
-          label={fromChampionships ? "Championship Tracker" : "News"}
-        />
-      </div>
       <PageHero
-        kicker={fromChampionships ? "Championship Tracker" : "MAC News"}
+        kicker={fromChampionships ? "This Year's Champions" : "MAC News"}
         title={fromChampionships ? "Championship Story" : "News Story"}
-        subtitle={
-          article?.siteHost
-            ? `Full story from ${article.siteHost}.`
-            : "The full story from the MAC news feed."
-        }
         watermark="NEWS"
       />
 

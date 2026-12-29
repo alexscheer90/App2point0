@@ -1,5 +1,4 @@
 import PageHero from "../components/PageHero";
-import BackLink from "../components/BackLink";
 import ChampionshipHistorySection from "../components/ChampionshipHistorySection";
 import { SportStories } from "./ConferenceHistoryPage";
 
@@ -10,12 +9,9 @@ export default function ChampionshipHistoryPage() {
       <PageHero
         kicker="MAC Legacy"
         title="Championship History"
-        subtitle="Every MAC champion by year, plus the powers and big moments in every sport, past and present."
         watermark="CHAMPIONS"
       />
       <div className="px-4 pt-4">
-        <BackLink fallback="/legacy" label="MAC Legacy" />
-
         <ChampionshipHistorySection />
         <SportStories />
 

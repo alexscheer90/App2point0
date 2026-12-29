@@ -99,7 +99,6 @@ const SchoolsPage = () => {
       <PageHero
         kicker="The conference and its guests"
         title="MAC Schools"
-        subtitle="The full members and the affiliate schools that compete in MAC sports."
         watermark="SCHOOLS"
       />
 

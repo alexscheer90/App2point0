@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Clock, Headphones, PenLine } from "lucide-react";
+import { ChevronRight, Clock, Headphones, PenLine, School } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
@@ -40,7 +40,7 @@ function HubCard({ href, icon, title, text }: HubCardProps) {
   );
 }
 
-const mediaCards: HubCardProps[] = [
+const fanCards: HubCardProps[] = [
   {
     href: "/blogs",
     icon: <PenLine className="h-5 w-5" />,
@@ -48,10 +48,19 @@ const mediaCards: HubCardProps[] = [
     text: "Fan blogs from around the MAC, readable in the app.",
   },
   {
-    href: "/podcasts",
+    href: "/podcasts?group=fan",
     icon: <Headphones className="h-5 w-5" />,
-    title: "Podcasts",
-    text: "MAC podcasts in ABC order, with links to each show.",
+    title: "Fan Podcasts",
+    text: "Independent podcasts made by MAC fans.",
+  },
+];
+
+const schoolCards: HubCardProps[] = [
+  {
+    href: "/podcasts?group=school",
+    icon: <School className="h-5 w-5" />,
+    title: "School Podcasts",
+    text: "Official podcasts from MAC schools and the conference, plus campus media.",
   },
 ];
 
@@ -65,15 +74,44 @@ export default function MediaPage() {
       <PageHero
         kicker="Stories & shows"
         title="MACtion Media"
-        subtitle="Fan blogs and podcasts from across the MAC."
         watermark="MEDIA"
       />
       <div className="px-4 pt-5">
-      <div className="grid gap-3">
-        {mediaCards.map((card) => (
-          <HubCard key={card.title} {...card} />
-        ))}
-      </div>
+      <section aria-labelledby="fan-media-heading">
+        <h2
+          id="fan-media-heading"
+          className="text-lg font-bold"
+          style={{ color: MAC_NAVY }}
+        >
+          Fan Media
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Made by fans, not by a school.
+        </p>
+        <div className="mt-3 grid gap-3">
+          {fanCards.map((card) => (
+            <HubCard key={card.title} {...card} />
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6" aria-labelledby="school-media-heading">
+        <h2
+          id="school-media-heading"
+          className="text-lg font-bold"
+          style={{ color: MAC_NAVY }}
+        >
+          School Media
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Official shows from MAC schools and the conference.
+        </p>
+        <div className="mt-3 grid gap-3">
+          {schoolCards.map((card) => (
+            <HubCard key={card.title} {...card} />
+          ))}
+        </div>
+      </section>
 
       <section className="mt-6" aria-labelledby="latest-fan-blogs-heading">
         <div className="mb-3 flex items-center justify-between gap-3">

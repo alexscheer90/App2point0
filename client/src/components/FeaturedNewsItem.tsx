@@ -100,7 +100,9 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
                 style={{ backgroundColor: schoolBackground }}
               >
                 <span className="text-[8px] font-bold" style={{ color: schoolText }}>
-                  {school ? school.shortName.charAt(0) : "B"}
+                  {school
+                    ? school.shortName.charAt(0)
+                    : (news.source ?? "B").charAt(0).toUpperCase()}
                 </span>
               </div>
             )}

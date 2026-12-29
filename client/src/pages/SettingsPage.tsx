@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
 import BottomTabsDialog from "@/components/BottomTabsDialog";
-import BackLink from "../components/BackLink";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
@@ -273,12 +272,9 @@ const SettingsPage = () => {
       <PageHero
         kicker="Make it yours"
         title="Settings"
-        subtitle="Pick your favorite school, follow teams and set alerts. No account is needed."
         watermark="SETTINGS"
       />
       <div className="p-4">
-      <BackLink />
-
       <Card className="mb-4">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-3">

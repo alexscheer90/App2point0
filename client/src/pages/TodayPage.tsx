@@ -814,9 +814,9 @@ const TodayPage = () => {
                         {scoresUnavailable ? "Live scores unavailable" : "No games are live right now"}
                       </strong>
                       {scoresUnavailable
-                        ? "The score feed did not answer. This is not an empty schedule."
-                        : "Open MACtion Live for today's schedule, radio options and close-game updates. "}
-                      <Link href="/live">Go to MACtion Live</Link>
+                        ? "The score feed did not answer. This is not an empty schedule. "
+                        : "Check Scores for today's schedule and recent results. "}
+                      <Link href="/scores">Open Scores</Link>
                     </div>
                   )}
                 </div>
@@ -846,12 +846,6 @@ const TodayPage = () => {
                       </div>
                     )}
                   </div>
-                  {upcomingGames.length > 0 && (
-                    <Link href="/scores" className="gd-panel-more">
-                      All upcoming games
-                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </Link>
-                  )}
                 </>
               ) : (
                 <>
@@ -879,12 +873,6 @@ const TodayPage = () => {
                       </div>
                     )}
                   </div>
-                  {finalGames.length > 0 && (
-                    <Link href="/scores" className="gd-panel-more">
-                      All results
-                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </Link>
-                  )}
                 </>
               )}
             </div>
@@ -1051,10 +1039,6 @@ const TodayPage = () => {
               </div>
               <div className="gd-champ-foot">
                 <span>{CURRENT_CHAMPIONS.length} current champions on record</span>
-                <Link href="/championship-history" className="gd-head-link">
-                  Full history
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
               </div>
             </div>
           </>
@@ -1120,10 +1104,6 @@ const TodayPage = () => {
                 {latestNews.slice(1).map(({ item, isFavorite }) => (
                   <NewsRow key={item.id} item={item} highlight={isFavorite} />
                 ))}
-                <Link href="/news" className="gd-panel-more">
-                  All MAC news
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
               </div>
             ) : (
               <div className="gd-panel">
@@ -1151,19 +1131,6 @@ const TodayPage = () => {
 
             <div className="gd-panel">
               <div className="gd-hub-grid">
-                <Link href="/live" className="gd-hub-card">
-                  <span className="gd-hub-top">
-                    <span className="gd-hub-icon">
-                      <Radio className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <span className="gd-hub-tag">Live</span>
-                  </span>
-                  <span className="gd-hub-copy">
-                    <span className="gd-hub-title">MACtion Live</span>
-                    <span className="gd-hub-text">Follow the moments that matter.</span>
-                  </span>
-                </Link>
-
                 <Link href="/scenarios" className="gd-hub-card">
                   <span className="gd-hub-top">
                     <span className="gd-hub-icon">
@@ -1213,8 +1180,8 @@ const TodayPage = () => {
                     <span className="gd-hub-tag">Track</span>
                   </span>
                   <span className="gd-hub-copy">
-                    <span className="gd-hub-title">Championship picture</span>
-                    <span className="gd-hub-text">Every sport. Every title race.</span>
+                    <span className="gd-hub-title">This Year's Champions</span>
+                    <span className="gd-hub-text">Fall titles are set. Winter and spring to come.</span>
                   </span>
                 </Link>
               </div>

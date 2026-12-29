@@ -5,8 +5,12 @@ export interface PodcastLink {
   internal?: boolean;
 }
 
+/** "fan" = independent show run by fans; "school" = official school, conference or campus media show. */
+export type PodcastCategory = "fan" | "school";
+
 export interface MacPodcast {
   id: string;
+  category: PodcastCategory;
   name: string;
   host: string;
   schoolLabel: string;
@@ -21,12 +25,14 @@ export interface MacPodcast {
 }
 
 /**
- * Real podcasts that cover the MAC or a MAC school. Links were checked on
- * verified show pages. The list is sorted in ABC order on the Podcasts page.
+ * Real podcasts that cover the MAC or a MAC school. Fan shows and school
+ * shows are kept in two separate lists. Links were checked on verified show
+ * pages. Each list is sorted in ABC order on the Podcasts page.
  */
 export const MAC_PODCASTS: MacPodcast[] = [
   {
     id: "bgsu-ziggycast",
+    category: "school",
     name: "BGSU Ziggycast",
     host: "Bowling Green Athletics · The Varsity Podcast Network",
     schoolLabel: "Bowling Green",
@@ -51,6 +57,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "bobcattracks",
+    category: "school",
     name: "BobcatTracks",
     host: "Ohio University Athletics · Gabe Genovesi",
     schoolLabel: "Ohio",
@@ -79,6 +86,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "call-to-maction",
+    category: "school",
     name: "Call To MACtion",
     host: "Jeremy Guy & Ryan Sosic · Mid-American Conference",
     schoolLabel: "MAC",
@@ -102,6 +110,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "mac-sports-connection",
+    category: "fan",
     name: "The MAC Sports Connection Podcast",
     host: "Alex Scheer & Graham Giles",
     schoolLabel: "MAC",
@@ -127,6 +136,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "midnight-blue-gold-launchpad",
+    category: "fan",
     name: "Midnight Blue & Gold Launchpad",
     host: "Rocket Ryan Brant, Rocketman and PJ Spiller",
     schoolLabel: "Toledo",
@@ -155,6 +165,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "sportsbeat",
+    category: "school",
     name: "SportsBeat",
     host: "WOUB Public Media · Ohio University",
     schoolLabel: "Ohio",
@@ -179,6 +190,7 @@ export const MAC_PODCASTS: MacPodcast[] = [
   },
   {
     id: "this-week-in-ball-state-sports",
+    category: "school",
     name: "This Week in Ball State Sports",
     host: "Mick Tidrow · Ball State Athletics",
     schoolLabel: "Ball State",
@@ -199,6 +211,27 @@ export const MAC_PODCASTS: MacPodcast[] = [
       {
         label: "Official page",
         url: "https://ballstatesports.com/podcasts",
+      },
+    ],
+  },
+  {
+    id: "ballstate-of-the-union-podcast",
+    category: "fan",
+    name: "Ball State of the Union",
+    host: "Jonathon Clawson",
+    schoolLabel: "Ball State",
+    schoolId: "ballstate",
+    description:
+      "Ball State fan talk with game reactions, season recaps and listener voicemails.",
+    links: [
+      {
+        label: "Listen in app",
+        url: "/podcasts/ballstate-of-the-union-podcast",
+        internal: true,
+      },
+      {
+        label: "Show page",
+        url: "https://podcasters.spotify.com/pod/show/jonathonclawson",
       },
     ],
   },

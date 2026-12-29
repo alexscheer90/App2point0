@@ -297,6 +297,17 @@ const ScoresPage = () => {
     followedSports,
   ]);
 
+  // Postponed, cancelled, delayed and suspended games stay visible at the top
+  // of Scores as schedule changes. They are never counted as live or final.
+  const scheduleChanges = useMemo(
+    () =>
+      allGames
+        .filter((game) => isAbnormalStatus(game.status))
+        .slice()
+        .sort((a, b) => gameStartTime(a) - gameStartTime(b)),
+    [allGames],
+  );
+
   const gamesByDay = useMemo(() => {
     const grouped: Record<string, Game[]> = {};
     allGames.forEach((game) => {
@@ -395,9 +406,20 @@ const ScoresPage = () => {
       <PageHero
         kicker="Scores & schedule"
         title="Scores"
-        subtitle="Every MAC game. Your teams first."
         watermark="SCORES"
       />
+      {scheduleChanges.length > 0 && (
+        <section className="px-4 pt-4" aria-labelledby="schedule-changes-heading">
+          <h2 id="schedule-changes-heading" className="mb-2 text-base font-bold text-macnavy">
+            Schedule changes
+          </h2>
+          <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-2">
+            {scheduleChanges.map((game) => (
+              <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
+            ))}
+          </div>
+        </section>
+      )}
       <Tabs value={activeTab} onValueChange={(value) => setChosenTab(value as ScoreTab)}>
         <TabsList className="gd-tabs-list">
           <TabsTrigger value="upcoming" className={TAB_CLASS}>

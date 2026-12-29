@@ -394,8 +394,43 @@ async function run(): Promise<void> {
   // -------------------------------------------------------------------------
   // 7. Podcast list data: active shows, the archive, and valid links.
   // -------------------------------------------------------------------------
-  assert.equal(MAC_PODCASTS.length, 7);
+  assert.equal(MAC_PODCASTS.length, 8);
   assert.equal(new Set(MAC_PODCASTS.map((podcast) => podcast.id)).size, MAC_PODCASTS.length);
+  for (const podcast of MAC_PODCASTS) {
+    assert.ok(
+      podcast.category === "fan" || podcast.category === "school",
+      `${podcast.id} is marked as a fan or school show`,
+    );
+  }
+  assert.deepEqual(
+    MAC_PODCASTS.filter((podcast) => podcast.category === "fan")
+      .map((podcast) => podcast.id)
+      .sort(),
+    [
+      "ballstate-of-the-union-podcast",
+      "mac-sports-connection",
+      "midnight-blue-gold-launchpad",
+    ],
+    "fan podcasts stay on the fan side",
+  );
+  assert.deepEqual(
+    MAC_PODCASTS.filter((podcast) => podcast.category === "school")
+      .map((podcast) => podcast.id)
+      .sort(),
+    [
+      "bgsu-ziggycast",
+      "bobcattracks",
+      "call-to-maction",
+      "sportsbeat",
+      "this-week-in-ball-state-sports",
+    ],
+    "school podcasts stay on the school side",
+  );
+  assert.equal(
+    PODCAST_FEEDS["ballstate-of-the-union-podcast"],
+    "https://anchor.fm/s/ff2439e8/podcast/rss",
+    "the Ball State of the Union fan show uses its own feed",
+  );
   const archived = MAC_PODCASTS.filter((podcast) => podcast.archived);
   assert.deepEqual(
     archived.map((podcast) => podcast.id),
@@ -429,7 +464,7 @@ async function run(): Promise<void> {
       }
     }
   }
-  console.log("ok - podcast list keeps the archive, allowed feeds and in-app links");
+  console.log("ok - podcast list keeps fan and school shows apart, with the archive, allowed feeds and in-app links");
 
   console.log("All fan blog and podcast checks passed.");
 }
