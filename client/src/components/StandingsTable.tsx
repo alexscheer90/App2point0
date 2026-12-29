@@ -1,6 +1,4 @@
-import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
-import SafeImage from "@/components/SafeImage";
-import { readableText } from "../lib/colorContrast";
+import LogoPlate from "@/components/LogoPlate";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
@@ -31,7 +29,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   // Handle loading state
   if (!schools) {
     return (
-      <div className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 p-4 animate-pulse">
+      <div className="gd-plain-card p-4 animate-pulse">
         <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
         <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
         <div className="h-4 bg-gray-200 rounded w-full"></div>
@@ -115,89 +113,65 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
     
     const isFavorite = favoriteSchoolId === school.id;
     const rank = processedEntries.indexOf(entry) + 1;
-    const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null;
-    
+
     return (
-      <tr 
-        key={entry.schoolId} 
-        className="hover:bg-gray-50 hover-lift cursor-pointer"
+      <tr
+        key={entry.schoolId}
+        className={isFavorite ? "is-favorite" : undefined}
         onClick={() => openTeam(entry.schoolId)}
         title={`Open ${school.name}`}
-        style={
-          isFavorite
-            ? { backgroundColor: `${MAC_GREEN}18`, borderLeft: `4px solid ${MAC_GREEN}` }
-            : { borderLeft: `3px solid ${school.primaryColor}` }
-        }
       >
-        <td className="px-2 py-3">
-          <div className="flex items-center">
-            <span className="w-5 text-xs font-bold text-gray-400 mr-1 tabular-nums">{medal || rank}</span>
-            {school.logoUrl ? (
-              <div className="w-6 h-6 mr-2 flex-shrink-0 flex items-center justify-center">
-                <SafeImage
-                  src={school.logoUrl}
-                  teamName={school.name}
-                  alt={`${school.name} logo`}
-                  className="max-h-full max-w-full object-contain"
-                />
-              </div>
-            ) : (
-              <div 
-                className="w-6 h-6 mr-2 flex-shrink-0 rounded-full flex items-center justify-center" 
-                style={{ backgroundColor: school.primaryColor }}
-              >
-                <span
-                  className="text-xs font-bold"
-                  style={{ color: readableText(school.primaryColor, school.secondaryColor) }}
-                >
-                  {school.shortName.charAt(0)}
-                </span>
-              </div>
-            )}
-            <div className="flex min-w-0 flex-col">
-              <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-900">
-                <span className="truncate">{school.name}</span>
+        <td className="py-2 pl-1.5 pr-1">
+          <div className="gd-team-cell">
+            <span className="gd-rank">{rank}</span>
+            <LogoPlate
+              size="xs"
+              src={school.logoUrl}
+              teamName={school.name}
+              alt={`${school.name} logo`}
+            />
+            <div className="min-w-0">
+              <span className="flex flex-wrap items-center gap-1">
+                <span className="gd-team-name">{school.name}</span>
                 {isFavorite && (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
-                    <Star size={9} fill="currentColor" aria-hidden="true" />
+                  <span className="gd-team-tag">
+                    <Star size={8} fill="currentColor" aria-hidden="true" />
                     Your team
                   </span>
                 )}
               </span>
-              {school.affiliate && (
-                <span className="text-xs text-gray-500 italic">Affiliate Member</span>
-              )}
+              {school.affiliate && <span className="gd-affiliate">Affiliate Member</span>}
             </div>
           </div>
         </td>
         {/* Conference Record */}
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.conference.wins}
         </td>
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.conference.losses}
         </td>
         {showTies && (
-          <td className="px-1 py-3 text-center text-sm">
+          <td className="num">
             {entry.conference.ties || 0}
           </td>
         )}
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.conference.winningPercentage.toFixed(3).replace(/^0+/, '')}
         </td>
         {/* Overall Record */}
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.overall.wins}
         </td>
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.overall.losses}
         </td>
         {showTies && (
-          <td className="px-1 py-3 text-center text-sm">
+          <td className="num">
             {entry.overall.ties || 0}
           </td>
         )}
-        <td className="px-1 py-3 text-center text-sm">
+        <td className="num">
           {entry.overall.winningPercentage.toFixed(3).replace(/^0+/, '')}
         </td>
       </tr>
@@ -206,22 +180,17 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   
   // Render division header
   const renderDivisionHeader = (divisionName: string) => (
-    <tr className="bg-gray-100">
-      <td
-        colSpan={totalColSpan}
-        className="px-3 py-2 text-sm font-medium text-gray-700"
-      >
-        {divisionName} DIVISION
-      </td>
+    <tr className="gd-division-row">
+      <td colSpan={totalColSpan}>{divisionName} Division</td>
     </tr>
   );
   
   return (
-    <div className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200">
-      <div className="w-full">
-        <table className="w-full divide-y divide-gray-200">
+    <div className="gd-table-wrap">
+      <div className="gd-table-scroll">
+        <table className="gd-standings-table">
           <thead>
-            <tr style={{ backgroundColor: MAC_NAVY }}>
+            <tr className="gd-head-row">
               <th className="px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-white">
                 Team
               </th>
@@ -232,7 +201,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
                 Overall
               </th>
             </tr>
-            <tr style={{ backgroundColor: MAC_NAVY }}>
+            <tr className="gd-head-row">
               <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-white"></th>
               <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">W</th>
               <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">L</th>
@@ -248,7 +217,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
               <th className="px-1 py-2 text-center text-xs font-medium uppercase tracking-wider text-white">PCT</th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
+          <tbody>
             {hasEastWestDivision ? (
               <>
                 {/* East Division */}

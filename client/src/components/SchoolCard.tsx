@@ -1,55 +1,35 @@
-import { School } from "@shared/schema";
-import SafeImage from "@/components/SafeImage";
+import type { CSSProperties } from "react";
 import { Link } from "wouter";
-import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
-import { readableText } from "../lib/colorContrast";
+import type { School } from "@shared/schema";
+import LogoPlate from "@/components/LogoPlate";
+import { darken, lighten, luminance, normalizeHex } from "../lib/teamTheme";
 
 interface SchoolCardProps {
   school: School;
 }
 
+function bannerStyle(school: School): CSSProperties {
+  const primary = normalizeHex(school.primaryColor, "#0b213e");
+  return {
+    "--school-top": luminance(primary) > 0.22 ? darken(primary, 0.12) : lighten(primary, 0.14),
+    "--school-bot": darken(primary, 0.34),
+  } as CSSProperties;
+}
+
 const SchoolCard = ({ school }: SchoolCardProps) => {
   return (
-    <Link href={`/schools/${school.id}`} className="block bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 transition-shadow hover:shadow-lg">
-      <div 
-        className="h-24 flex items-center justify-center"
-        style={{ 
-          backgroundColor: 
-            school.id === "bowlinggreen" ? school.secondaryColor :
-            school.id === "centralmichigan" ? school.secondaryColor :
-            school.id === "buffalo" ? "white" : 
-            school.primaryColor
-        }}
-      >
-        {school.logoUrl ? (
-          // When logo is available
-          <div className="h-16 w-16 flex items-center justify-center">
-            <SafeImage
-              src={school.logoUrl}
-              teamName={school.name}
-              alt={`${school.name} logo`}
-              className="max-h-full max-w-full object-contain"
-              loading="lazy"
-            />
-          </div>
-        ) : (
-          // Fallback to circular initial when no logo
-          <div 
-            className="h-16 w-16 rounded-full flex items-center justify-center"
-            style={{ backgroundColor: school.secondaryColor }}
-          >
-            <span 
-              className="text-2xl font-bold"
-              style={{ color: readableText(school.secondaryColor, school.primaryColor) }}
-            >
-              {school.shortName.charAt(0)}
-            </span>
-          </div>
-        )}
+    <Link href={`/schools/${school.id}`} className="gd-school-card">
+      <div className="gd-school-banner" style={bannerStyle(school)}>
+        <LogoPlate
+          src={school.logoUrl}
+          teamName={school.name}
+          alt={`${school.name} logo`}
+          className="gd-school-plate"
+        />
       </div>
-      <div className="p-3 text-center">
-        <h3 className="font-bold italic">{school.name}</h3>
-        <p className="text-xs text-gray-600">{school.mascot}</p>
+      <div className="gd-school-copy">
+        <h3 className="gd-school-name">{school.name}</h3>
+        <p className="gd-school-mascot">{school.mascot}</p>
       </div>
     </Link>
   );

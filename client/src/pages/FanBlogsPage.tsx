@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import PageHero from "../components/PageHero";
 
 interface BlogOption {
   value: string;
@@ -201,7 +202,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span
           className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-          style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+          style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
         >
           {post.schoolLabel}
         </span>
@@ -293,7 +294,7 @@ function BlogSourceCard({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-              style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+              style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
             >
               {source.schoolLabel}
             </span>
@@ -460,26 +461,19 @@ export default function FanBlogsPage() {
   ];
 
   return (
-    <div className="p-4 page-enter">
-      <BackLink fallback="/media" label="MACtion Media" />
-
-      <section className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
-        <p
-          className="text-[11px] font-black italic uppercase tracking-[0.2em]"
-          style={{ color: MAC_GREEN }}
-        >
-          MACTION
-        </p>
-        <h1 className="mt-1 text-3xl font-black leading-none tracking-tight">
-          <span className="italic">Fan</span> Blogs
-        </h1>
-        <p className="mt-2 text-sm font-medium text-white/85">
-          Stories from MAC fans. Read posts from fan blogs here in the app.
-        </p>
-      </section>
-
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/media" label="MACtion Media" />
+      </div>
+      <PageHero
+        kicker="MACTION"
+        title="Fan Blogs"
+        subtitle="Stories from MAC fans. Read posts from fan blogs here in the app."
+        watermark="FAN BLOGS"
+      />
+      <div className="px-4 pt-5">
       <section
-        className="mt-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+        className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
         aria-labelledby="choose-blog-label"
       >
         <label
@@ -594,6 +588,7 @@ export default function FanBlogsPage() {
           Posts from Ball State of the Union and BG Football Talk come from their
           public RSS feeds and open here in the app. Each post links to the original.
         </p>
+      </div>
       </div>
     </div>
   );

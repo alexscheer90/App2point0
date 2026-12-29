@@ -1,5 +1,5 @@
 import { MAC_NAVY } from "../theme/brand";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { Game } from "@shared/schema";
 import { Link } from "wouter";
 import { findSchoolByName } from "../utils/findSchoolByName";
@@ -148,15 +148,13 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             {/* Away team */}
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center min-w-0">
-                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <SafeImage
-                    src={game.awayTeamLogo || awayTeam?.logoUrl}
-                    teamName={awayTeam?.name ?? awayTeamLabel ?? ""}
-                    alt={awayTeamLabel ?? "Away team"}
-                    className="object-contain w-full h-full p-1"
-                    loading="lazy"
-                  />
-                </div>
+                <LogoPlate
+                  src={game.awayTeamLogo || awayTeam?.logoUrl}
+                  teamName={awayTeam?.name ?? awayTeamLabel ?? ""}
+                  alt={awayTeamLabel ?? "Away team"}
+                  className="gd-card-plate mr-3"
+                  loading="lazy"
+                />
                 <div className="min-w-0">
                   <div className="text-xl font-bold truncate">{awayTeam?.name ?? awayTeamLabel}</div>
                 </div>
@@ -169,15 +167,13 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
             {/* Home team */}
             <div className="flex items-center justify-between">
               <div className="flex items-center min-w-0">
-                <div className="w-12 h-12 mr-3 shrink-0 overflow-hidden bg-white rounded-full shadow-md">
-                  <SafeImage
-                    src={game.homeTeamLogo || homeTeam?.logoUrl}
-                    teamName={homeTeam?.name ?? homeTeamLabel ?? ""}
-                    alt={homeTeamLabel ?? "Home team"}
-                    className="object-contain w-full h-full p-1"
-                    loading="lazy"
-                  />
-                </div>
+                <LogoPlate
+                  src={game.homeTeamLogo || homeTeam?.logoUrl}
+                  teamName={homeTeam?.name ?? homeTeamLabel ?? ""}
+                  alt={homeTeamLabel ?? "Home team"}
+                  className="gd-card-plate mr-3"
+                  loading="lazy"
+                />
                 <div className="min-w-0">
                   <div className="text-xl font-bold truncate">{homeTeam?.name ?? homeTeamLabel}</div>
                 </div>

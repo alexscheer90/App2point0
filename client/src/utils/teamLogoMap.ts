@@ -380,15 +380,15 @@ export function getTeamColors(schoolName: string): {primary: string, secondary: 
   // Convert to lowercase for comparison
   const nameLower = standardName.toLowerCase();
   
-  // MAC Schools
+  // MAC Schools — official current athletics/university color codes
   if (nameLower.includes("akron")) {
-    return { primary: "#041E42", secondary: "#A89968" };
+    return { primary: "#070C72", secondary: "#9D9362" };
   }
   if (nameLower.includes("ball state")) {
-    return { primary: "#BA0C2F", secondary: "#000000" };
+    return { primary: "#BA0C2F", secondary: "#FFFFFF" };
   }
   if (nameLower.includes("bowling green")) {
-    return { primary: "#FE5000", secondary: "#4F2C1D" };
+    return { primary: "#FD5000", secondary: "#4F2C1D" };
   }
   if (nameLower.includes("buffalo")) {
     return { primary: "#005BBB", secondary: "#FFFFFF" };
@@ -397,22 +397,25 @@ export function getTeamColors(schoolName: string): {primary: string, secondary: 
     return { primary: "#6A0032", secondary: "#FFC82E" };
   }
   if (nameLower.includes("eastern michigan")) {
-    return { primary: "#006633", secondary: "#FFFFFF" };
+    return { primary: "#046A38", secondary: "#97D700" };
   }
   if (nameLower.includes("kent state")) {
-    return { primary: "#002664", secondary: "#EAAB00" };
+    return { primary: "#003976", secondary: "#EFAB00" };
   }
   if (nameLower.includes("miami") && (nameLower.includes("oh") || nameLower.includes("ohio"))) {
-    return { primary: "#B61E2E", secondary: "#000000" };
+    return { primary: "#C41230", secondary: "#FFFFFF" };
+  }
+  if (nameLower.includes("massachusetts") || nameLower.includes("umass")) {
+    return { primary: "#840028", secondary: "#FFFFFF" };
   }
   if (nameLower === "ohio" || nameLower.includes("ohio university")) {
-    return { primary: "#00694E", secondary: "#CDA077" };
+    return { primary: "#00694E", secondary: "#FFFFFF" };
   }
   if (nameLower.includes("toledo")) {
     return { primary: "#003E7E", secondary: "#FFD200" };
   }
   if (nameLower.includes("western michigan")) {
-    return { primary: "#6C4023", secondary: "#B5A167" };
+    return { primary: "#532E1F", secondary: "#F1C500" };
   }
   
   // Non-MAC Schools - just a sampling of common opponents

@@ -10,6 +10,7 @@ import { useFollowing } from "../hooks/useFollowing";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { newsMatchesFollowing } from "../lib/newsFilter";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
+import PageHero from "../components/PageHero";
 import FeaturedNewsItem from "../components/FeaturedNewsItem";
 import NewsItem from "../components/NewsItem";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,14 +64,21 @@ const NewsPage = () => {
   const newsSchool = selectedNews ? schools?.find((s) => s.id === selectedNews.schoolId) : null;
 
   return (
-    <div className="py-4">
+    <div className="pb-6">
+      <PageHero
+        kicker="Stories from every campus"
+        title="News"
+        subtitle="Stories from every MAC campus, with your favorite school first."
+        watermark="NEWS"
+      />
+      <div className="pt-4">
       <div className="px-4 mb-4">
         <Select
           value={favoriteFilter}
           onValueChange={handleFilterBySchool}
           disabled={isSchoolsLoading}
         >
-          <SelectTrigger className="w-full bg-white border border-gray-300 text-gray-700 rounded leading-tight focus:outline-none focus:bg-white focus:border-macnavy">
+          <SelectTrigger className="gd-filter w-full">
             <SelectValue placeholder="Select a school" />
           </SelectTrigger>
           <SelectContent>
@@ -222,6 +230,7 @@ const NewsPage = () => {
           )}
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 };

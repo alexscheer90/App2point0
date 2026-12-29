@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import PageHero from "../components/PageHero";
 import SportSelector from "../components/SportSelector";
 import ScoreListRow from "../components/ScoreListRow";
 import UpdatedAt from "../components/UpdatedAt";
@@ -39,11 +40,9 @@ const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type ScoreTab = "upcoming" | "results" | "calendar";
 type ListTab = "upcoming" | "results";
 
-const TAB_CLASS =
-  "h-12 rounded-none border-b-2 border-transparent bg-transparent px-2 text-sm font-semibold text-gray-500 shadow-none transition-colors hover:text-gray-700 data-[state=active]:border-macgreen data-[state=active]:bg-transparent data-[state=active]:text-macnavy data-[state=active]:shadow-none";
+const TAB_CLASS = "gd-tab";
 
-const FILTER_CLASS =
-  "h-11 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 focus:border-macnavy/30 focus:bg-white focus:ring-2 focus:ring-macnavy/15 focus:ring-offset-0";
+const FILTER_CLASS = "gd-filter px-3";
 
 const normalizeTeam = (value?: string) => (value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -392,9 +391,15 @@ const ScoresPage = () => {
   };
 
   return (
-    <div className="pb-2">
+    <div className="pb-6">
+      <PageHero
+        kicker="Scores & schedule"
+        title="Scores"
+        subtitle="Every MAC game. Your teams first."
+        watermark="SCORES"
+      />
       <Tabs value={activeTab} onValueChange={(value) => setChosenTab(value as ScoreTab)}>
-        <TabsList className="grid h-auto w-full grid-cols-3 items-stretch gap-0 rounded-none border-b border-gray-200 bg-white p-0">
+        <TabsList className="gd-tabs-list">
           <TabsTrigger value="upcoming" className={TAB_CLASS}>
             Upcoming
           </TabsTrigger>

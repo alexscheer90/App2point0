@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import PageHero from "../components/PageHero";
 
 interface HubCardProps {
   href: string;
@@ -60,26 +61,15 @@ export default function MediaPage() {
   const feedNotices = (feed?.sourceStatus ?? []).filter((status) => status.state !== "live");
 
   return (
-    <div className="p-4 page-enter">
-      <section className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
-        <p
-          className="text-[11px] font-black italic uppercase tracking-[0.2em]"
-          style={{ color: MAC_GREEN }}
-        >
-          MACTION
-        </p>
-        <h1 className="mt-1 text-3xl font-black leading-none tracking-tight">
-          <span className="italic">MACtion</span>{" "}
-          <span className="not-italic" style={{ color: MAC_GREEN }}>
-            Media
-          </span>
-        </h1>
-        <p className="mt-2 text-sm font-medium text-white/85">
-          Fan blogs and podcasts from across the MAC.
-        </p>
-      </section>
-
-      <div className="mt-5 grid gap-3">
+    <div className="pb-6 page-enter">
+      <PageHero
+        kicker="Stories & shows"
+        title="MACtion Media"
+        subtitle="Fan blogs and podcasts from across the MAC."
+        watermark="MEDIA"
+      />
+      <div className="px-4 pt-5">
+      <div className="grid gap-3">
         {mediaCards.map((card) => (
           <HubCard key={card.title} {...card} />
         ))}
@@ -131,7 +121,7 @@ export default function MediaPage() {
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span
                         className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                        style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+                        style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
                       >
                         {post.schoolLabel}
                       </span>
@@ -185,6 +175,7 @@ export default function MediaPage() {
                 )}
         </div>
       </section>
+      </div>
     </div>
   );
 }

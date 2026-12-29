@@ -108,8 +108,8 @@ export const macSchools: School[] = [
     name: "Akron",
     shortName: "Akron",
     mascot: "Zips",
-    primaryColor: "#041E42",
-    secondaryColor: "#A89968",
+    primaryColor: "#070C72", // Buchtel Blue (2025 official)
+    secondaryColor: "#9D9362", // Prezi Gold (2025 official)
     logoUrl: akronLogo,
     city: "Akron",
     state: "OH",
@@ -134,8 +134,8 @@ export const macSchools: School[] = [
     name: "Bowling Green",
     shortName: "BGSU",
     mascot: "Falcons",
-    primaryColor: "#FE5000",
-    secondaryColor: "#4F2C1D",
+    primaryColor: "#FD5000", // BGSU Orange (official)
+    secondaryColor: "#4F2C1D", // BGSU Brown (official)
     logoUrl: bgsuLogo,
     city: "Bowling Green",
     state: "OH",
@@ -173,8 +173,8 @@ export const macSchools: School[] = [
     name: "Eastern Michigan",
     shortName: "EMU",
     mascot: "Eagles",
-    primaryColor: "#777777", // Changed to mid-level gray
-    secondaryColor: "#046A38", // Moved green to secondary
+    primaryColor: "#046A38", // EMU Green (2026 official)
+    secondaryColor: "#97D700", // EMU Neon (2026 official)
     logoUrl: emuLogo,
     city: "Ypsilanti",
     state: "MI",
@@ -186,8 +186,8 @@ export const macSchools: School[] = [
     name: "Kent State",
     shortName: "Kent St",
     mascot: "Golden Flashes",
-    primaryColor: "#002664",
-    secondaryColor: "#EAAB00",
+    primaryColor: "#003976", // Kent State Blue (official)
+    secondaryColor: "#EFAB00", // Kent State Gold (official)
     logoUrl: kentStateLogo,
     city: "Kent",
     state: "OH",
@@ -199,8 +199,8 @@ export const macSchools: School[] = [
     name: "Massachusetts",
     shortName: "UMass",
     mascot: "Minutemen",
-    primaryColor: "#881c1c",
-    secondaryColor: "#FFFFFF",
+    primaryColor: "#840028", // UMass Maroon (current official)
+    secondaryColor: "#FFFFFF", // White
     logoUrl: massachusettsLogo,
     city: "Amherst",
     state: "MA",
@@ -212,8 +212,8 @@ export const macSchools: School[] = [
     name: "Miami",
     shortName: "Miami",
     mascot: "RedHawks",
-    primaryColor: "#B61E2E",
-    secondaryColor: "#FFFFFF",
+    primaryColor: "#C41230", // Miami Red (official)
+    secondaryColor: "#FFFFFF", // White
     logoUrl: miamiLogo,
     city: "Oxford",
     state: "OH",
@@ -225,8 +225,8 @@ export const macSchools: School[] = [
     name: "Ohio",
     shortName: "Ohio",
     mascot: "Bobcats",
-    primaryColor: "#00694E",
-    secondaryColor: "#CDA077",
+    primaryColor: "#00694E", // Cutler Green (official)
+    secondaryColor: "#FFFFFF", // Cupola White (official)
     logoUrl: ohioLogo,
     city: "Athens",
     state: "OH",
@@ -251,8 +251,8 @@ export const macSchools: School[] = [
     name: "Western Michigan",
     shortName: "WMU",
     mascot: "Broncos",
-    primaryColor: "#6C4023",
-    secondaryColor: "#B5A167",
+    primaryColor: "#532E1F", // WMU Brown 4625 C (current official)
+    secondaryColor: "#F1C500", // WMU Gold 7406 C (current official, not Vegas gold)
     logoUrl: wmuLogo,
     city: "Kalamazoo",
     state: "MI",
@@ -266,7 +266,7 @@ export const macSchools: School[] = [
     shortName: "Sac State",
     mascot: "Hornets",
     primaryColor: "#043927",
-    secondaryColor: "#C4A052",
+    secondaryColor: "#C4B581",
     logoUrl: "/school-logos/sacramentostate.webp",
     city: "Sacramento",
     state: "CA",
@@ -293,7 +293,7 @@ export const macSchools: School[] = [
     shortName: "High Point",
     mascot: "Panthers",
     primaryColor: "#330072",
-    secondaryColor: "#FFFFFF",
+    secondaryColor: "#818183",
     logoUrl: "/school-logos/affiliate/highpoint.png",
     city: "High Point",
     state: "NC",
@@ -305,8 +305,8 @@ export const macSchools: School[] = [
     name: "Detroit Mercy",
     shortName: "Detroit",
     mascot: "Titans",
-    primaryColor: "#E51636",
-    secondaryColor: "#041E42",
+    primaryColor: "#A70A43",
+    secondaryColor: "#002C77",
     logoUrl: detroitMercyLogo,
     city: "Detroit",
     state: "MI",
@@ -318,7 +318,7 @@ export const macSchools: School[] = [
     shortName: "RMU",
     mascot: "Colonials",
     primaryColor: "#14234B",
-    secondaryColor: "#A6192E",
+    secondaryColor: "#E51937",
     logoUrl: robertMorrisLogo,
     city: "Moon Township",
     state: "PA",
@@ -329,7 +329,7 @@ export const macSchools: School[] = [
     name: "Youngstown State",
     shortName: "YSU",
     mascot: "Penguins",
-    primaryColor: "#C8102E",
+    primaryColor: "#C8333B",
     secondaryColor: "#000000",
     logoUrl: youngstownStateLogo,
     city: "Youngstown",
@@ -342,8 +342,8 @@ export const macSchools: School[] = [
     name: "Bloomsburg",
     shortName: "Bloomsburg",
     mascot: "Huskies",
-    primaryColor: "#9E1B32",
-    secondaryColor: "#F1C400",
+    primaryColor: "#6F263D",
+    secondaryColor: "#F3D03E",
     logoUrl: bloomsburgLogo,
     city: "Bloomsburg",
     state: "PA",
@@ -354,8 +354,8 @@ export const macSchools: School[] = [
     name: "Clarion",
     shortName: "Clarion",
     mascot: "Golden Eagles",
-    primaryColor: "#0055a5",
-    secondaryColor: "#FFD900",
+    primaryColor: "#182957",
+    secondaryColor: "#A78231",
     logoUrl: clarionLogo,
     city: "Clarion",
     state: "PA",
@@ -366,8 +366,8 @@ export const macSchools: School[] = [
     name: "Edinboro",
     shortName: "Edinboro",
     mascot: "Fighting Scots",
-    primaryColor: "#AF1E2D",
-    secondaryColor: "#FFFFFF",
+    primaryColor: "#BB131A",
+    secondaryColor: "#939598",
     logoUrl: edinboroLogo,
     city: "Edinboro",
     state: "PA",
@@ -378,8 +378,8 @@ export const macSchools: School[] = [
     name: "George Mason",
     shortName: "GMU",
     mascot: "Patriots",
-    primaryColor: "#008844",
-    secondaryColor: "#FFCC33",
+    primaryColor: "#005239",
+    secondaryColor: "#FFC733",
     logoUrl: georgeMasonLogo,
     city: "Fairfax",
     state: "VA",
@@ -390,7 +390,7 @@ export const macSchools: School[] = [
     name: "Lock Haven",
     shortName: "Lock Haven",
     mascot: "Bald Eagles",
-    primaryColor: "#B31B1B",
+    primaryColor: "#8A1538",
     secondaryColor: "#FFFFFF",
     logoUrl: lockHavenLogo,
     city: "Lock Haven",
@@ -414,8 +414,8 @@ export const macSchools: School[] = [
     name: "SIU Edwardsville",
     shortName: "SIUE",
     mascot: "Cougars",
-    primaryColor: "#CC0000",
-    secondaryColor: "#000000",
+    primaryColor: "#E5182D",
+    secondaryColor: "#FFFFFF",
     logoUrl: siuEdwardsvilleLogo,
     city: "Edwardsville",
     state: "IL",
@@ -439,8 +439,8 @@ export const macSchools: School[] = [
     name: "Appalachian State",
     shortName: "App State",
     mascot: "Mountaineers",
-    primaryColor: "#000000", // Black
-    secondaryColor: "#FFCC00", // Gold
+    primaryColor: "#010101", // Black (official)
+    secondaryColor: "#FFCC00", // App State Gold (official)
     logoUrl: appStateLogo,
     city: "Boone",
     state: "NC",
@@ -451,8 +451,8 @@ export const macSchools: School[] = [
     name: "Longwood",
     shortName: "Longwood",
     mascot: "Lancers",
-    primaryColor: "#00559A", // Blue
-    secondaryColor: "#9DA5A8", // Gray
+    primaryColor: "#041E42", // Longwood Blue (2024 official)
+    secondaryColor: "#9EA2A2", // Longwood Gray (2024 official)
     logoUrl: longwoodLogo,
     city: "Farmville",
     state: "VA",
@@ -463,8 +463,8 @@ export const macSchools: School[] = [
     name: "Bellarmine",
     shortName: "Bellarmine",
     mascot: "Knights",
-    primaryColor: "#B01E24", // Red
-    secondaryColor: "#FFFFFF", // White
+    primaryColor: "#752936", // Scarlet (current official)
+    secondaryColor: "#B3B3B3", // Silver
     logoUrl: bellarmineLogo,
     city: "Louisville",
     state: "KY",
@@ -488,8 +488,8 @@ export const macSchools: School[] = [
     name: "Drake",
     shortName: "Drake",
     mascot: "Bulldogs",
-    primaryColor: "#004477",
-    secondaryColor: "#999999",
+    primaryColor: "#003B73",
+    secondaryColor: "#00A3E0",
     logoUrl: "/school-logos/affiliate/drake.webp",
     city: "Des Moines",
     state: "IA",
@@ -500,7 +500,7 @@ export const macSchools: School[] = [
     name: "Omaha",
     shortName: "Omaha",
     mascot: "Mavericks",
-    primaryColor: "#000000",
+    primaryColor: "#0A0A0A",
     secondaryColor: "#D71920",
     logoUrl: "/school-logos/affiliate/omaha.webp",
     city: "Omaha",
@@ -512,7 +512,7 @@ export const macSchools: School[] = [
     name: "Temple",
     shortName: "Temple",
     mascot: "Owls",
-    primaryColor: "#9D2235",
+    primaryColor: "#A41E35",
     secondaryColor: "#FFFFFF",
     logoUrl: "/school-logos/affiliate/temple.png",
     city: "Philadelphia",

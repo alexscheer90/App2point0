@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
+import PageHero from "../components/PageHero";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Copy, ExternalLink, Info, RotateCcw, Share2 } from "lucide-react";
@@ -619,13 +620,13 @@ export default function ScenariosPage() {
 
   return (
     <div className="pb-6 page-enter">
-      <section className="px-4 pt-4">
-        <div className="rounded-2xl bg-[#0d6b3c] px-4 py-5 text-white shadow-md">
-          <h1 className="text-3xl font-black italic leading-none tracking-tight">#MSCnarios</h1>
-          <p className="mt-2 text-base font-medium text-white/90">
-            Build your championship scenario.
-          </p>
-        </div>
+      <PageHero
+        kicker="Mobile MACtion · Build it"
+        title="#MSCnarios"
+        subtitle="Build your championship scenario. Pick winners, then watch the order and bracket shift."
+        watermark="SCENARIOS"
+      />
+      <section className="px-4 pt-3">
         {officialRules ? (
           <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-950">
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -853,7 +854,7 @@ export default function ScenariosPage() {
                                 >
                                   {selected && <span className="h-2 w-2 rounded-full bg-macgreen" />}
                                 </span>
-                                <SafeImage src={info.logo} teamName={info.name} alt="" className="h-6 w-6 shrink-0 object-contain" />
+                                <LogoPlate size="sm" src={info.logo} teamName={info.name} />
                                 <span className="min-w-0 break-words leading-tight">
                                   {pickerTeamName(info)}
                                 </span>
@@ -911,7 +912,7 @@ export default function ScenariosPage() {
                       <span className="w-9 shrink-0 pt-0.5 text-center text-xs font-bold text-gray-500">
                         {row.seedLabel}
                       </span>
-                      <SafeImage src={row.logo} teamName={row.name} alt="" className="mt-0.5 h-7 w-7 shrink-0 object-contain" />
+                      <LogoPlate size="sm" src={row.logo} teamName={row.name} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-macnavy">{row.name}</p>
                         <p className="text-xs text-gray-500">

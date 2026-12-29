@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
+import PageHero from "../components/PageHero";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
 import { Bell, Database, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
@@ -15,7 +16,6 @@ import { useMacSports } from "../hooks/useMacSports";
 import { sportIcon } from "../data/sportIcons";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useBottomTabs } from "../lib/bottomTabs";
-import { MAC_GREEN } from "../theme/brand";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
 import { formatDataUpdateTime } from "@shared/statPresentation";
 import { apiUrl } from "../lib/apiBase";
@@ -269,7 +269,14 @@ const SettingsPage = () => {
   };
 
   return (
-    <div className="p-4">
+    <div className="pb-6">
+      <PageHero
+        kicker="Make it yours"
+        title="Settings"
+        subtitle="Pick your favorite school, follow teams and set alerts. No account is needed."
+        watermark="SETTINGS"
+      />
+      <div className="p-4">
       <BackLink />
 
       <Card className="mb-4">
@@ -290,8 +297,7 @@ const SettingsPage = () => {
               <span className="inline-flex items-center gap-1 font-semibold text-macnavy">
                 <Star
                   size={12}
-                  className="fill-current"
-                  style={{ color: MAC_GREEN }}
+                  className="fill-current text-macgreen"
                   aria-hidden="true"
                 />
                 Favorite school
@@ -317,13 +323,12 @@ const SettingsPage = () => {
                   className="flex items-center gap-1 rounded-full border pl-1 pr-1.5 py-0.5 text-xs"
                   style={{ borderColor: `${school.primaryColor}66`, backgroundColor: `${school.primaryColor}0F` }}
                 >
-                  <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-4 w-4 object-contain" />
+                  <LogoPlate size="xs" src={school.logoUrl} teamName={school.name} />
                   {school.id === favoriteSchoolId && (
                     <Star
                       role="img"
                       aria-label="Favorite school"
-                      className="h-3 w-3 shrink-0 fill-current"
-                      style={{ color: MAC_GREEN }}
+                      className="h-3 w-3 shrink-0 fill-current text-macgreen"
                     />
                   )}
                   <span className="max-w-[9rem] truncate">{school.name}</span>
@@ -342,7 +347,7 @@ const SettingsPage = () => {
                 <span
                   key={`sport-${sport.id}`}
                   className="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs"
-                  style={{ borderColor: `${MAC_GREEN}66`, backgroundColor: `${MAC_GREEN}12` }}
+                  style={{ borderColor: "rgb(var(--mac-green-rgb) / 0.4)", backgroundColor: "var(--team-wash)" }}
                 >
                   <span aria-hidden="true">{sportIcon(sport.id)}</span>
                   <span className="max-w-[9rem] truncate">{sport.displayName || sport.name}</span>
@@ -690,6 +695,7 @@ const SettingsPage = () => {
 
       <FollowingEditDialog open={showTeamsModal} onOpenChange={setShowTeamsModal} />
       <BottomTabsDialog open={showBottomTabs} onOpenChange={setShowBottomTabs} />
+      </div>
     </div>
   );
 };

@@ -1,58 +1,68 @@
-import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
-import React from 'react';
-import { useRivalries } from '../hooks/useRivalries';
-import { useMacSchools } from '../hooks/useSchool';
-import RivalryCard from '../components/RivalryCard';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Rivalry } from '@shared/schema';
-import { Trophy } from 'lucide-react';
-
-// MAC colors
+import { Trophy } from "lucide-react";
+import type { Rivalry } from "@shared/schema";
+import PageHero from "../components/PageHero";
+import RivalryCard from "../components/RivalryCard";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useRivalries } from "../hooks/useRivalries";
+import { useMacSchools } from "../hooks/useSchool";
+import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 
 const RivalriesPage = () => {
   const { data: rivalries, isLoading } = useRivalries();
   const { data: schools } = useMacSchools();
+  const favoriteSchoolId = useFavoriteSchoolId();
 
-  if (isLoading || !schools) {
-    return (
-      <div className="p-4 space-y-4">
-        <Skeleton className="h-10 w-full mb-4" />
-        <Skeleton className="h-64 w-full mb-4" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
+  const schoolIds = new Set((schools ?? []).map((school) => school.id));
 
   // A rivalry only renders when every school in it is in the app's school
   // data. Filtering here keeps the grid dense instead of leaving blank cells.
-  const schoolIds = new Set((schools ?? []).map(school => school.id));
-  const filteredRivalries = (rivalries ?? []).filter(
-    (rivalry: Rivalry) =>
-      schoolIds.has(rivalry.team1Id) &&
-      schoolIds.has(rivalry.team2Id) &&
-      (!rivalry.team3Id || schoolIds.has(rivalry.team3Id))
-  );
+  // Favorite-school rivalries come first.
+  const filteredRivalries = (rivalries ?? [])
+    .filter(
+      (rivalry: Rivalry) =>
+        schoolIds.has(rivalry.team1Id) &&
+        schoolIds.has(rivalry.team2Id) &&
+        (!rivalry.team3Id || schoolIds.has(rivalry.team3Id)),
+    )
+    .slice()
+    .sort((a, b) => {
+      const aFavorite = favoriteSchoolId
+        ? [a.team1Id, a.team2Id, a.team3Id].includes(favoriteSchoolId)
+        : false;
+      const bFavorite = favoriteSchoolId
+        ? [b.team1Id, b.team2Id, b.team3Id].includes(favoriteSchoolId)
+        : false;
+      return Number(bFavorite) - Number(aFavorite);
+    });
 
   return (
-    <div className="p-4">
-      <h1 className="mb-5 text-3xl font-bold uppercase tracking-wide">
-        <span style={{ color: MAC_GREEN }}>MAC</span> <span style={{ color: MAC_NAVY }}>Rivalries</span>
-      </h1>
-      
-      {filteredRivalries.length > 0 ? (
-        <div className="rivalries-grid">
-          {filteredRivalries.map(rivalry => (
-            <div key={rivalry.id} className="h-full">
-              <RivalryCard rivalry={rivalry} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200 flex flex-col items-center gap-2">
-          <Trophy className="w-10 h-10 text-gray-300" />
-          <p className="text-muted-foreground">No MAC rivalries available.</p>
-        </div>
-      )}
+    <div className="pb-6">
+      <PageHero
+        kicker="Trophy games"
+        title="MAC Rivalries"
+        subtitle="Trophies, streaks and the series that never end. Tap a card for the full history."
+        watermark="RIVALRY"
+      />
+
+      <div className="gd-section">
+        {isLoading || !schools ? (
+          <div className="gd-rivalries-grid">
+            <Skeleton className="h-64 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-xl" />
+          </div>
+        ) : filteredRivalries.length > 0 ? (
+          <div className="gd-rivalries-grid">
+            {filteredRivalries.map((rivalry) => (
+              <RivalryCard key={rivalry.id} rivalry={rivalry} favoriteSchoolId={favoriteSchoolId} />
+            ))}
+          </div>
+        ) : (
+          <div className="gd-plain-card flex flex-col items-center gap-2 p-8 text-center">
+            <Trophy className="h-10 w-10 text-gray-300" aria-hidden="true" />
+            <p className="text-sm text-gray-500">No MAC rivalries available.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

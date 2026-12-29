@@ -1,5 +1,5 @@
 import { Game } from "@shared/schema";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { ChevronRight, Star } from "lucide-react";
@@ -12,6 +12,7 @@ import { getPossessionSide } from "../utils/footballPossession";
 import PossessionFootball from "./PossessionFootball";
 import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 import { involvesFavorite } from "../lib/favoritePriority";
+import { cn } from "@/lib/utils";
 
 const SPORT_NAMES: Record<string, string> = {
   baseball: "Baseball",
@@ -202,13 +203,12 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
     ? ["Live", dateLabel].filter(Boolean).join(META_SEPARATOR)
     : [dateLabel, nonLiveStatus].filter(Boolean).join(META_SEPARATOR);
 
-  const scoreClass = (score: number | undefined, isWinner: boolean, isLoser: boolean) => {
-    if (score === undefined) return "font-medium text-gray-300";
-    if (isLive) return "font-bold text-macnavy";
-    if (isWinner) return "font-bold text-macnavy";
-    if (isLoser) return "font-normal text-gray-400";
-    return "font-semibold text-gray-700";
-  };
+  const scoreClass = (score: number | undefined, isLoser: boolean) =>
+    cn(
+      "gd-score-num",
+      isLive && "is-live",
+      (score === undefined || (isFinal && isLoser)) && "is-loser",
+    );
 
   const scoreSummary = showScores
     ? `, ${away.name} ${awayScore ?? "score unavailable"}, ${home.name} ${homeScore ?? "score unavailable"}`
@@ -221,108 +221,95 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
     <Link
       href={`/games/${game.id}`}
       aria-label={ariaLabel}
-      className={`block border-b border-gray-200 px-1 py-3.5 transition-colors hover:bg-gray-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
-        isFavoriteGame ? "border-l-2 border-l-macgreen pl-3" : ""
-      }`}
+      className={cn("gd-score-row", isFavoriteGame && "is-favorite")}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-gray-500">
+      <div className="gd-score-meta">
         {isLive ? (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
-            <span className="shrink-0 font-bold uppercase tracking-wide text-macgreenDark">Live</span>
-            <span className="truncate">{META_SEPARATOR}{liveDetail}</span>
+          <span className="gd-score-meta-live">
+            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
+            Live
+            <span className="truncate font-semibold normal-case not-italic tracking-normal text-gray-500">
+              {META_SEPARATOR}{liveDetail}
+            </span>
           </span>
         ) : (
           <span className="truncate font-medium">{metaLabel}</span>
         )}
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex shrink-0 items-center gap-1.5">
           {game.stale && (
             <span
-              className="text-[11px] font-bold uppercase tracking-wide text-amber-700"
+              className="text-[9px] font-bold uppercase tracking-wide text-amber-700"
               title="The live feed did not answer. This is the last verified data."
             >
               Stale
             </span>
           )}
-          <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true" />
+          <ChevronRight size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
         </span>
       </div>
 
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[15px] font-bold leading-5 text-macnavy">{sportName}</span>
+        <div className="gd-score-sportline">
+          <span className="gd-score-sport">{sportName}</span>
           {isFavoriteGame && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
-              <Star size={10} fill="currentColor" aria-hidden="true" />
+            <span className="gd-score-yourteam">
+              <Star size={9} fill="currentColor" aria-hidden="true" />
               Your team
             </span>
           )}
         </div>
 
-        <div className="mt-0.5 space-y-0.5 text-[15px] leading-5">
-          <div className="flex items-start justify-between gap-3">
-            <span className="flex min-w-0 flex-1 items-start gap-1.5">
-              <SafeImage
+        <div>
+          <div className="gd-score-team">
+            <span className="gd-score-team-left">
+              <span className="gd-score-at" aria-hidden="true" />
+              <LogoPlate
+                size="xs"
                 src={away.logo}
                 teamName={away.name}
-                alt=""
-                className="h-5 w-5 shrink-0 object-contain"
                 loading="lazy"
               />
               <span
-                className={`min-w-0 flex-1 ${
-                  awayWon
-                    ? "font-bold text-macnavy"
-                    : homeWon
-                      ? "font-medium text-gray-600"
-                      : isLive
-                        ? "font-semibold text-macnavy"
-                        : "font-medium text-gray-800"
-                }`}
+                className={cn(
+                  "gd-score-team-name",
+                  awayWon && "is-winner",
+                  homeWon && "is-loser",
+                )}
               >
                 {away.name}
                 {awayHasPossession && (
-                  <PossessionFootball className="ml-1 inline-block h-4 w-4 align-[-3px]" />
+                  <PossessionFootball className="gd-score-poss inline-block h-4 w-4" />
                 )}
               </span>
             </span>
             {showScores && (
-              <span className={`shrink-0 text-right text-xl font-bold leading-5 tabular-nums ${scoreClass(awayScore, awayWon, homeWon)}`}>
-                {awayScore ?? "–"}
-              </span>
+              <span className={scoreClass(awayScore, homeWon)}>{awayScore ?? "–"}</span>
             )}
           </div>
-          <div className="flex items-start justify-between gap-3">
-            <span className="flex min-w-0 flex-1 items-start gap-1.5">
-              <span className="shrink-0 font-normal text-gray-400">at</span>
-              <SafeImage
+          <div className="gd-score-team">
+            <span className="gd-score-team-left">
+              <span className="gd-score-at" aria-hidden="true">at</span>
+              <LogoPlate
+                size="xs"
                 src={home.logo}
                 teamName={home.name}
-                alt=""
-                className="h-5 w-5 shrink-0 object-contain"
                 loading="lazy"
               />
               <span
-                className={`min-w-0 flex-1 ${
-                  homeWon
-                    ? "font-bold text-macnavy"
-                    : awayWon
-                      ? "font-medium text-gray-600"
-                      : isLive
-                        ? "font-semibold text-macnavy"
-                        : "font-medium text-gray-800"
-                }`}
+                className={cn(
+                  "gd-score-team-name",
+                  homeWon && "is-winner",
+                  awayWon && "is-loser",
+                )}
               >
                 {home.name}
                 {homeHasPossession && (
-                  <PossessionFootball className="ml-1 inline-block h-4 w-4 align-[-3px]" />
+                  <PossessionFootball className="gd-score-poss inline-block h-4 w-4" />
                 )}
               </span>
             </span>
             {showScores && (
-              <span className={`shrink-0 text-right text-xl font-bold leading-5 tabular-nums ${scoreClass(homeScore, homeWon, awayWon)}`}>
-                {homeScore ?? "–"}
-              </span>
+              <span className={scoreClass(homeScore, awayWon)}>{homeScore ?? "–"}</span>
             )}
           </div>
         </div>

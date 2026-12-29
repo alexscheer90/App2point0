@@ -1,5 +1,5 @@
 import { Game } from "@shared/schema";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useStandings";
 import { format } from "date-fns";
@@ -8,7 +8,6 @@ import { Ticket } from "lucide-react";
 import { findSchoolByName, getTeamColors } from "../utils/teamLogoUtils";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 import { META_SEPARATOR } from "../lib/formatDate";
-import { readableText } from "../lib/colorContrast";
 
 interface UpcomingGameCardProps {
   game: Game;
@@ -110,36 +109,14 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
       <div className="p-3">
         <div className="flex justify-between items-center mb-2">
           <div className="flex items-center min-w-0">
-            {game.homeTeamLogo || (homeTeam && homeTeam.logoUrl) ? (
-              // When logo is available
-              <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
-                <SafeImage
-                  src={game.homeTeamLogo || homeTeam?.logoUrl}
-                  teamName={homeTeam?.name ?? game.homeTeamName ?? ""}
-                  alt={`${homeTeam?.name ?? 'Home team'} logo`}
-                  className="max-h-full max-w-full object-contain"
-                  loading="lazy"
-                />
-              </div>
-            ) : homeTeam ? (
-              // Fallback to circular initial when no logo
-              <div 
-                className="w-8 h-8 rounded-full mr-3 flex items-center justify-center" 
-                style={{ backgroundColor: homeTeam.primaryColor }}
-              >
-                <span
-                  className="text-xs font-bold"
-                  style={{ color: readableText(homeTeam.primaryColor, homeTeam.secondaryColor) }}
-                >
-                  {homeTeam.shortName.charAt(0)}
-                </span>
-              </div>
-            ) : (
-              // Generic placeholder when no team info
-              <div className="w-8 h-8 rounded-full mr-3 bg-gray-300 flex items-center justify-center">
-                <span className="text-xs font-bold text-gray-700">?</span>
-              </div>
-            )}
+            <LogoPlate
+              size="sm"
+              src={game.homeTeamLogo || homeTeam?.logoUrl}
+              teamName={homeTeam?.name ?? game.homeTeamName ?? "Home team"}
+              alt={`${homeTeam?.name ?? "Home team"} logo`}
+              className="mr-3"
+              loading="lazy"
+            />
             <span className="font-semibold text-sm truncate">{homeTeam?.name || game.homeTeamName || 'Home Team'}</span>
           </div>
           {game.isRivalry && (
@@ -150,36 +127,14 @@ const UpcomingGameCard = ({ game }: UpcomingGameCardProps) => {
         </div>
         <div className="flex justify-between items-center mb-2">
           <div className="flex items-center min-w-0">
-            {game.awayTeamLogo || (awayTeam && awayTeam.logoUrl) ? (
-              // When logo is available
-              <div className="w-8 h-8 mr-3 shrink-0 flex items-center justify-center">
-                <SafeImage
-                  src={game.awayTeamLogo || awayTeam?.logoUrl}
-                  teamName={awayTeam?.name ?? game.awayTeamName ?? ""}
-                  alt={`${awayTeam?.name ?? 'Away team'} logo`}
-                  className="max-h-full max-w-full object-contain"
-                  loading="lazy"
-                />
-              </div>
-            ) : awayTeam ? (
-              // Fallback to circular initial when no logo
-              <div 
-                className="w-8 h-8 rounded-full mr-3 flex items-center justify-center" 
-                style={{ backgroundColor: awayTeam.primaryColor }}
-              >
-                <span
-                  className="text-xs font-bold"
-                  style={{ color: readableText(awayTeam.primaryColor, awayTeam.secondaryColor) }}
-                >
-                  {awayTeam.shortName.charAt(0)}
-                </span>
-              </div>
-            ) : (
-              // Generic placeholder when no team info
-              <div className="w-8 h-8 rounded-full mr-3 bg-gray-300 flex items-center justify-center">
-                <span className="text-xs font-bold text-gray-700">?</span>
-              </div>
-            )}
+            <LogoPlate
+              size="sm"
+              src={game.awayTeamLogo || awayTeam?.logoUrl}
+              teamName={awayTeam?.name ?? game.awayTeamName ?? "Away team"}
+              alt={`${awayTeam?.name ?? "Away team"} logo`}
+              className="mr-3"
+              loading="lazy"
+            />
             <span className="font-semibold text-sm truncate">{awayTeam?.name || game.awayTeamName || 'Away Team'}</span>
           </div>
         </div>

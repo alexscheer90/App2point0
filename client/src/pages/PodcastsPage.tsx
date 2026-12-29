@@ -3,6 +3,7 @@ import { ExternalLink, Headphones, PlayCircle } from "lucide-react";
 import BackLink from "../components/BackLink";
 import { MAC_PODCASTS } from "../data/macPodcasts";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import PageHero from "../components/PageHero";
 
 function sortKey(name: string): string {
   return name.replace(/^The\s+/i, "").toLowerCase();
@@ -16,29 +17,23 @@ const archivedCount = sortedPodcasts.length - activeCount;
 
 export default function PodcastsPage() {
   return (
-    <div className="p-4 page-enter">
-      <BackLink fallback="/media" label="MACtion Media" />
-
-      <section className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
-        <p
-          className="text-[11px] font-black italic uppercase tracking-[0.2em]"
-          style={{ color: MAC_GREEN }}
-        >
-          MACTION
-        </p>
-        <h1 className="mt-1 text-3xl font-black leading-none tracking-tight">
-          <span className="italic">MAC</span> Podcasts
-        </h1>
-        <p className="mt-2 text-sm font-medium text-white/85">
-          Shows from across the MAC, in ABC order. Tap Listen in app to play episodes here, or open a show's page.
-        </p>
-        <p className="mt-1 text-xs font-medium text-white/70">
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/media" label="MACtion Media" />
+      </div>
+      <PageHero
+        kicker="MACTION"
+        title="MAC Podcasts"
+        subtitle="Shows from across the MAC, in ABC order. Tap Listen in app to play episodes here, or open a show's page."
+        watermark="PODCASTS"
+      >
+        <p className="gd-page-hero-note">
           {activeCount} active shows and {archivedCount} archived program
           {archivedCount === 1 ? "" : "s"}.
         </p>
-      </section>
-
-      <div className="mt-5 space-y-3">
+      </PageHero>
+      <div className="px-4 pt-5">
+      <div className="space-y-3">
         {sortedPodcasts.map((podcast) => (
           <section
             key={podcast.id}
@@ -49,7 +44,7 @@ export default function PodcastsPage() {
               <div className="min-w-0">
                 <span
                   className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                  style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+                  style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
                 >
                   {podcast.schoolLabel}
                 </span>
@@ -122,6 +117,7 @@ export default function PodcastsPage() {
         show. An archived show has ended; its episodes stay available in the
         app.
       </p>
+      </div>
     </div>
   );
 }

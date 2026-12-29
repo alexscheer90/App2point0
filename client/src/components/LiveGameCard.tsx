@@ -1,5 +1,6 @@
 import { Link } from "wouter";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
+import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import {
   ExternalLink,
@@ -90,7 +91,7 @@ export default function LiveGameCard({
   const audioHasError = hasCurrentAudio && audioStatus === "error";
 
   const actionClass =
-    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-macgreen px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2";
+    "gd-btn gd-btn--primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2";
 
   const handleListen = () => {
     if (!audio?.streamUrl) return;
@@ -117,54 +118,36 @@ export default function LiveGameCard({
       )
     : "";
 
-  const rowClass = (score: number | undefined, won: boolean, lost: boolean) => {
-    if (score === undefined) return "font-semibold text-gray-400";
-    if (isLive) return "font-bold text-macnavy";
-    if (won) return "font-bold text-macnavy";
-    if (lost) return "font-normal text-gray-500";
-    return "font-semibold text-gray-800";
-  };
-
   const hasBothScores = typeof awayScore === "number" && typeof homeScore === "number";
   const awayWon = isFinal && hasBothScores && awayScore > homeScore;
   const homeWon = isFinal && hasBothScores && homeScore > awayScore;
 
   return (
-    <article className="rounded-xl border border-gray-200 bg-white p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold leading-none text-macnavy">{sport}</span>
+    <article className="gd-live-card">
+      <div className="gd-live-top">
+        <div className="gd-live-tags">
+          <span className="gd-sport-tag">{sport}</span>
           {isLive && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
+            <span className="gd-live-tag">
+              <span className="gd-live-dot" aria-hidden="true" />
               Live
             </span>
           )}
           {abnormal && (
-            <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
-              {gameStatusLabel(game.status)}
-            </span>
+            <span className="gd-status-tag text-amber-700">{gameStatusLabel(game.status)}</span>
           )}
           {game.stale && (
             <span
-              className="text-[11px] font-bold uppercase tracking-wide text-amber-700"
+              className="gd-status-tag text-amber-700"
               title="The live feed did not answer. This is the last verified data."
             >
               Stale data
             </span>
           )}
-          {closeLabel && (
-            <span className="text-[11px] font-bold uppercase tracking-wide text-red-700">
-              {closeLabel}
-            </span>
-          )}
-          {conferenceGame && (
-            <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
-              MAC matchup
-            </span>
-          )}
+          {closeLabel && <span className="gd-status-tag text-red-700">{closeLabel}</span>}
+          {conferenceGame && <span className="gd-status-tag">MAC matchup</span>}
         </div>
-        <span className="text-xs font-medium text-gray-500">
+        <span className="gd-status-tag">
           {isLive
             ? liveDetail
             : isFinal && game.periodDetail
@@ -178,37 +161,29 @@ export default function LiveGameCard({
       </div>
 
       {abnormal && game.statusDetail && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {game.statusDetail}
-        </p>
+        <p className="gd-live-note">{game.statusDetail}</p>
       )}
 
       {game.stale && isLive && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p className="gd-live-note">
           The live feed did not answer. This is the last verified score. It may be out of date.
         </p>
       )}
 
-      <div className="space-y-2">
+      <div>
         {(
           [
             { side: "away", team: away, score: awayScore, won: awayWon, lost: homeWon },
             { side: "home", team: home, score: homeScore, won: homeWon, lost: awayWon },
           ] as const
-        ).map(({ side, team, score, won, lost }) => (
-          <div key={side} className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <SafeImage src={team.logo} teamName={team.name} alt="" className="h-7 w-7 shrink-0 object-contain" loading="lazy" />
-              <span
-                className={`min-w-0 text-[15px] leading-5 ${
-                  won ? "font-bold text-macnavy" : lost ? "font-medium text-gray-600" : "font-semibold text-macnavy"
-                }`}
-              >
-                {team.name}
-              </span>
+        ).map(({ side, team, score, lost }) => (
+          <div key={side} className="gd-live-team">
+            <div className="gd-live-team-left">
+              <LogoPlate size="sm" src={team.logo} teamName={team.name} loading="lazy" />
+              <span className={cn("gd-live-team-name", lost && "is-loser")}>{team.name}</span>
             </div>
             {hasScores && (
-              <span className={`shrink-0 text-2xl font-bold leading-none tabular-nums ${rowClass(score, won, lost)}`}>
+              <span className={cn("gd-live-score", isLive && "is-live", lost && "is-loser")}>
                 {score ?? "–"}
               </span>
             )}
@@ -216,18 +191,11 @@ export default function LiveGameCard({
         ))}
       </div>
 
-      {isFinal && finalWhen && (
-        <p className="mt-2 text-xs text-gray-500">{finalWhen}</p>
-      )}
+      {isFinal && finalWhen && <p className="gd-live-when">{finalWhen}</p>}
 
+      {isLive && game.situation && <p className="gd-live-note">{game.situation}</p>}
 
-      {isLive && game.situation && (
-        <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
-          {game.situation}
-        </p>
-      )}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="gd-card-actions">
         {hasListen && (
           <button
             type="button"
@@ -273,10 +241,7 @@ export default function LiveGameCard({
           </a>
         ))}
 
-        <Link
-          href={`/games/${game.id}`}
-          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-macnavy transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
-        >
+        <Link href={`/games/${game.id}`} className="gd-btn">
           Game details
         </Link>
       </div>
@@ -284,7 +249,7 @@ export default function LiveGameCard({
       {conferenceGame && (
         <Link
           href={`/scenarios?sport=${encodeURIComponent(game.sportId)}`}
-          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark hover:underline"
+          className="gd-card-footlink"
         >
           See what a win does in #MSCnarios
           <ExternalLink className="h-3 w-3" aria-hidden="true" />

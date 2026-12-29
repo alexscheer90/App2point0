@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import PageHero from "../components/PageHero";
 import { useEffect, useState } from "react";
 import { Redirect, useSearch } from "wouter";
 import {
@@ -565,14 +566,14 @@ export default function ConferenceHistoryPage() {
   }
 
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold mb-1">
-        <span style={{ color: MAC_GREEN }}>Conference</span>{" "}
-        <span style={{ color: MAC_NAVY }}>History</span>
-      </h1>
-      <p className="text-sm text-muted-foreground mb-6 flex items-center gap-1.5">
-        <BookOpen className="h-4 w-4" /> A short history of the Mid-American Conference, founded in 1946 — and the big moments in every MAC sport, past and present.
-      </p>
+    <div className="pb-6">
+      <PageHero
+        kicker="MAC legacy"
+        title="Conference History"
+        subtitle="A short history of the Mid-American Conference, founded in 1946 — and the big moments in every MAC sport, past and present."
+        watermark="HISTORY"
+      />
+      <div className="p-4">
 
       <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 mb-6">
         <h2 className="font-semibold text-base mb-2 flex items-center gap-2" style={{ color: MAC_NAVY }}>
@@ -643,6 +644,7 @@ export default function ConferenceHistoryPage() {
       <p className="text-xs text-muted-foreground mt-6 leading-relaxed">
         Last updated December 2026. All 18 current sports have a verified 2026 result. Men's swimming and diving has no 2026 MAC result because the MAC no longer sponsors it. Sources: the MAC's own history pages and record books at getsomemaction.com, and school athletics sites.
       </p>
+      </div>
     </div>
   );
 }

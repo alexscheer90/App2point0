@@ -36,33 +36,23 @@ const AudioPlayerBar = () => {
   };
 
   return (
-    <section
-      aria-label="Audio player"
-      className="flex items-center gap-2 border-t border-border bg-white px-2.5 py-2 pad-safe-sides shadow-[0_-2px_8px_rgba(11,33,62,0.08)]"
-    >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-macnavy text-white">
+    <section aria-label="Audio player" className="app-audio-bar pad-safe-sides">
+      <div className="app-audio-icon">
         <Radio className={`h-4 w-4 ${isPlaying ? "animate-pulse" : ""}`} aria-hidden="true" />
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+        <div className="app-audio-status">
           {isPlaying && <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" aria-hidden="true" />}
           {statusLabel}
         </div>
-        <div className="truncate text-sm font-semibold leading-tight text-macnavy">
-          {currentTrack.title}
-        </div>
-        <div className="truncate text-[11px] leading-tight text-muted-foreground">
+        <div className="app-audio-title">{currentTrack.title}</div>
+        <div className="app-audio-provider">
           {isError ? errorMessage || "Could not connect to this stream." : currentTrack.provider}
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={handleToggle}
-        aria-label={actionLabel}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-macgreen text-white hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
-      >
+      <button type="button" onClick={handleToggle} aria-label={actionLabel} className="app-audio-play">
         {isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         ) : isPlaying ? (
@@ -74,12 +64,7 @@ const AudioPlayerBar = () => {
         )}
       </button>
 
-      <button
-        type="button"
-        onClick={stop}
-        aria-label="Stop audio"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-gray-100 hover:text-macnavy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
-      >
+      <button type="button" onClick={stop} aria-label="Stop audio" className="app-audio-stop">
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </section>

@@ -28,10 +28,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
   return (
     <>
       {/* pad-safe-bottom lifts the tabs above the iPhone home bar. */}
-      <nav
-        aria-label="Main navigation"
-        className="bg-white px-2 pt-2 pb-[calc(0.5rem+var(--safe-bottom))] pad-safe-sides flex items-center justify-around border-t border-gray-200 sticky bottom-0 z-30"
-      >
+      <nav aria-label="Main navigation" className="app-bottom-nav pad-safe-sides">
         {/* The four shortcuts are chosen in Settings. */}
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -39,7 +36,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
             <NavItem
               key={tab.id}
               to={tab.path}
-              icon={<Icon className="h-5 w-5" strokeWidth={1.75} />}
+              icon={<Icon className="h-5 w-5" strokeWidth={2} />}
               label={tab.label}
               active={activeSectionId === tab.id}
             />
@@ -51,17 +48,10 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
           aria-label="More"
           aria-haspopup="dialog"
           aria-expanded={moreMenuOpen}
-          className={`relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
-            moreActive ? "text-macnavy" : "text-gray-500"
-          }`}
+          className={`app-nav-item ${moreActive ? "is-active" : ""}`}
         >
-          {moreActive && (
-            <span className="absolute -top-2 h-0.5 w-7 rounded-full bg-macgreen" aria-hidden="true" />
-          )}
-          <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} />
-          <span className={`mt-1 max-w-full text-center text-[11px] leading-[13px] ${moreActive ? "font-semibold" : "font-medium"}`}>
-            More
-          </span>
+          <MoreHorizontal className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          <span className="app-nav-label">More</span>
         </button>
       </nav>
 
@@ -79,20 +69,9 @@ interface NavItemProps {
 
 const NavItem = ({ to, icon, label, active }: NavItemProps) => {
   return (
-    <Link
-      href={to}
-      aria-current={active ? "page" : undefined}
-      className={`relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
-        active ? "text-macnavy" : "text-gray-500"
-      }`}
-    >
-      {active && (
-        <span className="absolute -top-2 h-0.5 w-7 rounded-full bg-macgreen" aria-hidden="true" />
-      )}
+    <Link href={to} aria-current={active ? "page" : undefined} className={`app-nav-item ${active ? "is-active" : ""}`}>
       {icon}
-      <span className={`mt-1 max-w-full text-center text-[11px] leading-[13px] [overflow-wrap:anywhere] ${active ? "font-semibold" : "font-medium"}`}>
-        {label}
-      </span>
+      <span className="app-nav-label">{label}</span>
     </Link>
   );
 };

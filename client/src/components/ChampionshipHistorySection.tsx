@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Trophy } from "lucide-react";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
 import { sportIcons } from "../data/sportIcons";
 import {
   getChampionLists,
@@ -123,10 +122,9 @@ export default function ChampionshipHistorySection() {
     <section aria-labelledby="champions-by-year-heading" className="mb-8">
       <h2
         id="champions-by-year-heading"
-        className="mb-1 flex items-center gap-2 text-lg font-semibold"
-        style={{ color: MAC_NAVY }}
+        className="mb-1 flex items-center gap-2 text-xl font-black italic text-macnavy"
       >
-        <Trophy className="h-5 w-5" style={{ color: MAC_GREEN }} /> Champions by year
+        <Trophy className="h-5 w-5 shrink-0 text-macgreenDark" aria-hidden="true" /> Champions by year
       </h2>
       <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
         Every MAC regular-season, postseason and championship-meet winner on

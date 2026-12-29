@@ -1,5 +1,5 @@
 import { MAC_NAVY } from "../theme/brand";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { useId, useState } from "react";
 import { SchoolSound } from "@shared/schema";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -61,15 +61,13 @@ const SchoolSoundCard = ({ sound }: SchoolSoundCardProps) => {
           aria-controls={lyricsId}
         >
           {school?.logoUrl && (
-            <span className="w-8 h-8 flex-shrink-0">
-              <SafeImage
-                src={school.logoUrl}
-                teamName={school.name}
-                alt={`${school.name} logo`}
-                className="w-full h-full object-contain"
-                loading="lazy"
-              />
-            </span>
+            <LogoPlate
+              size="sm"
+              src={school.logoUrl}
+              teamName={school.name}
+              alt={`${school.name} logo`}
+              loading="lazy"
+            />
           )}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-lg font-semibold">

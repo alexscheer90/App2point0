@@ -62,11 +62,11 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
   // School colours, used to tint streak/season/result bars by the winner.
   const colors = useMemo(() => {
     const map: Record<string, string> = {};
-    // Rivalry-section colour overrides (school brand colours that read better
-    // here than the generic primary colour): Akron's old gold, Miami as black,
-    // EMU as green.
+    // Rivalry-section colour overrides (official school brand colours that
+    // read better here than the generic primary colour): Akron's Prezi Gold,
+    // Ball State black, EMU Green.
     const rivalryColourOverride: Record<string, string> = {
-      akron: "#A89968",
+      akron: "#9D9362",
       ballstate: "#000000",
       easternmichigan: "#046A38",
     };

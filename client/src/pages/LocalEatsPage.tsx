@@ -1,5 +1,6 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
-import SafeImage from "@/components/SafeImage";
+import PageHero from "../components/PageHero";
+import LogoPlate from "@/components/LogoPlate";
 import React, { useMemo, useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
 import { useLocalEats } from '../hooks/useLocalEats';
@@ -69,12 +70,14 @@ const LocalEatsPage = () => {
   };
 
   return (
-    <div className="py-4 page-enter">
-      <div className="px-4">
-        <h1 className="text-2xl font-bold mb-4">
-          <span style={{ color: MAC_GREEN }}>Local</span>{" "}
-          <span style={{ color: MAC_NAVY }}>Eats</span>
-        </h1>
+    <div className="pb-6 page-enter">
+      <PageHero
+        kicker="Campus cities · Local flavor"
+        title="Local Eats"
+        subtitle="Restaurants, bars and late-night spots around every MAC campus."
+        watermark="LOCAL EATS"
+      />
+      <div className="px-4 pt-4">
 
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <div className="relative flex-1">
@@ -131,7 +134,7 @@ const LocalEatsPage = () => {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {school.logoUrl ? (
-                        <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="w-7 h-7 object-contain shrink-0" />
+                        <LogoPlate size="sm" src={school.logoUrl} teamName={school.name} alt="" className="shrink-0" />
                       ) : (
                         <div
                           className="w-7 h-7 rounded-full shrink-0"

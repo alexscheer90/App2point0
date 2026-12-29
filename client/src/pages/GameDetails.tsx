@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
@@ -460,12 +460,15 @@ const GameDetails: React.FC = () => {
             <div className="flex justify-between items-center mb-2">
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{awayName}</div>
-                <SafeImage
-                  src={awayLogo}
-                  teamName={awayName}
-                  alt={`${awayName} logo`}
-                  className="mx-auto h-24 w-24 object-contain"
-                />
+                <div className="flex justify-center">
+                  <LogoPlate
+                    src={awayLogo}
+                    teamName={awayName}
+                    alt={`${awayName} logo`}
+                    className="gd-match-plate"
+                    loading="eager"
+                  />
+                </div>
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
                     {awayHasPossession && (
@@ -521,12 +524,15 @@ const GameDetails: React.FC = () => {
               
               <div className="text-center w-1/3">
                 <div className="font-semibold mb-2">{homeName}</div>
-                <SafeImage
-                  src={homeLogo}
-                  teamName={homeName}
-                  alt={`${homeName} logo`}
-                  className="mx-auto h-24 w-24 object-contain"
-                />
+                <div className="flex justify-center">
+                  <LogoPlate
+                    src={homeLogo}
+                    teamName={homeName}
+                    alt={`${homeName} logo`}
+                    className="gd-match-plate"
+                    loading="eager"
+                  />
+                </div>
                 {liveFootball && (
                   <div className="mt-2 flex h-6 items-center justify-center">
                     {homeHasPossession && (

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { ChevronRight, Trophy } from "lucide-react";
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import PageHero from "../components/PageHero";
 import {
   CHAMPIONSHIP_ENTRIES,
   TITLE_TYPE_LABELS,
@@ -163,15 +164,14 @@ export default function ChampionshipTrackerPage() {
     }));
 
   return (
-    <div className="p-4">
-      <h1 className="mb-1 text-2xl font-bold">
-        <span style={{ color: MAC_GREEN }}>Championship</span>{" "}
-        <span style={{ color: MAC_NAVY }}>Tracker</span>
-      </h1>
-      <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
-        {TRACKER_SEASON} season. Fall titles are final. Winter and spring
-        titles will be added when decided.
-      </p>
+    <div className="pb-6">
+      <PageHero
+        kicker="Every team title"
+        title="Championship Tracker"
+        subtitle={`${TRACKER_SEASON} season. Fall titles are final. Winter and spring titles will be added when decided.`}
+        watermark="CHAMPIONS"
+      />
+      <div className="p-4">
 
       <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
         <div className="mb-2 flex items-center gap-1.5">
@@ -315,6 +315,7 @@ export default function ChampionshipTrackerPage() {
           Last updated {TRACKER_UPDATED}. Fall titles only. Every entry links to
           its source.
         </p>
+      </div>
       </div>
     </div>
   );

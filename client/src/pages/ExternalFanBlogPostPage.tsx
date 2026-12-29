@@ -159,14 +159,14 @@ export default function ExternalFanBlogPostPage() {
               <Link
                 href={`/schools/${post.schoolId}`}
                 className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{ backgroundColor: `${MAC_GREEN}30`, color: "#8CF0B4" }}
+                style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.19)", color: MAC_GREEN }}
               >
                 {post.schoolLabel}
               </Link>
             ) : (
               <span
                 className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{ backgroundColor: `${MAC_GREEN}30`, color: "#8CF0B4" }}
+                style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.19)", color: MAC_GREEN }}
               >
                 {post.schoolLabel}
               </span>

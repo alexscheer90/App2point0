@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { useDevicePlatform } from "./hooks/useDevicePlatform";
+import { useTeamTheme } from "./hooks/useTeamTheme";
 
 import Header from "./components/Header";
 import BottomNav from "./components/BottomNav";
@@ -63,6 +64,8 @@ const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highli
 function App() {
   // Reads iPhone, iPad, Android or web, and sets data-platform on <html>.
   useDevicePlatform();
+  // Favorite-school color takeover: writes the team palette to <html>.
+  useTeamTheme();
 
   const [location, setLocation] = useLocation();
   const search = useSearch();

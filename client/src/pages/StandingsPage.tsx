@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
+import PageHero from "../components/PageHero";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, RefreshCw, Star, Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
@@ -9,6 +10,7 @@ import { useAllStandings, useStandings, useMacSports } from "../hooks/useStandin
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { Sport } from "@shared/schema";
 import macLogo from "@assets/IMG_0693.png";
 
@@ -156,15 +158,24 @@ const StandingsPage = () => {
   };
 
   return (
-    <div className="py-4 page-enter">
-      <div className="px-4 relative">
+    <div className="pb-6">
+      <PageHero
+        kicker="Every sport · Every table"
+        title="Standings"
+        subtitle="First place in each sport, conference champions and every full table."
+        watermark="STANDINGS"
+      />
+      <div className="relative px-4 pt-4">
         {selectedSport === "all" ? (
           <>
-            <div className="flex items-center mb-3">
-              <h2 className="font-bold text-xl mr-3">Standings Leaders</h2>
-              <div className="w-10 h-10">
-                <img src={macLogo} alt="MAC Conference Logo" className="w-full h-full object-contain" />
-              </div>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-2xl font-black italic text-macnavy">Standings Leaders</h2>
+              <LogoPlate
+                size="sm"
+                src={macLogo}
+                teamName="Mid-American Conference"
+                alt="MAC Conference Logo"
+              />
             </div>
             <p className="text-sm text-muted-foreground mb-4">
               First place in each sport. Rows with a trophy show the tournament champion.
@@ -215,7 +226,7 @@ const StandingsPage = () => {
                 ))}
               </div>
             ) : (
-              <div className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 divide-y divide-gray-200">
+              <div className="gd-plain-card">
                 {standingsSports.map((sport: Sport) => {
                   const entries = allStandings?.[sport.id] ?? [];
                   const rows = entries.slice(0, 1);
@@ -232,10 +243,7 @@ const StandingsPage = () => {
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className={`w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4 ${
-                          favoriteChampion ? "bg-green-50/70" : ""
-                        }`}
-                        style={{ borderLeftColor: '#D97706' }}
+                        className={cn("gd-plain-row", favoriteChampion && "is-favorite")}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="text-sm font-medium text-gray-900 truncate">
@@ -244,9 +252,7 @@ const StandingsPage = () => {
                         </div>
                         <div className="flex flex-col items-end flex-shrink-0">
                           <div className="flex items-center gap-2">
-                            {logo ? (
-                              <SafeImage src={logo} teamName={champion.schoolName} alt="" className="w-6 h-6 object-contain" />
-                            ) : null}
+                            {logo ? <LogoPlate size="xs" src={logo} teamName={champion.schoolName} /> : null}
                             <span className="text-sm font-semibold text-gray-800">
                               {champion.schoolName}
                             </span>
@@ -273,8 +279,7 @@ const StandingsPage = () => {
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4"
-                        style={{ borderLeftColor: '#9CA3AF' }}
+                        className="gd-plain-row"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="text-sm font-medium text-gray-900 truncate">
@@ -297,10 +302,7 @@ const StandingsPage = () => {
                       <button
                         key={`${sport.id}-${row.schoolId}`}
                         onClick={() => selectSport(sport.id)}
-                        className={`w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left hover-lift border-l-4 ${
-                          favoriteLeader ? "bg-green-50/70" : ""
-                        }`}
-                        style={{ borderLeftColor: school?.primaryColor || '#9CA3AF' }}
+                        className={cn("gd-plain-row", favoriteLeader && "is-favorite")}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="text-sm font-medium text-gray-900 truncate">
@@ -309,9 +311,7 @@ const StandingsPage = () => {
                         </div>
                         {school ? (
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {school.logoUrl ? (
-                              <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="w-6 h-6 object-contain" />
-                            ) : null}
+                            {school.logoUrl ? <LogoPlate size="xs" src={school.logoUrl} teamName={school.name} /> : null}
                             <span className="text-sm font-semibold text-gray-800">{school.name}</span>
                             {favoriteLeader && (
                               <Star
@@ -343,17 +343,17 @@ const StandingsPage = () => {
           </>
         ) : (
           <>
-            <button
-              onClick={() => selectSport("all")}
-              className="mb-3 text-sm text-macnavy hover:underline"
-            >
+            <button type="button" onClick={() => selectSport("all")} className="gd-more-link mb-3">
               ← All Sports
             </button>
-            <div className="flex items-center mb-3">
-              <h2 className="font-bold text-xl mr-3">{sportName} Standings</h2>
-              <div className="w-10 h-10">
-                <img src={macLogo} alt="MAC Conference Logo" className="w-full h-full object-contain" />
-              </div>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-2xl font-black italic text-macnavy">{sportName} Standings</h2>
+              <LogoPlate
+                size="sm"
+                src={macLogo}
+                teamName="Mid-American Conference"
+                alt="MAC Conference Logo"
+              />
             </div>
 
             <p className="mb-2 text-xs text-muted-foreground">

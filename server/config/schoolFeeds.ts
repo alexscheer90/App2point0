@@ -28,8 +28,8 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     name: 'Akron',
     sidearmBaseUrl: 'https://gozips.com/services/stats',
     espnTeamId: '2006',
-    primaryColor: '#041E42',
-    secondaryColor: '#A89968'
+    primaryColor: '#070C72',
+    secondaryColor: '#9D9362'
   },
   'ball-state': {
     schoolId: 'ball-state',
@@ -37,14 +37,14 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     sidearmBaseUrl: 'https://ballstatesports.com/services/stats',
     espnTeamId: '2050',
     primaryColor: '#BA0C2F',
-    secondaryColor: '#000000'
+    secondaryColor: '#FFFFFF'
   },
   'bowling-green': {
     schoolId: 'bowling-green',
     name: 'Bowling Green',
     sidearmBaseUrl: 'https://bgsufalcons.com/services/stats',
     espnTeamId: '2084',
-    primaryColor: '#FE5000',
+    primaryColor: '#FD5000',
     secondaryColor: '#4F2C1D'
   },
   'buffalo': {
@@ -53,7 +53,7 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     sidearmBaseUrl: 'https://ubbulls.com/services/stats',
     espnTeamId: '2084',
     primaryColor: '#005BBB',
-    secondaryColor: '#000000'
+    secondaryColor: '#FFFFFF'
   },
   'central-michigan': {
     schoolId: 'central-michigan',
@@ -68,24 +68,24 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     name: 'Eastern Michigan',
     sidearmBaseUrl: 'https://emueagles.com/services/stats',
     espnTeamId: '2199',
-    primaryColor: '#006633',
-    secondaryColor: '#FFFFFF'
+    primaryColor: '#046A38',
+    secondaryColor: '#97D700'
   },
   'kent-state': {
     schoolId: 'kent-state',
     name: 'Kent State',
     sidearmBaseUrl: 'https://kentstatesports.com/services/stats',
     espnTeamId: '2309',
-    primaryColor: '#002664',
-    secondaryColor: '#EAAB00'
+    primaryColor: '#003976',
+    secondaryColor: '#EFAB00'
   },
   'miami-oh': {
     schoolId: 'miami-oh',
     name: 'Miami (OH)',
     sidearmBaseUrl: 'https://miamiredhawks.com/services/stats',
     espnTeamId: '193',
-    primaryColor: '#B61E2E',
-    secondaryColor: '#000000',
+    primaryColor: '#C41230',
+    secondaryColor: '#FFFFFF',
     sports: {
       'baseball': {
         baseUrl: 'https://miamiredhawks.com/sports/baseball',
@@ -107,31 +107,31 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     sidearmBaseUrl: 'https://ohiobobcats.com/services/stats',
     espnTeamId: '195',
     primaryColor: '#00694E',
-    secondaryColor: '#CDA077'
+    secondaryColor: '#FFFFFF'
   },
   'toledo': {
     schoolId: 'toledo',
     name: 'Toledo',
     sidearmBaseUrl: 'https://utrockets.com/services/stats',
     espnTeamId: '2649',
-    primaryColor: '#004C9E',
-    secondaryColor: '#FFDC00'
+    primaryColor: '#003E7E',
+    secondaryColor: '#FFD200'
   },
   'western-michigan': {
     schoolId: 'western-michigan',
     name: 'Western Michigan',
     sidearmBaseUrl: 'https://wmubroncos.com/services/stats',
     espnTeamId: '2711',
-    primaryColor: '#6C4023',
-    secondaryColor: '#B5A167'
+    primaryColor: '#532E1F',
+    secondaryColor: '#F1C500'
   },
   'massachusetts': {
     schoolId: 'massachusetts',
     name: 'Massachusetts', 
     sidearmBaseUrl: 'https://umassathletics.com/services/stats',
     espnTeamId: '113',
-    primaryColor: '#881C1C',
-    secondaryColor: '#000000'
+    primaryColor: '#840028',
+    secondaryColor: '#FFFFFF'
   }
 };
 

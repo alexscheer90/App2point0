@@ -11,11 +11,13 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
-        // MAC brand colours. `macgreenDark` is for small green text on white.
-        macnavy: "#0B213E",
-        macgreen: "#019E4F",
-        macgreenDark: "#01753C",
-        macgold: "#FFD100",
+        // Theme colours. The RGB triplets are set by the favorite-school
+        // palette (useTeamTheme) and fall back to the MAC brand in CSS.
+        // `macgreenDark` is the readable accent for small text on white.
+        macnavy: "rgb(var(--mac-navy-rgb) / <alpha-value>)",
+        macgreen: "rgb(var(--mac-green-rgb) / <alpha-value>)",
+        macgreenDark: "rgb(var(--mac-green-dark-rgb) / <alpha-value>)",
+        macgold: "rgb(var(--mac-gold-rgb) / <alpha-value>)",
         macgray: "#9DA5A8",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",

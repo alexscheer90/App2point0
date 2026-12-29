@@ -1,5 +1,7 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import PageHero from "../components/PageHero";
 import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Play, ExternalLink, ChevronDown, Search } from "lucide-react";
@@ -55,14 +57,14 @@ export default function HighlightsPage() {
   );
 
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold mb-1">
-        <span style={{ color: MAC_GREEN }}>MAC</span>{" "}
-        <span style={{ color: MAC_NAVY }}>Highlights</span>
-      </h1>
-      <p className="text-sm text-muted-foreground mb-4">
-        The newest videos from the conference's own YouTube channel, “Get Some MACtion.” Tap a video to watch it here, then go back to the feed.
-      </p>
+    <div className="pb-6">
+      <PageHero
+        kicker="Get Some MACtion"
+        title="MAC Highlights"
+        subtitle="The newest videos from the conference's own YouTube channel, “Get Some MACtion.” Tap a video to watch it here, then go back to the feed."
+        watermark="HIGHLIGHTS"
+      />
+      <div className="p-4">
 
       <div className="relative mb-5">
         <Search className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
@@ -167,7 +169,7 @@ export default function HighlightsPage() {
                 <span className="absolute inset-0 flex items-center justify-center">
                   <span
                     className="flex h-12 w-12 items-center justify-center rounded-full text-white"
-                    style={{ backgroundColor: `${MAC_GREEN}E6` }}
+                    style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.9)" }}
                   >
                     <Play className="h-6 w-6 fill-current" />
                   </span>
@@ -228,7 +230,7 @@ export default function HighlightsPage() {
                 aria-expanded={isOpen}
               >
                 {school.logoUrl && (
-                  <SafeImage src={school.logoUrl} teamName={school.name} alt="" className="h-7 w-7 object-contain" />
+                  <LogoPlate size="sm" src={school.logoUrl} teamName={school.name} alt="" />
                 )}
                 <span className="flex-1 text-sm font-medium" style={{ color: MAC_NAVY }}>
                   {school.name} {school.mascot}
@@ -265,6 +267,7 @@ export default function HighlightsPage() {
         Videos come from the MAC's “Get Some MACtion” YouTube channel. Social links go to the official conference and
         school accounts listed on their athletics sites.
       </p>
+      </div>
     </div>
   );
 }

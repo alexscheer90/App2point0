@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { useGoBack } from "../hooks/useGoBack";
+import { useTeamTheme } from "../hooks/useTeamTheme";
 
 // Pages reached by tapping a card. The main tab pages and the More
 // destinations are top level, so they keep the plain wordmark.
@@ -18,41 +19,35 @@ const Header = () => {
   const [location] = useLocation();
   const goBack = useGoBack(HOME_PATH);
   const isSubPage = SUBPAGE_PREFIXES.some((prefix) => location.startsWith(prefix));
+  const { favoriteSchool, theme } = useTeamTheme();
 
   return (
-    <header className="sticky top-0 z-30">
+    <header className="app-header sticky top-0 z-30">
       {/* pad-safe-top keeps the title below the notch or the camera cut-out. */}
-      <div className="border-b-2 border-macgreen bg-macnavy text-white pad-safe-top pad-safe-sides">
-        <div className="flex items-center">
+      <div className="pad-safe-top pad-safe-sides">
+        <div className="app-header-inner">
           {isSubPage && (
             <button
               type="button"
               onClick={goBack}
               aria-label="Back to previous page"
-              className="ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+              className="app-header-back"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <Link
-            href={HOME_PATH}
-            className="flex w-fit flex-col px-3 py-1.5"
-            aria-label="Mobile #MACtion — Today"
-          >
-          <h1 className="flex flex-col items-start">
-            <span className="text-[10px] font-semibold italic tracking-wide leading-none text-white">
-              Mobile
-            </span>
+          <Link href={HOME_PATH} className="app-header-brand" aria-label="Mobile #MACtion — Today">
+            <span className="app-header-mobile">Mobile</span>
             {logoMissing ? (
-              <span className="mt-1 text-xl font-black italic leading-none tracking-tight">
+              <span className="app-header-fallback">
                 <span className="text-white">MAC</span>
-                <span className="text-macgreen">tion</span>
+                <span style={{ color: "var(--team-hi)" }}>tion</span>
               </span>
             ) : (
               <img
                 src="/maction-logo.png"
                 alt=""
-                className="mt-0.5 h-6 w-auto"
+                className="app-header-logo"
                 onError={(event) => {
                   // Use the vector wordmark until the PNG is in place.
                   const img = event.currentTarget;
@@ -65,8 +60,10 @@ const Header = () => {
                 }}
               />
             )}
-            </h1>
           </Link>
+          <span className="app-header-team" title={favoriteSchool ? favoriteSchool.name : undefined}>
+            <span>{favoriteSchool ? favoriteSchool.shortName : theme.isDefault ? "Game Day" : "Your team"}</span>
+          </span>
         </div>
       </div>
     </header>

@@ -1,5 +1,6 @@
 import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
-import SafeImage from "@/components/SafeImage";
+import PageHero from "../components/PageHero";
+import LogoPlate from "@/components/LogoPlate";
 import { readableText } from "../lib/colorContrast";
 import React, { useState } from 'react';
 import { useMacSchools } from '../hooks/useSchool';
@@ -80,11 +81,14 @@ const SoundsPage = () => {
   }
 
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold mb-4">
-        <span style={{ color: MAC_GREEN }}>School</span> <span style={{ color: MAC_NAVY }}>Songs</span>
-      </h1>
-      
+    <div className="pb-6">
+      <PageHero
+        kicker="Fight songs & anthems"
+        title="School Songs"
+        subtitle="Fight songs, alma maters and lyrics for every MAC school."
+        watermark="SONGS"
+      />
+      <div className="p-4">
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
           <SearchIcon className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
@@ -111,14 +115,13 @@ const SoundsPage = () => {
                 <SelectItem key={school.id} value={school.id}>
                   <div className="flex items-center">
                     {school.logoUrl && (
-                      <div className="w-5 h-5 mr-2">
-                        <SafeImage
-                          src={school.logoUrl}
-                          teamName={school.name}
-                          alt={`${school.name} logo`}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
+                      <LogoPlate
+                        size="xs"
+                        src={school.logoUrl}
+                        teamName={school.name}
+                        alt={`${school.name} logo`}
+                        className="mr-2"
+                      />
                     )}
                     {school.name}
                   </div>
@@ -199,11 +202,12 @@ const SoundsPage = () => {
                 <h2 className="text-xl font-semibold">
                   <div className="flex items-center">
                     {school.logoUrl ? (
-                      <SafeImage
+                      <LogoPlate
+                        size="sm"
                         src={school.logoUrl}
                         teamName={school.name}
                         alt={`${school.name} logo`}
-                        className="w-8 h-8 mr-2 object-contain"
+                        className="mr-2"
                       />
                     ) : (
                       <div 
@@ -236,6 +240,7 @@ const SoundsPage = () => {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

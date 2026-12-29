@@ -8,6 +8,7 @@ import { isAbnormalStatus } from "../lib/liveMoments";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { isConferenceMatchup } from "../utils/macSchoolFilters";
+import PageHero from "../components/PageHero";
 import LiveGameCard from "../components/LiveGameCard";
 import ScoreListRow from "../components/ScoreListRow";
 import UpdatedAt from "../components/UpdatedAt";
@@ -106,39 +107,33 @@ const LivePage = () => {
 
   return (
     <div className="pb-4 page-enter">
-      <section className="px-4 pt-4">
-        <div className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
-            Mobile MACtion
-          </p>
-          <h1 className="mt-1 text-3xl font-black italic leading-none tracking-tight">
-            <span className="text-white">MAC</span>
-            <span className="text-macgreen">tion</span>{" "}
-            <span className="not-italic font-black">LIVE</span>
-          </h1>
-          <p className="mt-2 text-sm font-medium text-white/85">
-            Follow the moments that matter.
-          </p>
-          <p className="mt-1 text-xs text-white/60">
-            Live scores, close games, and real radio and watch options.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            {updatedAt && (
-              <UpdatedAt timestamp={updatedAt} label="Scores updated" className="text-xs text-white/70" />
-            )}
-            {calendarUpdatedAt && (
-              <UpdatedAt
-                timestamp={calendarUpdatedAt}
-                label="Schedule updated"
-                className="text-xs text-white/70"
-              />
-            )}
-            {!updatedAt && !calendarUpdatedAt && (
-              <span className="text-xs text-white/70">No successful update yet</span>
-            )}
-          </div>
+      <PageHero
+        kicker="Mobile MACtion"
+        title={
+          <>
+            MAC<span className="text-[color:var(--team-hi)]">tion</span>{" "}
+            <span className="not-italic">LIVE</span>
+          </>
+        }
+        subtitle="Follow the moments that matter. Live scores, close games, and real radio and watch options."
+        watermark="LIVE"
+      >
+        <div className="gd-page-hero-meta">
+          {updatedAt && (
+            <UpdatedAt timestamp={updatedAt} label="Scores updated" className="text-xs text-white/70" />
+          )}
+          {calendarUpdatedAt && (
+            <UpdatedAt
+              timestamp={calendarUpdatedAt}
+              label="Schedule updated"
+              className="text-xs text-white/70"
+            />
+          )}
+          {!updatedAt && !calendarUpdatedAt && (
+            <span className="text-xs text-white/70">No successful update yet</span>
+          )}
         </div>
-      </section>
+      </PageHero>
 
       {dataNotice && (
         <section className="px-4 pt-3" aria-label="Data notice">
@@ -237,7 +232,7 @@ const LivePage = () => {
           <h2 id="schedule-changes-heading" className="mb-2 text-xl font-bold text-macnavy">
             Schedule changes
           </h2>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2 shadow-sm">
+          <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-2">
             {abnormalGames.map((game) => (
               <ScoreListRow key={game.id} game={game} />
             ))}
@@ -257,7 +252,7 @@ const LivePage = () => {
               The schedule feed did not answer. This is the last verified schedule.
             </p>
           )}
-          <div className="rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-sm">
+          <div>
             {upcomingGames.map((game) => (
               <ScoreListRow key={game.id} game={game} />
             ))}

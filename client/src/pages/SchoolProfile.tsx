@@ -1,5 +1,6 @@
 import { useParams, Link, useSearch } from "wouter";
 import SafeImage from "@/components/SafeImage";
+import LogoPlate from "@/components/LogoPlate";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -394,27 +395,13 @@ const SchoolProfile = () => {
         >
           <div className="flex items-center justify-between w-full">
             <div className="flex items-center">
-              <div 
-                className="w-16 h-16 flex items-center justify-center mr-3 overflow-hidden"
-                style={{ 
-                  backgroundColor: "transparent",
-                  padding: "0"
-                }}
-              >
-                {getSchoolLogo(school.id) ? (
-                  <SafeImage
-                    src={getSchoolLogo(school.id)}
-                    teamName={school.name}
-                    fallbackLabel={school.shortName.charAt(0)}
-                    alt={`${school.name} logo`}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <span className="font-bold text-xl" style={{ color: headerText }}>
-                    {school.shortName.charAt(0)}
-                  </span>
-                )}
-              </div>
+              <LogoPlate
+                src={getSchoolLogo(school.id)}
+                teamName={school.name}
+                alt={`${school.name} logo`}
+                className="gd-profile-plate mr-3"
+                loading="eager"
+              />
               <div>
                 <CardTitle className="text-xl italic" style={{ color: headerText }}>
                   {school.name}
@@ -956,30 +943,13 @@ const SchoolProfile = () => {
               )}
               
               <div className="flex items-center mb-3">
-                <div 
-                  className="w-6 h-6 mr-2 flex items-center justify-center overflow-hidden"
-                  style={{ 
-                    backgroundColor: "transparent",
-                    padding: "0"
-                  }}
-                >
-                  {getSchoolLogo(school.id) ? (
-                    <SafeImage
-                      src={getSchoolLogo(school.id)}
-                      teamName={school.name}
-                      fallbackLabel={school.shortName.charAt(0)}
-                      alt={`${school.name} logo`}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <span
-                      className="text-xs font-bold"
-                      style={{ color: readableText("#ffffff", school.secondaryColor) }}
-                    >
-                      {school.shortName.charAt(0)}
-                    </span>
-                  )}
-                </div>
+                <LogoPlate
+                  size="xs"
+                  src={getSchoolLogo(school.id)}
+                  teamName={school.name}
+                  alt={`${school.name} logo`}
+                  className="mr-2"
+                />
                 <span className="text-xs text-muted-foreground">
                   <span className="italic">{school.name}</span>
                   {formatDate(selectedNews.publishedAt)

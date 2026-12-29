@@ -1,4 +1,5 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import PageHero from "../components/PageHero";
 import { Sparkles } from "lucide-react";
 
 /**
@@ -78,16 +79,15 @@ const outsideSports: OutsideSport[] = [
 
 export default function BeyondMacPage() {
   return (
-    <div className="p-4">
-      <h1 className="text-2xl font-bold mb-1">
-        <span style={{ color: MAC_GREEN }}>Beyond</span>{" "}
-        <span style={{ color: MAC_NAVY }}>the MAC</span>
-      </h1>
-      <p className="text-sm text-muted-foreground mb-2 leading-relaxed">
-        Some MAC full members also play varsity sports that the conference does not sponsor.
-        Those teams compete in other leagues. These are their current homes.
-      </p>
-      <p className="mb-6 text-xs font-semibold uppercase tracking-wide" style={{ color: MAC_GREEN }}>
+    <div className="pb-6">
+      <PageHero
+        kicker="Varsity sports outside the MAC"
+        title="Beyond the MAC"
+        subtitle="Some MAC full members also play varsity sports that the conference does not sponsor. Those teams compete in other leagues. These are their current homes."
+        watermark="BEYOND"
+      />
+      <div className="p-4">
+      <p className="mb-4 text-xs font-semibold uppercase tracking-wide" style={{ color: MAC_GREEN }}>
         Varsity sports only. Club and intramural teams are not included.
       </p>
 
@@ -119,7 +119,7 @@ export default function BeyondMacPage() {
                   </div>
                   <span
                     className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                    style={{ backgroundColor: `${MAC_GREEN}18`, color: MAC_GREEN }}
+                    style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
                   >
                     {school.conference}
                   </span>
@@ -141,6 +141,7 @@ export default function BeyondMacPage() {
       <p className="text-xs text-muted-foreground mt-6 leading-relaxed">
         Sources: the NCAA school directory, conference sites, and school athletics sites.
       </p>
+      </div>
     </div>
   );
 }
