@@ -7,6 +7,18 @@ even when the marketing version stays the same.
 
 ## [Unreleased] - 2026-12-29 (game-day theme and logo pass)
 
+### App update pop-up (December 29, 2026)
+
+- Added an update pop-up that shows when a newer app version is out. On a
+  phone it says **Update available** and opens the App Store or Google Play;
+  on the website it offers **Refresh**. With `APP_MIN_VERSION` set, older
+  builds see **Your app needs an update** and cannot dismiss the pop-up.
+- Added `GET /api/app-version`, `shared/appUpdate.ts`,
+  `client/src/components/UpdateDialog.tsx`, `docs/app-updates.md` and
+  `scripts/verify-app-update.ts`. The server reads `APP_LATEST_VERSION`,
+  `APP_MIN_VERSION` and `APP_UPDATE_MESSAGE` from the environment, with the
+  `package.json` version as the default newest version.
+
 ### Back arrow on every page and navigation cleanup (December 29, 2026)
 
 - Removed **MACtion Live** (`/live`), because Today's Live Now panel and Scores

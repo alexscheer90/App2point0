@@ -28,7 +28,10 @@ Rules:
   number. Codemagic increments the iOS build number automatically from the
   latest TestFlight build before each upload.
 - Update the version places that change together and add an entry to
-  `CHANGELOG.md`.
+  `CHANGELOG.md`. After a new build is out, old installs show an update
+  pop-up (see `docs/app-updates.md`); set `APP_LATEST_VERSION` or
+  `APP_MIN_VERSION` on the server host to change that notice without a server
+  deploy.
 - No feature work is planned for the 1.0.0 beta; changes should be fixes,
   deployment, compliance or validation only.
 

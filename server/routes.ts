@@ -49,6 +49,7 @@ import {
 } from "./services/podcastFeedService";
 import { getSecurityFlagSummary } from "./services/securityFlagStore";
 import betaRoutes from "./routes/beta";
+import { buildAppUpdateNotice } from "@shared/appUpdate";
 
 function readVersion(): string {
   try {
@@ -84,6 +85,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       version: APP_VERSION,
       storage: { durable: isDatabaseAvailable() },
     });
+  });
+
+  // The app checks this to show an update pop-up when a newer build is out.
+  // Change APP_LATEST_VERSION or APP_MIN_VERSION in the host environment to
+  // tell older installs to update, without a new server deploy.
+  app.get("/api/app-version", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(buildAppUpdateNotice(process.env, APP_VERSION));
   });
 
   // Health and last update time for every outside data feed. The Settings

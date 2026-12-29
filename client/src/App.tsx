@@ -10,6 +10,7 @@ import { useTeamTheme } from "./hooks/useTeamTheme";
 import Header from "./components/Header";
 import BottomNav from "./components/BottomNav";
 import AudioPlayerBar from "./components/AudioPlayerBar";
+import UpdateDialog from "./components/UpdateDialog";
 import { AudioPlayerProvider } from "./context/AudioPlayerContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
@@ -204,6 +205,7 @@ function App() {
             <BottomNav activeTab={currentRoute.substring(1).split('/')[0]} />
           </div>
           <Toaster />
+          <UpdateDialog />
         </AudioPlayerProvider>
       </QueryClientProvider>
     );
