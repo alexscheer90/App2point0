@@ -152,7 +152,7 @@ function App() {
           {/* The shell turns the platform class on and fills the phone screen,
               inside the safe areas, so no page can run under the notch or the
               home bar. */}
-          <div className="app-shell flex flex-col max-w-md mx-auto bg-white shadow-lg overflow-hidden">
+          <div className="app-shell flex flex-col max-w-md mx-auto bg-background sm:border-x sm:border-gray-200 sm:shadow-sm overflow-hidden">
             <Header />
 
             <main ref={mainRef} className="app-main flex-1 overflow-y-auto overflow-x-hidden pb-6">

@@ -40,10 +40,10 @@ type ScoreTab = "upcoming" | "results" | "calendar";
 type ListTab = "upcoming" | "results";
 
 const TAB_CLASS =
-  "h-12 rounded-none border-b-[3px] border-transparent bg-transparent px-2 text-[15px] font-semibold text-gray-500 shadow-none transition-colors hover:text-gray-700 data-[state=active]:border-macnavy data-[state=active]:bg-transparent data-[state=active]:text-macnavy data-[state=active]:shadow-none";
+  "h-12 rounded-none border-b-2 border-transparent bg-transparent px-2 text-sm font-semibold text-gray-500 shadow-none transition-colors hover:text-gray-700 data-[state=active]:border-macgreen data-[state=active]:bg-transparent data-[state=active]:text-macnavy data-[state=active]:shadow-none";
 
 const FILTER_CLASS =
-  "h-12 rounded-xl border-transparent bg-[#ECEEF0] px-3 text-sm font-medium text-gray-700 focus:border-transparent focus:bg-[#ECEEF0] focus:ring-2 focus:ring-macnavy/20 focus:ring-offset-0";
+  "h-11 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 focus:border-macnavy/30 focus:bg-white focus:ring-2 focus:ring-macnavy/15 focus:ring-offset-0";
 
 const normalizeTeam = (value?: string) => (value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -129,7 +129,7 @@ function EmptyState({
         : "Check the Upcoming tab for the next games.";
 
   return (
-    <div className="relative mx-4 my-4 flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-2xl bg-gray-50 px-6 py-10 text-center">
+          <div className="relative mx-4 my-4 flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
       <div className="absolute inset-0 flex items-center justify-center opacity-20" aria-hidden="true">
         <img src="/mac-logo.png" alt="" className="max-h-[200px] max-w-[200px] object-contain" />
       </div>
@@ -488,7 +488,7 @@ const ScoresPage = () => {
               {moreUpcoming > 0 && (
                 <Button
                   variant="outline"
-                  className="mb-4 mt-2 h-11 w-full rounded-xl border-gray-200 text-sm font-semibold text-macnavy"
+                  className="mb-4 mt-2 h-11 w-full rounded-lg border-gray-200 text-sm font-semibold text-macnavy"
                   onClick={() => setUpcomingLimit((limit) => limit + PAGE_SIZE)}
                 >
                   Show more games
@@ -520,7 +520,7 @@ const ScoresPage = () => {
               {moreResults > 0 && (
                 <Button
                   variant="outline"
-                  className="mb-4 mt-2 h-11 w-full rounded-xl border-gray-200 text-sm font-semibold text-macnavy"
+                  className="mb-4 mt-2 h-11 w-full rounded-lg border-gray-200 text-sm font-semibold text-macnavy"
                   onClick={() => setResultsLimit((limit) => limit + PAGE_SIZE)}
                 >
                   Show more results

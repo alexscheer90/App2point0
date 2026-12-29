@@ -34,8 +34,8 @@ const RivalriesPage = () => {
   );
 
   return (
-    <div className="p-4 page-enter">
-      <h1 className="text-2xl font-bold mb-6">
+    <div className="p-4">
+      <h1 className="mb-5 text-3xl font-bold uppercase tracking-wide">
         <span style={{ color: MAC_GREEN }}>MAC</span> <span style={{ color: MAC_NAVY }}>Rivalries</span>
       </h1>
       

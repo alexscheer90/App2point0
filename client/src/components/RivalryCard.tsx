@@ -95,7 +95,7 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
         ></div>
       )}
       <span
-        className="rivalry-card-team-name font-semibold w-full truncate px-1"
+        className="rivalry-card-team-name w-full truncate px-1 font-semibold text-macnavy"
         title={team.name}
       >
         {team.name}
@@ -110,9 +110,9 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
   );
 
   return (
-    <Card className="rivalry-card overflow-hidden border-2 hover:border-primary/50 transition-all duration-300 h-full flex flex-col hover-lift" style={leaderColor ? { borderTop: `3px solid ${leaderColor}` } : {}}>
-      <CardHeader className="bg-gradient-to-r from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 pb-2">
-        <CardTitle className="rivalry-card-title font-semibold min-w-0">
+    <Card className="rivalry-card overflow-hidden rounded-xl border border-gray-200 bg-white shadow-none transition-colors duration-200 h-full flex flex-col hover:border-gray-300" style={leaderColor ? { borderTop: `3px solid ${leaderColor}` } : {}}>
+      <CardHeader className="border-b border-gray-200 bg-white px-4 pb-3 pt-4">
+        <CardTitle className="rivalry-card-title min-w-0 font-semibold text-macnavy">
           {rivalry.name}
         </CardTitle>
       </CardHeader>
@@ -131,7 +131,7 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
               {renderTeamLogo(team1)}
             </div>
 
-            <div className="rivalry-card-vs shrink-0 self-center px-1 font-bold text-muted-foreground">
+            <div className="rivalry-card-vs shrink-0 self-center px-1 font-bold text-gray-400">
               VS
             </div>
 
@@ -141,12 +141,12 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
           </div>
         )}
         
-        <div className="rivalry-card-series text-center font-medium mb-2 text-balance">
+        <div className="rivalry-card-series text-center font-semibold mb-2 text-balance text-macnavy">
           {getSeriesSummary()}
         </div>
         
         {(record.games.length > 0 || rivalry.firstGame) && (
-          <div className="rivalry-card-meta text-center text-muted-foreground text-pretty">
+          <div className="rivalry-card-meta text-center text-gray-500 text-pretty">
             First played: {record.games.length > 0
               ? record.games[record.games.length - 1].season
               : String(rivalry.firstGame).slice(0, 4)}
@@ -158,10 +158,10 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
           </div>
         )}
       </CardContent>
-      <CardFooter className="bg-gray-50 dark:bg-gray-800/50 pt-2 mt-auto">
+      <CardFooter className="mt-auto border-t border-gray-200 bg-white px-4 pb-2 pt-1">
                   <Button
           variant="ghost"
-          className="rivalry-card-cta w-full flex items-center justify-between gap-2 h-auto py-2 whitespace-normal text-left"
+          className="rivalry-card-cta w-full flex items-center justify-between gap-2 h-auto px-0 py-2.5 whitespace-normal text-left font-semibold text-macnavy hover:bg-transparent hover:text-macgreenDark"
           onClick={() => setDetailsOpen(true)}
         >
           <span>View Rivalry Details</span>

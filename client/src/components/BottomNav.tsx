@@ -30,7 +30,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
       {/* pad-safe-bottom lifts the tabs above the iPhone home bar. */}
       <nav
         aria-label="Main navigation"
-        className="bg-white px-2 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] pad-safe-sides flex items-center justify-around border-t border-border sticky bottom-0 z-30"
+        className="bg-white px-2 pt-2 pb-[calc(0.5rem+var(--safe-bottom))] pad-safe-sides flex items-center justify-around border-t border-gray-200 sticky bottom-0 z-30"
       >
         {/* The four shortcuts are chosen in Settings. */}
         {tabs.map((tab) => {
@@ -39,7 +39,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
             <NavItem
               key={tab.id}
               to={tab.path}
-              icon={<Icon className="h-5 w-5" />}
+              icon={<Icon className="h-5 w-5" strokeWidth={1.75} />}
               label={tab.label}
               active={activeSectionId === tab.id}
             />
@@ -51,12 +51,17 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
           aria-label="More"
           aria-haspopup="dialog"
           aria-expanded={moreMenuOpen}
-          className={`flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen ${
-            moreActive ? "text-macgreenDark" : "text-muted-foreground"
+          className={`relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+            moreActive ? "text-macnavy" : "text-gray-500"
           }`}
         >
-          <MoreHorizontal className="h-5 w-5" />
-          <span className="mt-1 max-w-full text-center text-[10px] leading-[11px]">More</span>
+          {moreActive && (
+            <span className="absolute -top-2 h-0.5 w-7 rounded-full bg-macgreen" aria-hidden="true" />
+          )}
+          <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} />
+          <span className={`mt-1 max-w-full text-center text-[11px] leading-[13px] ${moreActive ? "font-semibold" : "font-medium"}`}>
+            More
+          </span>
         </button>
       </nav>
 
@@ -77,12 +82,15 @@ const NavItem = ({ to, icon, label, active }: NavItemProps) => {
     <Link
       href={to}
       aria-current={active ? "page" : undefined}
-      className={`flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen ${
-        active ? "text-macgreenDark" : "text-muted-foreground"
+      className={`relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 rounded-md pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+        active ? "text-macnavy" : "text-gray-500"
       }`}
     >
+      {active && (
+        <span className="absolute -top-2 h-0.5 w-7 rounded-full bg-macgreen" aria-hidden="true" />
+      )}
       {icon}
-      <span className="mt-1 max-w-full text-center text-[10px] leading-[11px] [overflow-wrap:anywhere]">
+      <span className={`mt-1 max-w-full text-center text-[11px] leading-[13px] [overflow-wrap:anywhere] ${active ? "font-semibold" : "font-medium"}`}>
         {label}
       </span>
     </Link>

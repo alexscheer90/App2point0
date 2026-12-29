@@ -90,7 +90,7 @@ export default function LiveGameCard({
   const audioHasError = hasCurrentAudio && audioStatus === "error";
 
   const actionClass =
-    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-macgreen px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2";
+    "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-macgreen px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2";
 
   const handleListen = () => {
     if (!audio?.streamUrl) return;
@@ -130,36 +130,36 @@ export default function LiveGameCard({
   const homeWon = isFinal && hasBothScores && homeScore > awayScore;
 
   return (
-    <article className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+    <article className="rounded-xl border border-gray-200 bg-white p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold text-macnavy">{sport}</span>
+          <span className="text-sm font-bold leading-none text-macnavy">{sport}</span>
           {isLive && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
               Live
             </span>
           )}
           {abnormal && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
               {gameStatusLabel(game.status)}
             </span>
           )}
           {game.stale && (
             <span
-              className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800"
+              className="text-[11px] font-bold uppercase tracking-wide text-amber-700"
               title="The live feed did not answer. This is the last verified data."
             >
               Stale data
             </span>
           )}
           {closeLabel && (
-            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-red-700">
               {closeLabel}
             </span>
           )}
           {conferenceGame && (
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
               MAC matchup
             </span>
           )}
@@ -197,14 +197,18 @@ export default function LiveGameCard({
           ] as const
         ).map(({ side, team, score, won, lost }) => (
           <div key={side} className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-3">
               <SafeImage src={team.logo} teamName={team.name} alt="" className="h-7 w-7 shrink-0 object-contain" loading="lazy" />
-              <span className="min-w-0 text-[15px] font-semibold leading-5 text-macnavy">
+              <span
+                className={`min-w-0 text-[15px] leading-5 ${
+                  won ? "font-bold text-macnavy" : lost ? "font-medium text-gray-600" : "font-semibold text-macnavy"
+                }`}
+              >
                 {team.name}
               </span>
             </div>
             {hasScores && (
-              <span className={`shrink-0 text-2xl font-bold tabular-nums ${rowClass(score, won, lost)}`}>
+              <span className={`shrink-0 text-2xl font-bold leading-none tabular-nums ${rowClass(score, won, lost)}`}>
                 {score ?? "–"}
               </span>
             )}

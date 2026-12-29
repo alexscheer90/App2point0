@@ -218,7 +218,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-lg" style={{ color: MAC_NAVY }}>
+          <DialogTitle className="text-2xl font-bold uppercase tracking-wide" style={{ color: MAC_NAVY }}>
             {rivalry.name}
           </DialogTitle>
           <DialogDescription className="text-xs">
@@ -342,7 +342,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
 
         {/* Year by year */}
         <div>
-          <h3 className="mb-2 text-sm font-semibold" style={{ color: MAC_NAVY }}>
+          <h3 className="mb-2 text-base font-bold uppercase tracking-wide" style={{ color: MAC_NAVY }}>
             Year by year
           </h3>
           {summary.seasons.length === 0 ? (

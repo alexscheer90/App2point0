@@ -203,11 +203,11 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
     : [dateLabel, nonLiveStatus].filter(Boolean).join(META_SEPARATOR);
 
   const scoreClass = (score: number | undefined, isWinner: boolean, isLoser: boolean) => {
-    if (score === undefined) return "font-medium text-gray-400";
-    if (isLive) return "font-bold text-gray-900";
-    if (isWinner) return "font-bold text-gray-900";
-    if (isLoser) return "font-normal text-gray-500";
-    return "font-semibold text-gray-800";
+    if (score === undefined) return "font-medium text-gray-300";
+    if (isLive) return "font-bold text-macnavy";
+    if (isWinner) return "font-bold text-macnavy";
+    if (isLoser) return "font-normal text-gray-400";
+    return "font-semibold text-gray-700";
   };
 
   const scoreSummary = showScores
@@ -221,10 +221,8 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
     <Link
       href={`/games/${game.id}`}
       aria-label={ariaLabel}
-      className={`block rounded-xl px-2 py-3.5 -mx-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 active:scale-100 ${
-        isFavoriteGame
-          ? "border-l-4 border-macgreen bg-green-50/60 pl-3 hover:bg-green-50"
-          : "hover:bg-gray-50"
+      className={`block border-b border-gray-200 px-1 py-3.5 transition-colors hover:bg-gray-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+        isFavoriteGame ? "border-l-2 border-l-macgreen pl-3" : ""
       }`}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-gray-500">
@@ -240,7 +238,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
         <span className="flex shrink-0 items-center gap-2">
           {game.stale && (
             <span
-              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800"
+              className="text-[11px] font-bold uppercase tracking-wide text-amber-700"
               title="The live feed did not answer. This is the last verified data."
             >
               Stale
@@ -254,8 +252,8 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[15px] font-bold leading-5 text-macnavy">{sportName}</span>
           {isFavoriteGame && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
-              <Star size={9} fill="currentColor" aria-hidden="true" />
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
+              <Star size={10} fill="currentColor" aria-hidden="true" />
               Your team
             </span>
           )}
@@ -271,7 +269,17 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
                 className="h-5 w-5 shrink-0 object-contain"
                 loading="lazy"
               />
-              <span className="min-w-0 flex-1 font-medium text-gray-800">
+              <span
+                className={`min-w-0 flex-1 ${
+                  awayWon
+                    ? "font-bold text-macnavy"
+                    : homeWon
+                      ? "font-medium text-gray-600"
+                      : isLive
+                        ? "font-semibold text-macnavy"
+                        : "font-medium text-gray-800"
+                }`}
+              >
                 {away.name}
                 {awayHasPossession && (
                   <PossessionFootball className="ml-1 inline-block h-4 w-4 align-[-3px]" />
@@ -279,7 +287,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
               </span>
             </span>
             {showScores && (
-              <span className={`shrink-0 text-right tabular-nums ${scoreClass(awayScore, awayWon, homeWon)}`}>
+              <span className={`shrink-0 text-right text-xl font-bold leading-5 tabular-nums ${scoreClass(awayScore, awayWon, homeWon)}`}>
                 {awayScore ?? "–"}
               </span>
             )}
@@ -294,7 +302,17 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
                 className="h-5 w-5 shrink-0 object-contain"
                 loading="lazy"
               />
-              <span className="min-w-0 flex-1 font-medium text-gray-800">
+              <span
+                className={`min-w-0 flex-1 ${
+                  homeWon
+                    ? "font-bold text-macnavy"
+                    : awayWon
+                      ? "font-medium text-gray-600"
+                      : isLive
+                        ? "font-semibold text-macnavy"
+                        : "font-medium text-gray-800"
+                }`}
+              >
                 {home.name}
                 {homeHasPossession && (
                   <PossessionFootball className="ml-1 inline-block h-4 w-4 align-[-3px]" />
@@ -302,7 +320,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
               </span>
             </span>
             {showScores && (
-              <span className={`shrink-0 text-right tabular-nums ${scoreClass(homeScore, homeWon, awayWon)}`}>
+              <span className={`shrink-0 text-right text-xl font-bold leading-5 tabular-nums ${scoreClass(homeScore, homeWon, awayWon)}`}>
                 {homeScore ?? "–"}
               </span>
             )}

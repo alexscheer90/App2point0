@@ -22,7 +22,7 @@ const Header = () => {
   return (
     <header className="sticky top-0 z-30">
       {/* pad-safe-top keeps the title below the notch or the camera cut-out. */}
-      <div className="bg-macnavy text-white shadow-md pad-safe-top pad-safe-sides">
+      <div className="border-b-2 border-macgreen bg-macnavy text-white pad-safe-top pad-safe-sides">
         <div className="flex items-center">
           {isSubPage && (
             <button

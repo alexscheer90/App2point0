@@ -43,8 +43,8 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
   return (
     <Link
       href={articleHref(item)}
-      className={`flex items-start gap-3 rounded-xl border p-3 shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
-        highlight ? "border-macgreen/40 bg-green-50/40" : "border-gray-200 bg-white"
+      className={`flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+        highlight ? "border-l-2 border-l-macgreen" : ""
       }`}
     >
       {item.imageUrl ? (
@@ -64,7 +64,7 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
         <p className="line-clamp-2 text-sm font-semibold leading-5 text-macnavy">{item.title}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
           {highlight && (
-            <span className="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
               Your team
             </span>
           )}
@@ -82,31 +82,31 @@ function UpcomingMatch({ game }: { game: Game }) {
   const isConferencePair = isConferenceMatchup(game);
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">
             Next matchup · {getSportDisplayName(game)}
           </p>
-          <p className="mt-0.5 text-sm font-semibold text-macnavy">
+          <p className="mt-1 text-sm font-medium text-gray-700">
             {scheduledGameLabel(game)}
             {game.location || game.venue ? ` · ${game.location || game.venue}` : ""}
           </p>
         </div>
         {isConferencePair && (
-          <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-macgreenDark">
+          <span className="shrink-0 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
             MAC matchup
           </span>
         )}
       </div>
 
-      <div className="mt-3 space-y-2">
+      <div className="mt-3 space-y-2.5">
         {[
           { label: "Away", team: away },
           { label: "Home", team: home },
         ].map(({ label, team }) => (
-          <div key={label} className="flex items-center gap-2.5">
-            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-8 w-8 shrink-0 object-contain" />
+          <div key={label} className="flex items-center gap-3">
+            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-7 w-7 shrink-0 object-contain" />
             <div className="min-w-0">
               <span className="sr-only">{label}: </span>
               <span className="block text-[15px] font-semibold leading-5 text-macnavy">
@@ -119,10 +119,10 @@ function UpcomingMatch({ game }: { game: Game }) {
 
       <Link
         href={`/games/${game.id}`}
-        className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-macgreenDark hover:underline"
+        className="mt-3 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.12em] text-macgreenDark hover:underline"
       >
         Game details
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     </div>
   );
@@ -132,40 +132,62 @@ function FavoriteResult({ game }: { game: Game }) {
   const away = resolveGameTeam(game, "away");
   const home = resolveGameTeam(game, "home");
   const scores = gameScores(game);
+  const awayScore = typeof scores?.away === "number" ? scores.away : undefined;
+  const homeScore = typeof scores?.home === "number" ? scores.home : undefined;
+  const hasFinal = awayScore !== undefined && homeScore !== undefined;
+  const tied = awayScore !== undefined && homeScore !== undefined && awayScore === homeScore;
+  const awayWon = awayScore !== undefined && homeScore !== undefined && awayScore > homeScore;
+  const homeWon = awayScore !== undefined && homeScore !== undefined && homeScore > awayScore;
   const rows = [
-    { label: "Away", team: away, score: scores?.away },
-    { label: "Home", team: home, score: scores?.home },
+    { label: "Away", team: away, score: awayScore, won: awayWon, lost: hasFinal && !awayWon && !tied },
+    { label: "Home", team: home, score: homeScore, won: homeWon, lost: hasFinal && !homeWon && !tied },
   ];
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
+        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">
           Today's result · {getSportDisplayName(game)}
         </p>
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-2">
           {game.stale && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
               Stale
             </span>
           )}
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-macnavy">
             Final
           </span>
         </span>
       </div>
 
-      <div className="mt-3 space-y-2">
-        {rows.map(({ label, team, score }) => (
-          <div key={label} className="flex items-center gap-2.5">
-            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-8 w-8 shrink-0 object-contain" />
+      <div className="mt-2">
+        {rows.map(({ label, team, score, won, lost }) => (
+          <div key={label} className="flex items-center gap-3 py-1.5">
+            <SafeImage src={team.logo} teamName={team.name} alt="" className="h-7 w-7 shrink-0 object-contain" />
             <div className="min-w-0 flex-1">
               <span className="sr-only">{label}: </span>
-              <span className="block text-[15px] font-semibold leading-5 text-macnavy">
+              <span
+                className={`block text-[15px] leading-5 ${
+                  won
+                    ? "font-bold text-macnavy"
+                    : lost
+                      ? "font-medium text-gray-600"
+                      : "font-semibold text-macnavy"
+                }`}
+              >
                 {team.name}
               </span>
             </div>
-            <span className="shrink-0 text-xl font-bold tabular-nums text-macnavy">
+            <span
+              className={`shrink-0 text-2xl font-bold leading-none tabular-nums ${
+                typeof score !== "number"
+                  ? "text-gray-300"
+                  : lost
+                    ? "font-semibold text-gray-400"
+                    : "text-macnavy"
+              }`}
+            >
               {typeof score === "number" ? score : "–"}
             </span>
           </div>
@@ -174,10 +196,10 @@ function FavoriteResult({ game }: { game: Game }) {
 
       <Link
         href={`/games/${game.id}`}
-        className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-macgreenDark hover:underline"
+        className="mt-3 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.12em] text-macgreenDark hover:underline"
       >
         Game details
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     </div>
   );
@@ -299,46 +321,41 @@ const TodayPage = () => {
       : null;
 
   return (
-    <div className="pb-4 page-enter">
-      {/* Brand banner */}
-      <section className="px-4 pt-4">
-        <div className="rounded-2xl bg-macnavy px-4 py-4 text-white shadow-md">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
-            Mobile MACtion
-          </p>
-          <div className="mt-1 flex items-center justify-between gap-3">
-            <h1 className="text-2xl font-black leading-tight">
-              Your MAC. <span className="text-macgreen">Your way.</span>
+    <div className="pb-4">
+      {/* Masthead */}
+      <section className="border-b border-gray-200 bg-white px-4 pb-4 pt-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-macgreenDark">
+              Mobile MACtion
+            </p>
+            <h1 className="mt-1 text-3xl font-black leading-none tracking-tight text-macnavy">
+              Today
             </h1>
-            <img
-              src="/mac-logo.png"
-              alt=""
-              className="h-10 w-10 shrink-0 rounded-full bg-white/95 p-1 object-contain"
-            />
+            <p className="mt-1.5 text-sm text-gray-600">
+              Your MAC. <span className="font-semibold text-macgreenDark">Your way.</span>
+            </p>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-white/70">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {scoresUpdatedAt && (
-                <UpdatedAt
-                  timestamp={scoresUpdatedAt}
-                  label="Scores updated"
-                  className="text-xs text-white/70"
-                />
-              )}
-              {calendarUpdatedAt && (
-                <UpdatedAt
-                  timestamp={calendarUpdatedAt}
-                  label="Schedule updated"
-                  className="text-xs text-white/70"
-                />
-              )}
-              {!scoresUpdatedAt && !calendarUpdatedAt && (
-                <span className="text-xs text-white/70">No successful update yet</span>
-              )}
-            </span>
-            <span className="text-xs text-white/60">Real data from the MAC and schools</span>
-          </div>
+          <img src="/mac-logo.png" alt="" className="h-11 w-11 shrink-0 object-contain" />
         </div>
+        {(scoresUpdatedAt || calendarUpdatedAt) && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-100 pt-2.5">
+            {scoresUpdatedAt && (
+              <UpdatedAt
+                timestamp={scoresUpdatedAt}
+                label="Scores updated"
+                className="text-xs text-gray-500"
+              />
+            )}
+            {calendarUpdatedAt && (
+              <UpdatedAt
+                timestamp={calendarUpdatedAt}
+                label="Schedule updated"
+                className="text-xs text-gray-500"
+              />
+            )}
+          </div>
+        )}
       </section>
 
       {dataNotice && (
@@ -365,17 +382,17 @@ const TodayPage = () => {
       {/* Your teams */}
       <section className="px-4 pt-4" aria-labelledby="your-team-heading">
         {!primarySchool && schoolIds.length === 0 ? (
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 id="your-team-heading" className="text-lg font-bold text-macnavy">
+          <div className="rounded-xl border border-gray-200 bg-white p-4">
+            <h2 id="your-team-heading" className="text-2xl font-bold text-macnavy">
               Make it yours
             </h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <p className="mt-1 text-sm leading-relaxed text-gray-600">
               Pick a favorite school and the sports you follow. Today will put your team first.
               No account is needed.
             </p>
             <Link
               href="/settings"
-              className="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-macgreen px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark"
+              className="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-macgreen px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark"
             >
               Choose your teams
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -385,10 +402,10 @@ const TodayPage = () => {
           <>
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-500">
                   Your team
                 </p>
-                <h2 id="your-team-heading" className="flex items-center gap-2 text-xl font-bold text-macnavy">
+                <h2 id="your-team-heading" className="flex items-center gap-2 text-2xl font-bold text-macnavy">
                   {primarySchool ? (
                     <>
                       <SafeImage src={primarySchool.logoUrl} teamName={primarySchool.name} alt="" className="h-7 w-7 object-contain" />
@@ -408,7 +425,7 @@ const TodayPage = () => {
             </div>
 
             {isLoading ? (
-              <Skeleton className="h-40 w-full rounded-2xl" />
+              <Skeleton className="h-40 w-full rounded-xl" />
             ) : todayResult || nextGame ? (
               <>
                 {todayResult && (
@@ -433,7 +450,7 @@ const TodayPage = () => {
                 )}
               </>
             ) : (
-              <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">
+              <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">
                 {calendarUnavailable
                   ? "The schedule feed is unavailable right now, so the app cannot confirm your team's next game. "
                   : "No upcoming games are listed for your teams right now. "}
@@ -450,23 +467,23 @@ const TodayPage = () => {
       <section className="px-4 pt-6" aria-labelledby="live-heading">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 id="live-heading" className="text-xl font-bold text-macnavy">
+            <h2 id="live-heading" className="text-2xl font-bold text-macnavy">
               Live around the MAC
             </h2>
             {liveGames.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
                 Live
               </span>
             )}
           </div>
-          <Link href="/live" className="text-sm font-semibold text-macgreenDark hover:underline">
+          <Link href="/live" className="text-xs font-bold uppercase tracking-[0.12em] text-macgreenDark hover:underline">
             MACtion Live
           </Link>
         </div>
 
         {isLoading ? (
-          <Skeleton className="h-44 w-full rounded-2xl" />
+          <Skeleton className="h-44 w-full rounded-xl" />
         ) : liveGames.length > 0 ? (
           <>
             {scoresStale && (
@@ -484,11 +501,9 @@ const TodayPage = () => {
             </div>
           </>
         ) : (
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div className="rounded-xl border border-gray-200 bg-white p-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-macgreenDark">
-                <Radio className="h-5 w-5" aria-hidden="true" />
-              </div>
+              <Radio className="mt-0.5 h-5 w-5 shrink-0 text-macgreenDark" aria-hidden="true" />
               <div>
                 {scoresUnavailable ? (
                   <>
@@ -523,40 +538,40 @@ const TodayPage = () => {
 
       {/* Around the conference */}
       <section className="px-4 pt-6" aria-labelledby="around-heading">
-        <h2 id="around-heading" className="mb-3 text-xl font-bold text-macnavy">
+        <h2 id="around-heading" className="mb-3 text-2xl font-bold text-macnavy">
           Around the conference
         </h2>
         <div className="grid grid-cols-2 gap-3">
           <Link
             href="/live"
-            className="group flex min-h-[116px] flex-col justify-between rounded-2xl bg-macnavy p-3.5 text-white shadow-sm transition-colors hover:bg-[#12315a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+            className="flex min-h-[108px] flex-col justify-between rounded-xl border border-gray-200 bg-white p-3.5 text-macnavy transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
           >
             <div className="flex items-center justify-between">
-              <Radio className="h-6 w-6 text-macgreen" aria-hidden="true" />
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+              <Radio className="h-5 w-5 text-macgreenDark" aria-hidden="true" />
+              <span className="text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
                 Live
               </span>
             </div>
             <div>
-              <p className="text-sm font-bold leading-tight">MACtion Live</p>
-              <p className="mt-0.5 text-xs text-white/70">Follow the moments that matter.</p>
+              <p className="text-base font-bold leading-tight">MACtion Live</p>
+              <p className="mt-0.5 text-xs text-gray-600">Follow the moments that matter.</p>
             </div>
           </Link>
 
           <Link
             href="/scenarios"
-            className="group flex min-h-[116px] flex-col justify-between rounded-2xl bg-[#0d6b3c] p-3.5 text-white shadow-sm transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+            className="flex min-h-[108px] flex-col justify-between rounded-xl border border-gray-200 bg-white p-3.5 text-macnavy transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
           >
-            <ListChecks className="h-6 w-6 text-white" aria-hidden="true" />
+            <ListChecks className="h-5 w-5 text-macnavy" aria-hidden="true" />
             <div>
-              <p className="text-sm font-bold leading-tight">#MSCnarios</p>
-              <p className="mt-0.5 text-xs text-white/80">Build your championship scenario.</p>
+              <p className="text-base font-bold leading-tight">#MSCnarios</p>
+              <p className="mt-0.5 text-xs text-gray-600">Build your championship scenario.</p>
             </div>
           </Link>
 
           <Link
             href={latestVideo ? `/highlights/${latestVideo.videoId}` : "/highlights"}
-            className="relative flex min-h-[116px] flex-col justify-end overflow-hidden rounded-2xl bg-macnavy p-3.5 text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+            className="relative flex min-h-[108px] flex-col justify-end overflow-hidden rounded-xl bg-macnavy p-3.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
           >
             {latestVideo ? (
               <SafeImage
@@ -564,14 +579,14 @@ const TodayPage = () => {
                 alt=""
                 fallbackKind="brand"
                 loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-300 group-hover:scale-105"
+                className="absolute inset-0 h-full w-full object-cover opacity-60"
               />
             ) : (
-              <PlayCircle className="absolute right-3 top-3 h-7 w-7 text-white/35" aria-hidden="true" />
+              <PlayCircle className="absolute right-3 top-3 h-6 w-6 text-white/35" aria-hidden="true" />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-macnavy via-macnavy/60 to-transparent" aria-hidden="true" />
+            <div className="absolute inset-0 bg-gradient-to-t from-macnavy via-macnavy/70 to-macnavy/20" aria-hidden="true" />
             <div className="relative">
-              <p className="text-sm font-bold leading-tight">Latest highlights</p>
+              <p className="text-base font-bold leading-tight">Latest highlights</p>
               <p className="mt-0.5 line-clamp-1 text-xs text-white/75">
                 {latestVideo ? latestVideo.title : "MAC videos"}
               </p>
@@ -580,11 +595,11 @@ const TodayPage = () => {
 
           <Link
             href="/championships"
-            className="group flex min-h-[116px] flex-col justify-between rounded-2xl border border-gray-200 bg-white p-3.5 text-macnavy shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+            className="flex min-h-[108px] flex-col justify-between rounded-xl border border-gray-200 bg-white p-3.5 text-macnavy transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25"
           >
-            <Trophy className="h-6 w-6 text-amber-600" aria-hidden="true" />
+            <Trophy className="h-5 w-5 text-macnavy" aria-hidden="true" />
             <div>
-              <p className="text-sm font-bold leading-tight">Championship picture</p>
+              <p className="text-base font-bold leading-tight">Championship picture</p>
               <p className="mt-0.5 text-xs text-gray-600">Championship Tracker</p>
             </div>
           </Link>
@@ -594,10 +609,10 @@ const TodayPage = () => {
       {/* Latest news */}
       <section className="px-4 pt-6" aria-labelledby="news-heading">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id="news-heading" className="text-xl font-bold text-macnavy">
+          <h2 id="news-heading" className="text-2xl font-bold text-macnavy">
             Latest news
           </h2>
-          <Link href="/news" className="text-sm font-semibold text-macgreenDark hover:underline">
+          <Link href="/news" className="text-xs font-bold uppercase tracking-[0.12em] text-macgreenDark hover:underline">
             All news
           </Link>
         </div>
@@ -609,7 +624,7 @@ const TodayPage = () => {
           </div>
         ) : newsError && latestNews.length === 0 ? (
           <div
-            className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm"
+            className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600"
             role="alert"
           >
             <p className="font-semibold text-macnavy">
@@ -632,10 +647,8 @@ const TodayPage = () => {
             {leadNews && (
               <Link
                 href={articleHref(leadNews.item)}
-                className={`block overflow-hidden rounded-2xl border shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
-                  leadNews.isFavorite
-                    ? "border-macgreen/40 bg-green-50/40"
-                    : "border-gray-200 bg-white"
+                className={`block overflow-hidden rounded-xl border border-gray-200 bg-white transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macnavy/25 ${
+                  leadNews.isFavorite ? "border-l-2 border-l-macgreen" : ""
                 }`}
               >
                 {leadNews.item.imageUrl && (
@@ -649,14 +662,14 @@ const TodayPage = () => {
                 )}
                 <div className="p-3.5">
                   {leadNews.isFavorite && (
-                    <span className="mb-1.5 inline-flex rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-macgreenDark">
+                    <span className="mb-1 inline-flex text-[11px] font-bold uppercase tracking-wide text-macgreenDark">
                       Your team
                     </span>
                   )}
-                  <p className="text-base font-bold leading-snug text-macnavy">
+                  <p className="text-xl font-bold leading-snug text-macnavy">
                     {leadNews.item.title}
                   </p>
-                  <p className="mt-1 text-xs text-gray-500">{newsMeta(leadNews.item)}</p>
+                  <p className="mt-1.5 text-xs text-gray-500">{newsMeta(leadNews.item)}</p>
                 </div>
               </Link>
             )}
@@ -665,7 +678,7 @@ const TodayPage = () => {
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">
+          <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">
             No news stories are available right now.{" "}
             <Link href="/news" className="font-semibold text-macgreenDark hover:underline">
               Open the news feed
