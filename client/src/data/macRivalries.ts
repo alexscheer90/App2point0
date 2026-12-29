@@ -69,7 +69,7 @@ export const macRivalries: Rivalry[] = [
       ties: 0,
     },
     trophyName: "Flagship Cup",
-    firstGame: "1964",
+    firstGame: "1964-10-03",
     lastPlayed: "2026",
     description:
       "The Flagship Cup is the annual football rivalry between Buffalo and Massachusetts, the flagship public universities of New York and Massachusetts. The series dates to 1964. The rivalry name and traveling trophy began in 2025, presented by Milton CAT. Buffalo won the first cup game 28–21 in 2025 and kept the cup with a 25–18 overtime win in 2026.",

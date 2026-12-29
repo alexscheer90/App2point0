@@ -416,7 +416,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         </div>
 
         <p className="text-[10px] leading-snug text-gray-400">
-          Scores, dates and sites come from each school's official football schedule archive.
+          Scores, dates and sites come from each school's official football records and schedule archives.
         </p>
       </DialogContent>
     </Dialog>
