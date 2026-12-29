@@ -26,6 +26,7 @@ const sqlite = await import("../server/lib/sqliteDb");
 const fanBlogs = await import("../server/services/fanBlogService");
 const shared = await import("../shared/fanBlogs");
 const { MAC_PODCASTS } = await import("../client/src/data/macPodcasts");
+const { PODCAST_FEEDS } = await import("../shared/podcasts");
 
 const substackSource = shared.FAN_BLOG_SOURCE_CONFIGS.find(
   (source) => source.id === "ballstate-of-the-union",
@@ -405,7 +406,21 @@ async function run(): Promise<void> {
     archived[0].links.some((link) => link.internal && link.url === "/podcast"),
     "the MAC Sports Connection archive page stays linked",
   );
+  assert.deepEqual(
+    Object.keys(PODCAST_FEEDS).sort(),
+    MAC_PODCASTS.map((podcast) => podcast.id).sort(),
+    "every listed podcast has one allowed RSS feed",
+  );
+  for (const [id, url] of Object.entries(PODCAST_FEEDS)) {
+    assert.match(url, /^https:\/\//, `${id} feed URL uses HTTPS`);
+  }
   for (const podcast of MAC_PODCASTS) {
+    const inApp = podcast.links.find((link) => link.internal);
+    assert.ok(inApp, `${podcast.id} has an in-app listening link`);
+    const expectedPath = podcast.id === "mac-sports-connection"
+      ? "/podcast"
+      : `/podcasts/${podcast.id}`;
+    assert.equal(inApp.url, expectedPath, `${podcast.id} in-app link opens its show page`);
     for (const link of podcast.links) {
       if (link.internal) {
         assert.ok(link.url.startsWith("/"), `${podcast.id} internal link is an app path`);
@@ -414,7 +429,7 @@ async function run(): Promise<void> {
       }
     }
   }
-  console.log("ok - podcast list keeps the archive and only valid link shapes");
+  console.log("ok - podcast list keeps the archive, allowed feeds and in-app links");
 
   console.log("All fan blog and podcast checks passed.");
 }

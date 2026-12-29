@@ -139,6 +139,20 @@ function bracketSideLabel(side: ScenarioBracketSide): string {
   return side.label;
 }
 
+type TeamInfo = {
+  name: string;
+  shortName?: string;
+  logo: string;
+};
+
+/** Half-width picker buttons use the school's short name for long single-word names. */
+function pickerTeamName(info: TeamInfo): string {
+  if (info.shortName && !info.name.includes(" ") && info.name.length > 10) {
+    return info.shortName;
+  }
+  return info.name;
+}
+
 export default function ScenariosPage() {
   const search = useSearch();
   const [, setLocation] = useLocation();
@@ -257,9 +271,9 @@ export default function ScenariosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSport, urlPicksParam]);
 
-  const teamInfo = (schoolId: string, fallbackName?: string) => {
+  const teamInfo = (schoolId: string, fallbackName?: string): TeamInfo => {
     const school = schoolById.get(schoolId);
-    if (school) return { name: school.name, logo: school.logoUrl };
+    if (school) return { name: school.name, shortName: school.shortName, logo: school.logoUrl };
     const name = fallbackName?.trim() || schoolId.replace(/^unknown-/, "").replace(/-/g, " ");
     return {
       name,
@@ -787,16 +801,12 @@ export default function ScenariosPage() {
                 <div className="space-y-3">
                   {displayGames.slice(0, visibleCount).map((game) => {
                     const picked = validPicks[game.id];
-                    const pickedName =
-                      picked === game.homeTeamId
-                        ? game.homeName
-                        : picked === game.awayTeamId
-                          ? game.awayName
-                          : null;
                     const options = [
-                      { id: game.awayTeamId, name: game.awayName, info: teamInfo(game.awayTeamId) },
-                      { id: game.homeTeamId, name: game.homeName, info: teamInfo(game.homeTeamId) },
+                      { id: game.awayTeamId, info: teamInfo(game.awayTeamId) },
+                      { id: game.homeTeamId, info: teamInfo(game.homeTeamId) },
                     ];
+                    const pickedOption = options.find((option) => option.id === picked);
+                    const pickedName = pickedOption ? pickerTeamName(pickedOption.info) : null;
                     return (
                       <div
                         key={game.id}
@@ -844,7 +854,9 @@ export default function ScenariosPage() {
                                   {selected && <span className="h-2 w-2 rounded-full bg-macgreen" />}
                                 </span>
                                 <SafeImage src={info.logo} teamName={info.name} alt="" className="h-6 w-6 shrink-0 object-contain" />
-                                <span className="min-w-0 leading-tight">{info.name}</span>
+                                <span className="min-w-0 break-words leading-tight">
+                                  {pickerTeamName(info)}
+                                </span>
                               </button>
                             );
                           })}

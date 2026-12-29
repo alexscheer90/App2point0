@@ -13,6 +13,8 @@ export interface MacPodcast {
   schoolId?: string;
   description: string;
   note?: string;
+  /** Some network feeds carry several shows; keep episodes that match this title text. */
+  episodeTitleIncludes?: string;
   /** True for a show that has ended; it stays listed as an archive. */
   archived?: boolean;
   links: PodcastLink[];
@@ -33,6 +35,11 @@ export const MAC_PODCASTS: MacPodcast[] = [
       "Falcon coaches and team updates from BGSU, including the Falcon Coaches Show.",
     links: [
       {
+        label: "Listen in app",
+        url: "/podcasts/bgsu-ziggycast",
+        internal: true,
+      },
+      {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/bgsu-ziggycast/id1436638525",
       },
@@ -51,6 +58,11 @@ export const MAC_PODCASTS: MacPodcast[] = [
     description:
       "Interviews and stories about Ohio University student-athletes and their sports.",
     links: [
+      {
+        label: "Listen in app",
+        url: "/podcasts/bobcattracks",
+        internal: true,
+      },
       {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/bobcattracks/id1423172487",
@@ -73,6 +85,11 @@ export const MAC_PODCASTS: MacPodcast[] = [
     description:
       "The MAC's official podcast with conference stories, guests and weekly topics.",
     links: [
+      {
+        label: "Listen in app",
+        url: "/podcasts/call-to-maction",
+        internal: true,
+      },
       {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/call-to-maction/id1485136645",
@@ -118,6 +135,11 @@ export const MAC_PODCASTS: MacPodcast[] = [
       "Toledo Rockets sports from football and basketball to the rest of the roster, hosted by Rocket fanatics.",
     links: [
       {
+        label: "Listen in app",
+        url: "/podcasts/midnight-blue-gold-launchpad",
+        internal: true,
+      },
+      {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/midnight-blue-gold-launchpad/id1571062016",
       },
@@ -141,6 +163,11 @@ export const MAC_PODCASTS: MacPodcast[] = [
       "Student-run sports talk from WOUB, covering Ohio University, the MAC and more.",
     links: [
       {
+        label: "Listen in app",
+        url: "/podcasts/sportsbeat",
+        internal: true,
+      },
+      {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/sportsbeat/id1653400188",
       },
@@ -158,7 +185,13 @@ export const MAC_PODCASTS: MacPodcast[] = [
     schoolId: "ballstate",
     description:
       "Weekly conversations with Ball State coaches, staff, alumni and student-athletes.",
+    episodeTitleIncludes: "This Week in Ball State Sports",
     links: [
+      {
+        label: "Listen in app",
+        url: "/podcasts/this-week-in-ball-state-sports",
+        internal: true,
+      },
       {
         label: "Apple Podcasts",
         url: "https://podcasts.apple.com/us/podcast/this-week-in-ball-state-sports/id1434848295",

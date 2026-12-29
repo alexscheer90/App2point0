@@ -176,6 +176,7 @@ export const rivalrySchema = z.object({
   }),
   trophyName: z.string().optional(),
   firstGame: z.string().optional(),
+  lastPlayed: z.string().optional(),
   description: z.string().optional(),
   lastGameId: z.string().optional(),
 });

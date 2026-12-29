@@ -149,10 +149,12 @@ const RivalryCard = ({ rivalry }: RivalryCardProps) => {
           <div className="rivalry-card-meta text-center text-muted-foreground text-pretty">
             First played: {record.games.length > 0
               ? record.games[record.games.length - 1].season
-              : new Date(rivalry.firstGame as string).getFullYear()}
+              : String(rivalry.firstGame).slice(0, 4)}
             {record.games.length > 0 && record.games[0].season
               ? ` · Last played: ${record.games[0].season}`
-              : ""}
+              : rivalry.lastPlayed
+                ? ` · Last played: ${rivalry.lastPlayed}`
+                : ""}
           </div>
         )}
       </CardContent>

@@ -112,5 +112,14 @@ browser user agent and redirects followed. Every link answered HTTP 200. The
 Apple Podcasts link for This Week in Ball State Sports redirects to the same
 show under its current name, **Ball State Sports Network**.
 
-Showing latest episodes and publish dates on the Podcasts page is planned for
-a future update. It is not built yet.
+Every listed show has an in-app page at `/podcasts/<id>` (the MAC Sports
+Connection archive stays at `/podcast`). Each page reads the show's public RSS
+feed and plays its episodes with the device audio player. The server only
+fetches the seven feeds in `shared/podcasts.ts`; it never fetches a URL from
+the request. `GET /api/podcasts/:id/feed` serves one show and the older
+`GET /api/fetch-podcast-rss` route still serves the MAC Sports Connection feed.
+Feeds are cached for 10 minutes; if a provider fails, the last saved copy is
+served. The Ball State Sports Network feed carries many shows, so its page
+keeps the episodes whose titles include **This Week in Ball State Sports**.
+`scripts/verify-fan-blogs.ts` checks that every listed show has an allowed
+feed and an in-app link.

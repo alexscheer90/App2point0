@@ -5,6 +5,30 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [Unreleased] - 2026-12-27 (beta feedback)
+
+### Beta feedback fixes (December 27, 2026)
+
+- Highlights now play in the app on iPhone and Android through the native
+  YouTube player. The old embedded iframe stays on the web; on phones it
+  failed with YouTube error 153 because the local WebView origin is not a
+  valid HTTP referer.
+- Every podcast in the directory now plays in the app. Each show has its own
+  episode page (`/podcasts/<id>`, with the MAC Sports Connection archive at
+  `/podcast`) that reads its public RSS feed through an allowlisted server
+  route (`/api/podcasts/:id/feed`). The old `/api/fetch-podcast-rss` route is
+  kept for older clients.
+- Championship History now has its own page and route
+  (`/championship-history`) from MAC Legacy. Old `/history?section=championships`
+  links redirect there instead of landing on Conference History.
+- The Conference History closing facts are split into separate paragraphs.
+- The 1964 Ohio Elite Eight note now credits Kent State's 2002 Elite Eight run
+  as the shared deepest men's NCAA Tournament run by a MAC team.
+- Added the **Flagship Cup** (Buffalo vs. Massachusetts) to Rivalries, with the
+  verified series record (Buffalo leads 11–6), first meeting (1964), 2026
+  result and sponsorship note. Rivalries without archived game rows now show
+  their published series totals in the details dialog.
+
 ## [1.0.0] - 2026-12-24 (beta candidate)
 
 ### Existing App Store Connect app for iOS (December 25, 2026)

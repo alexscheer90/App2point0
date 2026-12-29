@@ -25,6 +25,7 @@ export interface PodcastInfo {
 
 // The MAC Sports Connection RSS feed URL
 export const MAC_PODCAST_FEED_URL = 'https://rss.art19.com/mac-sports-connection-podcast';
+export const DEFAULT_PODCAST_ID = 'mac-sports-connection';
 
 /** Feed descriptions can contain HTML. Show clean text in the app. */
 function cleanDescription(value: unknown): string {
@@ -44,17 +45,21 @@ function cleanDescription(value: unknown): string {
 }
 
 /**
- * Fetches and parses the MAC Sports Connection podcast RSS feed
+ * Fetches and parses one podcast's RSS feed through the server's allowlist.
  * @returns Promise containing podcast info and episodes
  */
-export async function fetchPodcastFeed(): Promise<{ 
-  info: PodcastInfo; 
+export async function fetchPodcastFeed(
+  showId: string = DEFAULT_PODCAST_ID,
+): Promise<{
+  info: PodcastInfo;
   episodes: PodcastEpisode[];
 }> {
   try {
-    // Use server proxy to avoid CORS issues
-    const response = await axios.get(apiUrl('/api/fetch-podcast-rss'));
-    
+    // Use the server route to avoid CORS issues and to allow only listed feeds.
+    const response = await axios.get(
+      apiUrl(`/api/podcasts/${encodeURIComponent(showId)}/feed`),
+    );
+
     if (response.status !== 200) {
       throw new Error('Failed to fetch podcast feed');
     }
@@ -66,11 +71,27 @@ export async function fetchPodcastFeed(): Promise<{
   }
 }
 
+/** Formats numeric seconds or a clock string from an RSS duration tag. */
+function formatDuration(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  const raw = String(value).trim();
+  if (!raw) return '';
+  if (raw.includes(':')) return raw;
+  const total = Number(raw);
+  if (!Number.isFinite(total) || total <= 0) return '';
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = Math.floor(total % 60);
+  return hours > 0
+    ? `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+    : `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 /**
  * Parses the podcast RSS XML content
  */
-function parsePodcastFeed(xml: string): { 
-  info: PodcastInfo; 
+export function parsePodcastFeed(xml: string): {
+  info: PodcastInfo;
   episodes: PodcastEpisode[];
 } {
   try {
@@ -96,11 +117,11 @@ function parsePodcastFeed(xml: string): {
     }
     
     const info: PodcastInfo = {
-      title: channel.title || 'MAC Sports Connection',
+      title: channel.title || 'Podcast',
       description: cleanDescription(channel.description),
-      link: channel.link || '',
+      link: typeof channel.link === 'string' ? channel.link : '',
       imageUrl,
-      author: channel['itunes:author'] || 'MAC Sports Connection',
+      author: channel['itunes:author'] || 'Podcast',
     };
     
     // Parse episodes
@@ -108,25 +129,19 @@ function parsePodcastFeed(xml: string): {
     
     if (channel.item && Array.isArray(channel.item)) {
       episodes = channel.item.map((item: any, index: number) => {
-        // Parse duration to human readable format
-        let duration = item['itunes:duration'] || '';
-        if (duration && !isNaN(Number(duration))) {
-          const mins = Math.floor(Number(duration) / 60);
-          const secs = Number(duration) % 60;
-          duration = `${mins}:${secs.toString().padStart(2, '0')}`;
-        }
+        const duration = formatDuration(item['itunes:duration']);
         
         // Parse publish date
         let date = '';
-        try {
-          const pubDate = new Date(item.pubDate);
-          date = pubDate.toLocaleDateString('en-US', { 
-            year: 'numeric', 
-            month: 'long', 
-            day: 'numeric' 
+        const pubDate = new Date(item.pubDate);
+        if (!Number.isNaN(pubDate.getTime())) {
+          date = pubDate.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
           });
-        } catch (e) {
-          date = item.pubDate || '';
+        } else {
+          date = typeof item.pubDate === 'string' ? item.pubDate : '';
         }
         
         // Get audio URL from enclosure

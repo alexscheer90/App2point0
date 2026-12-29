@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation project(':capacitor-push-notifications')
+    implementation project(':capgo-capacitor-youtube-player')
 
 }
 

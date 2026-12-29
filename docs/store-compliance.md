@@ -68,8 +68,9 @@ Other Data Safety answers:
   or other rows. Provide the support email as the deletion request method.
 - **Data is not shared with third parties:** the app sends data only to the
   app's own server. Hosting and delivery providers process it on the app's
-  behalf. Highlight videos load in YouTube's embedded player, which is
-  controlled by Google and covered in the policy.
+  behalf. Highlight videos play through YouTube's embedded player (inline on
+  the web and in the native in-app player on phones), which is controlled by
+  Google and covered in the policy.
 - **Independent security review:** no.
 - **Families policy:** the app is general athletic news, not directed to
   children under 13. Complete the content rating questionnaire truthfully.
@@ -89,7 +90,8 @@ Current sources and uses (also listed in the privacy policy section 5):
 - YouTube channel RSS feeds and the YouTube embedded player for highlights;
 - public RSS feeds for the two fan blogs, with source links, short previews and
   a removal contact;
-- podcast directory links and school radio/audio stream links.
+- public podcast RSS feeds for in-app episode playback, podcast directory links
+  and school radio/audio stream links.
 
 Status and items to confirm before wide release:
 

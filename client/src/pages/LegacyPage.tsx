@@ -64,9 +64,9 @@ const legacyCards: HubCardProps[] = [
     text: "Where MAC schools compete in sports the conference does not sponsor.",
   },
   {
-    href: "/history?section=championships",
+    href: "/championship-history",
     icon: <Trophy className="h-5 w-5" />,
-    title: "Championship Archives",
+    title: "Championship History",
     text: "MAC titles and championship history in every sport.",
   },
   {

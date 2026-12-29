@@ -59,6 +59,22 @@ export const macRivalries: Rivalry[] = [
     description: "The Battle of the Bricks is contested between Miami University and Ohio University, two of the oldest universities in Ohio. The name references the brick architecture that both historic campuses share. The rivalry began in 1908 and is one of the oldest in the MAC."
   },
   {
+    id: "flagship-cup",
+    name: "Flagship Cup",
+    team1Id: "buffalo",
+    team2Id: "massachusetts",
+    series: {
+      team1Wins: 11,
+      team2Wins: 6,
+      ties: 0,
+    },
+    trophyName: "Flagship Cup",
+    firstGame: "1964",
+    lastPlayed: "2026",
+    description:
+      "The Flagship Cup is the annual football rivalry between Buffalo and Massachusetts, the flagship public universities of New York and Massachusetts. The series dates to 1964. The rivalry name and traveling trophy began in 2025, presented by Milton CAT. Buffalo won the first cup game 28–21 in 2025 and kept the cup with a 25–18 overtime win in 2026.",
+  },
+  {
     id: "wagon-wheel",
     name: "Battle for the Wagon Wheel",
     team1Id: "akron",

@@ -157,12 +157,53 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     return { wins, ties, streakTeam, streak, streakFrom, latest, first, seasons };
   }, [games, teamIds, isThreeWay]);
 
+  // Rivalries without archived game rows fall back to the published series
+  // numbers, so the dialog still shows a real total instead of "0 meetings".
+  const archived = games.length > 0;
+  const seriesWins: Record<string, number> = {};
+  for (const id of teamIds) {
+    seriesWins[id] = archived
+      ? summary.wins[id] ?? 0
+      : id === rivalry.team1Id
+        ? rivalry.series.team1Wins
+        : id === rivalry.team2Id
+          ? rivalry.series.team2Wins
+          : rivalry.series.team3Wins ?? 0;
+  }
+  const seriesTies = archived ? summary.ties : rivalry.series.ties;
+  const recordedMeetings = archived
+    ? games.length
+    : teamIds.reduce((total, id) => total + (seriesWins[id] ?? 0), 0) + seriesTies;
+  const firstSeason =
+    summary.first?.season ??
+    (rivalry.firstGame ? String(rivalry.firstGame).slice(0, 4) : undefined);
+  const lastSeason = summary.latest?.season ?? rivalry.lastPlayed;
+
+  const seriesText = (() => {
+    if (recordedMeetings === 0) return null;
+    if (isThreeWay) {
+      return teamIds
+        .map((id) => `${names[id] ?? fallbackName(id)} ${seriesWins[id] ?? 0}`)
+        .join(" · ");
+    }
+    const [a, b] = teamIds;
+    const aw = seriesWins[a] ?? 0;
+    const bw = seriesWins[b] ?? 0;
+    const tail = seriesTies > 0 ? `–${seriesTies}` : "";
+    if (aw === bw) return `Series tied ${aw}–${bw}${tail}`;
+    const leader = aw > bw ? names[a] : names[b];
+    return `${leader} leads the series ${Math.max(aw, bw)}–${Math.min(aw, bw)}${tail}`;
+  })();
+
   const latestScore = summary.latest
     ? `${names[summary.latest.homeTeamId] ?? fallbackName(summary.latest.homeTeamId)} ${summary.latest.homeScore ?? "–"}, ${names[summary.latest.awayTeamId] ?? fallbackName(summary.latest.awayTeamId)} ${summary.latest.awayScore ?? "–"}`
     : null;
 
   const streakText = (() => {
-    if (!summary.streakTeam) return summary.latest ? "The last meeting ended in a tie." : "No meetings on record yet.";
+    if (!summary.streakTeam) {
+      if (summary.latest) return "The last meeting ended in a tie.";
+      return seriesText ?? "No meetings on record yet.";
+    }
     const team = names[summary.streakTeam] ?? fallbackName(summary.streakTeam);
     const span = summary.streak > 1 ? `${summary.streakFrom}–${summary.latest!.season}` : summary.latest!.season;
     return summary.streak > 1
@@ -173,22 +214,6 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
   const streakColor = summary.streakTeam ? colors[summary.streakTeam] ?? MAC_NAVY : MAC_NAVY;
   const streakTextColour = summary.streakTeam ? textColorFor(streakColor) : "#ffffff";
 
-  const seriesText = (() => {
-    if (!games.length) return null;
-    if (isThreeWay) {
-      return teamIds
-        .map((id) => `${names[id] ?? fallbackName(id)} ${summary.wins[id] ?? 0}`)
-        .join(" · ");
-    }
-    const [a, b] = teamIds;
-    const aw = summary.wins[a] ?? 0;
-    const bw = summary.wins[b] ?? 0;
-    const tail = summary.ties > 0 ? `–${summary.ties}` : "";
-    if (aw === bw) return `Series tied ${aw}–${bw}${tail}`;
-    const leader = aw > bw ? names[a] : names[b];
-    return `${leader} leads the series ${Math.max(aw, bw)}–${Math.min(aw, bw)}${tail}`;
-  })();
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
@@ -198,8 +223,8 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
           </DialogTitle>
           <DialogDescription className="text-xs">
             {rivalry.trophyName ? `${rivalry.trophyName} · ` : ""}
-            {games.length} meetings on record
-            {summary.first ? ` since ${summary.first.season}` : rivalry.firstGame ? ` since ${new Date(rivalry.firstGame).getFullYear()}` : ""}
+            {recordedMeetings} {recordedMeetings === 1 ? "meeting" : "meetings"} on record
+            {firstSeason ? ` since ${firstSeason}` : ""}
           </DialogDescription>
         </DialogHeader>
 
@@ -290,17 +315,17 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg border border-gray-200 p-2">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">Meetings</div>
-            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>{games.length}</div>
+            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>{recordedMeetings}</div>
           </div>
           <div className="rounded-lg border border-gray-200 p-2">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">First played</div>
             <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>
-              {summary.first ? summary.first.season : rivalry.firstGame ? new Date(rivalry.firstGame).getFullYear() : "—"}
+              {firstSeason ?? "—"}
             </div>
           </div>
           <div className="rounded-lg border border-gray-200 p-2">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">Last played</div>
-            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>{summary.latest?.season ?? "—"}</div>
+            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>{lastSeason ?? "—"}</div>
           </div>
         </div>
 

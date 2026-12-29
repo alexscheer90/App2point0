@@ -35,6 +35,7 @@ const RivalriesPage = lazyLoad(() => import("./pages/RivalriesPage"), 'page');
 const SoundsPage = lazyLoad(() => import("./pages/SoundsPage"), 'page');
 const LocalEatsPage = lazyLoad(() => import("./pages/LocalEatsPage"), 'page');
 const ConferenceHistoryPage = lazyLoad(() => import("./pages/ConferenceHistoryPage"), 'page');
+const ChampionshipHistoryPage = lazyLoad(() => import("./pages/ChampionshipHistoryPage"), 'page');
 const BeyondMacPage = lazyLoad(() => import("./pages/BeyondMacPage"), 'page');
 const ChampionshipTrackerPage = lazyLoad(() => import("./pages/ChampionshipTrackerPage"), 'page');
 const HighlightsPage = lazyLoad(() => import("./pages/HighlightsPage"), 'page');
@@ -173,6 +174,7 @@ function App() {
                   <Route path="/sounds" component={SoundsPage} />
                   <Route path="/eats" component={LocalEatsPage} />
                   <Route path="/history" component={ConferenceHistoryPage} />
+                  <Route path="/championship-history" component={ChampionshipHistoryPage} />
                   <Route path="/beyond" component={BeyondMacPage} />
                   <Route path="/championships" component={ChampionshipTrackerPage} />
                   <Route path="/legacy" component={LegacyPage} />
@@ -181,6 +183,7 @@ function App() {
                   <Route path="/blogs" component={FanBlogsPage} />
                   <Route path="/blogs/:source/:slug" component={ExternalFanBlogPostPage} />
                   <Route path="/podcasts" component={PodcastsPage} />
+                  <Route path="/podcasts/:podcastId" component={PodcastPage} />
                   <Route path="/highlights" component={HighlightsPage} />
                   <Route path="/highlights/:videoId" component={HighlightPlayerPage} />
                   <Route path="/podcast" component={PodcastPage} />

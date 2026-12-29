@@ -30,7 +30,7 @@ export default function PodcastsPage() {
           <span className="italic">MAC</span> Podcasts
         </h1>
         <p className="mt-2 text-sm font-medium text-white/85">
-          Shows from across the MAC, in ABC order. Tap a link to open each show.
+          Shows from across the MAC, in ABC order. Tap Listen in app to play episodes here, or open a show's page.
         </p>
         <p className="mt-1 text-xs font-medium text-white/70">
           {activeCount} active shows and {archivedCount} archived program
@@ -117,10 +117,10 @@ export default function PodcastsPage() {
       </div>
 
       <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-        Podcast links open each show's own page. School tags show which MAC
-        school a show follows; “MAC” marks a conference-wide show. An archived
-        show has ended; its page and the in-app MAC Sports Connection archive
-        stay open for past episodes.
+        Every show can play in the app from its public podcast feed. School tags
+        show which MAC school a show follows; “MAC” marks a conference-wide
+        show. An archived show has ended; its episodes stay available in the
+        app.
       </p>
     </div>
   );

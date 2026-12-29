@@ -1,6 +1,6 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import { useEffect, useState } from "react";
-import { useSearch } from "wouter";
+import { Redirect, useSearch } from "wouter";
 import {
   BookOpen,
   Trophy,
@@ -82,7 +82,7 @@ const moments = [
   },
   {
     date: "1964",
-    text: "Ohio men's basketball reaches the Elite Eight. The Bobcats beat Louisville in overtime, then No. 4 Kentucky 85–69, before losing to Michigan. It is still the deepest men's run by a MAC team.",
+    text: "Ohio men's basketball reaches the Elite Eight. The Bobcats beat Louisville in overtime, then No. 4 Kentucky 85–69, before losing to Michigan. Ohio and Kent State (2002) share the deepest men's run by a MAC team.",
   },
   {
     date: "1964",
@@ -239,7 +239,7 @@ const sportStories: SportStory[] = [
     started: "The league's first sport — played from 1946. Butler and Cincinnati shared the first title in 1946–47.",
     powers: "Miami (Ohio) is the winningest program. Akron won three straight tournament titles in 2024, 2025, and 2026.",
     moments: [
-      "1964: Ohio reaches the Elite Eight — beating Louisville in overtime and No. 4 Kentucky 85–69 before losing to Michigan. Still the league's deepest men's run.",
+      "1964: Ohio reaches the Elite Eight — beating Louisville in overtime and No. 4 Kentucky 85–69 before losing to Michigan. Kent State matched it in 2002, so the two share the league's deepest men's run.",
       "1978: Miami (Ohio) stuns defending national champion Marquette 84–81 in overtime.",
       "1990: Ball State reaches the Sweet 16 and loses 69–67 to UNLV, the eventual champion's closest tournament game.",
       "1999: Miami (Ohio), led by Wally Szczerbiak (43 points vs. Washington), reaches the Sweet 16.",
@@ -521,19 +521,48 @@ function SportCard({ sport, open, onToggle }: { sport: SportStory; open: boolean
   );
 }
 
-export default function ConferenceHistoryPage() {
+/** The sport-by-sport championship section, shared with Championship History. */
+export function SportStories() {
   const [openSport, setOpenSport] = useState<string | null>(null);
+  return (
+    <>
+      <h2 id="championships" className="font-semibold text-lg mb-1 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+        <Trophy className="h-5 w-5" style={{ color: MAC_GREEN }} /> Every sport, every era
+      </h2>
+      <p className="text-sm text-muted-foreground mb-3 leading-relaxed">
+        Tap a sport to see how it started, which schools have owned it, and the moments fans still talk about.
+      </p>
+      <div className="grid gap-2.5 mb-8 sm:grid-cols-2">
+        {sportStories.map((sport) => (
+          <SportCard
+            key={sport.id}
+            sport={sport}
+            open={openSport === sport.id}
+            onToggle={() => setOpenSport(openSport === sport.id ? "" : sport.id)}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+export default function ConferenceHistoryPage() {
   const search = useSearch();
   const section = new URLSearchParams(search).get("section");
 
-  // Links from MAC Legacy open a specific part of this page.
+  // Links from MAC Legacy open a specific part of this page. The old
+  // Championship Archives link now opens the dedicated Championship History page.
   useEffect(() => {
-    if (!section) return;
+    if (!section || section === "championships") return;
     const frame = requestAnimationFrame(() => {
       document.getElementById(section)?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
   }, [section]);
+
+  if (section === "championships") {
+    return <Redirect to="/championship-history" replace />;
+  }
 
   return (
     <div className="p-4">
@@ -556,22 +585,7 @@ export default function ConferenceHistoryPage() {
         </p>
       </div>
 
-      <h2 id="championships" className="font-semibold text-lg mb-1 flex items-center gap-2" style={{ color: MAC_NAVY }}>
-        <Trophy className="h-5 w-5" style={{ color: MAC_GREEN }} /> Every sport, every era
-      </h2>
-      <p className="text-sm text-muted-foreground mb-3 leading-relaxed">
-        Tap a sport to see how it started, which schools have owned it, and the moments fans still talk about.
-      </p>
-      <div className="grid gap-2.5 mb-8 sm:grid-cols-2">
-        {sportStories.map((sport) => (
-          <SportCard
-            key={sport.id}
-            sport={sport}
-            open={openSport === sport.id}
-            onToggle={() => setOpenSport(openSport === sport.id ? "" : sport.id)}
-          />
-        ))}
-      </div>
+      <SportStories />
 
       <h2 className="font-semibold text-lg mb-3 flex items-center gap-2" style={{ color: MAC_NAVY }}>
         <TrendingUp className="h-5 w-5" style={{ color: MAC_GREEN }} /> Year by year
@@ -612,12 +626,18 @@ export default function ConferenceHistoryPage() {
 
       <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 flex gap-3">
         <Sparkles className="h-5 w-5 shrink-0 mt-0.5" style={{ color: MAC_GREEN }} />
-        <p className="text-sm text-gray-700 leading-relaxed">
-          The MAC has never had a Heisman Trophy winner, but Jordan Lynch's third-place finish in 2013 is the best ever by a
-          MAC player. The league's football championship game has been played in Detroit since 2004, and the men's
-          basketball tournament in Cleveland since 2000. No MAC school has won a team national title in football, basketball,
-          baseball, softball, or volleyball — the league's story is famous runs, dynasties, and upsets.
-        </p>
+        <div className="space-y-2 text-sm text-gray-700 leading-relaxed">
+          <p>
+            The MAC has never had a Heisman Trophy winner, but Jordan Lynch's third-place finish in 2013 is the best ever by a
+            MAC player.
+          </p>
+          <p>The league's football championship game has been played in Detroit since 2004.</p>
+          <p>The men's basketball tournament has been played in Cleveland since 2000.</p>
+          <p>
+            No MAC school has won a team national title in football, basketball, baseball, softball, or volleyball — the
+            league's story is famous runs, dynasties, and upsets.
+          </p>
+        </div>
       </div>
 
       <p className="text-xs text-muted-foreground mt-6 leading-relaxed">

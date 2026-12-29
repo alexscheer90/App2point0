@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Response } from "express";
 import { createServer, type IncomingMessage, type Server } from "http";
 import { readFileSync } from "fs";
 import { Game, NewsItem, Player } from "@shared/schema";
@@ -41,6 +41,12 @@ import { fetchArticle } from "./services/articleService";
 import { getHighlightsSnapshot } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
+import {
+  DEFAULT_PODCAST_ID,
+  getPodcastFeed,
+  isPodcastFeedId,
+  type PodcastFeedId,
+} from "./services/podcastFeedService";
 import { getSecurityFlagSummary } from "./services/securityFlagStore";
 import betaRoutes from "./routes/beta";
 
@@ -56,8 +62,6 @@ function readVersion(): string {
 const APP_VERSION = readVersion();
 const boxscoreCache = new Map<string, { at: number; data: unknown }>();
 const BOXSCORE_CACHE_MS = 5 * 60 * 1000;
-let podcastCache: { at: number; data: string } | null = null;
-const PODCAST_CACHE_MS = 10 * 60 * 1000;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Open the durable store in its worker and restore saved games before any
@@ -600,44 +604,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // API endpoint for fetching the podcast RSS feed
-  app.get("/api/fetch-podcast-rss", podcastLimiter, async (_req, res) => {
+  // Public podcast RSS feeds. Only shows listed in shared/podcasts.ts can be
+  // requested; the old MAC Sports Connection route stays for older app builds.
+  const sendPodcastFeed = async (podcastId: PodcastFeedId, res: Response) => {
     try {
-      const url = "https://rss.art19.com/mac-sports-connection-podcast";
-      res.set('Content-Type', 'application/xml');
-      if (podcastCache && Date.now() - podcastCache.at < PODCAST_CACHE_MS) {
-        res.send(podcastCache.data);
-        return;
-      }
-      console.log(`Server fetching podcast RSS from: ${url}`);
-      
-      // Make the request to the podcast host, with a fixed timeout and response size cap.
-      const response = await axios.get(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        },
-        timeout: 15000,
-        maxContentLength: 5 * 1024 * 1024,
-        maxBodyLength: 5 * 1024 * 1024,
-        maxRedirects: 5,
-        validateStatus: function (status) {
-          return status >= 200 && status < 300;
-        }
-      });
-      const xml = typeof response.data === "string" ? response.data : String(response.data ?? "");
-      if (xml.trim()) podcastCache = { at: Date.now(), data: xml };
-      res.send(podcastCache?.data ?? xml);
+      const { xml, stale } = await getPodcastFeed(podcastId);
+      res.set("Content-Type", "application/xml; charset=utf-8");
+      if (stale) res.set("X-Feed-Stale", "true");
+      res.send(xml);
     } catch (error) {
       console.error("Error fetching podcast RSS feed:", error);
-      recordError("podcast-rss", error);
-      if (podcastCache) {
-        res.set('Content-Type', 'application/xml');
-        res.send(podcastCache.data);
-        return;
-      }
       const errorMessage = error instanceof Error ? error.message : String(error);
       res.status(502).json({ message: "Failed to fetch podcast RSS feed", error: errorMessage });
     }
+  };
+
+  app.get("/api/fetch-podcast-rss", podcastLimiter, async (_req, res) => {
+    await sendPodcastFeed(DEFAULT_PODCAST_ID, res);
+  });
+
+  app.get("/api/podcasts/:podcastId/feed", podcastLimiter, async (req, res) => {
+    const { podcastId } = req.params;
+    if (!isPodcastFeedId(podcastId)) {
+      res.status(404).json({ message: "Podcast not found" });
+      return;
+    }
+    await sendPodcastFeed(podcastId, res);
   });
 
   // Unknown API paths answer with JSON 404 instead of the app's HTML page.
