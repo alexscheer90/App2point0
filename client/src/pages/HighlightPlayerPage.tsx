@@ -1,4 +1,3 @@
-import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import { Link, useParams } from "wouter";
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
@@ -6,6 +5,8 @@ import { YoutubePlayer } from "@capgo/capacitor-youtube-player";
 import { AlertCircle, Play } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
 import { Skeleton } from "@/components/ui/skeleton";
+import BackLink from "../components/BackLink";
+import PageHero from "../components/PageHero";
 import { useHighlights } from "../hooks/useHighlights";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
@@ -67,89 +68,101 @@ export default function HighlightPlayerPage() {
   };
 
   return (
-    <div className="p-4">
-      {isLoading && !video ? (
-        <>
-          <Skeleton className="aspect-video w-full rounded-lg mb-4" />
-          <Skeleton className="h-5 w-3/4 mb-2" />
-          <Skeleton className="h-4 w-1/2" />
-        </>
-      ) : video ? (
-        <>
-          {isNative ? (
-            <div className="relative aspect-video overflow-hidden rounded-lg border border-gray-200 bg-black">
-              <SafeImage
-                src={video.thumbnailUrl}
-                alt=""
-                fallbackKind="brand"
-                className="absolute inset-0 h-full w-full object-cover opacity-60"
-              />
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
-                <button
-                  type="button"
-                  onClick={() => void playInNativeApp()}
-                  disabled={openingNative}
-                  aria-label={`Open ${video.title} in the video player`}
-                  className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition-opacity disabled:opacity-60"
-                  style={{ backgroundColor: MAC_GREEN }}
-                >
-                  <Play className="h-7 w-7 fill-current" />
-                </button>
-                <span className="rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
-                  {openingNative
-                    ? "Opening video…"
-                    : "Tap to open highlight player"}
-                </span>
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/highlights" label="Highlights" />
+      </div>
+      <PageHero
+        kicker="Get Some MACtion"
+        title="Highlight Reel"
+        subtitle="Watch the newest MAC highlight video inside the app."
+        watermark="HIGHLIGHTS"
+      />
+
+      <div className="p-4">
+        {isLoading && !video ? (
+          <div className="gd-plain-card gd-padded" aria-label="Loading highlight">
+            <Skeleton className="aspect-video w-full rounded-lg" />
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        ) : video ? (
+          <div className="gd-plain-card overflow-hidden">
+            {isNative ? (
+              <div className="gd-video-frame aspect-video">
+                <SafeImage
+                  src={video.thumbnailUrl}
+                  alt=""
+                  fallbackKind="brand"
+                  className="absolute inset-0 h-full w-full object-cover opacity-60"
+                />
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => void playInNativeApp()}
+                    disabled={openingNative}
+                    aria-label={`Open ${video.title} in the video player`}
+                    className="flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-lg transition-opacity disabled:opacity-60"
+                    style={{
+                      borderColor: "var(--line)",
+                      background: "linear-gradient(180deg, var(--hi-top), var(--hi-bot))",
+                      color: "var(--team-hi-ink)",
+                    }}
+                  >
+                    <Play className="h-7 w-7 fill-current" />
+                  </button>
+                  <span className="rounded-full border border-white/25 bg-black/65 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
+                    {openingNative
+                      ? "Opening video…"
+                      : "Tap to open highlight player"}
+                  </span>
+                </div>
               </div>
+            ) : (
+              <div className="gd-video-frame">
+                <iframe
+                  src={`https://www.youtube.com/embed/${video.videoId}?rel=0`}
+                  title={video.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            )}
+
+            <div className="gd-padded border-t-2 border-[var(--line)]">
+              {nativeError && (
+                <p
+                  role="alert"
+                  className="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  {nativeError}
+                </p>
+              )}
+
+              <h2 className="text-base leading-snug">{video.title}</h2>
+              <p className="gd-article-meta">
+                {[formatDate(video.publishedAt), "Get Some MACtion on YouTube"]
+                  .filter(Boolean)
+                  .join(META_SEPARATOR)}
+              </p>
+
+              <Link href="/highlights" className="gd-btn gd-btn--primary mt-1 w-full">
+                Return to the highlight feed
+              </Link>
             </div>
-          ) : (
-            <div className="overflow-hidden rounded-lg border border-gray-200 bg-black">
-              <iframe
-                src={`https://www.youtube.com/embed/${video.videoId}?rel=0`}
-                title={video.title}
-                className="aspect-video w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
-              />
-            </div>
-          )}
-
-          {nativeError && (
-            <p
-              role="alert"
-              className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              {nativeError}
-            </p>
-          )}
-
-          <h2 className="mt-4 text-lg font-semibold leading-snug" style={{ color: MAC_NAVY }}>
-            {video.title}
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {[formatDate(video.publishedAt), "Get Some MACtion on YouTube"]
-              .filter(Boolean)
-              .join(META_SEPARATOR)}
-          </p>
-
-          <Link
-            href="/highlights"
-            className="mt-5 inline-flex w-full items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium"
-            style={{ color: MAC_NAVY }}
-          >
-            Return to the highlight feed
-          </Link>
-        </>
-      ) : (
-        <div className="rounded-lg border border-gray-200 bg-white p-8 text-center shadow-md">
-          <p className="mb-3 text-muted-foreground">This highlight video is not listed right now.</p>
-          <Link href="/highlights" className="text-sm font-medium" style={{ color: MAC_GREEN }}>
-            Back to Highlights
-          </Link>
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="gd-plain-card gd-empty">
+            <strong>Highlight not listed</strong>
+            <p>This highlight video is not listed right now.</p>
+            <Link href="/highlights" className="gd-btn gd-btn--primary">
+              Back to Highlights
+            </Link>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

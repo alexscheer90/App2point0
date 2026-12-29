@@ -1,9 +1,9 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import SafeImage from "@/components/SafeImage";
 import BackLink from "../components/BackLink";
+import PageHero from "../components/PageHero";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePodcast } from "../hooks/usePodcast";
@@ -187,59 +187,54 @@ const PodcastPage = () => {
 
   const externalLinks = (show?.links ?? []).filter((link) => !link.internal);
 
-  const renderBack = () => <BackLink fallback="/podcasts" label="Podcasts" />;
-
-  const renderHeading = () => (
-    <div className="mb-4">
-      <h1 className="text-2xl font-bold" style={{ color: MAC_NAVY }}>
-        {isMacSportsConnection ? (
-          <>
-            <span style={{ color: MAC_GREEN }}>MAC</span> Sports Connection
-          </>
-        ) : (
-          pageTitle
-        )}
-      </h1>
-      {show && (
-        <p className="mt-1 text-xs font-medium text-muted-foreground">
-          {show.host}
-          {show.archived ? " · Archived show" : ""}
-        </p>
-      )}
-    </div>
+  const top = (
+    <>
+      <div className="px-4 pt-3">
+        <BackLink fallback="/podcasts" label="Podcasts" />
+      </div>
+      <PageHero
+        kicker={show?.schoolLabel || "MAC Podcasts"}
+        title={pageTitle}
+        subtitle={
+          show
+            ? `${show.host}${show.archived ? " · Archived show" : ""}`
+            : "This show is not in the podcast list."
+        }
+        watermark="PODCAST"
+      />
+    </>
   );
 
   if (!show) {
     return (
-      <div className="p-4">
-        {renderBack()}
-        <Card className="p-6 text-center">
-          <Info className="mx-auto mb-3 h-10 w-10 text-gray-400" />
-          <h2 className="mb-2 text-lg font-bold" style={{ color: MAC_NAVY }}>
-            Podcast not found
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            This show is not in the podcast list.
-          </p>
-          <Link href="/podcasts" className="text-sm font-semibold" style={{ color: MAC_GREEN }}>
-            Back to Podcasts
-          </Link>
-        </Card>
+      <div className="pb-6 page-enter">
+        {top}
+        <div className="p-4">
+          <div className="gd-plain-card gd-empty">
+            <Info className="mx-auto mb-2 h-8 w-8 text-gray-400" aria-hidden="true" />
+            <strong>Podcast not found</strong>
+            <p>This show is not in the podcast list.</p>
+            <Link href="/podcasts" className="gd-btn gd-btn--primary">
+              Back to Podcasts
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="p-4">
-        {renderBack()}
-        {renderHeading()}
-        <div className="space-y-4">
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+      <div className="pb-6 page-enter">
+        {top}
+        <div className="p-4">
+          <div className="gd-plain-card gd-padded">
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="mt-2 h-8 w-full" />
+            <Skeleton className="mt-2 h-20 w-full" />
+            <Skeleton className="mt-2 h-20 w-full" />
+            <Skeleton className="mt-2 h-20 w-full" />
+          </div>
         </div>
       </div>
     );
@@ -247,19 +242,24 @@ const PodcastPage = () => {
 
   if (error) {
     return (
-      <div className="p-4">
-        {renderBack()}
-        {renderHeading()}
-        <Card className="p-6 text-center">
-          <Info className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="mb-2 text-xl font-bold">Unable to Load Podcast</h2>
-          <p className="mb-4 text-muted-foreground">
-            We couldn't load this show's episodes. Please try again later.
-          </p>
-          <Button onClick={() => void refetch()} disabled={isFetching}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Retry
-          </Button>
-        </Card>
+      <div className="pb-6 page-enter">
+        {top}
+        <div className="p-4">
+          <div className="gd-plain-card gd-empty">
+            <Info className="mx-auto mb-2 h-9 w-9 text-red-500" aria-hidden="true" />
+            <strong>Unable to Load Podcast</strong>
+            <p>We couldn't load this show's episodes. Please try again later.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="gd-btn gd-btn--primary disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
+              Retry
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -268,33 +268,23 @@ const PodcastPage = () => {
   const aboutImage = info?.imageUrl || fallbackLogo;
 
   return (
-    <div className="p-4">
-      {renderBack()}
-      {renderHeading()}
+    <div className="pb-6 page-enter">
+      {top}
 
-      <Tabs defaultValue="episodes" className="mb-6 w-full">
-        <TabsList className="mb-4 w-full" style={{ backgroundColor: MAC_NAVY }}>
-          <TabsTrigger
-            value="episodes"
-            className="text-white data-[state=active]:border-b-2 data-[state=active]:border-green-500 data-[state=active]:bg-transparent data-[state=active]:text-white"
-          >
+      <Tabs defaultValue="episodes" className="w-full">
+        <TabsList className="gd-tabs-list">
+          <TabsTrigger value="episodes" className="gd-tab">
             Episodes
           </TabsTrigger>
-          <TabsTrigger
-            value="about"
-            className="text-white data-[state=active]:border-b-2 data-[state=active]:border-green-500 data-[state=active]:bg-transparent data-[state=active]:text-white"
-          >
+          <TabsTrigger value="about" className="gd-tab">
             About
           </TabsTrigger>
-          <TabsTrigger
-            value="subscribe"
-            className="text-white data-[state=active]:border-b-2 data-[state=active]:border-green-500 data-[state=active]:bg-transparent data-[state=active]:text-white"
-          >
+          <TabsTrigger value="subscribe" className="gd-tab">
             More
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="episodes">
+        <TabsContent value="episodes" className="px-4 pt-4">
           {featuredEpisode && (
             <div className="mb-6">
               <h2 className="mb-3 flex items-center text-lg font-semibold">
@@ -302,16 +292,16 @@ const PodcastPage = () => {
                 Latest Episode
               </h2>
 
-              <Card className="overflow-hidden">
+              <div className="gd-panel">
                 <div
+                  className="p-4 text-white"
                   style={{
-                    background: `linear-gradient(to right, ${MAC_NAVY}, ${MAC_GREEN})`,
-                    padding: "1rem",
-                    color: "white",
+                    background:
+                      "linear-gradient(135deg, var(--bar-top) 0%, var(--team) 52%, var(--team-deep) 100%)",
                   }}
                 >
                   <div className="mb-4 flex items-center">
-                    <div className="mr-4 flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/15">
+                    <div className="mr-4 flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/60 bg-white/15">
                       {featuredImage ? (
                         <SafeImage
                           src={featuredImage}
@@ -325,7 +315,7 @@ const PodcastPage = () => {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-xl font-semibold leading-snug">{featuredEpisode.title}</h3>
+                      <h3 className="text-xl font-extrabold italic uppercase leading-tight">{featuredEpisode.title}</h3>
                       <p className="mt-1 flex flex-wrap items-center text-sm text-gray-200">
                         <Calendar className="mr-1 h-3 w-3" />
                         {featuredEpisode.date}
@@ -349,10 +339,9 @@ const PodcastPage = () => {
                   )}
 
                   <div className="flex justify-between">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-white/20 bg-white/10 text-white hover:bg-white/20"
+                    <button
+                      type="button"
+                      className="gd-btn"
                       onClick={() => togglePlay(featuredEpisode)}
                     >
                       {playingEpisode === featuredEpisode.id ? (
@@ -364,7 +353,7 @@ const PodcastPage = () => {
                           <Play className="mr-2 h-4 w-4" /> Play
                         </>
                       )}
-                    </Button>
+                    </button>
 
                     <div className="flex gap-2">
                       <Button
@@ -388,14 +377,14 @@ const PodcastPage = () => {
                     </div>
                   </div>
                 </div>
-              </Card>
+              </div>
             </div>
           )}
 
           <div className="space-y-3">
             {regularEpisodes.length > 0 ? (
               regularEpisodes.map((episode) => (
-                <Card key={episode.id} className="overflow-hidden">
+                <div key={episode.id} className="gd-plain-card overflow-hidden">
                   <div className="p-4">
                     <div className="flex justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -484,20 +473,21 @@ const PodcastPage = () => {
                       </div>
                     )}
                   </div>
-                </Card>
+                </div>
               ))
             ) : (
-              <Card className="p-6 text-center">
-                <p className="text-muted-foreground">No episodes available.</p>
-              </Card>
+              <div className="gd-plain-card gd-empty">
+                <strong>No episodes yet</strong>
+                <p>No episodes available.</p>
+              </div>
             )}
           </div>
         </TabsContent>
 
-        <TabsContent value="about">
-          <Card className="p-6">
+        <TabsContent value="about" className="px-4 pt-4">
+          <div className="gd-plain-card p-4">
             <div className="mb-4 flex items-center">
-              <div className="mr-4 flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-macnavy">
+              <div className="mr-4 flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--line)] bg-macnavy">
                 {aboutImage ? (
                   <SafeImage
                     src={aboutImage}
@@ -518,47 +508,54 @@ const PodcastPage = () => {
             <p className="mb-4 text-gray-700">{info?.description || show.description}</p>
 
             <div>
-              <h3 className="mb-2 font-semibold">Release schedule</h3>
+              <h3
+                className="mb-1 text-sm font-extrabold italic uppercase tracking-wide"
+                style={{ color: MAC_NAVY }}
+              >
+                Release schedule
+              </h3>
               <p className="text-sm text-gray-700">
                 New episodes appear here when the show publishes them.
               </p>
             </div>
-          </Card>
+          </div>
         </TabsContent>
 
-        <TabsContent value="subscribe">
-          <Card className="p-6">
-            <h2 className="mb-4 text-xl font-semibold">
-              More from {show.name}
-            </h2>
+        <TabsContent value="subscribe" className="px-4 pt-4">
+          <div className="gd-plain-card overflow-hidden">
+            <div className="gd-padded border-b-2 border-[var(--line)]">
+              <h2 className="text-xl">More from {show.name}</h2>
+            </div>
             {externalLinks.length > 0 ? (
-              <div className="space-y-3">
-                {externalLinks.map((link) => (
-                  <a
-                    key={link.label}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center rounded-lg border p-3 hover:bg-gray-50"
-                  >
-                    <div
-                      className="mr-3 flex h-10 w-10 items-center justify-center rounded-lg"
+              externalLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gd-plain-row"
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-md border-2 border-[var(--line)]"
                       style={platformStyle(link.label)}
                       aria-hidden="true"
                     >
                       <Headphones className="h-5 w-5" />
-                    </div>
-                    <span className="font-medium">{link.label}</span>
-                    <ExternalLink className="ml-auto h-4 w-4 text-gray-500" aria-hidden="true" />
-                  </a>
-                ))}
-              </div>
+                    </span>
+                    <span className="text-sm font-extrabold" style={{ color: MAC_NAVY }}>
+                      {link.label}
+                    </span>
+                  </span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                </a>
+              ))
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="gd-empty">
                 This show has no other links listed right now.
               </p>
             )}
-          </Card>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

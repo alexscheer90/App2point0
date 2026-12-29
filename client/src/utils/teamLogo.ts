@@ -34,13 +34,30 @@ function candidates(value: string): string[] {
 }
 
 /**
+ * Other names the feeds use for a school that already has a local logo file.
+ * Keeps every spelling of an opponent on the same logo.
+ */
+const LOCAL_LOGO_ALIASES: Record<string, string> = {
+  wilberforceuniversityohio: "wilberforce",
+  iuwesleyan: "indianawesleyan",
+  bryantstrattonohio: "bryantstrattonoh",
+  bryantstrattoncollegeoh: "bryantstrattonoh",
+  texaswomansuniversity: "texaswomans",
+  xavierlouisiana: "xavierla",
+};
+
+function localSlug(slug: string): string {
+  return LOCAL_LOGO_ALIASES[slug] ?? slug;
+}
+
+/**
  * The logo for a team or school name, using the whole name only. Unlike
  * resolveTeamLogo, it does not drop trailing words, so "Massachusetts Lowell"
  * never picks up the Massachusetts (Amherst) logo.
  */
 export function resolveExactTeamLogo(nameOrId?: string | null): string | undefined {
   if (!nameOrId) return undefined;
-  const slug = slugify(nameOrId);
+  const slug = localSlug(slugify(nameOrId));
   if (macLogoSchools.has(slug)) return `/school-logos/${slug}.png`;
   if (otherTeamLogos.has(slug)) return `/school-logos/non-mac/${slug}.png`;
   return undefined;
@@ -110,7 +127,7 @@ export function resolveEspnTeamLogo(nameOrId?: string | null): string | undefine
  */
 export function resolveTeamLogo(nameOrId?: string | null): string | undefined {
   if (!nameOrId) return undefined;
-  const slugs = candidates(nameOrId);
+  const slugs = candidates(nameOrId).map(localSlug);
   for (const slug of slugs) {
     if (macLogoSchools.has(slug)) return `/school-logos/${slug}.png`;
   }

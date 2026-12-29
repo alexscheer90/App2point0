@@ -174,7 +174,7 @@ export const macSchools: School[] = [
     shortName: "EMU",
     mascot: "Eagles",
     primaryColor: "#046A38", // EMU Green (2026 official)
-    secondaryColor: "#97D700", // EMU Neon (2026 official)
+    secondaryColor: "#FFFFFF", // White secondary
     logoUrl: emuLogo,
     city: "Ypsilanti",
     state: "MI",

@@ -397,7 +397,7 @@ export function getTeamColors(schoolName: string): {primary: string, secondary: 
     return { primary: "#6A0032", secondary: "#FFC82E" };
   }
   if (nameLower.includes("eastern michigan")) {
-    return { primary: "#046A38", secondary: "#97D700" };
+    return { primary: "#046A38", secondary: "#FFFFFF" };
   }
   if (nameLower.includes("kent state")) {
     return { primary: "#003976", secondary: "#EFAB00" };

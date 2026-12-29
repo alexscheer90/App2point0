@@ -98,6 +98,7 @@ const SCHOOL_NAME_ALIASES: Record<string, string> = {
   "pitt": "Pittsburgh",
   "uic": "Illinois Chicago",
   "siue": "Southern Illinois Edwardsville",
+  "iu wesleyan": "Indiana Wesleyan",
 };
 
 function tidySchoolName(value: string): string {

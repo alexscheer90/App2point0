@@ -1,5 +1,5 @@
 import BackLink from "../components/BackLink";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import PageHero from "../components/PageHero";
 import {
   DEFAULT_SUPPORT_EMAIL,
   LEGAL_LAST_UPDATED,
@@ -18,9 +18,9 @@ const SUPPORT_EMAIL =
 /** A titled block of legal text. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-2">
-      <h3 className="font-semibold text-foreground">{title}</h3>
-      <div className="space-y-2">{children}</div>
+    <section className="gd-article-section space-y-1.5">
+      <h3>{title}</h3>
+      <div className="space-y-1.5">{children}</div>
     </section>
   );
 }
@@ -42,53 +42,63 @@ function LegalSections({ sections }: { sections: LegalSection[] }) {
 
 const LegalPage = () => {
   return (
-    <div className="p-4">
-      <BackLink />
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/settings" label="Settings" />
+      </div>
+      <PageHero
+        kicker="Mobile #MACtion"
+        title="Legal & Support"
+        subtitle="Privacy, terms of use, and how to reach the team."
+        watermark="LEGAL"
+      />
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg">Privacy Policy</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm text-muted-foreground">
-          <p>Last updated: {LEGAL_LAST_UPDATED}.</p>
-          <p>{PRIVACY_INTRO}</p>
-          <LegalSections sections={PRIVACY_SECTIONS} />
-          <p>{PRIVACY_CLOSING}</p>
-        </CardContent>
-      </Card>
+      <div className="space-y-4 p-4">
+        <article className="gd-plain-card">
+          <header className="gd-article-head">
+            <p className="gd-article-kicker">Mobile #MACtion</p>
+            <h2 className="gd-article-title">Privacy Policy</h2>
+            <p className="gd-article-meta">Last updated: {LEGAL_LAST_UPDATED}</p>
+          </header>
+          <div className="gd-article-body">
+            <p>{PRIVACY_INTRO}</p>
+            <LegalSections sections={PRIVACY_SECTIONS} />
+            <p>{PRIVACY_CLOSING}</p>
+          </div>
+        </article>
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg">Terms of Use</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm text-muted-foreground">
-          <p>Last updated: {LEGAL_LAST_UPDATED}.</p>
-          <LegalSections sections={TERMS_SECTIONS} />
-        </CardContent>
-      </Card>
+        <article className="gd-plain-card">
+          <header className="gd-article-head">
+            <p className="gd-article-kicker">Mobile #MACtion</p>
+            <h2 className="gd-article-title">Terms of Use</h2>
+            <p className="gd-article-meta">Last updated: {LEGAL_LAST_UPDATED}</p>
+          </header>
+          <div className="gd-article-body">
+            <LegalSections sections={TERMS_SECTIONS} />
+          </div>
+        </article>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg">Support</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          {SUPPORT_PARAGRAPHS.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-          <p>Version {APP_VERSION}</p>
-          <p>
-            Contact{" "}
-            <a
-              className="font-medium text-macgreenDark"
-              href={`mailto:${SUPPORT_EMAIL}`}
-            >
-              {SUPPORT_EMAIL}
-            </a>{" "}
-            for feedback, privacy questions, a wrong score, a missing schedule,
-            or a content or copyright request.
-          </p>
-        </CardContent>
-      </Card>
+        <article className="gd-plain-card">
+          <header className="gd-article-head">
+            <p className="gd-article-kicker">Mobile #MACtion</p>
+            <h2 className="gd-article-title">Support</h2>
+            <p className="gd-article-meta">Version {APP_VERSION}</p>
+          </header>
+          <div className="gd-article-body">
+            {SUPPORT_PARAGRAPHS.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+            <p>
+              Contact{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="gd-article-link">
+                {SUPPORT_EMAIL}
+              </a>{" "}
+              for feedback, privacy questions, a wrong score, a missing schedule,
+              or a content or copyright request.
+            </p>
+          </div>
+        </article>
+      </div>
     </div>
   );
 };

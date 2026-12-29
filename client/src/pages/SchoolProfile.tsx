@@ -3,8 +3,6 @@ import SafeImage from "@/components/SafeImage";
 import LogoPlate from "@/components/LogoPlate";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Star, Trophy, Music, Utensils, Pause, Users, BarChart, Ticket } from "lucide-react";
 
@@ -31,7 +29,11 @@ import { useTeamStats } from "../hooks/useTeamStats";
 import { usePlayers } from "../hooks/usePlayers";
 import { useSchoolSiteSchedule } from "../hooks/useSchoolSiteSchedule";
 import GameScoreCard from "../components/GameScoreCard";
+import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
+import BackLink from "../components/BackLink";
+import PageHero from "../components/PageHero";
+import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import StandingsTable from "../components/StandingsTable";
 import { macSports } from "../data/macSports";
 import RivalryCard from "../components/RivalryCard";
@@ -48,9 +50,7 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 import { getTicketUrl } from "../lib/ticketLinks";
-import { readableText } from "../lib/colorContrast";
 
 const SPORT_LABELS: Record<string, string> = {
   mbball: "Men's Basketball",
@@ -91,71 +91,9 @@ function sportLabel(sportId: string): string {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-/** One line of a school's season schedule. */
-function ScheduleGameRow({ game, schoolId, showSport = true }: { game: Game; schoolId: string; showSport?: boolean }) {
-  const isHome = game.homeTeamId === schoolId;
-  const opponent =
-    (isHome ? game.awayTeamName : game.homeTeamName) ||
-    (isHome ? game.awayTeamId : game.homeTeamId);
-
-  const teamScore = isHome
-    ? game.homeScore ?? game.homeTeamScore
-    : game.awayScore ?? game.awayTeamScore;
-  const opponentScore = isHome
-    ? game.awayScore ?? game.awayTeamScore
-    : game.homeScore ?? game.homeTeamScore;
-
-  // Only a live or final game can show a score. The calendar feed carries no
-  // verified scores, so never invent a 0-0 or a final from a start time.
-  const showsScore = game.status === "live" || game.status === "final";
-  const hasScore = showsScore && teamScore !== undefined && opponentScore !== undefined;
-  const won = hasScore && (teamScore as number) > (opponentScore as number);
-  const lost = hasScore && (teamScore as number) < (opponentScore as number);
-  const start = new Date(game.startTime);
-  const startPassed =
-    game.status === "scheduled" && Number.isFinite(start.getTime()) && start.getTime() < Date.now() - 30 * 60 * 1000;
-
-  return (
-    <Link href={`/games/${game.id}`} className="mb-2 block rounded-lg border border-gray-200 bg-white p-3 hover:shadow-sm">
-      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{format(start, "EEE, MMM d")} · {format(start, "h:mm a")}</span>
-        <span className="flex items-center gap-1.5">
-          {game.stale && (
-            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
-              Stale
-            </span>
-          )}
-          {showSport && <span className="font-medium">{sportLabel(game.sportId)}</span>}
-        </span>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <span className="mr-2 text-sm text-muted-foreground">{isHome ? "vs" : "at"}</span>
-          <span className="font-semibold">{opponent}</span>
-          {game.venue && <div className="truncate text-xs text-gray-400">{game.venue}</div>}
-        </div>
-        <div className="shrink-0 text-right">
-          {hasScore ? (
-            <span className={`font-bold ${won ? "text-green-600" : lost ? "text-red-600" : "text-gray-700"}`}>
-              {won ? "W" : lost ? "L" : "T"} {teamScore}–{opponentScore}
-            </span>
-          ) : game.status === "final" ? (
-            <span className="text-xs font-medium text-muted-foreground">Final · score N/A</span>
-          ) : game.status === "live" ? (
-            <span className="text-xs font-medium text-red-600">Live · score N/A</span>
-          ) : isAbnormalStatus(game.status) ? (
-            <span className="text-xs font-medium text-amber-800">
-              {gameStatusLabel(game.status, game.statusDetail)}
-            </span>
-          ) : startPassed ? (
-            <span className="text-xs font-medium text-amber-800">Status not confirmed</span>
-          ) : (
-            <span className="text-xs font-medium text-muted-foreground">Scheduled</span>
-          )}
-        </div>
-      </div>
-    </Link>
-  );
+/** Logo for an opponent named by a school athletics site schedule. */
+function opponentLogo(name: string): string {
+  return resolveExactTeamLogo(name) || resolveEspnTeamLogo(name) || "/ncaa-logo.png";
 }
 
 const SchoolProfile = () => {
@@ -306,22 +244,41 @@ const SchoolProfile = () => {
   
   if (isSchoolLoading) {
     return (
-      <div className="p-4">
-        <Skeleton className="h-10 w-32 mb-4" />
-        <Skeleton className="h-40 w-full mb-4" />
-        <Skeleton className="h-80 w-full" />
+      <div className="pb-6 page-enter">
+        <div className="px-4 pt-3">
+          <BackLink fallback="/schools" label="Schools" />
+        </div>
+        <div className="p-4">
+          <div className="gd-plain-card gd-padded">
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-64 w-full" />
+          </div>
+        </div>
       </div>
     );
   }
   
   if (!school) {
     return (
-      <div className="p-4">
-        <Card>
-          <CardContent className="p-6 text-center">
-            <p className="text-muted-foreground">School not found.</p>
-          </CardContent>
-        </Card>
+      <div className="pb-6 page-enter">
+        <div className="px-4 pt-3">
+          <BackLink fallback="/schools" label="Schools" />
+        </div>
+        <PageHero
+          kicker="MAC Schools"
+          title="School Not Found"
+          subtitle="This school is not in the MAC list."
+          watermark="MACS"
+        />
+        <div className="p-4">
+          <div className="gd-plain-card gd-empty">
+            <strong>School not found</strong>
+            <p>This school is not in the MAC list.</p>
+            <Link href="/schools" className="gd-btn gd-btn--primary">
+              Back to Schools
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -335,20 +292,6 @@ const SchoolProfile = () => {
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
 
   const ticketUrl = getTicketUrl(school.id);
-  // School colours can be a low-contrast pair (for example green on gray or
-  // gold on white). Keep the brand colour when it reads, otherwise use ink.
-  const headerBackground =
-    school.id === "buffalo" || school.id === "centralmichigan"
-      ? "white"
-      : school.id === "easternmichigan"
-        ? "#777777"
-        : school.primaryColor;
-  const headerPreferredText =
-    school.id === "buffalo" || school.id === "easternmichigan" || school.id === "centralmichigan"
-      ? school.primaryColor
-      : school.secondaryColor;
-  const headerText = readableText(headerBackground, headerPreferredText);
-  const ticketText = readableText("#ffffff", school.primaryColor);
 
   const scheduleGames = (allGames || []).filter(game =>
     selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule)
@@ -367,87 +310,48 @@ const SchoolProfile = () => {
   });
   
   return (
-    <div className="p-4">
-      <div className="flex items-center justify-end mb-4">
-        <Button 
-          variant={isFavorite ? "secondary" : "outline"} 
-          size="sm" 
-          className={isFavorite ? "bg-macgreen hover:bg-macgreenDark text-white" : ""}
-          onClick={toggleFavorite}
-        >
-          <Star className={`h-4 w-4 mr-1 ${isFavorite ? "fill-white" : ""}`} />
-          {isFavorite ? "Favorite" : "Add to Favorites"}
-        </Button>
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/schools" label="Schools" />
       </div>
-      
-      <Card 
-        className="mb-4"
-        style={{
-          backgroundColor: school.id === "easternmichigan" ? "#777777" : "white"
-        }}
+      <PageHero
+        kicker={school.shortName ? `${school.shortName} · ${school.mascot ?? "MAC"}` : school.mascot ?? "MAC"}
+        title={school.name}
+        subtitle={[school.city, school.state].filter(Boolean).join(", ") || school.mascot}
+        watermark={school.mascot || school.shortName || "MACTION"}
       >
-        <CardHeader
-          className="pb-2"
-          style={{
-            backgroundColor: headerBackground,
-            color: headerText,
-          }}
-        >
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center">
-              <LogoPlate
-                src={getSchoolLogo(school.id)}
-                teamName={school.name}
-                alt={`${school.name} logo`}
-                className="gd-profile-plate mr-3"
-                loading="eager"
-              />
-              <div>
-                <CardTitle className="text-xl italic" style={{ color: headerText }}>
-                  {school.name}
-                </CardTitle>
-                <CardDescription
-                  className="font-semibold"
-                  style={{ color: headerText }}
-                >
-                  {school.mascot}
-                </CardDescription>
-              </div>
-            </div>
-            
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <LogoPlate
+            src={getSchoolLogo(school.id)}
+            teamName={school.name}
+            alt={`${school.name} logo`}
+            size="lg"
+            loading="eager"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={toggleFavorite} className="gd-btn">
+              <Star className={`h-4 w-4 ${isFavorite ? "fill-current" : ""}`} aria-hidden="true" />
+              {isFavorite ? "Favorite" : "Add to Favorites"}
+            </button>
             {ticketUrl && (
-              <div>
-                <a
-                  href={ticketUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-2 font-medium hover:bg-gray-50"
-                    style={{
-                      backgroundColor: "#ffffff",
-                      borderColor: school.primaryColor,
-                      color: ticketText,
-                    }}
-                  >
-                    <Ticket className="h-4 w-4 mr-1" />
-                    Buy Tickets
-                  </Button>
-                </a>
-              </div>
+              <a href={ticketUrl} target="_blank" rel="noopener noreferrer" className="gd-btn">
+                <Ticket className="h-4 w-4" aria-hidden="true" />
+                Buy Tickets
+              </a>
             )}
           </div>
-        </CardHeader>
-      </Card>
+        </div>
+      </PageHero>
 
+      <div className="px-4 pt-4">
+      
+            
       {sportParam !== "all" && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-          <span className="text-sm text-muted-foreground">
-            Viewing <span className="font-semibold text-gray-900">{sportLabel(sportParam)}</span>
+        <div className="gd-plain-card mb-3 flex items-center justify-between gap-3 px-3 py-2">
+          <span className="text-xs font-semibold text-gray-600">
+            Viewing <span className="font-extrabold" style={{ color: "var(--ink)" }}>{sportLabel(sportParam)}</span>
           </span>
-          <Link href={`/schools/${schoolId}`} className="text-xs text-macnavy underline hover:no-underline">
+          <Link href={`/schools/${schoolId}`} className="gd-card-footlink mt-0">
             Show all sports
           </Link>
         </div>
@@ -457,15 +361,15 @@ const SchoolProfile = () => {
         {/* Every section below had a TabsContent but no visible trigger, so the
             Schedule, Standings, News, Rivalries, Sounds and Eats tabs
             could never be opened from the UI. Scrollable bar instead. */}
-        <TabsList className="no-scrollbar mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1">
-          <TabsTrigger value="schedule" className="shrink-0 px-3 text-xs">Schedule</TabsTrigger>
-          <TabsTrigger value="stats" className="shrink-0 px-3 text-xs">Team Stats</TabsTrigger>
-          <TabsTrigger value="standings" className="shrink-0 px-3 text-xs">Standings</TabsTrigger>
-          <TabsTrigger value="players" className="shrink-0 px-3 text-xs">Players</TabsTrigger>
-          <TabsTrigger value="news" className="shrink-0 px-3 text-xs">News</TabsTrigger>
-          <TabsTrigger value="rivalries" className="shrink-0 px-3 text-xs">Rivalries</TabsTrigger>
-          <TabsTrigger value="sounds" className="shrink-0 px-3 text-xs">Songs</TabsTrigger>
-          <TabsTrigger value="eats" className="shrink-0 px-3 text-xs">Eats</TabsTrigger>
+        <TabsList className="no-scrollbar gd-tabs-scroll">
+          <TabsTrigger value="schedule" className="gd-tab shrink-0">Schedule</TabsTrigger>
+          <TabsTrigger value="stats" className="gd-tab shrink-0">Team Stats</TabsTrigger>
+          <TabsTrigger value="standings" className="gd-tab shrink-0">Standings</TabsTrigger>
+          <TabsTrigger value="players" className="gd-tab shrink-0">Players</TabsTrigger>
+          <TabsTrigger value="news" className="gd-tab shrink-0">News</TabsTrigger>
+          <TabsTrigger value="rivalries" className="gd-tab shrink-0">Rivalries</TabsTrigger>
+          <TabsTrigger value="sounds" className="gd-tab shrink-0">Songs</TabsTrigger>
+          <TabsTrigger value="eats" className="gd-tab shrink-0">Eats</TabsTrigger>
         </TabsList>
         
         <TabsContent value="schedule">
@@ -480,7 +384,7 @@ const SchoolProfile = () => {
               {liveGames.length > 0 && (
                 <div className="mb-6">
                   <div className="flex items-center mb-3">
-                    <div className="w-2 h-2 rounded-full bg-[#28A745] mr-2 animate-pulse"></div>
+                    <div className="w-2 h-2 rounded-full mr-2 animate-pulse" style={{ backgroundColor: "var(--team-primary)" }}></div>
                     <h2 className="font-bold text-lg">Live Games</h2>
                   </div>
 
@@ -497,7 +401,7 @@ const SchoolProfile = () => {
                     : `${sportLabel(selectedSportForSchedule)} Schedule`}
                 </h2>
                 <Select value={selectedSportForSchedule} onValueChange={setSelectedSportForSchedule}>
-                  <SelectTrigger className="w-[170px]">
+                  <SelectTrigger className="gd-filter w-[170px]">
                     <SelectValue placeholder="All sports" />
                   </SelectTrigger>
                   <SelectContent>
@@ -514,14 +418,9 @@ const SchoolProfile = () => {
               {scheduleGroups.length > 0 ? (
                 scheduleGroups.map(group => (
                   <div key={group.key} className="mb-5">
-                    <h3 className="mb-2 text-sm font-semibold text-muted-foreground">{group.label}</h3>
+                    <h3 className="gd-kicker-text mb-2" style={{ fontSize: 10 }}>{group.label}</h3>
                     {group.games.map(game => (
-                      <ScheduleGameRow
-                        key={game.id}
-                        game={game}
-                        schoolId={schoolId}
-                        showSport={selectedSportForSchedule === "all"}
-                      />
+                      <ScoreListRow key={game.id} game={game} favoriteSchoolId={schoolId} />
                     ))}
                   </div>
                 ))
@@ -536,87 +435,86 @@ const SchoolProfile = () => {
                         The school athletics site did not answer. Showing the last verified
                         schedule{siteScheduleLastSuccessAt ? ` from ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}` : ""}.
                       </span>
-                      <Button
+                      <button
                         type="button"
-                        size="sm"
-                        variant="outline"
                         onClick={() => refetchSiteSchedule()}
                         disabled={isSiteScheduleFetching}
+                        className="gd-btn disabled:opacity-60"
                       >
                         {isSiteScheduleFetching ? "Trying again…" : "Try again"}
-                      </Button>
+                      </button>
                     </div>
                   )}
-                  <p className="mb-2 text-xs text-muted-foreground">
+                  <p className="gd-article-meta mb-2">
                     {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule from the{" "}
                     {school.name} athletics site.
                   </p>
-                  {siteSchedule.map((game, index) => {
-                    const start = new Date(game.date);
-                    const won = game.result?.startsWith("W");
-                    const lost = game.result?.startsWith("L");
-                    return (
-                      <div
-                        key={`${game.date}-${index}`}
-                        className="mb-2 rounded-lg border border-gray-200 bg-white p-3"
-                      >
-                        <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-                          <span>
-                            {format(start, "EEE, MMM d")} · {format(start, "h:mm a")}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span className="mr-2 text-sm text-muted-foreground">
-                              {game.home ? "vs" : "at"}
-                            </span>
-                            <span className="font-semibold">{game.opponent}</span>
-                            {game.venue && (
-                              <div className="truncate text-xs text-gray-400">{game.venue}</div>
-                            )}
+                  <div className="gd-plain-card">
+                    {siteSchedule.map((game, index) => {
+                      const start = new Date(game.date);
+                      const won = game.result?.startsWith("W");
+                      const lost = game.result?.startsWith("L");
+                      return (
+                        <div key={`${game.date}-${index}`} className="gd-plain-row">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <LogoPlate
+                              size="xs"
+                              src={opponentLogo(game.opponent)}
+                              teamName={game.opponent}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                                {format(start, "EEE, MMM d")} · {format(start, "h:mm a")}
+                              </p>
+                              <p className="text-sm font-extrabold leading-snug" style={{ color: "var(--ink)" }}>
+                                <span className="mr-1.5 text-[10px] font-bold uppercase text-gray-500">
+                                  {game.home ? "vs" : "at"}
+                                </span>
+                                {game.opponent}
+                              </p>
+                              {game.venue && (
+                                <p className="truncate text-xs text-gray-500">{game.venue}</p>
+                              )}
+                            </div>
                           </div>
                           {game.result && (
                             <span
-                              className={`shrink-0 font-bold ${
-                                won ? "text-green-600" : lost ? "text-red-600" : "text-gray-700"
+                              className={`shrink-0 text-sm font-extrabold ${
+                                won ? "text-[rgb(var(--mac-green-dark-rgb))]" : lost ? "text-red-600" : "text-gray-700"
                               }`}
                             >
                               {game.result}
                             </span>
                           )}
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ) : isSiteScheduleLoading ? (
                 <Skeleton className="h-32 w-full" />
               ) : isSiteScheduleError ? (
-                <div
-                  className="rounded-lg border border-gray-200 bg-white p-8 text-center shadow-md"
-                  role="alert"
-                >
-                  <p className="mb-1 font-semibold text-macnavy">
-                    The school schedule could not be loaded right now.
-                  </p>
-                  <p className="mb-3 text-sm text-muted-foreground">
+                <div className="gd-plain-card gd-empty" role="alert">
+                  <strong>The school schedule could not be loaded right now.</strong>
+                  <p>
                     This is a feed problem, not an empty season.
                     {siteScheduleError instanceof Error && siteScheduleError.message
                       ? ` (${siteScheduleError.message})`
                       : ""}
                   </p>
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
                     onClick={() => refetchSiteSchedule()}
                     disabled={isSiteScheduleFetching}
+                    className="gd-btn gd-btn--primary disabled:opacity-60"
                   >
                     {isSiteScheduleFetching ? "Trying again…" : "Try again"}
-                  </Button>
+                  </button>
                 </div>
               ) : (
-                <div className=" bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
-                  <p className="text-muted-foreground">
+                <div className="gd-plain-card gd-empty">
+                  <strong>No games listed</strong>
+                  <p>
                     {selectedSportForSchedule === "all"
                       ? `No games found for ${school.name}.`
                       : `The MAC calendar lists no ${sportLabel(selectedSportForSchedule)} games for ${school.name} right now.`}
@@ -639,7 +537,7 @@ const SchoolProfile = () => {
               <NewsItem key={item.id} news={item} onClick={handleNewsClick} />
             ))
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No news available for {school.name}.</p>
             </div>
           )}
@@ -649,7 +547,7 @@ const SchoolProfile = () => {
           {isStandingsLoading ? (
             <Skeleton className="h-72 w-full" />
           ) : isStandingsError && standings.length === 0 ? (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">
                 Standings could not be loaded right now. Check your connection and try again.
               </p>
@@ -658,7 +556,7 @@ const SchoolProfile = () => {
                 onClick={() => {
                   void refetchStandings();
                 }}
-                className="mt-3 rounded-full border border-gray-300 px-3.5 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                className="gd-btn mt-3"
               >
                 Try again
               </button>
@@ -710,7 +608,7 @@ const SchoolProfile = () => {
               })}
             </>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No standings available for {school.name}.</p>
             </div>
           )}
@@ -735,7 +633,7 @@ const SchoolProfile = () => {
                     value={statsSportId ?? teamStats[0].sportId}
                     onValueChange={setSelectedSportForStats}
                   >
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger className="gd-filter w-[180px]">
                       <SelectValue placeholder="Select sport" />
                     </SelectTrigger>
                     <SelectContent>
@@ -756,7 +654,7 @@ const SchoolProfile = () => {
                 ))}
             </div>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No team statistics available for {school.name}.</p>
             </div>
           )}
@@ -783,7 +681,7 @@ const SchoolProfile = () => {
                     value={selectedSportForPlayers || "all"}
                     onValueChange={setSelectedSportForPlayers}
                   >
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger className="gd-filter w-[180px]">
                       <SelectValue placeholder="All Sports" />
                     </SelectTrigger>
                     <SelectContent>
@@ -820,7 +718,7 @@ const SchoolProfile = () => {
               </div>
             </>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No player information available for {school.name}.</p>
             </div>
           )}
@@ -839,7 +737,7 @@ const SchoolProfile = () => {
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No rivalries found for {school.name}.</p>
             </div>
           )}
@@ -886,7 +784,7 @@ const SchoolProfile = () => {
               )}
             </div>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No school songs available for {school.name}.</p>
             </div>
           )}
@@ -912,7 +810,7 @@ const SchoolProfile = () => {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-lg shadow-md p-8 text-center border border-gray-200">
+            <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No local restaurant recommendations found for {school.name}.</p>
             </div>
           )}
@@ -961,16 +859,18 @@ const SchoolProfile = () => {
               <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
               
               {selectedNews.url && (
-                <Button asChild variant="outline" className="w-full">
-                  <Link href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}>
-                    Read Full Article
-                  </Link>
-                </Button>
+                <Link
+                  href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}
+                  className="gd-btn gd-btn--primary w-full"
+                >
+                  Read Full Article
+                </Link>
               )}
             </div>
           )}
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 };

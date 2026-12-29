@@ -69,7 +69,7 @@ const schoolFeeds: Record<string, SchoolFeedConfig> = {
     sidearmBaseUrl: 'https://emueagles.com/services/stats',
     espnTeamId: '2199',
     primaryColor: '#046A38',
-    secondaryColor: '#97D700'
+    secondaryColor: '#FFFFFF'
   },
   'kent-state': {
     schoolId: 'kent-state',

@@ -1,21 +1,31 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
+import { Link } from "wouter";
+import { AlertCircle, ArrowRight } from "lucide-react";
+import PageHero from "../components/PageHero";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md mx-4">
-        <CardContent className="pt-6">
-          <div className="flex mb-4 gap-2">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h1 className="text-2xl font-bold text-gray-900">404 Page Not Found</h1>
-          </div>
-
-          <p className="mt-4 text-sm text-muted-foreground">
-            Did you forget to add the page to the router?
-          </p>
-        </CardContent>
-      </Card>
+    <div className="pb-6 page-enter">
+      <PageHero
+        kicker="404 Error"
+        title="Page Not Found"
+        subtitle="This page is not on the MAC schedule. Head back to Today for scores, news, and your team."
+        watermark="404"
+      />
+      <div className="p-4">
+        <div className="gd-plain-card gd-empty">
+          <AlertCircle
+            className="mx-auto mb-2 h-8 w-8"
+            style={{ color: "rgb(var(--mac-green-dark-rgb))" }}
+            aria-hidden="true"
+          />
+          <strong>This page is not here</strong>
+          <p>Check the address, or go back to the home screen.</p>
+          <Link href="/" className="gd-btn gd-btn--primary">
+            Back to Today
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

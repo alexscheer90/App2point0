@@ -169,4 +169,18 @@ export const otherTeamLogos = new Set([
   "wisconsin",
   "wyoming",
   "youngstownstate",
+  // Opponents on the 2026-27 MAC schedules with local logo files.
+  "aquinas",
+  "augusta",
+  "bryantstrattonoh",
+  "davenport",
+  "eastwest",
+  "gracechristian",
+  "indianawesleyan",
+  "maryvillemo",
+  "texaswomans",
+  "umdearborn",
+  "waynestate",
+  "wilberforce",
+  "xavierla",
 ]);

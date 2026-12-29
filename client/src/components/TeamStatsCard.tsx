@@ -74,9 +74,9 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
           <StatRows entries={groups[0].entries} />
         ) : (
           <Tabs key={stats.id} defaultValue={groups[0].id} className="w-full mb-4">
-            <TabsList className="no-scrollbar mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1">
+            <TabsList className="no-scrollbar gd-tabs-scroll">
               {groups.map((group) => (
-                <TabsTrigger key={group.id} value={group.id} className="shrink-0 px-3 text-xs">
+                <TabsTrigger key={group.id} value={group.id} className="gd-tab shrink-0">
                   {group.label}
                 </TabsTrigger>
               ))}

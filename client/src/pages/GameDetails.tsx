@@ -6,7 +6,6 @@ import { Game } from '@shared/schema';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Spinner } from '@/components/ui/spinner';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useMacSchools } from '../hooks/useSchool';
 import {
   useEspnGameStats,
@@ -21,9 +20,51 @@ import type { GameMedia } from '@shared/media';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
 import UpdatedAt from '../components/UpdatedAt';
+import BackLink from '../components/BackLink';
+import PageHero from '../components/PageHero';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
 import { gameStatusLabel, isAbnormalStatus } from '../lib/liveMoments';
+
+const SPORT_LABELS: Record<string, string> = {
+  mbball: "Men's Basketball",
+  wbball: "Women's Basketball",
+  football: "Football",
+  fball: "Football",
+  baseball: "Baseball",
+  softball: "Softball",
+  volleyball: "Volleyball",
+  wvball: "Volleyball",
+  msoccer: "Men's Soccer",
+  wsoccer: "Women's Soccer",
+  soccer: "Soccer",
+  wrestling: "Wrestling",
+  gymnastics: "Gymnastics",
+  gym: "Gymnastics",
+  mswim: "Men's Swimming & Diving",
+  wswim: "Women's Swimming & Diving",
+  swimming: "Swimming & Diving",
+  mgolf: "Men's Golf",
+  wgolf: "Women's Golf",
+  golf: "Golf",
+  mtennis: "Men's Tennis",
+  wtennis: "Women's Tennis",
+  tennis: "Tennis",
+  mten: "Men's Tennis",
+  wten: "Women's Tennis",
+  crosscountry: "Cross Country",
+  xc: "Cross Country",
+  track: "Track & Field",
+  fhockey: "Field Hockey",
+  wlax: "Lacrosse",
+};
+
+function sportDisplayName(sportId?: string): string {
+  if (!sportId) return "MAC";
+  if (SPORT_LABELS[sportId]) return SPORT_LABELS[sportId];
+  const cleaned = sportId.replace(/^[mw](?=[a-z])/, "");
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
 
 const GameDetails: React.FC = () => {
   const { gameId } = useParams();
@@ -236,8 +277,13 @@ const GameDetails: React.FC = () => {
   
   if (isLoading && !game) {
     return (
-      <div className="flex justify-center items-center h-96">
-        <Spinner size="large" />
+      <div className="pb-6 page-enter">
+        <div className="px-4 pt-3">
+          <BackLink fallback="/scores" label="Scores" />
+        </div>
+        <div className="flex justify-center items-center h-96">
+          <Spinner size="large" />
+        </div>
       </div>
     );
   }
@@ -246,31 +292,51 @@ const GameDetails: React.FC = () => {
   // when there is no game to display at all.
   if (error && !game) {
     return (
-      <Alert variant="default" className="mx-4 my-8">
-        <AlertTitle>Temporarily Unavailable</AlertTitle>
-        <AlertDescription>
-          We couldn't load this game from the data feed. This is usually temporary —
-          try again in a moment.
-          <div className="mt-4 text-center text-sm text-muted-foreground">
-            -- Mobile #MACtion --
+      <div className="pb-6 page-enter">
+        <div className="px-4 pt-3">
+          <BackLink fallback="/scores" label="Scores" />
+        </div>
+        <PageHero
+          kicker="Game Center"
+          title="Temporarily Unavailable"
+          subtitle="The game feed did not answer."
+          watermark="GAME DAY"
+        />
+        <div className="p-4">
+          <div className="gd-plain-card gd-empty" role="alert">
+            <strong>We couldn't load this game from the data feed.</strong>
+            <p>This is usually temporary — try again in a moment.</p>
+            <div className="mt-4 text-center text-sm text-muted-foreground">
+              -- Mobile #MACtion --
+            </div>
           </div>
-        </AlertDescription>
-      </Alert>
+        </div>
+      </div>
     );
   }
 
   if (!game) {
     // If we have gameId but no game data yet
     return (
-      <div className="mx-4 my-8">
-        <div className="bg-blue-50 p-6 rounded-lg border border-blue-100">
-          <h2 className="text-xl font-bold text-blue-800 mb-2">Game Preview</h2>
-          <p className="text-blue-700 mb-4">
+      <div className="pb-6 page-enter">
+        <div className="px-4 pt-3">
+          <BackLink fallback="/scores" label="Scores" />
+        </div>
+        <PageHero
+          kicker="Game Preview"
+          title={gameId ? `Game ${gameId}` : "Game Preview"}
+          subtitle="This game has not yet started. Live stats will appear when it begins."
+          watermark="GAME DAY"
+        />
+        <div className="p-4">
+        <div className="gd-plain-card gd-padded">
+          <p className="gd-kicker-text mb-2">Game Preview</p>
+          <p className="mb-4 text-sm text-gray-600">
             This game has not yet started. Live stats will automatically populate when the game begins.
           </p>
           
           {gameId && (
-            <div className="p-4 bg-white rounded-md border border-blue-100 mb-4">
+            <div className="mb-4 rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
               <p className="text-sm text-muted-foreground mb-2">Game ID: {gameId}</p>
               <p className="text-sm text-muted-foreground">
                 We're ready to connect to the official team stats feed as soon as the game goes live.
@@ -279,7 +345,7 @@ const GameDetails: React.FC = () => {
           )}
           
           <div className="mt-4 text-center">
-            <div className="inline-block px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
+            <div className="gd-chip">
               Ready for Live Updates
             </div>
           </div>
@@ -287,6 +353,7 @@ const GameDetails: React.FC = () => {
           <div className="mt-4 text-center text-sm text-muted-foreground">
             -- Mobile #MACtion --
           </div>
+        </div>
         </div>
       </div>
     );
@@ -365,8 +432,7 @@ const GameDetails: React.FC = () => {
   const awayTimeouts = liveFootball ? feedTimeoutCount(game.awayTimeouts) : null;
   const homeTimeouts = liveFootball ? feedTimeoutCount(game.homeTimeouts) : null;
 
-  const actionClass =
-    'inline-flex items-center justify-center gap-1.5 rounded-lg bg-macgreen px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-macgreenDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2';
+  const actionClass = 'gd-btn gd-btn--primary';
 
   const handleListen = () => {
     if (!audio?.streamUrl) return;
@@ -384,51 +450,30 @@ const GameDetails: React.FC = () => {
   };
   
   return (
-    <div className="p-4 max-w-4xl mx-auto">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold mb-2">{awayName} at {homeName}</h1>
-        <div className="flex flex-wrap items-center gap-3 mb-2">
-          <span className="text-muted-foreground">
-            {[formattedDate, formattedTime].filter(Boolean).join(META_SEPARATOR)}
-          </span>
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/scores" label="Scores" />
+      </div>
+      <PageHero
+        kicker={`${sportDisplayName(game.sportId)} · Game Day`}
+        title={`${awayName} at ${homeName}`}
+        subtitle={[formattedDate, formattedTime, game.location || game.venue]
+          .filter(Boolean)
+          .join(META_SEPARATOR)}
+        watermark="GAME DAY"
+      />
+
+      <div className="px-4 pt-3">
+        <div className="mb-2 flex flex-wrap items-center gap-3">
           <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
+          <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="block" />
         </div>
-        <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="mb-2 block" />
-        {startPassedUnverified && (
-          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
-            This game's scheduled start time has passed, but the data feed has not confirmed a
-            status or score.
-          </p>
-        )}
-        {abnormal && game.statusDetail && (
-          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <span className="font-semibold">{gameStatusLabel(game.status)}:</span> {game.statusDetail}
-          </p>
-        )}
-        {staleData && (
-          <div
-            className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-            role="status"
-          >
-            <p className="font-semibold">Possibly out of date</p>
-            <p>
-              The latest update did not answer. Showing the last verified game data
-              {game.lastUpdated ? ` from ${new Date(game.lastUpdated).toLocaleString()}` : ''}.
-            </p>
-          </div>
-        )}
-        <div className="text-sm text-muted-foreground">
-          {(game.location || game.venue) && (
-            <div>{game.location || game.venue}</div>
-          )}
-        </div>
-      </header>
 
       {wantsListen && hasListenOption && audioHasError && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-macgreen/40 bg-green-50 p-3">
+        <div className="gd-plain-card mb-3 flex items-center justify-between gap-3 p-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold">Radio call</p>
-            <p className="text-sm text-muted-foreground">
+            <p className="gd-kicker-text mb-0.5">Radio Call</p>
+            <p className="text-xs font-semibold text-gray-600">
               Tap to start the radio call for this game.
             </p>
           </div>
@@ -440,7 +485,7 @@ const GameDetails: React.FC = () => {
       )}
 
       {wantsListen && !mediaLoading && (media || mediaError) && !hasListenOption && (
-        <div className="mb-4 rounded-lg border bg-gray-50 p-3 text-sm text-muted-foreground">
+        <div className="gd-plain-card mb-3 p-3 text-xs font-semibold text-gray-600">
           No radio stream is available for this game right now.
         </div>
       )}
@@ -450,16 +495,16 @@ const GameDetails: React.FC = () => {
         onValueChange={setActiveTab}
         className="w-full"
       >
-        <TabsList className="grid grid-cols-2 w-full">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="stats">Stats</TabsTrigger>
+        <TabsList className="gd-tabs-list gd-tabs-list--2">
+          <TabsTrigger value="overview" className="gd-tab">Overview</TabsTrigger>
+          <TabsTrigger value="stats" className="gd-tab">Stats</TabsTrigger>
         </TabsList>
         
-        <TabsContent value="overview" className="py-4">
-          <div className="text-center mb-8 p-4 bg-gray-50 rounded-lg">
+        <TabsContent value="overview" className="pt-4">
+          <div className="gd-panel mb-5 p-4 text-center">
             <div className="flex justify-between items-center mb-2">
               <div className="text-center w-1/3">
-                <div className="font-semibold mb-2">{awayName}</div>
+                <div className="mb-2 text-sm font-extrabold italic leading-tight">{awayName}</div>
                 <div className="flex justify-center">
                   <LogoPlate
                     src={awayLogo}
@@ -479,7 +524,7 @@ const GameDetails: React.FC = () => {
                     )}
                   </div>
                 )}
-                <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
+                <div className={`text-4xl font-black italic tabular-nums leading-none ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.awayTeamScore ?? game.awayScore ?? "–"}
                 </div>
                 {awayTimeouts !== null && (
@@ -487,12 +532,15 @@ const GameDetails: React.FC = () => {
                 )}
               </div>
               
-              <div className="text-xl font-semibold">
+              <div className="text-lg font-extrabold italic">
                 {game.status === 'live' && (
                   <div className="flex flex-col items-center">
-                    <span className="text-sm text-green-600 font-normal mb-1">
-                      LIVE
-                      <span className="inline-block w-2 h-2 bg-green-500 rounded-full ml-1 animate-pulse"></span>
+                    <span
+                      className="mb-1 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider"
+                      style={{ color: "var(--team-primary)" }}
+                    >
+                      Live
+                      <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: "var(--team-primary)" }}></span>
                     </span>
                     {game.period && (
                       <span className="text-md font-normal">{formatGamePeriod(game)}</span>
@@ -523,7 +571,7 @@ const GameDetails: React.FC = () => {
               </div>
               
               <div className="text-center w-1/3">
-                <div className="font-semibold mb-2">{homeName}</div>
+                <div className="mb-2 text-sm font-extrabold italic leading-tight">{homeName}</div>
                 <div className="flex justify-center">
                   <LogoPlate
                     src={homeLogo}
@@ -543,7 +591,7 @@ const GameDetails: React.FC = () => {
                     )}
                   </div>
                 )}
-                <div className={`text-3xl font-bold ${liveFootball ? "mt-1" : "mt-2"}`}>
+                <div className={`text-4xl font-black italic tabular-nums leading-none ${liveFootball ? "mt-1" : "mt-2"}`}>
                   {game.homeTeamScore ?? game.homeScore ?? "–"}
                 </div>
                 {homeTimeouts !== null && (
@@ -555,17 +603,17 @@ const GameDetails: React.FC = () => {
           
           {/* Game situation */}
           {game.situation && (
-            <div className="p-4 bg-gray-50 rounded-lg mb-4">
-              <h3 className="text-sm font-semibold text-muted-foreground mb-1">Last Play</h3>
-              <p className="text-base">{game.situation}</p>
+            <div className="gd-plain-card mb-4 p-3">
+              <p className="gd-kicker-text mb-1" style={{ fontSize: 10 }}>Last Play</p>
+              <p className="text-sm font-semibold">{game.situation}</p>
             </div>
           )}
           
           {/* Real video destinations and in-app audio. Nothing is drawn for a
               feed link that has no destination. */}
           {showGameLinks && (
-            <div className="mt-8">
-              <h3 className="text-lg font-semibold mb-2">Game Links</h3>
+            <div className="mt-5">
+              <h3 className="mb-2 text-base font-extrabold italic">Game Links</h3>
               <div className="flex flex-wrap gap-3">
                 {watchLinks.map((link) => {
                   return (
@@ -630,9 +678,9 @@ const GameDetails: React.FC = () => {
           )}
         </TabsContent>
         
-        <TabsContent value="stats" className="py-4">
-          <div className="bg-white rounded-lg p-4 shadow-sm">
-            <h3 className="text-xl font-semibold mb-4">Game Statistics</h3>
+        <TabsContent value="stats" className="pt-4">
+          <div className="gd-panel p-4">
+            <h3 className="mb-4 text-lg font-extrabold italic">Game Statistics</h3>
 
             {statsLoading && <Skeleton className="h-40 w-full" />}
 
@@ -642,17 +690,17 @@ const GameDetails: React.FC = () => {
 
             {!statsLoading && !gameStats && playerStats.length === 0 && (game.status === 'live' ? (
               <>
-                <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <div className="gd-plain-card mb-4 p-3">
                   <p className="text-sm text-gray-700">
                     Live statistics aren't connected to a data source yet. When they are,
                     they'll appear here automatically.
                   </p>
                 </div>
 
-                <div className="mt-6 bg-gray-50 p-4 rounded-lg">
+                <div className="mt-4">
                   <h4 className="font-medium text-lg mb-3">Game Summary</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-white p-3 rounded border border-gray-100">
+                    <div className="rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
                       <h5 className="font-medium text-sm mb-2 text-gray-700">Last Play</h5>
                       <div className="flex items-center mb-2">
                         <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse mr-2"></span>
@@ -663,7 +711,7 @@ const GameDetails: React.FC = () => {
                       )}
                     </div>
                     
-                    <div className="bg-white p-3 rounded border border-gray-100">
+                    <div className="rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
                       <h5 className="font-medium text-sm mb-2 text-gray-700">Game Info</h5>
                       <div className="space-y-1">
                         <div className="flex justify-between text-sm">
@@ -680,7 +728,7 @@ const GameDetails: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="py-6 px-4 bg-gray-50 rounded-lg">
+              <div className="gd-empty py-6">
                 <p className="text-center text-muted-foreground mb-4">
                   {game.status === 'scheduled'
                     ? startPassedUnverified
@@ -692,7 +740,7 @@ const GameDetails: React.FC = () => {
                 </p>
                 
                 {game.period && (
-                  <div className="mt-4 bg-white p-3 rounded border border-gray-100 max-w-md mx-auto">
+                  <div className="mx-auto mt-4 max-w-md rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
                     <h5 className="font-medium text-sm mb-2 text-gray-700">Game Info</h5>
                     <div className="space-y-1">
                       {game.period && (
@@ -721,6 +769,7 @@ const GameDetails: React.FC = () => {
         
 
       </Tabs>
+      </div>
     </div>
   );
 };

@@ -9,6 +9,8 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import BackLink from "../components/BackLink";
+import PageHero from "../components/PageHero";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
 
 interface HubCardProps {
@@ -20,26 +22,18 @@ interface HubCardProps {
 
 function HubCard({ href, icon, title, text }: HubCardProps) {
   return (
-    <Link
-      href={href}
-      className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen hover:bg-green-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
-    >
-      <span
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50 text-macgreenDark"
-        aria-hidden="true"
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-bold leading-snug" style={{ color: MAC_NAVY }}>
-          {title}
+    <Link href={href} className="gd-hub-card">
+      <span className="gd-hub-top">
+        <span className="gd-hub-icon" aria-hidden="true">
+          {icon}
         </span>
-        <span className="mt-0.5 block text-sm leading-snug text-gray-600">{text}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
       </span>
-      <ChevronRight
-        className="mt-2.5 h-4 w-4 shrink-0 text-gray-400"
-        aria-hidden="true"
-      />
+      <span className="gd-hub-copy">
+        <span className="gd-hub-tag">MAC Legacy</span>
+        <span className="gd-hub-title">{title}</span>
+        <span className="gd-hub-text">{text}</span>
+      </span>
     </Link>
   );
 }
@@ -113,61 +107,65 @@ const notableAlumni = [
 
 export default function LegacyPage() {
   return (
-    <div className="p-4 page-enter">
-      <section className="rounded-2xl bg-macnavy px-4 py-5 text-white shadow-md">
-        <p
-          className="text-[11px] font-black italic uppercase tracking-[0.2em]"
-          style={{ color: MAC_GREEN }}
-        >
-          MACTION
-        </p>
-        <h1 className="mt-1 text-3xl font-black leading-none tracking-tight">
-          <span className="italic">MAC</span> Legacy
-        </h1>
-        <p className="mt-2 text-sm font-medium text-white/85">
-          Everything that celebrates the conference's identity and history.
-        </p>
-      </section>
-
-      <div className="mt-5 grid gap-3">
-        {legacyCards.map((card) => (
-          <HubCard key={card.title} {...card} />
-        ))}
+    <div className="pb-6 page-enter">
+      <div className="px-4 pt-3">
+        <BackLink fallback="/" label="Today" />
       </div>
+      <PageHero
+        kicker="MACTION"
+        title="MAC Legacy"
+        subtitle="Everything that celebrates the conference's identity and history."
+        watermark="LEGACY"
+      />
 
-      <section className="mt-7" aria-labelledby="alumni-heading">
-        <h2
-          id="alumni-heading"
-          className="flex items-center gap-2 text-lg font-bold"
-          style={{ color: MAC_NAVY }}
-        >
-          <Users className="h-5 w-5" style={{ color: MAC_GREEN }} aria-hidden="true" />
-          Notable Alumni
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          A few MAC names from the conference's history.
-        </p>
-        <div className="mt-3 divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-          {notableAlumni.map((person) => (
-            <div key={person.name} className="p-3.5">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <p className="text-sm font-bold" style={{ color: MAC_NAVY }}>
-                  {person.name}
-                </p>
-                <p className="text-xs font-semibold" style={{ color: MAC_GREEN }}>
-                  {person.school}
-                </p>
-              </div>
-              <p className="mt-1 text-sm leading-relaxed text-gray-700">{person.note}</p>
-            </div>
+      <div className="p-4">
+        <div className="gd-panel gd-hub-grid">
+          {legacyCards.map((card) => (
+            <HubCard key={card.title} {...card} />
           ))}
         </div>
-      </section>
 
-      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-        These facts come from the conference history already in the app. More
-        alumni and school traditions will be added only with verified sources.
-      </p>
+        <section className="mt-6" aria-labelledby="alumni-heading">
+          <span className="gd-kicker-text">MAC Legacy</span>
+          <h2
+            id="alumni-heading"
+            className="flex items-center gap-2 text-xl"
+            style={{ color: MAC_NAVY }}
+          >
+            <Users className="h-5 w-5" style={{ color: MAC_GREEN }} aria-hidden="true" />
+            Notable Alumni
+          </h2>
+          <p className="mb-2 mt-1 text-xs font-medium text-gray-600">
+            A few MAC names from the conference's history.
+          </p>
+          <div className="gd-plain-card">
+            {notableAlumni.map((person) => (
+              <div
+                key={person.name}
+                className="border-t-2 border-[var(--line)] p-3.5 first:border-t-0"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <p className="text-sm font-extrabold" style={{ color: MAC_NAVY }}>
+                    {person.name}
+                  </p>
+                  <p
+                    className="text-[11px] font-extrabold italic uppercase tracking-wide"
+                    style={{ color: MAC_GREEN }}
+                  >
+                    {person.school}
+                  </p>
+                </div>
+                <p className="mt-1 text-sm leading-relaxed text-gray-700">{person.note}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+          These facts come from the conference history already in the app. More
+          alumni and school traditions will be added only with verified sources.
+        </p>
+      </div>
     </div>
   );
 }

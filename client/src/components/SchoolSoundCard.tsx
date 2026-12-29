@@ -2,10 +2,8 @@ import { MAC_NAVY } from "../theme/brand";
 import LogoPlate from "@/components/LogoPlate";
 import { useId, useState } from "react";
 import { SchoolSound } from "@shared/schema";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ChevronDown, Music } from "lucide-react";
 import { useSchool } from "../hooks/useSchool";
-import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 
 interface SchoolSoundCardProps {
   sound: SchoolSound;
@@ -20,99 +18,73 @@ const SchoolSoundCard = ({ sound }: SchoolSoundCardProps) => {
   const { data: school } = useSchool(sound.schoolId);
   const lyricsId = useId();
 
-  // Helper function to convert hex color to rgba with opacity
-  const getBgColor = (hex: string, opacity: number = 0.15) => {
-    if (hex.startsWith("#")) {
-      const r = parseInt(hex.slice(1, 3), 16);
-      const g = parseInt(hex.slice(3, 5), 16);
-      const b = parseInt(hex.slice(5, 7), 16);
-      return `rgba(${r}, ${g}, ${b}, ${opacity})`;
-    }
-    return hex;
-  };
-
-  const accentColor = school
-    ? sound.type === "fight_song"
-      ? school.primaryColor
-      : school.secondaryColor || school.primaryColor
-    : MAC_NAVY;
-
-  const getCardStyle = () => {
-    if (!school) return {};
-    return {
-      backgroundColor:
-        sound.type === "fight_song"
-          ? getBgColor(school.primaryColor, 0.15)
-          : getBgColor(school.secondaryColor || school.primaryColor, 0.15),
-      borderLeft: `4px solid ${accentColor}`,
-    };
-  };
-
+  // Never use a white secondary color as an accent on a white card.
+  const accentColor = school?.primaryColor || MAC_NAVY;
   const lyrics = sound.lyrics?.trim();
 
   return (
-    <Card className="overflow-hidden" style={getCardStyle()}>
-      <CardHeader className="p-0">
-        <button
-          type="button"
-          className="flex w-full items-center gap-3 p-4 text-left"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          aria-controls={lyricsId}
-        >
-          {school?.logoUrl && (
-            <LogoPlate
-              size="sm"
-              src={school.logoUrl}
-              teamName={school.name}
-              alt={`${school.name} logo`}
-              loading="lazy"
-            />
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 text-lg font-semibold">
-              <Music className="h-4 w-4 shrink-0" style={{ color: accentColor }} />
-              <span className="truncate">{sound.title}</span>
-            </span>
-            <span className="mt-0.5 block text-xs font-medium text-muted-foreground">
-              {open ? "Hide lyrics" : "Show lyrics"}
-            </span>
-          </span>
-          <ChevronDown
-            className={`h-5 w-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-            style={{ color: accentColor }}
-            aria-hidden="true"
+    <div
+      className="gd-plain-card overflow-hidden"
+      style={{ borderLeft: `5px solid ${accentColor}` }}
+    >
+      <button
+        type="button"
+        className="flex w-full items-center gap-3 p-3 text-left"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls={lyricsId}
+      >
+        {school?.logoUrl && (
+          <LogoPlate
+            size="sm"
+            src={school.logoUrl}
+            teamName={school.name}
+            alt={`${school.name} logo`}
+            loading="lazy"
           />
-        </button>
-      </CardHeader>
+        )}
+        <span className="min-w-0 flex-1">
+          <span
+            className="flex items-center gap-2 text-base font-extrabold italic leading-tight"
+            style={{ color: "var(--ink)" }}
+          >
+            <Music className="h-4 w-4 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+            <span className="truncate">{sound.title}</span>
+          </span>
+          <span className="mt-0.5 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
+            {open ? "Hide lyrics" : "Show lyrics"}
+          </span>
+        </span>
+        <ChevronDown
+          className={`h-5 w-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          style={{ color: accentColor }}
+          aria-hidden="true"
+        />
+      </button>
 
       {open && (
-        <CardContent className="pt-0 pb-4" id={lyricsId}>
+        <div className="px-3 pb-3" id={lyricsId}>
           {sound.description && (
-            <p className="text-sm text-muted-foreground mb-3">{sound.description}</p>
+            <p className="mb-2 text-xs font-semibold leading-5 text-gray-600">{sound.description}</p>
           )}
 
           {lyrics ? (
             <div
-              className="px-3 py-3"
+              className="px-3 py-2.5"
               style={{
-                backgroundColor: school
-                  ? sound.type === "fight_song"
-                    ? getBgColor(school.primaryColor, 0.08)
-                    : getBgColor(school.secondaryColor || school.primaryColor, 0.08)
-                  : "transparent",
+                backgroundColor: "rgba(0, 0, 0, 0.035)",
                 borderLeft: `3px solid ${accentColor}`,
-                borderRadius: "0.375rem",
+                borderRadius: "6px",
               }}
             >
               <div className="whitespace-pre-line text-sm leading-6">{lyrics}</div>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Lyrics are not available yet.</p>
+            <p className="text-xs font-semibold text-gray-600">Lyrics are not available yet.</p>
           )}
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 };
 

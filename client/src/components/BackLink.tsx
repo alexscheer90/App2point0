@@ -22,9 +22,9 @@ export default function BackLink({
     <button
       type="button"
       onClick={goBack}
-      className={`flex items-center rounded-sm bg-transparent p-0 text-macgreenDark mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen ${className}`}
+      className={`gd-mini-btn mb-3 ${className}`}
     >
-      <ChevronLeft className="h-4 w-4 mr-1" />
+      <ChevronLeft className="h-3.5 w-3.5 -ml-0.5" aria-hidden="true" />
       {label}
     </button>
   );
