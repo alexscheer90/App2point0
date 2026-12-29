@@ -151,7 +151,7 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
 | Marketing version | `2.0.0` |
 | Build number | incremented automatically in Codemagic from the latest TestFlight build (or `BUILD_NUMBER` when no build exists) |
-| Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`) |
+| Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`); every new build goes to the external testing group `MAC Chat`, earlier builds stay available (`expire_build_submitted_for_review: false`) |
 
 Not run yet: the Codemagic App Store Connect integration named `Mobile MACtion`,
 Apple Distribution certificate and App Store provisioning profile for
@@ -170,10 +170,13 @@ Apple Distribution certificate and App Store provisioning profile for
 3. Run the `iOS Signed Build and TestFlight` workflow manually. It runs
    `npm ci`, `npm run build:web`, `npx cap sync ios`, increments the build
    number, signs the archive and uploads the signed IPA to the existing app in
-   App Store Connect.
-4. In App Store Connect, wait for processing, complete Test Export Compliance
-   and the App Privacy answers (`docs/store-compliance.md`), then add internal
-   testers and external testers/TestFlight review.
+   App Store Connect. After upload, Codemagic adds the build to the external
+   group `MAC Chat` and submits it for TestFlight beta review (not App Store
+   review).
+4. In App Store Connect, wait for processing and the TestFlight beta review,
+   complete Test Export Compliance and the App Privacy answers
+   (`docs/store-compliance.md`), then check that the build is available to the
+   `MAC Chat` testers.
 5. Public App Store release is not automatic. Submit the approved TestFlight
    build for App Store review only when beta testing is complete.
 

@@ -19,8 +19,9 @@
 #
 # No Apple credentials, certificates, private keys or API keys are stored in
 # this file. The workflow uploads the signed IPA to the existing App Store
-# Connect app and TestFlight only; it does not submit the app for public App
-# Store release.
+# Connect app and distributes each build to the existing external TestFlight
+# testing group "MAC Chat". It keeps earlier beta builds available and does
+# not submit the app for public App Store release.
 #
 # Builds start manually in Codemagic because no automatic trigger is defined.
 # Android keeps its own application ID com.mobilemaction.app.
@@ -112,5 +113,13 @@ workflows:
         # Upload to the existing App Store Connect app (bundle ID
         # CSC-POD.MAC-APP-Like-ESPN, Apple ID 6463467308, SKU 111946).
         auth: integration
+        # Submit each build for TestFlight beta review and send it to the
+        # existing external testing group "MAC Chat". TestFlight only; this is
+        # not a public App Store submission.
         submit_to_testflight: true
+        beta_groups:
+          - MAC Chat
+        # Keep earlier TestFlight builds available for testers.
+        expire_build_submitted_for_review: false
+        # Never submit the app for public App Store release.
         submit_to_app_store: false

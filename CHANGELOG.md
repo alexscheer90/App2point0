@@ -5,6 +5,31 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [Unreleased] - 2026-12-29 (game-day theme and logo pass)
+
+### Game-day theme across the app (December 29, 2026)
+
+- Eastern Michigan's secondary color is now white (`#FFFFFF`) instead of the
+  neon green, in the team themes, logo map and school feeds. Active EMU tabs
+  are white with dark green text.
+- The game-day design now covers every screen: School Profiles, Game Details,
+  news articles, fan blog posts, highlight videos, podcasts, legal and legacy
+  pages, and the 404 page.
+- School Profiles have a scrolling game-day tab bar and schedule rows with team
+  logos. Game Details use the game-day panels, tabs and buttons, with readable
+  sport names such as "Women's Basketball" in place of short codes.
+- School sound cards use only the school's primary color, so titles and lyrics
+  stay readable on white. Older white cards across the app now use the
+  game-day borders and shadows.
+- Added 13 school logos for smaller opponents (for example Davenport, Indiana
+  Wesleyan and Wayne State) and name aliases so alternate spellings find the
+  same logo. Every real school on a MAC schedule now has a logo; generic images
+  remain only for tournament and event entries.
+- The `ios-testflight` Codemagic workflow now distributes each new build to the
+  existing external TestFlight group **MAC Chat** after beta review. Earlier
+  TestFlight builds stay available (`expire_build_submitted_for_review: false`),
+  and the app is not submitted for public App Store release.
+
 ## [Unreleased] - 2026-12-27 (beta feedback)
 
 ### Beta feedback fixes (December 27, 2026)
