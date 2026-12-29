@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-28T15:50:48.760Z
-Last successful statistical update: 2026-12-28T15:29:44.152Z
+Generated: 2026-12-29T14:48:11.259Z
+Last successful statistical update: 2026-12-29T14:29:18.710Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -16,7 +16,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Player-season lines | 5990 |
 | Player-season lines with stats | 4685 |
 | Reported stat values | 126828 |
-| Reported zero values | 43111 |
+| Reported zero values | 43107 |
 
 ## Coverage by school and sport
 
