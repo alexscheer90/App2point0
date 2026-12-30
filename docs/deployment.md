@@ -2,15 +2,25 @@
 
 Status: **deployed on Render.** Production runs at
 `https://mobile-maction-api.onrender.com` and auto-deploys from `main`. On
-release commit `c10b4e2`, `/api/health` returned `{"ok":true,"version":"2.0.2","storage":{"durable":true}}`
-and production read-only smoke passed 39 checks (7 admin/write checks skipped
-by design). This page is the setup and recovery runbook for the Render
-Blueprint (`render.yaml`), which creates one Node 24 web service with HTTPS,
-WebSockets, a persistent SQLite disk and a generated admin key.
+release code commit `455fc9c`, `/api/health` returned
+`{"ok":true,"version":"2.1.0","storage":{"durable":true}}` and production
+read-only smoke passed 46 checks (7 admin/write checks skipped by design), up
+from the 2.0.2 release. This page is the setup and recovery runbook for the
+Render Blueprint (`render.yaml`), which creates one Node 24 web service with
+HTTPS, WebSockets, a persistent SQLite disk and a generated admin key.
 
-**2.1.0 status:** the 2.1.0 server changes (personalized notification engine and
-Live Activity service) are not deployed yet. Production still runs 2.0.2. The
-new APNs/FCM settings and the step-by-step setup are in
+**2.1.0 status and storage check:** production already serves 2.1.0
+(personalized notification engine and Live Activity service). APNs and FCM
+credentials are not configured yet (`/api/push/config` reports `web: true`,
+`ios: false`, `android: false`). **Observed persistence issue:** the Web Push
+public key returned by `/api/push/config` changed after the `455fc9c` Render
+deploy (`BO2P…` to `BKu6…`). A local restart with the same SQLite file keeps
+the key, so the production service likely started with an empty database.
+Confirm the `maction-data` disk is attached at `/var/data` and
+`DATA_DB_PATH=/var/data/mobile-maction.sqlite`, then redeploy and confirm the
+key stays the same across a restart. A changing key invalidates existing Web
+Push subscriptions and loses alert/Live Activity rows on every deploy. The
+APNs/FCM setup and step-by-step instructions are in
 `docs/push-notifications-live-activities-setup.md`; keep one instance because
 notification dedupe, Live Activity state and subscriptions live in SQLite.
 
@@ -281,13 +291,21 @@ After each production deploy or host restart:
    only if you intend to keep test rows; otherwise check metrics counts only.
 6. Admin routes reject a missing key with 403 and accept the dashboard key.
 7. Logs show no `uncaughtException` or database worker failure.
+8. Compare `/api/push/config` `webPushPublicKey` before and after the deploy:
+   it must not change. A new key means the SQLite store was recreated (check
+   the persistent disk and `DATA_DB_PATH`), and existing push subscriptions
+   will need to register again.
 
 ## Current status and owner actions
 
 - The production service `mobile-maction-api` is live on Render at
-  `https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
-  storage) and auto-deploys from `main`. Version 2.1.0 is not deployed yet; a
-  deploy from `main` waits for the owner's review and commit.
+  `https://mobile-maction-api.onrender.com` (version `2.1.0`, SQLite store
+  available) and auto-deploys from `main`.
+- Verify the Render persistent disk is mounted at `/var/data` and
+  `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, because the Web Push public
+  key changed after the `455fc9c` deploy. Confirm the key survives the next
+  restart/deploy; otherwise push subscriptions and Live Activity records are
+  lost on every deploy.
 - Set the push credentials in Render (`APNS_*`, `FCM_SERVICE_ACCOUNT_JSON` or
   `FCM_SERVICE_ACCOUNT_FILE`) as described in
   `docs/push-notifications-live-activities-setup.md`, then confirm

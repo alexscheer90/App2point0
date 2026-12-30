@@ -1,25 +1,33 @@
 # Release process
 
 Status: the production web app and API are live on Render at
-`https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
-storage). Unsigned Android debug and iOS Simulator builds compile in GitHub
-Actions; both passed on release commit `c10b4e2` (run 52799885417). The iOS app
-reuses the existing App Store Connect application **Mobile #MACtion** (bundle
-ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`). Codemagic
-is configured for signed TestFlight builds; the owner starts the workflow after
-adding the Apple Distribution certificate, App Store provisioning profiles and
-`VITE_API_BASE_URL` in the `production` group. Google Play signing needs an
-upload keystore and Play Console account (owner actions).
+`https://mobile-maction-api.onrender.com` and serve version `2.1.0`
+(`/api/health` reports `storage.durable: true`). Release code commit `455fc9c`
+passed GitHub Actions CI (run 52846239718) and Native app builds (run
+52846239750: Android debug APK and unsigned iOS Simulator app with the embedded
+Live Activity widget). The iOS app reuses the existing App Store Connect
+application **Mobile #MACtion** (bundle ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID
+`6463467308`, SKU `111946`). Codemagic is configured for signed TestFlight
+builds; the owner starts the `ios-testflight` workflow from branch `main` after
+adding the App Store Connect integration, the Apple Distribution certificate,
+App Store provisioning profiles for both bundle IDs and `VITE_API_BASE_URL` in
+the `production` group. Google Play signing still needs an upload keystore and
+Play Console account (owner actions).
 
-**2.1.0 candidate:** version `2.1.0` adds personalized notifications and native
-Live Activities. It has automated checks only so far: native compilation,
-signing of the new widget extension, APNs/FCM credentials, physical-device
-checks and server deployment are **NOT VERIFIED** (see
-`docs/v2.1.0-verification-report.md`). Codemagic uploads 2.1.0 to TestFlight
-internal only; it does not add the build to the external `MAC Chat` group until
-internal testing is complete and the owner authorizes the rollout. Setup steps
-are in `docs/push-notifications-live-activities-setup.md`. The production
-service remains on 2.0.2 until a 2.1.0 deploy is approved.
+**2.1.0 release candidate:** adds personalized notifications and native Live
+Activities. Automated checks, GitHub CI, Android compilation and unsigned iOS
+Simulator compilation (including the embedded widget) pass on release code
+commit `455fc9c`. The signed Codemagic IPA and TestFlight upload, APNs/FCM
+credentials and delivery, and physical-device checks are **NOT VERIFIED** (see
+`docs/v2.1.0-verification-report.md`). The workflow uploads with no
+`beta_groups` and does not mark the build TestFlight Internal Only: it is for
+internal testing first but stays eligible for external `MAC Chat` later. The
+existing `MAC Chat` group and invitation link stay untouched. Setup, Render
+push credentials and internal TestFlight steps are in
+`docs/push-notifications-live-activities-setup.md`. **Observed owner action:**
+the production Web Push public key changed after the Render deploy, so verify
+the Render persistent disk and `DATA_DB_PATH` before push/Live Activity testing;
+see the 2.1.0 verification report.
 
 ## Version numbering
 
@@ -35,8 +43,9 @@ Current release candidate:
 | iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 | Live Activity widget bundle ID | `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` | n/a |
 
-The production service is still on 2.0.2; the 2.1.0 version table above is the
-internal release candidate.
+The production service already serves 2.1.0. The version table above applies
+to the 2.1.0 release candidate pending signed TestFlight and physical-device
+verification.
 
 Rules:
 
@@ -78,6 +87,40 @@ The shipped `2.0.2` release commit is
   `storage.durable: true`.
 - `docs/beta-readiness.md` records the full verification results and the
   physical-device and owner-action checklist.
+
+## Release verification at 2.1.0 (release code commit `455fc9c`)
+
+- GitHub Actions CI run 52846239718 passed on
+  `455fc9c8eaeb0bd69b7ba0f6e904f793740f45d1`: dependency security check,
+  generated-data validation, typecheck, service checks (including
+  `scripts/verify-notification-migration.ts`), production build and API smoke.
+- GitHub Actions Native app builds run 52846239750 passed both jobs. Android
+  produced the debug APK after the `Notification.Builder.setSilent` fix. The
+  unsigned iOS Simulator app artifact was downloaded and checked: `App.app` is
+  bundle `CSC-POD.MAC-APP-Like-ESPN` version `2.1.0` build `1`;
+  `PlugIns/LiveActivityWidgetExtension.appex` is bundle
+  `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` version `2.1.0` build `1`
+  with `NSExtensionPointIdentifier = com.apple.widgetkit-extension`, and the
+  embedded web build marker is `1`.
+- Local checks passed: `check:version`, `verify:deps` (0 critical, 5 accepted
+  high `domutils`/`cheerio` chain), `verify:data`, `check`, `test:services`,
+  `build`; local production-server API smoke passed 66 checks with 0 failed and
+  0 skipped.
+- Production read-only smoke passed 46 checks with 0 failed and 7 admin/write
+  checks skipped by design; `/api/health` returned version `2.1.0` and
+  `storage.durable: true`. The beta app-version check passes for both `2.0.2`
+  and `2.1.0` clients.
+- **FAIL / owner action — production storage did not survive the Render
+  deploy:** `/api/push/config` returned a different `webPushPublicKey` after
+  the `455fc9c` deploy. A local restart with the same SQLite file preserves the
+  key, so production likely started with an empty database (for example, the
+  persistent disk or `DATA_DB_PATH` is not attached in Render). Existing Web
+  Push subscriptions then need to re-register and native alert/Live Activity
+  rows are lost on deploy. Verify the Render disk (`/var/data`) and
+  `DATA_DB_PATH=/var/data/mobile-maction.sqlite` before notification testing.
+- **NOT VERIFIED:** signed Codemagic IPA, real APNs/FCM delivery (production
+  `/api/push/config` currently reports `ios: false`, `android: false`), and all
+  physical-device push and Live Activity checks.
 
 ## Reproducible checks before any build
 
@@ -205,41 +248,46 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
 | Marketing version | `2.1.0` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`; this also writes the widget `Info.plist` version) |
 | Build number | calculated at the start of the Codemagic run from the latest TestFlight build (or `BUILD_NUMBER` when no build exists), then compiled into the web bundle through `VITE_APP_BUILD` before `npm run build:web` and verified against the signed app's `CFBundleVersion` |
-| Distribution | TestFlight internal only for 2.1.0 (`submit_to_testflight: true`, `submit_to_app_store: false`, no `beta_groups`); earlier builds stay available (`expire_build_submitted_for_review: false`). The external `MAC Chat` group must not be added until internal physical-device testing is complete and the owner authorizes it. |
+| Distribution | Internal-first for 2.1.0: `submit_to_testflight: true`, `submit_to_app_store: false`, no `beta_groups`, and no `testFlightInternalTestingOnly` option. Assign processed builds to internal testers manually; the same build stays eligible for external `MAC Chat` after owner authorization. Earlier builds stay available (`expire_build_submitted_for_review: false`). The existing `MAC Chat` group and invitation link stay untouched. |
 
 Owner setup before the first signed build: configure the Codemagic App Store
 Connect integration named `Mobile MACtion`, the Apple Distribution certificate
-and the App Store provisioning profile for `CSC-POD.MAC-APP-Like-ESPN`.
+and App Store provisioning profiles for both `CSC-POD.MAC-APP-Like-ESPN` and
+`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`.
 
 1. In Apple Developer, confirm the App ID `CSC-POD.MAC-APP-Like-ESPN` has
    **Push Notifications** enabled, then create or refresh an App Store
    provisioning profile for it that includes `aps-environment`. Register the
    widget App ID `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` and create an
-   App Store provisioning profile for it too. The Xcode project has the
-   matching Push Notifications entitlement in `ios/App/App/App.entitlements`
-   and embeds the widget extension.
+   App Store provisioning profile for it too. Debug uses
+   `ios/App/App/App.entitlements` (`development`) and Release uses
+   `ios/App/App/App.entitlements.release` (`aps-environment = production`); the
+   project embeds the widget extension.
 2. In Codemagic, add the App Store Connect integration `Mobile MACtion`, upload
    or fetch the Apple Distribution certificate and the provisioning profiles
    for both bundle IDs (`CSC-POD.MAC-APP-Like-ESPN` and
-   `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`), and set the environment
-   variable `VITE_API_BASE_URL` to the production HTTPS API origin. Do not put
-   server push keys in Codemagic and do not commit credentials or keys.
-3. Run the `iOS Signed Build and TestFlight` workflow manually. It runs
-   `npm ci`, `npm run verify:deps`, calculates the final iOS build number,
-   runs `npm run build:web` with `VITE_APP_BUILD` set to that number,
-   runs `npx cap sync ios`, verifies the embedded web build marker, signs the
-   archive (app plus embedded widget extension) and uploads the signed IPA to
-   the existing app in App Store Connect after checking the signed app's
-   `CFBundleVersion`. The 2.1.0 workflow has no `beta_groups`; it uploads for
-   internal TestFlight testing only and does not add the build to the external
-   `MAC Chat` group.
-4. In App Store Connect, wait for processing, complete Test Export Compliance
-   and the App Privacy answers (`docs/store-compliance.md`), and assign the
-   build to **internal testers only** under TestFlight → Internal Testing. Do
-   not add it to `MAC Chat` until internal physical-device checks are complete
-   and the owner authorizes the rollout. Then add `beta_groups: [MAC Chat]` in
-   `codemagic.yaml`, update the internal-only guard in
-   `scripts/verify-release-readiness.ts`, and run the workflow.
+   `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`), create the `production`
+   variable group with `VITE_API_BASE_URL=https://mobile-maction-api.onrender.com`,
+   and do not add server push keys to Codemagic or commit credentials.
+3. In Codemagic select branch `main` and run the `iOS Signed Build and
+   TestFlight` workflow (`ios-testflight`) manually. It runs `npm ci`,
+   `npm run verify:deps`, calculates the next build number above the latest
+   uploaded TestFlight build, builds the web app with `VITE_APP_BUILD`, runs
+   `npx cap sync ios`, signs the app and embedded widget, and verifies the
+   signed IPA before upload: widget present at
+   `PlugIns/LiveActivityWidgetExtension.appex`, both bundle IDs and
+   application identifiers, matching 2.1.0 version and build numbers, embedded
+   web build marker, `aps-environment = production` and both signatures. It
+   uploads with no `beta_groups`, does not set `testFlightInternalTestingOnly`,
+   and does not add the build to `MAC Chat`.
+4. In App Store Connect, wait for processing, complete Export Compliance and
+   Test Information if asked, and assign the build to **internal testers only**
+   under TestFlight → Internal Testing. Do not add it to `MAC Chat` yet and do
+   not alter the existing `MAC Chat` group or its public invitation link. After
+   internal physical-device checks pass and the owner authorizes rollout, add
+   the build to `MAC Chat` manually in App Store Connect (or add
+   `beta_groups: [MAC Chat]` to `codemagic.yaml`, update the temporary guard in
+   `scripts/verify-release-readiness.ts`, and run the workflow).
 5. Public App Store release is not automatic. Submit the approved TestFlight
    build for App Store review only when beta testing is complete.
 

@@ -51,10 +51,11 @@ You need the Account Holder or Admin role (or access to Keys and Profiles).
 
 The app target already has `NSSupportsLiveActivities` and
 `NSSupportsLiveActivitiesFrequentUpdates` in `ios/App/App/Info.plist`, the
-Push Notifications entitlement in `ios/App/App/App.entitlements`, and remote
-notifications in Background Modes. Live Activities do not need a separate App
-ID capability; they use the app's push capability and the activity's own push
-token.
+Push Notifications entitlement for Debug in `ios/App/App/App.entitlements`
+(`development`) and for Release in `ios/App/App/App.entitlements.release`
+(`production`), and remote notifications in Background Modes. Live Activities
+do not need a separate App ID capability; they use the app's push capability
+and the activity's own push token.
 
 ### 1.3 Register the Live Activity widget app ID
 
@@ -92,12 +93,16 @@ The 2.1.0 app contains two signed targets: the app and its widget extension.
 4. Refresh the main profile after enabling Push Notifications in step 1.2 if it
    was created before that change.
 
-Signing note: `ios/App/App/App.entitlements` contains
-`aps-environment = development`. Xcode distribution re-signing normally
-switches this to the profile's production entitlement. After the first archive,
-check the signed app's entitlements; if signing reports an entitlement mismatch,
-set the distribution profile/capability mapping so the TestFlight build has
-`aps-environment = production`.
+Signing note: the Debug configuration uses `ios/App/App/App.entitlements`
+(`aps-environment = development`). The Release configuration used for
+TestFlight uses `ios/App/App/App.entitlements.release`
+(`aps-environment = production`), matching the App Store profile. After
+signing, the `ios-testflight` workflow unpacks the IPA and verifies that
+`PlugIns/LiveActivityWidgetExtension.appex` is embedded, both bundle IDs and
+`application-identifier` values match, the widget's marketing version and
+build number match the app, the app has `aps-environment = production`, and
+the app and widget signatures are valid. If any check fails, fix the signing
+setup before uploading.
 
 ## 2. Firebase and Android
 
@@ -179,9 +184,20 @@ Steps:
    should show `"platforms":{"web":true,"android":true,"ios":true}` and a
    `webPushPublicKey`. A `false` value means that platform's credential was not
    read; check the Render logs for "APNs key could not be read" or "FCM service
-   account could not be read" without printing the key itself.
+   account could not be read" without printing the key itself. While `ios` or
+   `android` is `false`, the app disables notifications and native Follow Live
+   on that platform and explains that the server push service is not
+   configured; this is expected until the credentials are added.
 4. Credentials are cached per process. After changing any credential, save the
    environment again so Render restarts the service.
+5. **Verify persistent storage before push testing.** In Render confirm the
+   service has the `maction-data` disk mounted at `/var/data` and
+   `DATA_DB_PATH=/var/data/mobile-maction.sqlite`. Compare the `webPushPublicKey`
+   from `/api/push/config` before and after a restart/deploy: it must stay the
+   same, and the log line "Created web push keys and saved them in the push
+   store." should appear only on the very first start. A changing key means
+   SQLite is being recreated, which loses subscriptions and Live Activity rows
+   on every deploy.
 
 There are no new services or databases to provision. Notification preferences
 and alert tokens live in `push_subscriptions`; one-time and per-device delivery
@@ -214,45 +230,64 @@ The workflow is `ios-testflight` in `codemagic.yaml`. It is started manually.
    can sign both the app target (`App`) and the embedded widget extension
    (`LiveActivityWidgetExtension`). If Codemagic only picks up the app profile,
    add the widget profile and re-run.
-4. **Workflow run:** start **iOS Signed Build and TestFlight** (`ios-testflight`)
+4. **Workflow run:** in Codemagic select branch `main`, choose the workflow
+   **iOS Signed Build and TestFlight** (`ios-testflight`) and start it
    manually. It installs dependencies, runs the dependency check, calculates
-   the next build number, builds the web app with `VITE_APP_BUILD`, runs
-   `npx cap sync ios`, signs the IPA, verifies the signed build number and
-   embedded web build, and uploads it to App Store Connect.
-5. **Internal testing only:** the workflow has `submit_to_testflight: true` and
-   no `beta_groups`. It does **not** add the build to the external **MAC Chat**
-   group. In App Store Connect, open **Mobile #MACtion → TestFlight** and add
-   only internal testers (the owner and team members) to this build. Complete
-   TestFlight export compliance and test information if App Store Connect asks.
-   Do not add the build to `MAC Chat` yet.
+   the next build number above the latest uploaded TestFlight build, builds
+   the web app with `VITE_APP_BUILD`, runs `npx cap sync ios`, signs the app
+   and embedded widget extension, runs the signed-IPA checks listed in step
+   1.5, and uploads the IPA to App Store Connect.
+5. **Internal testing only (2.1.0):** the workflow has
+   `submit_to_testflight: true` and no `beta_groups`. It does **not** add the
+   build to the external **MAC Chat** group, and it does **not** set
+   `testFlightInternalTestingOnly`, so the uploaded build stays eligible for
+   external testing later. After the upload:
+   1. In App Store Connect open **Mobile #MACtion → TestFlight** and wait for
+      the build to finish processing.
+   2. If App Store Connect shows **Missing Compliance**, open the build and
+      complete **Export Compliance** accurately.
+   3. Open the **Internal Testing** group, add the 2.1.0 build, and make sure
+      the owner and team internal testers are in that group. Do not add the
+      build to **MAC Chat** yet.
+   4. Leave the existing external **MAC Chat** group and its public invitation
+      link unchanged. Do not delete or regenerate them.
 6. **Play/Android build:** there is no signed Android workflow in Codemagic.
    Build with Android Studio or Gradle using `android/app/google-services.json`
    on the build machine and follow `docs/release-process.md` for the signed AAB.
    Do not commit the keystore, `key.properties` or `google-services.json`.
 
-### Re-enabling the external group after owner authorization
+### Adding 2.1.0 to external MAC Chat after owner authorization
 
 After internal physical-device testing is complete and the owner explicitly
-authorizes the 2.1.0 rollout:
+authorizes the 2.1.0 rollout, either:
 
-1. Add `beta_groups` under `publishing.app_store_connect` in
-   `codemagic.yaml`:
-   ```yaml
-   beta_groups:
-     - MAC Chat
-   ```
-2. Update the internal-only guard in `scripts/verify-release-readiness.ts`
-   (it intentionally fails while the `MAC Chat` group is present).
-3. Commit the change, run the workflow, and confirm in App Store Connect that
-   the build is assigned to **MAC Chat** and submitted for TestFlight beta
-   review. It never submits to public App Store review on its own
-   (`submit_to_app_store: false`).
+- **Manual (keeps the existing group and invitation link):** in App Store
+  Connect open **Mobile #MACtion → TestFlight → MAC Chat**, add the processed
+  2.1.0 build to the group, and submit it for TestFlight beta review if App
+  Store Connect asks. The build was not marked TestFlight Internal Only, so it
+  is eligible for this. Do not create a new group or regenerate the link; do
+  not expire earlier builds.
+- **Automated from Codemagic:** add `beta_groups` under
+  `publishing.app_store_connect` in `codemagic.yaml`:
+  ```yaml
+  beta_groups:
+    - MAC Chat
+  ```
+  Then update the temporary internal-only guard in
+  `scripts/verify-release-readiness.ts` (it intentionally fails while
+  `beta_groups` is present), commit, and run the workflow.
+
+Never submit the app for public App Store release as part of this rollout
+(`submit_to_app_store: false`).
 
 ## 5. First internal device checks (before any external rollout)
 
 Use a signed internal TestFlight build on a physical iPhone and an Android
 build with `google-services.json` on a physical Android device. Do not claim
-push or Live Activity success until each check is seen on hardware.
+push or Live Activity success until each check is seen on hardware. The
+server must first report `ios: true` and `android: true` in `/api/push/config`;
+until then the app disables these features on the phone rather than showing a
+card that cannot update.
 
 1. Settings shows the real permission state; enabling asks for OS permission
    and succeeds. On a fresh install alerts are off until enabled. Existing

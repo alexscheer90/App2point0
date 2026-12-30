@@ -1,4 +1,8 @@
-# Release readiness — Mobile #MACtion 2.0.2
+# Release readiness — Mobile #MACtion 2.0.2 (historical record)
+
+> This page records the shipped 2.0.2 release. For the current 2.1.0
+> notification and Live Activities release candidate, use
+> `docs/v2.1.0-verification-report.md`.
 
 Status: December 30, 2026. Release `2.0.2`, commit
 `c10b4e234198bbf47525ccfdcedd808da0ee2277` on `main`. This page records the

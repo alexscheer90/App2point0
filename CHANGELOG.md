@@ -5,7 +5,7 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
-## [2.1.0] - 2026-12-30 (personalized notifications and Live Activities; internal test candidate)
+## [2.1.0] - 2026-12-30 (personalized notifications and Live Activities; internal TestFlight candidate)
 
 ### Headline features
 
@@ -31,7 +31,9 @@ even when the marketing version stays the same.
   stale data and never invents a score. The server watcher sends APNs/FCM
   updates, ends activities at final/cancellation or after 12 hours of no
   changes and keeps Live Activity tokens separate from alert tokens. Website
-  Follow Live falls back to specific-game notification scope.
+  Follow Live falls back to specific-game notification scope. Android ongoing
+  notifications show all scoring fields as text but do not show team logo
+  images (known limitation); iOS shows both logos when available.
 - **Push pipeline and security:** separate notification and Live Activity
   token tables, device registration, token rotation listeners, unsubscribe,
   platform availability in `/api/push/config`, APNs Live Activity topic
@@ -39,18 +41,68 @@ even when the marketing version stays the same.
   `/api/live-activities` routes.
 - **Version and release safeguards:** version `2.1.0`; Android `versionCode 3`;
   widget bundle `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`; widget version
-  kept in sync from `package.json`. Codemagic uploads to TestFlight internal
-  only with no external `beta_groups`; **MAC Chat** must not be added until
-  internal physical-device testing is complete and the owner authorizes it.
-- **Documentation and checks:** added `scripts/verify-notifications.ts` and
+  kept in sync from `package.json`. Codemagic uploads to TestFlight with no
+  `beta_groups`, initially for internal testing only, without setting
+  `testFlightInternalTestingOnly`; the build stays eligible for external
+  **MAC Chat** after internal testing and owner authorization, and the
+  existing group and invitation link stay untouched.
+- **Documentation and checks:** added `scripts/verify-notifications.ts`,
+  `scripts/verify-notification-migration.ts` and
   `scripts/verify-live-activities.ts` to `npm run test:services`,
   `docs/push-notifications-live-activities-setup.md` for Apple/Firebase/Render/
   Codemagic setup and `docs/v2.1.0-verification-report.md` with PASS / FAIL /
   NOT VERIFIED results.
 
-Automated checks pass in the development environment. Native iOS/Android
-compilation, APNs/FCM delivery and physical-device Live Activities are **NOT
-VERIFIED**; see `docs/v2.1.0-verification-report.md`.
+### Release finalization (December 30, 2026)
+
+- **Android compile fix:** removed the unsupported
+  `Notification.Builder.setSilent(true)` call from the Live Activity ongoing
+  notification service. The notification channel is already low importance
+  with no sound and uses `setOnlyAlertOnce(true)`. GitHub Native app builds
+  now pass Android and iOS on release code commit `455fc9c` (run 52846239750),
+  including an uploaded debug APK.
+- **iOS signing safeguards:** added
+  `ios/App/App/App.entitlements.release` with `aps-environment = production`
+  for Release builds; Debug keeps `App.entitlements` (`development`). Codemagic
+  now verifies the signed IPA embeds
+  `PlugIns/LiveActivityWidgetExtension.appex`, both bundle IDs and application
+  identifiers, matching 2.1.0 version and build numbers, the embedded web
+  build marker, `aps-environment = production`, and valid app and widget
+  signatures before upload. The workflow has no `beta_groups` and does not set
+  `testFlightInternalTestingOnly`, so the build is internal-first but can be
+  added to external **MAC Chat** later.
+- **Disabled state until server push is ready:** phone builds check
+  `/api/push/config`; while `ios` or `android` is false, notifications explain
+  that the server push service is not configured and native **Follow Live**
+  does not start a card that cannot update. The website Follow Live fallback
+  is unchanged.
+- **Release checks added:** `scripts/verify-notification-migration.ts`
+  exercises the real client localStorage migration for 2.0.x installs, fresh
+  installs and existing 2.1.0 preferences. `scripts/smoke-api.mjs` now checks
+  `/api/push/config`, invalid push subscribe/unsubscribe/test requests, invalid
+  Live Activity start/id requests and both 2.0.2 and 2.1.0 beta app-version
+  queries.
+- **Verification and blockers:** release code commit `455fc9c` passed GitHub
+  Actions CI (run 52846239718: dependency check, data validation, typecheck,
+  service checks, production build and API smoke) and Native app builds (run
+  52846239750: Android debug APK and unsigned iOS Simulator app; the
+  downloaded iOS artifact contains the embedded widget with matching bundle
+  ID, version `2.1.0` and build `1`). Local checks passed, local API smoke
+  passed 66 checks, production read-only smoke passed 46 checks with 7 skipped,
+  and production serves `2.1.0` with `storage.durable: true`. The signed
+  Codemagic IPA, APNs/FCM credentials and delivery, and physical-device
+  push/Live Activity checks are **NOT VERIFIED**. Production
+  `/api/push/config` currently reports `ios: false` and `android: false`, and
+  its Web Push public key changed after the Render redeploy; the owner must
+  verify the Render persistent disk and `DATA_DB_PATH` before push testing (see
+  `docs/v2.1.0-verification-report.md`).
+
+Automated checks, GitHub CI, Android compilation and unsigned iOS Simulator
+compilation (including the embedded widget) pass on release code commit
+`455fc9c`. Signed iOS distribution through Codemagic, real APNs/FCM delivery,
+production storage persistence across Render deploys and physical-device Live
+Activities remain **NOT VERIFIED / owner actions**; see
+`docs/v2.1.0-verification-report.md`.
 
 ## [2.0.2] - 2026-12-30 (reliability, accuracy and readiness pass)
 
