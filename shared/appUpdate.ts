@@ -12,9 +12,12 @@
  * Audience rules:
  * - Beta is the default. Legacy clients (no ?channel=beta) get no version.
  * - TestFlight (iOS beta) and Google Play testing (Android beta) clients get
- *   APP_TESTER_VERSION only when it is set. They get a testing invite link
- *   only from APP_TESTFLIGHT_URL or APP_PLAY_TESTING_URL, never a public store
- *   link. Mandatory updates are always off during beta.
+ *   a tester version only when it is set. APP_IOS_TESTER_VERSION and
+ *   APP_ANDROID_TESTER_VERSION let the owner announce one platform at a time;
+ *   when a platform variable is absent, APP_TESTER_VERSION applies to both.
+ *   They get a testing invite link only from APP_TESTFLIGHT_URL or
+ *   APP_PLAY_TESTING_URL, never a public store link. Mandatory updates are
+ *   always off during beta.
  * - Web beta clients get no update notice; a web deployment updates itself.
  * - Public store rules start only with APP_PUBLIC_STORE=true. Then
  *   APP_LATEST_VERSION is the install target, APP_MIN_VERSION is checked
@@ -142,6 +145,35 @@ function normalizePlatform(value: UpdatePlatform | null | undefined): UpdatePlat
 }
 
 /**
+ * Read a beta tester setting for one platform.
+ *
+ * A platform variable that is present (even as an empty string) wins over the
+ * shared APP_TESTER_* variable. This lets the owner turn a notice on or off
+ * for iOS and Android separately, while older single-platform setups keep
+ * working through the shared name.
+ */
+function testerSetting(
+  env: Record<string, string | undefined>,
+  platform: UpdatePlatform | null,
+  name: "VERSION" | "BUILD",
+): string | undefined {
+  const platformKey =
+    platform === "ios"
+      ? `APP_IOS_TESTER_${name}`
+      : platform === "android"
+        ? `APP_ANDROID_TESTER_${name}`
+        : null;
+  if (
+    platformKey &&
+    Object.prototype.hasOwnProperty.call(env, platformKey) &&
+    env[platformKey] !== undefined
+  ) {
+    return env[platformKey];
+  }
+  return env[`APP_TESTER_${name}`];
+}
+
+/**
  * Build the notice for GET /api/app-version.
  *
  * APP_PUBLIC_STORE=true turns on public store rules. Any other value keeps
@@ -162,9 +194,9 @@ export function buildAppUpdateNotice(
   const platform = normalizePlatform(options.platform);
 
   if (!publicStore) {
-    const testerVersionRaw = cleanAppVersion(env.APP_TESTER_VERSION);
+    const testerVersionRaw = cleanAppVersion(testerSetting(env, platform, "VERSION"));
     const testerVersion = isDeliverableVersion(testerVersionRaw) ? testerVersionRaw : null;
-    const testerBuild = testerVersion ? parseBuildNumber(env.APP_TESTER_BUILD) : null;
+    const testerBuild = testerVersion ? parseBuildNumber(testerSetting(env, platform, "BUILD")) : null;
     const testerRequest = options.testerRequest === true;
     // Web apps update with a normal deploy. Do not show a phone-style notice.
     const offerTesterVersion = testerRequest && platform !== "web" && testerVersion !== null;

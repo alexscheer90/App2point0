@@ -24,7 +24,15 @@
 # testing group "MAC Chat". It keeps earlier beta builds available and does
 # not submit the app for public App Store release.
 #
+# Build order: the workflow calculates the final iOS build number first, then
+# compiles the web files with VITE_APP_BUILD set to that number. Before upload
+# it checks that the marker in the signed app's web files and CFBundleVersion
+# in the signed app's Info.plist are the same number.
+#
 # Builds start manually in Codemagic because no automatic trigger is defined.
+# Nothing in this workflow changes the server's APP_TESTER_* settings, so a
+# testers' update notice is only announced after the owner makes the build
+# available to the intended TestFlight or Play testing group.
 # Android keeps its own application ID com.mobilemaction.app.
 
 workflows:
@@ -71,32 +79,40 @@ workflows:
           echo "Build API base URL: $VITE_API_BASE_URL"
       - name: Install npm dependencies
         script: npm ci
-      - name: Build web app
-        script: npm run build:web
-      - name: Sync Capacitor iOS project
-        script: npx cap sync ios
-      - name: Increment build number
+      - name: Dependency security check
+        script: npm run verify:deps
+      - name: Calculate iOS build number
         script: |
           set -e
           # APP_STORE_APPLE_ID is the existing App Store Connect app. If the
-          # lookup fails (for example before the first TestFlight build), use
-          # the Codemagic build number as the fallback.
+          # lookup fails (for example before the first TestFlight build), the
+          # helper uses the Codemagic build number as the safe fallback.
+          # This runs BEFORE the web build so VITE_APP_BUILD matches the signed
+          # app's CFBundleVersion.
           LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo "")
-          case "$LATEST_BUILD_NUMBER" in
-            ''|*[!0-9]*) LATEST_BUILD_NUMBER=0 ;;
-          esac
           FALLBACK_BUILD_NUMBER="${BUILD_NUMBER:-1}"
-          case "$FALLBACK_BUILD_NUMBER" in
-            ''|*[!0-9]*) FALLBACK_BUILD_NUMBER=1 ;;
-          esac
-          if [ "$LATEST_BUILD_NUMBER" -ge "$FALLBACK_BUILD_NUMBER" ]; then
-            NEXT_BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
-          else
-            NEXT_BUILD_NUMBER=$FALLBACK_BUILD_NUMBER
-          fi
+          NEXT_BUILD_NUMBER=$(npx tsx scripts/native-build-number.ts next-ios --latest "$LATEST_BUILD_NUMBER" --fallback "$FALLBACK_BUILD_NUMBER")
           echo "App Store Connect Apple ID: $APP_STORE_APPLE_ID (SKU $APP_STORE_SKU)"
-          echo "Next iOS build number: $NEXT_BUILD_NUMBER"
+          echo "Latest TestFlight build: ${LATEST_BUILD_NUMBER:-none}; fallback build number: $FALLBACK_BUILD_NUMBER"
+          echo "Final iOS build number: $NEXT_BUILD_NUMBER"
           echo "$NEXT_BUILD_NUMBER" > "$CM_BUILD_DIR/ios_build_number.txt"
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "VITE_APP_BUILD=$NEXT_BUILD_NUMBER" >> "$CM_ENV"
+          fi
+      - name: Build web app with the final iOS build number
+        script: |
+          set -e
+          NEXT_BUILD_NUMBER=$(cat "$CM_BUILD_DIR/ios_build_number.txt")
+          export VITE_APP_BUILD="$NEXT_BUILD_NUMBER"
+          echo "Building web app with VITE_APP_BUILD=$VITE_APP_BUILD"
+          npm run build:web
+          npx tsx scripts/verify-native-build.ts --web-dir dist/public --expect "$NEXT_BUILD_NUMBER"
+      - name: Sync Capacitor iOS project
+        script: |
+          set -e
+          NEXT_BUILD_NUMBER=$(cat "$CM_BUILD_DIR/ios_build_number.txt")
+          npx cap sync ios
+          npx tsx scripts/verify-native-build.ts --web-dir ios/App/App/public --expect "$NEXT_BUILD_NUMBER"
       - name: Set up code signing
         script: |
           xcode-project use-profiles --project "$XCODE_PROJECT"
@@ -111,6 +127,24 @@ workflows:
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME" \
             --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=$NEXT_BUILD_NUMBER"
+      - name: Verify signed app build number and embedded web build
+        script: |
+          set -e
+          NEXT_BUILD_NUMBER=$(cat "$CM_BUILD_DIR/ios_build_number.txt")
+          IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
+          test -n "$IPA_PATH"
+          VERIFY_DIR="$CM_BUILD_DIR/.signed-ipa-verify"
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          unzip -q "$IPA_PATH" -d "$VERIFY_DIR"
+          APP_PATH="$VERIFY_DIR/Payload/App.app"
+          test -d "$APP_PATH"
+          SIGNED_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          SIGNED_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          echo "Signed app version: $SIGNED_VERSION; CFBundleVersion: $SIGNED_BUILD; expected build: $NEXT_BUILD_NUMBER"
+          test "$SIGNED_BUILD" = "$NEXT_BUILD_NUMBER"
+          npx tsx scripts/verify-native-build.ts --web-dir "$APP_PATH/public" --expect "$SIGNED_BUILD"
+          rm -rf "$VERIFY_DIR"
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

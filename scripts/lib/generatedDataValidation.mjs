@@ -16,6 +16,7 @@
  */
 
 import { buildStatsCoverage } from "./statsCoverage.mjs";
+import { hasRecordedPlayerStats } from "./playerHistory.mjs";
 
 /** The 13 football/basketball/etc. members the fetch script reads. */
 export const EXPECTED_SCHOOLS = [
@@ -419,6 +420,41 @@ function compareCoverage(label, before, after, ratio, errors) {
 }
 
 /**
+ * A previously verified athlete with recorded statistics must remain in the
+ * generated file, even after leaving the current roster. The fetch script
+ * carries these rows forward; this guard blocks a regression that drops them.
+ * A renamed id is allowed when the school/sport identity or Sidearm bio id is
+ * still present.
+ */
+function checkPreviousStatPlayers(players, previous, errors) {
+  if (!Array.isArray(players) || !previous || !Array.isArray(previous.players)) return;
+  const ids = new Set();
+  const names = new Set();
+  const bioIds = new Set();
+  for (const player of players) {
+    if (!isPlainObject(player)) continue;
+    if (isNonEmptyString(player.id)) ids.add(player.id);
+    const who = `${player.schoolId}|${player.sportId}`;
+    if (isNonEmptyString(player.name)) names.add(`${who}|${normalizeIdentityName(player.name)}`);
+    if (isNonEmptyString(player.rosterBioId)) bioIds.add(`${who}|${player.rosterBioId}`);
+  }
+  for (const before of previousAthletes(previous.players)) {
+    if (!hasRecordedPlayerStats(before)) continue;
+    const who = `${before.schoolId}|${before.sportId}`;
+    const kept =
+      (isNonEmptyString(before.id) && ids.has(before.id)) ||
+      (isNonEmptyString(before.name) && names.has(`${who}|${normalizeIdentityName(before.name)}`)) ||
+      (isNonEmptyString(before.rosterBioId) && bioIds.has(`${who}|${before.rosterBioId}`));
+    if (!kept) {
+      errors.push(
+        `macPlayers is missing previously verified player "${before.name}" (${before.id}) in ${who} ` +
+          "who has recorded statistics; keep historical records when a current roster changes.",
+      );
+    }
+  }
+}
+
+/**
  * Automated coverage guard for individual statistics. It checks absolute
  * floors so a regression to leaderboard-only stats cannot pass, and compares
  * against the previous verified file so a failed school page or a bad match
@@ -594,6 +630,7 @@ export function validateGeneratedData({ teamStats, players, previous = null }) {
         (player) => `${player?.schoolId}/${player?.sportId}`,
         errors,
       );
+      checkPreviousStatPlayers(players, previous, errors);
     }
   }
 

@@ -230,7 +230,7 @@ Major runtime packages (exact versions and transitive licenses are in
 | `node:sqlite` (built-in Node 24), `server/lib/dbWorker.mjs` | Durable SQLite storage |
 | `sharp` | Image optimization/build tooling |
 | `date-fns`, `nanoid`, `uuid`, `clsx`, `tailwind-merge`, `class-variance-authority` | Dates, IDs and class helpers |
-| `drizzle-orm`, `drizzle-zod`, `drizzle-kit` | Used for shared table types in `shared/schema.ts`; SQLite is accessed through `node:sqlite`; no Postgres database is configured |
+| `drizzle-orm`, `drizzle-zod` | Used for shared table types in `shared/schema.ts`; SQLite is accessed through `node:sqlite`; no Postgres database is configured. The unused `drizzle-kit` migration CLI, `drizzle.config.ts` and `db:push` script were removed on December 30, 2026 with the dependency security update |
 | `connect-pg-simple`, `express-session`, `passport`, `passport-local`, `memorystore` | Appear to be template leftovers; no application imports were found. Check before removing. |
 
 Development/test dependencies include `typescript`, `tsx`, `esbuild`, and type

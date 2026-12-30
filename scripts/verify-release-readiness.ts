@@ -59,6 +59,39 @@ async function run(): Promise<void> {
   assert.match(codemagic, /expire_build_submitted_for_review:\s*false/);
   assert.match(codemagic, /submit_to_app_store:\s*false/);
   assert.match(codemagic, /CURRENT_PROJECT_VERSION=\$NEXT_BUILD_NUMBER/, "the build number increments");
+  assert.match(codemagic, /npm run verify:deps/, "Codemagic runs the dependency security check");
+  assert.match(codemagic, /VITE_APP_BUILD=\$NEXT_BUILD_NUMBER/, "the final build number is put in VITE_APP_BUILD");
+  const stepIndex = (label: string): number => {
+    const index = codemagic.indexOf(label);
+    assert.ok(index >= 0, `Codemagic has the step: ${label}`);
+    return index;
+  };
+  assert.ok(
+    stepIndex("Install npm dependencies") < stepIndex("Calculate iOS build number"),
+    "the build number is calculated after dependencies are installed",
+  );
+  assert.ok(
+    stepIndex("Calculate iOS build number") <
+      stepIndex("Build web app with the final iOS build number"),
+    "the final iOS build number is set before the web app is built",
+  );
+  assert.ok(
+    stepIndex("Build web app with the final iOS build number") <
+      stepIndex("Sync Capacitor iOS project"),
+    "the web app is built before Capacitor copies it into the iOS shell",
+  );
+  assert.match(
+    codemagic,
+    /verify-native-build\.ts --web-dir dist\/public --expect "\$NEXT_BUILD_NUMBER"/,
+    "Codemagic checks the embedded build number in the built web files",
+  );
+  assert.match(
+    codemagic,
+    /verify-native-build\.ts --web-dir "\$APP_PATH\/public" --expect "\$SIGNED_BUILD"/,
+    "Codemagic checks the signed app's embedded build number against CFBundleVersion",
+  );
+  assert.match(codemagic, /PlistBuddy[^\n]*CFBundleVersion/, "Codemagic reads CFBundleVersion from the signed app");
+  assert.doesNotMatch(codemagic, /APP_TESTER_VERSION/, "the build workflow does not announce an update");
   assert.match(
     codemagic,
     /mobile-maction-api\.onrender\.com/,
@@ -70,6 +103,21 @@ async function run(): Promise<void> {
     /default:\s*"https:\/\/mobile-maction-api\.onrender\.com"/,
     "native CI builds default to the production API",
   );
+  assert.match(
+    nativeWorkflow,
+    /VITE_APP_BUILD=\$VERSION_CODE/,
+    "Android CI embeds its versionCode as the web build number",
+  );
+  assert.match(
+    nativeWorkflow,
+    /VITE_APP_BUILD=\$PROJECT_BUILD/,
+    "iOS CI embeds its project build number",
+  );
+  assert.match(
+    nativeWorkflow,
+    /verify-native-build\.ts --web-dir "\$app\/public" --expect "\$BUILT_BUILD"/,
+    "iOS CI checks the simulator app build number and embedded web build",
+  );
   const envExample = read(".env.example");
   assert.match(envExample, /VITE_API_BASE_URL=https:\/\/mobile-maction-api\.onrender\.com/);
   const pbx = read("ios/App/App.xcodeproj/project.pbxproj");
@@ -78,6 +126,7 @@ async function run(): Promise<void> {
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
   assert.match(gradle, /versionName "2\.0\.2"/);
+  assert.match(gradle, /versionCode 2/, "the Android build number is bumped for 2.0.2");
   console.log("ok - production API, bundle ID, workflow and production URL safeguards");
 
   // 2. News share links.

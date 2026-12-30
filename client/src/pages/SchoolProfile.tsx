@@ -48,7 +48,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { formatDataUpdateTime } from "@shared/statPresentation";
 import { MAC_AFFILIATE_MEMBERSHIPS, isAffiliateMembershipActive } from "@shared/conferenceMembership";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { mergeSchoolSchedule } from "../lib/schoolSchedule";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -575,7 +575,18 @@ const SchoolProfile = () => {
                     <h3 className="gd-kicker-text mb-2" style={{ fontSize: 10 }}>{group.label}</h3>
                     {group.entries.map(entry => (
                       entry.kind === "calendar" && entry.game ? (
-                        <ScoreListRow key={entry.key} game={entry.game} favoriteSchoolId={schoolId} />
+                        <Fragment key={entry.key}>
+                          <ScoreListRow game={entry.game} favoriteSchoolId={schoolId} />
+                          {entry.conflict && (
+                            <p
+                              role="status"
+                              className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                            >
+                              The school athletics site lists {entry.conflict.site.result}, which
+                              differs from the conference final. Showing the conference result.
+                            </p>
+                          )}
+                        </Fragment>
                       ) : entry.site ? (
                         <div key={entry.key} className="gd-plain-card mb-2">
                           <SiteScheduleRow game={entry.site} />

@@ -26,6 +26,22 @@ function safeStorage(kind: "local" | "session"): Storage | null {
   }
 }
 
+/**
+ * True only for data that is safe to keep as the last good copy.
+ * Unavailable or stale fallback payloads from the server, empty objects and
+ * missing values must never replace a known good cached response.
+ */
+export function isPersistableCachedData(data: unknown): boolean {
+  if (data === null || data === undefined) return false;
+  if (typeof data !== "object") return true;
+  if (Array.isArray(data)) return true;
+  const record = data as Record<string, unknown>;
+  if (record.unavailable === true || record.stale === true) return false;
+  if (record.success === false) return false;
+  if (typeof record.error === "string" && record.error.trim().length > 0) return false;
+  return Object.keys(record).length > 0;
+}
+
 function parseEntry<T>(raw: string | null): CachedData<T> | null {
   if (!raw) return null;
   try {
@@ -34,6 +50,8 @@ function parseEntry<T>(raw: string | null): CachedData<T> | null {
     const timestamp = Number(parsed.timestamp);
     if (!Number.isFinite(timestamp)) return null;
     if (Date.now() - timestamp > DATA_CACHE_MAX_AGE_MS) return null;
+    // Ignore old entries that were saved from a stale or failed response.
+    if (!isPersistableCachedData(parsed.data)) return null;
     return { data: parsed.data as T, timestamp };
   } catch {
     return null;
@@ -55,6 +73,7 @@ export function writeCachedData<T>(key: string, data: T): void {
     // Do not overwrite good cached data with anything from an offline flow.
     return;
   }
+  if (!isPersistableCachedData(data)) return;
   const entry: CachedData<T> = { data, timestamp: Date.now() };
   try {
     const serialized = JSON.stringify(entry);

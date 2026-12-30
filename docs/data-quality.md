@@ -1,10 +1,72 @@
 # Statistical data quality report
 
+## 2026-12-30 refresh: 3,750 -> 3,753 players
+
+The daily `Refresh MAC stats` workflow committed `54b23c9` at 13:56 UTC on
+December 30, 2026. That refresh lowered the player count from 3,755 to 3,750,
+added no players, and made four other changes: it improved Miami (OH) men's
+basketball coverage and updated team statistics, ESPN logos and this coverage
+report. The five removed records were all Toledo football players:
+
+| Player | Player ID | Position / year | Removed statistics |
+| --- | --- | --- | --- |
+| Ahmad Carwise | `toledo-football-ahmad-carwise` | OL, SO | None (roster row only) |
+| Israel Petite | `toledo-football-israel-petite` | CB, SO | 2026: 13 games, 54 tackles, 2 interceptions (17 keys) |
+| Lucas Lambert-Pipkin | `toledo-football-lucas-lambert-pipkin` | DT, JR | 2026: 14 games, 23 tackles, 4.5 sacks; 2025: 8 games, 3 tackles (17 keys each season) |
+| Luke Rector | `toledo-football-luke-rector` | OL, JR | None (roster row only) |
+| Nathaniel Chandler | `toledo-football-nathaniel-chandler` | DL, JR | 2026: 14 games, 37 tackles, 4 sacks, 1 forced fumble, 2 recoveries; 2025: 5 games, 3 tackles (17 keys each season) |
+
+**Why they were removed.** The importer builds each sport's player list from
+the current NCAA leaderboards and each school's current roster page. It kept
+previous rows only when a roster page failed to load (zero players read). A
+successful roster read replaced the list, so an athlete who dropped off the
+current roster also dropped out of the generated file. The Toledo football
+roster page no longer lists these five names; a live check of
+`https://utrockets.com/sports/football/roster` on December 30, 2026 found none
+of them. The school cumulative statistics pages were matched only against
+athletes still in the current player list, so the archived 2025 lines and the
+2026 lines could not be attached to a removed athlete. The existing keep-ratio
+guards passed because losing 5 of 3,755 players is small, and the validator did
+not require every stat-bearing athlete from the previous file to remain.
+
+**Fix.** `scripts/lib/playerHistory.mjs` now carries forward any previously
+stored athlete who has recorded statistics in any season after a successful
+roster read, in both the NCAA-leaderboard sport loop and the standings-only
+sport loop of `scripts/fetch-mac-stats.mjs`. Carried rows keep their verified
+season lines and `updatedAt` timestamps. Rosters that fail to load still keep
+every previous row for that school and sport, including roster-only rows.
+Never-statted players who are no longer on a readable current roster are not
+carried, because they hold no statistics and the roster page is the source for
+the current team. `scripts/lib/generatedDataValidation.mjs` now fails the
+refresh if a previously verified athlete with recorded statistics disappears,
+and `scripts/verify-generated-data.mjs` tests both the guard and the
+carry-forward helper with a simulated roster change.
+
+**Repair.** The three stat-bearing players (Petite, Lambert-Pipkin and
+Chandler) were restored from the previous verified snapshot (`df32ce0`) into
+`server/data/macPlayers.ts`. The two roster-only rows (Carwise and Rector) were
+not restored because they contain no statistics and are not on the current
+roster. `macPlayersUpdatedAt` and `macPlayersRefreshedAt` keep the last
+successful refresh timestamps (`2026-12-30T13:37:22.275Z`); the restored lines
+keep their original season timestamps. `docs/stats-coverage.md` was regenerated
+from the repaired file. Final snapshot: **3,753 players**, 2,452 with
+current-season statistics and 2,638 with statistics in any season. Future
+refreshes will keep these three players and any other stat-bearing athlete who
+leaves a current roster.
+
+**Miami (OH) men's basketball.** The same refresh raised Miami (OH) men's
+basketball current-season coverage from 14 to 16 players (any-season coverage
+from 15 to 16) with the same 16-player roster. The refreshed sources supplied
+2026-27 stat lines for Danny Kelly (first recorded statistics) and Ethan Wright
+(first current-season line; three earlier seasons were already stored). Across the sport, men's basketball current-season coverage rose from
+167 to 169 players. No other school or sport group changed size.
+
 ## 2.0.2 update
 
-No player or team statistics data was regenerated or changed in the 2.0.2
-stability pass. The limitations and coverage figures in this report still apply.
-Code changes that affect how missing statistics are shown:
+The first 2.0.2 stability pass did not change player or team statistics. The
+December 30, 2026 refresh changed the player set; the section above records the
+investigation and repair. The current snapshot is 3,753 players. Code changes
+that affect how missing statistics are shown:
 
 - Missing or unpublished statistics are still omitted, never replaced with
   zeros. Game Details now separates unavailable statistics, unpublished box
@@ -16,20 +78,22 @@ Code changes that affect how missing statistics are shown:
 - `npm run verify:data` still reports the 19 identical-stat warnings; those are
   distinct athletes who share a stat line, not duplicate athlete records.
 
-Current committed snapshot: 3,755 players, 14 sports, 13 schools; 2,450 players
-with current-season statistics (65.2%) and 2,637 with statistics in any season.
+Current committed snapshot: 3,753 players, 14 sports, 13 schools; 2,452 players
+with current-season statistics (65.3%) and 2,638 with statistics in any season.
 
 Reviewed: December 30, 2026  
 Data snapshot: `server/data/macPlayers.ts`, last successful update
-`2026-12-29T14:29:18.710Z`  
+`2026-12-30T13:37:22.275Z`  
 Team data: `client/src/data/macTeamStats.ts`, generated
-`2026-12-29T14:29:18.710Z`
+`2026-12-30T13:37:22.275Z`
 
-This report is read-only. It does not change player data, team data or code.
+This report started as a read-only audit. The 2026-12-30 repair restored three
+verified historical player rows and regenerated `docs/stats-coverage.md`; team
+statistics were not edited by hand.
 
 ## Sources and checks used
 
-- `server/data/macPlayers.ts` (3,755 players, 14 sports, 13 schools).
+- `server/data/macPlayers.ts` (3,753 players, 14 sports, 13 schools).
 - `client/src/data/macTeamStats.ts` (124 team blocks).
 - `docs/stats-coverage.md`, generated by `scripts/stats-coverage.mjs`.
 - `scripts/verify-generated-data.mjs`, `scripts/verify-stats-ingestion.mjs`
@@ -48,22 +112,22 @@ The checks passed on this snapshot:
 
 | Measure | Count | Share |
 | --- | ---: | ---: |
-| Players | 3,755 | 100% |
-| Players with current-season stats | 2,450 | 65.2% |
-| Players with stats in any season | 2,637 | 70.2% |
-| Players with historical stats only (no current-season stats) | 187 | 5.0% |
-| Players with no reported stats | 1,118 | 29.8% |
-| Player-season lines | 5,990 | 100% |
-| Player-season lines with stats | 4,685 | 78.2% |
-| Player-season lines with an empty stats object | 1,305 | 21.8% |
-| Reported stat values (all seasons) | 126,828 | 100% |
-| Reported zero values (all seasons) | 43,107 | 34.0% |
-| Current-season stat values | 65,314 | — |
-| Current-season zero values | 23,836 | 36.5% |
+| Players | 3,753 | 100% |
+| Players with current-season stats | 2,452 | 65.3% |
+| Players with stats in any season | 2,638 | 70.3% |
+| Players with historical stats only (no current-season stats) | 186 | 5.0% |
+| Players with no reported stats | 1,115 | 29.7% |
+| Player-season lines | 5,988 | 100% |
+| Player-season lines with stats | 4,687 | 78.3% |
+| Player-season lines with an empty stats object | 1,301 | 21.7% |
+| Reported stat values (all seasons) | 126,909 | 100% |
+| Reported zero values (all seasons) | 43,065 | 33.9% |
+| Current-season stat values | 65,395 | — |
+| Current-season zero values | 23,794 | 36.4% |
 
-Coverage is 65.2% of roster records with at least one current-season number.
-The earlier 65.2% figure in the review matches this snapshot. A missing number
-is not stored as zero.
+Coverage is 65.3% of roster records with at least one current-season number. The
+earlier 65.2% figure was measured on the 3,755-player snapshot before this
+refresh. A missing number is not stored as zero.
 
 ## Coverage by school
 
@@ -77,13 +141,13 @@ is not stored as zero.
 | Eastern Michigan | 316 | 179 | 56.6% | 188 | 59.5% | 128 |
 | Kent State | 351 | 268 | 76.4% | 279 | 79.5% | 72 |
 | Massachusetts | 308 | 224 | 72.7% | 240 | 77.9% | 68 |
-| Miami (OH) | 282 | 208 | 73.8% | 216 | 76.6% | 66 |
+| Miami (OH) | 282 | 210 | 74.5% | 217 | 77.0% | 65 |
 | Ohio | 294 | 182 | 61.9% | 200 | 68.0% | 94 |
 | Sacramento State | 116 | 72 | 62.1% | 73 | 62.9% | 43 |
-| Toledo | 279 | 191 | 68.5% | 213 | 76.3% | 66 |
+| Toledo | 277 | 191 | 69.0% | 213 | 76.9% | 64 |
 | Western Michigan | 264 | 179 | 67.8% | 192 | 72.7% | 72 |
 
-Coverage is highest at Kent State (76.4%), Miami (OH) (73.8%) and Massachusetts
+Coverage is highest at Kent State (76.4%), Miami (OH) (74.5%) and Massachusetts
 (72.7%). It is lowest at Bowling Green (52.7%), Eastern Michigan (56.6%) and
 Ball State (59.5%).
 
@@ -91,13 +155,13 @@ Ball State (59.5%).
 
 | Sport | Players | Current season | Current % | Any season | Any % | Seasons with stats |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Football | 1,387 | 802 | 57.8% | 850 | 61.3% | 2026, 2025, 2024, 2023, 2022, 2021 |
+| Football | 1,385 | 802 | 57.9% | 850 | 61.4% | 2026, 2025, 2024, 2023, 2022, 2021 |
 | Baseball | 400 | 346 | 86.5% | 365 | 91.3% | 2026, 2025, 2024, 2023, 2022 |
 | Women's Soccer | 310 | 243 | 78.4% | 262 | 84.5% | 2026, 2025, 2024, 2023, 2022, 2021 |
 | Softball | 241 | 221 | 91.7% | 235 | 97.5% | 2026, 2025, 2024, 2023 |
 | Women's Swimming & Diving | 212 | 0 | 0.0% | 0 | 0.0% | none |
 | Women's Volleyball | 186 | 176 | 94.6% | 178 | 95.7% | 2026, 2025, 2024, 2023, 2022 |
-| Men's Basketball | 177 | 167 | 94.4% | 168 | 94.9% | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Men's Basketball | 177 | 169 | 95.5% | 169 | 95.5% | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Women's Basketball | 165 | 153 | 92.7% | 159 | 96.4% | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23, 2021-22 |
 | Wrestling | 153 | 92 | 60.1% | 108 | 70.6% | 2026-27, 2025-26 |
 | Field Hockey | 150 | 143 | 95.3% | 146 | 97.3% | 2026, 2025, 2024, 2023, 2022, 2021 |
@@ -140,8 +204,8 @@ numeric row. It does not prove that no athlete competed.
 ## What the data can and cannot say about missing numbers
 
 - The importer keeps a real `0` from the source page. It drops blank values,
-  `-`, `-1` and `null` as unavailable. On this snapshot, 43,107 of 126,828
-  stored values are real zero values (34.0%).
+  `-`, `-1` and `null` as unavailable. On this snapshot, 43,065 of 126,909
+  stored values are real zero values (33.9%).
 - No athlete has a current `gamesPlayed`, `matchesPlayed`, `appearances` or
   `setsPlayed` value of `0`. Six athletes have an all-zero current stats object:
   five wrestlers (one Buffalo, four Kent State) and one Miami (OH) football
@@ -170,7 +234,7 @@ numeric row. It does not prove that no athlete competed.
   pages, tennis pages and wrestling PDFs). Each pair was two different athletes
   with equal real numbers. No misattribution was found and no data was changed.
   That live check is recorded in `docs/beta-readiness.md`.
-- This report did not re-fetch live sources for all 3,755 players. The repeat
+- This report did not re-fetch live sources for all 3,753 players. The repeat
   warning is still a useful review flag when new data arrives.
 
 ## Team statistics
@@ -223,13 +287,13 @@ labels).
    gymnastics (120 players) have no stats in any season. Tennis has partial or
    no current-season coverage. These account for 332 players with no stats and
    much of the coverage gap.
-2. **Large football and wrestling rosters.** Football has 1,387 players but
-   only 57.8% with current stats. Many are likely reserves or freshmen, but the
+2. **Large football and wrestling rosters.** Football has 1,385 players but
+   only 57.9% with current stats. Many are likely reserves or freshmen, but the
    data has no participation field to confirm this.
 3. **Unpublished vs no participation.** An empty stats object means the school
    source had no numeric value at import time. It does not prove the athlete
    did not play, and it does not prove a feed failed.
-4. **Partial historical coverage.** Only 70.2% of current roster players have
+4. **Partial historical coverage.** Only 70.3% of current roster players have
    any-season stats. Historical archives are strongest for baseball, softball,
    football, soccer, volleyball, field hockey and lacrosse, and weaker for
    tennis and wrestling.
@@ -261,6 +325,11 @@ labels).
    rows against official school pages after each data refresh. Save the source
    URL and verification date with any correction.
 8. **Re-run this report after the next `npm run fetch:stats`.** Update the
-   counts and compare coverage by school, sport and season.
+   counts and compare coverage by school, sport and season. Roster departures
+   now keep stat-bearing athletes, so check that the count of carried players
+   stays small and that any intentionally dropped player is removed with a
+   documented reason.
 
-No player or team data files were modified in this audit.
+The 2026-12-30 repair restored three verified historical player rows in
+`server/data/macPlayers.ts` and regenerated `docs/stats-coverage.md`. No team
+statistics were edited by hand.

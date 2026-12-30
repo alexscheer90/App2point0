@@ -4,12 +4,12 @@
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).
 
-Both apps use version `2.0.1` from `package.json` `version`. `npm run build:web`
+Both apps use version `2.0.2` from `package.json` `version`. `npm run build:web`
 runs `scripts/sync-app-version.ts`, which writes that version into the Android
 and iOS projects before `cap sync` and the native build.
 
-Android app: version `2.0.1`, build number `1` (`com.mobilemaction.app`).
-iOS app: version `2.0.1`, build number `1` in the Xcode project
+Android app: version `2.0.2`, build number `2` (`com.mobilemaction.app`).
+iOS app: version `2.0.2`, build number `1` in the Xcode project
 (`CSC-POD.MAC-APP-Like-ESPN`); Codemagic increments the build number for each
 TestFlight upload.
 

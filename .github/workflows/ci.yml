@@ -18,6 +18,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Dependency security check
+        run: npm run verify:deps
       - name: Validate generated statistics and rosters
         run: npm run verify:data
       - name: Typecheck

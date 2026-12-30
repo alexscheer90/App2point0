@@ -47,6 +47,10 @@ import {
   validateGeneratedData,
 } from "./lib/generatedDataValidation.mjs";
 import {
+  carryForwardVerifiedPlayers,
+  cloneVerifiedPlayer,
+} from "./lib/playerHistory.mjs";
+import {
   decodeHtmlEntities,
   normalizeName,
   playersFromSidearmRoster,
@@ -1346,13 +1350,7 @@ async function main() {
       for (const previous of previousRows) {
         const key = `${school.id}:${normalizeName(previous.name)}`;
         if (playerMap.has(key)) continue;
-        playerMap.set(key, {
-          ...previous,
-          stats: { ...(previous.stats || {}) },
-          seasonStats: Array.isArray(previous.seasonStats)
-            ? previous.seasonStats.map((line) => ({ season: line.season, stats: { ...(line.stats || {}) } }))
-            : [{ season: sport.season, stats: {} }],
-        });
+        playerMap.set(key, cloneVerifiedPlayer(previous, sport.season));
       }
     }
 
@@ -1404,6 +1402,31 @@ async function main() {
         };
         Object.assign(player, rosterFields);
         playerMap.set(`${school.id}:${normalizeName(entry.name)}`, player);
+      }
+    }
+
+    // A successful roster read still drops athletes who left the team. Keep
+    // every previously stored athlete with recorded statistics so historical
+    // seasons are not lost when the current roster changes. Never-statted
+    // roster-only rows are not kept; a failed roster read already kept all of
+    // that group's previous rows above.
+    for (const school of rosterSchools) {
+      const roster = rosters.get(school.id);
+      if (!roster || roster.size === 0) continue;
+      const carried = carryForwardVerifiedPlayers(
+        playerMap,
+        previousByGroup.get(`${school.id}|${sport.sportId}`) || [],
+        {
+          schoolId: school.id,
+          sportId: sport.sportId,
+          fallbackSeason: sport.season,
+          keyFor: (player) => `${player.schoolId}:${normalizeName(player.name)}`,
+        },
+      );
+      if (carried.length > 0) {
+        console.warn(
+          `   ! roster ${school.id} ${sport.sportId}: kept ${carried.length} previous player(s) with recorded stats who are not on the current roster`,
+        );
       }
     }
 
@@ -1560,17 +1583,7 @@ async function main() {
             `   ! roster ${school.id} ${sport.sportId}: no players read; keeping ${previousRows.length} previous verified players`,
           );
           for (const previous of previousRows) {
-            playerMap.set(previous.id, {
-              ...previous,
-              stats: { ...(previous.stats || {}) },
-              seasonStats: Array.isArray(previous.seasonStats)
-                ? previous.seasonStats.map((line) => ({
-                    season: line.season,
-                    stats: { ...(line.stats || {}) },
-                    ...(line.updatedAt ? { updatedAt: line.updatedAt } : {}),
-                  }))
-                : [{ season: playerSeason, stats: {} }],
-            });
+            playerMap.set(previous.id, cloneVerifiedPlayer(previous, playerSeason));
           }
         }
         continue;
@@ -1597,6 +1610,23 @@ async function main() {
         };
         Object.assign(player, rosterFields);
         playerMap.set(player.id, player);
+      }
+    }
+
+    // Keep previously stored athletes with recorded statistics after a roster
+    // change. A failed roster read already kept all of that group's rows above.
+    for (const school of rosterSchools) {
+      const roster = rosters.get(school.id);
+      if (!roster || roster.size === 0) continue;
+      const carried = carryForwardVerifiedPlayers(
+        playerMap,
+        previousByGroup.get(`${school.id}|${sport.sportId}`) || [],
+        { schoolId: school.id, sportId: sport.sportId, fallbackSeason: playerSeason },
+      );
+      if (carried.length > 0) {
+        console.warn(
+          `   ! roster ${school.id} ${sport.sportId}: kept ${carried.length} previous player(s) with recorded stats who are not on the current roster`,
+        );
       }
     }
 

@@ -79,10 +79,18 @@ jobs:
           npx cap --version
           grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
           grep "com.android.tools.build:gradle" android/build.gradle
+      - name: Resolve Android build number before the web build
+        run: |
+          VERSION_CODE=$(npx tsx scripts/native-build-number.ts android-version-code)
+          echo "VITE_APP_BUILD=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Android versionCode: \`$VERSION_CODE\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the web files into the Android shell
         run: |
           npm run build:web
+          npx tsx scripts/verify-native-build.ts --web-dir dist/public --expect "$ANDROID_VERSION_CODE"
           npx cap sync android
+          npx tsx scripts/verify-native-build.ts --web-dir android/app/src/main/assets/public --expect "$ANDROID_VERSION_CODE"
       - name: Build the debug APK
         run: |
           cd android
@@ -132,10 +140,18 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm ci
+      - name: Resolve iOS build number before the web build
+        run: |
+          PROJECT_BUILD=$(npx tsx scripts/native-build-number.ts ios-project)
+          echo "VITE_APP_BUILD=$PROJECT_BUILD" >> "$GITHUB_ENV"
+          echo "IOS_PROJECT_BUILD=$PROJECT_BUILD" >> "$GITHUB_ENV"
+          echo "iOS project build number: \`$PROJECT_BUILD\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the web files into the iOS shell
         run: |
           npm run build:web
+          npx tsx scripts/verify-native-build.ts --web-dir dist/public --expect "$IOS_PROJECT_BUILD"
           npx cap sync ios
+          npx tsx scripts/verify-native-build.ts --web-dir ios/App/App/public --expect "$IOS_PROJECT_BUILD"
       - name: Build the app for the iOS Simulator (no code signing)
         run: |
           xcodebuild \
@@ -152,6 +168,13 @@ jobs:
           app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"
           test -d "$app"
           ls -ld "$app"
+      - name: Verify the simulator app build number and embedded web build
+        run: |
+          app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          BUILT_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Info.plist")
+          echo "Simulator app CFBundleVersion: $BUILT_BUILD (expected $IOS_PROJECT_BUILD)"
+          test "$BUILT_BUILD" = "$IOS_PROJECT_BUILD"
+          npx tsx scripts/verify-native-build.ts --web-dir "$app/public" --expect "$BUILT_BUILD"
       - name: Package the simulator app
         run: |
           app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"

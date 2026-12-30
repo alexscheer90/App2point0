@@ -23,6 +23,39 @@ current version is `2.0.2` on the web app, server, iOS and Android.
   (`CURRENT_PROJECT_VERSION` on iOS, `versionCode` on Android) are separate and
   increase for each upload.
 
+## Native build numbers in release workflows
+
+Version `2.0.2` keeps iOS `MARKETING_VERSION` `2.0.2` and Android `versionName`
+`2.0.2`. The Android `versionCode` is `2` for this round. The Xcode project's
+default `CURRENT_PROJECT_VERSION` stays `1` for unsigned simulator builds; the
+signed TestFlight build overrides it with the final build number calculated by
+the release workflow.
+
+The Codemagic `ios-testflight` workflow calculates the final iOS build number
+**before** it builds the web files:
+
+1. `scripts/native-build-number.ts next-ios` picks `latest TestFlight build + 1`
+   when that is at least the Codemagic `BUILD_NUMBER` fallback; otherwise it
+   uses the fallback. Invalid or missing App Store Connect answers fall back
+   safely to `1` or the Codemagic build number, never a duplicate.
+2. The final number is written to `VITE_APP_BUILD` (and `ios_build_number.txt`)
+   before `npm run build:web`. `vite.config.ts` compiles it into the web bundle,
+   and `UpdateDialog.tsx` includes a `mobile-maction-build:<number>` marker.
+3. After the web build and `npx cap sync ios`, the workflow runs
+   `scripts/verify-native-build.ts` on `dist/public` and `ios/App/App/public`.
+4. After `xcode-project build-ipa`, the workflow unzips the signed IPA, reads
+   `CFBundleVersion` from the signed app's `Info.plist` with `PlistBuddy`, and
+   checks that it equals the calculated build number. It then checks the
+   signed app's copied web files for the same embedded build marker. Any
+   mismatch fails the build before upload.
+
+The Android debug build in `.github/workflows/native-builds.yml` reads
+`versionCode` with `scripts/native-build-number.ts android-version-code`, sets
+`VITE_APP_BUILD` before the web build, and checks the embedded marker in
+`dist/public` and `android/app/src/main/assets/public`. The iOS simulator CI job
+does the same with the Xcode project's default build number and checks the
+built simulator app's `CFBundleVersion` and embedded marker.
+
 Do not edit `MARKETING_VERSION` or `versionName` by hand.
 
 ## Request fields
@@ -69,6 +102,22 @@ server. In beta:
   build cannot open an unavailable public App Store page.
 - `APP_TESTER_VERSION` is normally left empty during beta because TestFlight
   and Play testing notify testers about new builds themselves.
+- iOS and Android testing notices can be managed independently:
+  - `APP_IOS_TESTER_VERSION` and `APP_IOS_TESTER_BUILD` apply only to iOS
+    TestFlight clients. `APP_ANDROID_TESTER_VERSION` and
+    `APP_ANDROID_TESTER_BUILD` apply only to Android Play testing clients.
+  - A platform variable that is present in the server environment wins over
+    the shared `APP_TESTER_VERSION` or `APP_TESTER_BUILD`. Set a platform
+    version to an empty string to turn that platform's notice off while the
+    shared variable still covers the other platform.
+  - When a platform variable is not present, the shared `APP_TESTER_*` value
+    applies to both platforms as before.
+  - The invite links are already separate: `APP_TESTFLIGHT_URL` is used only
+    for iOS and `APP_PLAY_TESTING_URL` only for Android.
+  - Only set a platform's tester version and build after that build is
+    available to its intended TestFlight or Play testing group. The Codemagic
+    workflow does not change these server variables, so a build is never
+    announced automatically before testers can install it.
 - Build numbers can trigger an optional notice when the marketing version is
   equal and the installed build is older than the offered tester build. Beta
   never forces an update even when `minBuild` is supplied.
@@ -99,8 +148,12 @@ public stores. Then:
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `APP_PUBLIC_STORE` | Set `true` to turn on public store rules. | Off (beta rules) |
-| `APP_TESTER_VERSION` | Beta version offered to clients that send `channel=beta`. | Empty (no notice) |
-| `APP_TESTER_BUILD` | Beta build number offered with `APP_TESTER_VERSION`. | Empty (version only) |
+| `APP_TESTER_VERSION` | Shared beta version offered to clients that send `channel=beta`. | Empty (no notice) |
+| `APP_TESTER_BUILD` | Shared beta build number offered with the tester version. | Empty (version only) |
+| `APP_IOS_TESTER_VERSION` | iOS-only beta version. Present (including empty) overrides `APP_TESTER_VERSION` for iOS. | Unset (uses shared value) |
+| `APP_IOS_TESTER_BUILD` | iOS-only beta build number. Present overrides `APP_TESTER_BUILD` for iOS. | Unset (uses shared value) |
+| `APP_ANDROID_TESTER_VERSION` | Android-only beta version. Present (including empty) overrides `APP_TESTER_VERSION` for Android. | Unset (uses shared value) |
+| `APP_ANDROID_TESTER_BUILD` | Android-only beta build number. Present overrides `APP_TESTER_BUILD` for Android. | Unset (uses shared value) |
 | `APP_TESTFLIGHT_URL` | TestFlight public invite link (`https://testflight.apple.com/...`). | Empty |
 | `APP_PLAY_TESTING_URL` | Google Play testing opt-in link (`https://play.google.com/apps/testing/...`). | Empty |
 | `APP_LATEST_VERSION` | Public store version. Read only when `APP_PUBLIC_STORE=true`. | Empty (no notice) |
@@ -125,11 +178,20 @@ public stores. Then:
    `android/app/build.gradle` and `ios/App/App.xcodeproj/project.pbxproj`.
    `npm run check:version` must pass.
 3. Build and upload the TestFlight or Google Play testing build. Codemagic
-   increments the iOS build number from the latest App Store Connect
-   TestFlight build, with the Codemagic build number as a fallback.
-4. During beta, leave `APP_LATEST_VERSION`, `APP_TESTER_VERSION` and
+   calculates the final iOS build number from the latest App Store Connect
+   TestFlight build (Codemagic build number as fallback) before building the
+   web files, sets `VITE_APP_BUILD`, and verifies that the signed app's
+   `CFBundleVersion` matches the embedded web build marker. Android CI embeds
+   the bumped `versionCode` the same way. The build number is part of the
+   release commit's checklist; a mismatch fails the build.
+4. During beta, leave `APP_LATEST_VERSION`, `APP_TESTER_VERSION`,
+   `APP_IOS_TESTER_VERSION`, `APP_ANDROID_TESTER_VERSION` and
    `APP_MIN_VERSION` unset. TestFlight and Play testing notify testers
    themselves. Do not set `APP_PUBLIC_STORE=true` before public release.
+   If an in-app beta notice is needed, wait until the build is available to
+   the intended group, then set only that platform's `APP_*_TESTER_VERSION` and
+   `APP_*_TESTER_BUILD` (or the shared `APP_TESTER_*` values for both). Forced
+   updates stay disabled in beta.
 5. When a public release exists, set `APP_PUBLIC_STORE=true` and
    `APP_LATEST_VERSION` to that store version. Set `APP_MIN_VERSION` (and
    `APP_MIN_BUILD` only with `APP_LATEST_BUILD`) only when an older install

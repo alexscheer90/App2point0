@@ -17,6 +17,10 @@ import {
   parseTeamStatsFile,
   validateGeneratedData,
 } from "./lib/generatedDataValidation.mjs";
+import {
+  carryForwardVerifiedPlayers,
+  hasRecordedPlayerStats,
+} from "./lib/playerHistory.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const TEAM_STATS_FILE = path.join(ROOT, "client/src/data/macTeamStats.ts");
@@ -84,6 +88,59 @@ async function main() {
   const noVolleyball = players.filter((player) => player.sportId !== "wvball");
   const droppedSport = validateGeneratedData({ teamStats, players: noVolleyball, previous });
   if (droppedSport.ok) guardFailures.push("dropping one sport's players should fail validation");
+
+  // Historical statistics guard: dropping a player with recorded stats must
+  // fail, even when their current roster row disappeared. A roster-only row
+  // with no statistics may leave when the current roster changes.
+  const statPlayer = players.find((player) => hasRecordedPlayerStats(player));
+  const noStatsPlayer = players.find((player) => !hasRecordedPlayerStats(player));
+  if (!statPlayer) {
+    guardFailures.push("expected at least one player with recorded statistics");
+  } else {
+    const droppedStats = validateGeneratedData({
+      teamStats,
+      players: players.filter((player) => player.id !== statPlayer.id),
+      previous,
+    });
+    if (
+      !droppedStats.errors.some(
+        (error) => error.includes(statPlayer.id) && error.includes("recorded statistics"),
+      )
+    ) {
+      guardFailures.push("dropping a player with recorded statistics should fail validation");
+    }
+  }
+  if (noStatsPlayer) {
+    const droppedRosterOnly = validateGeneratedData({
+      teamStats,
+      players: players.filter((player) => player.id !== noStatsPlayer.id),
+      previous,
+    });
+    if (!droppedRosterOnly.ok) {
+      guardFailures.push("a roster-only player with no statistics should be allowed to leave");
+    }
+  }
+
+  // Roster-change simulation for the carry-forward helper: a stat-bearing
+  // athlete missing from the current roster is carried with verified season
+  // lines, a never-statted row is dropped, and an athlete still on the roster
+  // is not duplicated.
+  const currentMap = new Map([
+    ["toledo-football-current", { id: "toledo-football-current", schoolId: "toledo", sportId: "football", name: "Current Player", stats: {}, seasonStats: [{ season: "2026", stats: {} }] }],
+    ["toledo-football-stats", { id: "toledo-football-stats", schoolId: "toledo", sportId: "football", name: "Stats Player", stats: { gamesPlayed: 1 }, seasonStats: [{ season: "2026", stats: { gamesPlayed: 1 } }] }],
+  ]);
+  const carried = carryForwardVerifiedPlayers(currentMap, [
+    { id: "toledo-football-current", schoolId: "toledo", sportId: "football", name: "Current Player", stats: { gamesPlayed: 2 }, seasonStats: [{ season: "2026", stats: { gamesPlayed: 2 } }] },
+    { id: "toledo-football-stats", schoolId: "toledo", sportId: "football", name: "Stats Player", stats: { gamesPlayed: 1 }, seasonStats: [{ season: "2026", stats: { gamesPlayed: 1 } }] },
+    { id: "toledo-football-departed", schoolId: "toledo", sportId: "football", name: "Departed Veteran", stats: { gamesPlayed: 12 }, seasonStats: [{ season: "2026", stats: { gamesPlayed: 12 } }, { season: "2025", stats: { gamesPlayed: 10 }, updatedAt: "2026-12-29T00:00:00.000Z" }] },
+    { id: "toledo-football-rosteronly", schoolId: "toledo", sportId: "football", name: "Roster Only", stats: {}, seasonStats: [{ season: "2026", stats: {} }] },
+  ], { schoolId: "toledo", sportId: "football", fallbackSeason: "2026", keyFor: (player) => `${player.schoolId}:${player.name}` });
+  if (carried.length !== 1 || carried[0].id !== "toledo-football-departed" || carried[0].seasonStats.length !== 2) {
+    guardFailures.push("carry-forward should keep only the departed stat-bearing player with all season lines");
+  }
+  if (currentMap.size !== 3) {
+    guardFailures.push("carry-forward should add one row and not duplicate athletes still on the roster");
+  }
 
   if (guardFailures.length > 0) {
     console.error("Overwrite guard check failed:");

@@ -5,6 +5,100 @@ Date: December 30, 2026. Scope: current working tree of `main` (after commit
 The original audit below was read-only. The 2.0.2 follow-up changes are listed
 first; the audit body is kept as written so the original findings stay clear.
 
+## Dependency security update (December 30, 2026)
+
+The owner approved dependency updates after the first 2.0.2 pass. `package.json`
+and `package-lock.json` were updated; `npm ci` installs the audited versions.
+
+Audit results after the update:
+
+| Scope | Critical | High | Moderate | Low | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Production (`npm audit --omit=dev`) | 0 | 5 | 0 | 0 | 5 |
+| Full tree (`npm audit`, includes dev) | 0 | 5 | 0 | 0 | 5 |
+
+**Resolved advisories.** The previous critical and high findings were removed:
+
+- Critical `fast-xml-parser@5.2.0` to `5.12.2` (XML entity-expansion and
+  entity-encoding advisories).
+- Critical `proxy-addr` and high `express`/`body-parser`/`qs`/
+  `path-to-regexp`: `express` 4.21.2 to 4.22.3 pulls `proxy-addr@2.0.8`,
+  `body-parser@1.20.9`, `qs@6.16.3` and `path-to-regexp@0.1.13`.
+- Critical `form-data` and high `axios`/`follow-redirects`: `axios` 1.8.4 to
+  1.23.0 pulls `form-data@4.0.7` and `follow-redirects@1.16.3`.
+- Critical `cross-spawn`: resolved to 7.1.2.
+- High `ws` 8.18.0 to 8.23.4.
+- High `zod` 3.23.8 to 4.6.7, `drizzle-orm` 0.39.1 to 0.45.4 and `drizzle-zod`
+  0.7.0 to 0.8.3.
+- High `cheerio` 1.0.0 to 1.2.0 with exact overrides for `css-what@8.1.0` and
+  the `parse5` 8.1.x chain (`parse5@8.1.1`,
+  `parse5-htmlparser2-tree-adapter@8.0.2`, `parse5-parser-stream@8.1.1`).
+  This cleared the `css-what` and `parse5` advisories; the `domutils` chain
+  remains (below).
+- High `jsdom` 26.0.0 to 31.3.0 and `@types/jsdom` 21.1.7 to 30.0.0. High
+  `sharp` 0.34.1 to 0.35.6. Moderate `uuid` 11.1.0 to 14.0.3.
+- Dev/build tools: `vite` 5.4.14 to 7.3.8 with `@vitejs/plugin-react` 4.3.2 to
+  5.2.0 clears the critical Vite dev-server advisories and `rollup`; `postcss`
+  8.4.47 to 8.5.35; `@tailwindcss/typography` 0.5.15 to 0.5.20 with
+  `postcss-selector-parser` override 6.1.6; `sucrase` override 3.35.1;
+  `@types/node` 20.16.11 to 24.19.5; `tsx` 4.19.1 to 4.23.18.
+- `glob`/`minimatch`/`brace-expansion`/`picomatch`/`lodash`/`semver`/
+  `source-map-js`/`yaml`/`undici`/`tar` and other transitive findings were
+  updated by `npm audit fix` within existing ranges.
+
+**Unused dependencies removed.** The following had no references in the
+client, server, shared or script code and were removed: `@hookform/resolvers`,
+`@jridgewell/trace-mapping`, `@neondatabase/serverless`, `connect-pg-simple`,
+`express-session`, `framer-motion`, `memorystore`, `passport`,
+`passport-local`, `react-icons`, `zod-validation-error`, and the matching
+`@types/connect-pg-simple`, `@types/express-session`, `@types/passport` and
+`@types/passport-local`. The unused Postgres migration CLI `drizzle-kit`,
+`drizzle.config.ts` and the `db:push` script were also removed; they were the
+only remaining dev advisory chain (`@esbuild-kit`/old `esbuild`) and the app
+uses SQLite through `node:sqlite`, not Postgres. `drizzle-orm` and
+`drizzle-zod` remain for the shared table and validation types in
+`shared/schema.ts`.
+
+### Remaining accepted findings: domutils/cheerio chain (5 high)
+
+The five remaining high entries are one root cause: `domutils@3.2.2`, reached
+through `cheerio@1.2.0`:
+
+- `domutils@3.2.2` advisory set: GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr
+  (high), plus moderate GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762,
+  GHSA-5pwf-qwq7-cwxj and GHSA-pvqx-4ghw-x6gp. `npm audit` reports them on
+  `domutils`, `htmlparser2`, `css-select`, `cheerio-select` and `cheerio`.
+- **Why they cannot be fixed yet:** the fixed release is `domutils@4.1.2`,
+  which removed `isTag` and changed its API. `cheerio@1.2.0` and
+  `cheerio-select@2.1.0` (the latest npm releases on December 30, 2026) still
+  use the `domutils` 3 API (`DomUtils.isTag`, `css-select` `_compileToken`).
+  Forcing `domutils@4.1.2`, `htmlparser2@12` and `css-select@7` with overrides
+  was tried and failed the standings and blog checks with
+  `TypeError: adapter.isTag is not a function` and
+  `does not provide an export named '_compileToken'`. Those overrides were
+  reverted; forcing them would break HTML parsing (news articles, fan blogs,
+  schedules, standings).
+- **Production exposure:** the server parses external HTML with cheerio in
+  `articleService`, `fanBlogService`, `schoolScheduleService`,
+  `googleSheetsService` and `dataImporter`. Inputs come from allowlisted hosts
+  (article/import allowlists, fixed MAC/school/fan-blog sources), not arbitrary
+  HTML supplied by users. A compromised or allowlisted upstream page with
+  deeply nested or very wide markup could cause CPU or stack exhaustion in the
+  API process (denial of service), not data disclosure or code execution.
+- **Mitigations in place:** host allowlists on article and import fetches
+  (redirects rechecked), request timeouts, a 2 MB feed cap in the fan blog
+  feed reader, per-route and global rate limits, one Render instance, and no
+  user-supplied HTML parsing. The client does not use cheerio.
+- **Review:** remove this exception when a cheerio/cheerio-select release
+  supports `domutils` 4 and the audit is clean. Review date: December 30, 2026.
+
+**Release gate added.** `npm run verify:deps`
+(`scripts/verify-dependencies.mjs`) runs both audits, fails on any critical
+finding and on any high finding outside the exact advisory allowlist above,
+and prints moderate/low findings for review. It runs in GitHub Actions CI and
+in `codemagic.yaml` before the web build. Any new advisory on this chain fails
+the gate until it is reviewed and documented.
+
 ## 2.0.2 remediation update
 
 Code fixes applied after the read-only audit:
@@ -34,12 +128,11 @@ Code fixes applied after the read-only audit:
 
 Still open and **not** resolved by 2.0.2:
 
-- **Dependency advisories remain release blockers.** `npm audit --omit=dev`
-  reports 41 vulnerabilities: 4 critical, 27 high, 8 moderate, 2 low. The four
-  critical packages are direct `fast-xml-parser@5.2.0` and transitive
-  `cross-spawn`, `form-data` (via axios) and `proxy-addr` (via express). No
-  package was upgraded because this pass kept the lockfile unchanged. Review
-  and apply dependency updates, then rerun the audit, before public release.
+- **Dependency advisories (updated December 30, 2026).** The 41 findings from
+  the first 2.0.2 pass (4 critical, 27 high, 8 moderate, 2 low) were resolved
+  by the dependency update described above. No critical advisory remains. Five
+  high entries in the `domutils`/`cheerio` chain remain accepted and documented
+  above because no compatible patched cheerio release exists yet.
 - No strict Content-Security-Policy is set on the app shell yet.
 - Rate limits are in-process and therefore per Render instance; edge/Cloudflare
   rate limiting is still recommended before a large public launch.
@@ -50,6 +143,11 @@ Still open and **not** resolved by 2.0.2:
   environment variables could not be verified from this environment.
 
 ## Release blocker status
+
+> Follow-up December 30, 2026: the critical dependency advisories below were
+> fixed by the dependency update at the top of this file. This section keeps
+> the original audit evidence. Five high `domutils`/`cheerio` entries remain
+> accepted and documented above.
 
 **At audit time, the dependency audit found critical advisories in the
 production dependency tree.** The project directive says a critical security

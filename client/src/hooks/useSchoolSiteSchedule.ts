@@ -10,6 +10,8 @@ export interface SchoolSiteGame {
   home: boolean;
   venue: string | null;
   result: string | null;
+  /** ESPN game id when the school page links to the event; not always present. */
+  eventId?: string | null;
 }
 
 /** A whole season for one sport, with the name the school gives it. */

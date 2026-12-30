@@ -13,10 +13,10 @@ Current release candidate:
 
 | Place | Version | Build number |
 | --- | --- | --- |
-| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.0.1` | n/a |
-| Android: `android/app/build.gradle` | `versionName "2.0.1"` (written by `npm run sync:version`) | `versionCode 1` |
+| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.0.2` | n/a |
+| Android: `android/app/build.gradle` | `versionName "2.0.2"` (written by `npm run sync:version`) | `versionCode 2` |
 | Android application ID | `com.mobilemaction.app` | n/a |
-| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.1` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
+| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.2` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic sets the next TestFlight build number for each upload |
 | iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 
 Rules:
@@ -37,7 +37,7 @@ Rules:
   App Store redirect and mandatory updates are disabled (see
   `docs/app-updates.md`). Leave `APP_PUBLIC_STORE`, `APP_TESTER_VERSION`,
   `APP_LATEST_VERSION` and `APP_MIN_VERSION` unset during beta.
-- No feature work is planned for the 2.0.1 beta; changes should be fixes,
+- No feature work is planned for the 2.0.2 beta; changes should be fixes,
   deployment, compliance or validation only.
 
 ## Reproducible checks before any build
@@ -46,11 +46,18 @@ Use Node 24 and Java 21 for Android. CI runs the same commands:
 
 ```bash
 npm ci --no-audit --no-fund
+npm run verify:deps
 npm run verify:data
 npm run check
 npm run test:services
 npm run build
 ```
+
+`npm run verify:deps` runs `npm audit --omit=dev` and `npm audit`, fails on
+any critical finding and on any high finding outside the documented accepted
+`domutils`/`cheerio` chain in `docs/security-audit.md`, and prints
+moderate/low findings for review. It runs in GitHub Actions CI and in
+Codemagic before the web build.
 
 Then run the API smoke test against a temporary production server:
 
@@ -157,8 +164,8 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Apple App ID | `6463467308` |
 | SKU | `111946` |
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
-| Marketing version | `2.0.1` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`) |
-| Build number | incremented automatically in Codemagic from the latest TestFlight build (or `BUILD_NUMBER` when no build exists) |
+| Marketing version | `2.0.2` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`) |
+| Build number | calculated at the start of the Codemagic run from the latest TestFlight build (or `BUILD_NUMBER` when no build exists), then compiled into the web bundle through `VITE_APP_BUILD` before `npm run build:web` and verified against the signed app's `CFBundleVersion` |
 | Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`); every new build goes to the external testing group `MAC Chat`, earlier builds stay available (`expire_build_submitted_for_review: false`) |
 
 Not run yet: the Codemagic App Store Connect integration named `Mobile MACtion`,
@@ -176,11 +183,13 @@ Apple Distribution certificate and App Store provisioning profile for
    `VITE_API_BASE_URL` to the production HTTPS API origin. Do not commit
    credentials or keys.
 3. Run the `iOS Signed Build and TestFlight` workflow manually. It runs
-   `npm ci`, `npm run build:web`, `npx cap sync ios`, increments the build
-   number, signs the archive and uploads the signed IPA to the existing app in
-   App Store Connect. After upload, Codemagic adds the build to the external
-   group `MAC Chat` and submits it for TestFlight beta review (not App Store
-   review).
+   `npm ci`, `npm run verify:deps`, calculates the final iOS build number,
+   runs `npm run build:web` with `VITE_APP_BUILD` set to that number,
+   runs `npx cap sync ios`, verifies the embedded web build marker, signs the
+   archive and uploads the signed IPA to the existing app in App Store
+   Connect after checking the signed app's `CFBundleVersion`. After upload,
+   Codemagic adds the build to the external group `MAC Chat` and submits it
+   for TestFlight beta review (not App Store review).
 4. In App Store Connect, wait for processing and the TestFlight beta review,
    complete Test Export Compliance and the App Privacy answers
    (`docs/store-compliance.md`), then check that the build is available to the
@@ -224,6 +233,9 @@ increment the build number for each upload.
 
 - [ ] Version updated in `package.json` only, `npm run sync:version` run, and
       `CHANGELOG.md` updated together; `npm run check:version` passed.
+- [ ] `npm run verify:deps` passed (`npm audit --omit=dev` and `npm audit`
+      reviewed; any remaining findings documented in
+      `docs/security-audit.md`).
 - [ ] `npm run verify:data`, `npm run check`, `npm run test:services`,
       `npm run build` passed.
 - [ ] CI workflow passed on `main`; Native app builds (Android + iOS simulator)

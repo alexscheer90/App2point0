@@ -21,10 +21,16 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
-const APP_BUILD =
-  typeof __APP_BUILD__ === "string" && /^\d+$/.test(__APP_BUILD__.trim())
-    ? Number(__APP_BUILD__.trim())
-    : null;
+const RAW_APP_BUILD = __APP_BUILD__ || "";
+/**
+ * Marker compiled into the web bundle so release checks can prove the
+ * embedded frontend build number matches the signed app's build number.
+ * Vite replaces __APP_BUILD__ at build time, so this becomes one literal.
+ */
+export const APP_BUILD_TAG = "mobile-maction-build:" + (__APP_BUILD__ || "");
+const APP_BUILD = /^\d+$/.test(RAW_APP_BUILD.trim())
+  ? Number(RAW_APP_BUILD.trim())
+  : null;
 const isNative = Capacitor.isNativePlatform();
 const platform: UpdatePlatform = Capacitor.getPlatform() === "android"
   ? "android"
@@ -179,6 +185,7 @@ export default function UpdateDialog() {
       }}
     >
       <AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl">
+        <span data-app-build={APP_BUILD_TAG} className="hidden" aria-hidden="true" />
         <AlertDialogHeader>
           <AlertDialogTitle>
             {required ? "Your app needs an update" : beta ? "Beta update available" : "Update available"}

@@ -29,6 +29,15 @@ import {
   updateDecision,
 } from "../shared/appUpdate";
 import { syncNativeVersions } from "./sync-app-version";
+import {
+  calculateNextIosBuildNumber,
+  readAndroidVersionCode,
+  readIosProjectBuildNumbers,
+} from "./native-build-number";
+import {
+  readEmbeddedBuildTags,
+  verifyEmbeddedBuildInDirectory,
+} from "./verify-native-build";
 
 const TESTFLIGHT_URL = "https://testflight.apple.com/join/AbCdEf12";
 const PLAY_TESTING_URL = "https://play.google.com/apps/testing/com.mobilemaction.app";
@@ -357,6 +366,95 @@ assert.equal(
   "build checks do not hide a required version update",
 );
 
+// iOS and Android testing notices are controlled separately. A platform
+// variable applies only to its platform, so a TestFlight build can be offered
+// before the Android build (or the other way round). The shared APP_TESTER_*
+// variables still work when no platform variable is present.
+const iosOnlyEnv = {
+  APP_IOS_TESTER_VERSION: " 1.3.0 ",
+  APP_IOS_TESTER_BUILD: "42",
+  APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+  APP_PLAY_TESTING_URL: PLAY_TESTING_URL,
+  APP_MIN_VERSION: "1.3.0",
+};
+const iosOnlyNotice = buildAppUpdateNotice(iosOnlyEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "ios",
+});
+assert.equal(iosOnlyNotice.latestVersion, "1.3.0");
+assert.equal(iosOnlyNotice.testerVersion, "1.3.0");
+assert.equal(iosOnlyNotice.testerBuild, 42);
+assert.equal(iosOnlyNotice.latestBuild, 42);
+assert.equal(iosOnlyNotice.distribution, "testflight");
+assert.equal(iosOnlyNotice.testerUrl, TESTFLIGHT_URL);
+assert.equal(iosOnlyNotice.minVersion, null, "forced updates stay off for platform beta notices");
+assert.equal(iosOnlyNotice.mandatoryUpdatesEnabled, false);
+const androidWithoutNotice = buildAppUpdateNotice(iosOnlyEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "android",
+});
+assert.equal(androidWithoutNotice.latestVersion, null, "an iOS-only notice is not announced to Android");
+assert.equal(androidWithoutNotice.testerVersion, null);
+assert.equal(androidWithoutNotice.testerBuild, null);
+assert.equal(androidWithoutNotice.latestBuild, null);
+assert.equal(androidWithoutNotice.testerUrl, null);
+assert.equal(androidWithoutNotice.distribution, "play-testing");
+assert.equal(updateDecision("1.2.0", androidWithoutNotice), "none");
+
+const androidOnlyEnv = {
+  APP_ANDROID_TESTER_VERSION: "2.0.0",
+  APP_ANDROID_TESTER_BUILD: "7",
+  APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+  APP_PLAY_TESTING_URL: PLAY_TESTING_URL,
+};
+const androidOnlyNotice = buildAppUpdateNotice(androidOnlyEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "android",
+});
+assert.equal(androidOnlyNotice.latestVersion, "2.0.0");
+assert.equal(androidOnlyNotice.testerBuild, 7);
+assert.equal(androidOnlyNotice.distribution, "play-testing");
+assert.equal(androidOnlyNotice.testerUrl, PLAY_TESTING_URL);
+assert.equal(
+  buildAppUpdateNotice(androidOnlyEnv, "1.2.0", { testerRequest: true, platform: "ios" }).latestVersion,
+  null,
+  "an Android-only notice is not announced to iOS",
+);
+
+// A platform variable set to an empty string turns that platform off even when
+// the shared variable is set; the other platform can still use a build override.
+const splitEnv = {
+  APP_TESTER_VERSION: "1.3.0",
+  APP_TESTER_BUILD: "9",
+  APP_IOS_TESTER_VERSION: "",
+  APP_ANDROID_TESTER_BUILD: "12",
+  APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+  APP_PLAY_TESTING_URL: PLAY_TESTING_URL,
+};
+const splitIos = buildAppUpdateNotice(splitEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "ios",
+});
+assert.equal(splitIos.latestVersion, null, "an empty iOS variable disables the iOS notice");
+assert.equal(splitIos.testerVersion, null);
+assert.equal(splitIos.testerBuild, null);
+assert.equal(splitIos.testerUrl, null);
+const splitAndroid = buildAppUpdateNotice(splitEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "android",
+});
+assert.equal(splitAndroid.latestVersion, "1.3.0");
+assert.equal(splitAndroid.testerBuild, 12, "the Android build override applies only to Android");
+assert.equal(splitAndroid.testerUrl, PLAY_TESTING_URL);
+// Web falls back to the shared variable and still gets no phone-style notice.
+const splitWeb = buildAppUpdateNotice(splitEnv, "1.2.0", {
+  testerRequest: true,
+  platform: "web",
+});
+assert.equal(splitWeb.latestVersion, null);
+assert.equal(splitWeb.testerVersion, "1.3.0");
+assert.equal(splitWeb.distribution, "web");
+
 // The live server check must never send a beta client to a store or force an update.
 const betaDecision = updateDecision("1.2.0", betaTester, 10);
 assert.equal(betaDecision, "optional");
@@ -364,6 +462,61 @@ const betaCurrent = updateDecision("1.3.0", betaTester, 42);
 assert.equal(betaCurrent, "none");
 const betaOlderBuild = updateDecision("1.3.0", betaTester, 41);
 assert.equal(betaOlderBuild, "optional", "an older beta build gets an optional notice, not a forced one");
+
+// Native build numbers: the iOS build number is calculated before the web
+// build, and the embedded frontend marker must match the app build number.
+assert.equal(calculateNextIosBuildNumber("12", "5"), 13);
+assert.equal(calculateNextIosBuildNumber(5, 10), 10, "the fallback wins when it is above the latest build");
+assert.equal(calculateNextIosBuildNumber("", ""), 1);
+assert.equal(calculateNextIosBuildNumber("0", "0"), 1);
+assert.equal(calculateNextIosBuildNumber(undefined, "7"), 7);
+assert.equal(calculateNextIosBuildNumber("41", "1"), 42);
+assert.equal(calculateNextIosBuildNumber(10, 10), 11);
+assert.equal(calculateNextIosBuildNumber("abc", "xyz"), 1);
+assert.throws(() => calculateNextIosBuildNumber(Number.MAX_SAFE_INTEGER, 1), /positive whole number/);
+assert.deepEqual(readIosProjectBuildNumbers(), [1, 1], "the Xcode project keeps one default build number");
+assert.equal(readAndroidVersionCode(), 2, "the Android versionCode is bumped for 2.0.2");
+
+assert.deepEqual(
+  readEmbeddedBuildTags('var build = "mobile-maction-build:42";'),
+  ["42"],
+);
+const buildMarkerRoot = mkdtempSync(path.join(tmpdir(), "maction-build-marker-"));
+try {
+  const assetsDir = path.join(buildMarkerRoot, "assets");
+  mkdirSync(assetsDir, { recursive: true });
+  const markerFile = path.join(assetsDir, "UpdateDialog-test.js");
+  writeFileSync(markerFile, 'var tag = "mobile-maction-build:42";');
+  const verified = verifyEmbeddedBuildInDirectory(buildMarkerRoot, "42");
+  assert.equal(verified.matches, 1);
+  assert.equal(verified.filesScanned, 1);
+  assert.throws(
+    () => verifyEmbeddedBuildInDirectory(buildMarkerRoot, 43),
+    /does not match the expected build 43/,
+    "a stale embedded build number fails the check",
+  );
+  writeFileSync(markerFile, 'var tag = "mobile-maction-build:";');
+  assert.throws(
+    () => verifyEmbeddedBuildInDirectory(buildMarkerRoot, 42),
+    /has no build number/,
+    "a missing VITE_APP_BUILD value fails the check",
+  );
+  writeFileSync(markerFile, 'var tag = "no marker";');
+  assert.throws(
+    () => verifyEmbeddedBuildInDirectory(buildMarkerRoot, 42),
+    /No embedded app build marker/,
+    "a bundle without the marker fails the check",
+  );
+  writeFileSync(markerFile, 'var tag = "mobile-maction-build:42";');
+  writeFileSync(path.join(assetsDir, "UpdateDialog-other.js"), 'var tag = "mobile-maction-build:41";');
+  assert.throws(
+    () => verifyEmbeddedBuildInDirectory(buildMarkerRoot, 42),
+    /does not match the expected build 42/,
+    "conflicting embedded build numbers fail the check",
+  );
+} finally {
+  rmSync(buildMarkerRoot, { recursive: true, force: true });
+}
 
 // package.json is the one version source: the native projects must match it,
 // so the store version and the version the app reports are the same number.

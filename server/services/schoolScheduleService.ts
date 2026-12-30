@@ -82,6 +82,8 @@ export interface SchoolSiteGame {
   home: boolean;
   venue: string | null;
   result: string | null; // "W, 3-0", "L, 1-3", or null when not played yet
+  /** ESPN game id when the school page links to the event; not always present. */
+  eventId?: string | null;
 }
 
 export interface SchoolSiteSeason {
@@ -229,6 +231,10 @@ function parseGameCards($: cheerio.CheerioAPI, sportId: string, years: { start: 
       .find('[data-test-id="s-game-card-standard__header-game-team-score"]')
       .text()
       .trim();
+    // Some cards link to an ESPN watch page that carries the ESPN game id.
+    // That is a real event identifier when present; leave it out otherwise.
+    const watchHref = card.find('a[href*="gameId="]').first().attr('href') ?? '';
+    const eventIdMatch = /[?&](?:amp;)?gameId=(\d+)/i.exec(watchHref);
 
     games.push({
       date,
@@ -237,6 +243,7 @@ function parseGameCards($: cheerio.CheerioAPI, sportId: string, years: { start: 
       home: stamp !== 'at',
       venue: venue || null,
       result: result || null,
+      ...(eventIdMatch ? { eventId: eventIdMatch[1] } : {}),
     });
   });
 

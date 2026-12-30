@@ -9,14 +9,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Measure | Count |
 | --- | ---: |
-| Players | 3750 |
-| Players with current-season stats | 2449 (65%) |
-| Players with stats in any season | 2635 (70%) |
+| Players | 3753 |
+| Players with current-season stats | 2452 (65%) |
+| Players with stats in any season | 2638 (70%) |
 | Players with no reported stats | 1115 |
-| Player-season lines | 5983 |
-| Player-season lines with stats | 4682 |
-| Reported stat values | 126824 |
-| Reported zero values | 43019 |
+| Player-season lines | 5988 |
+| Player-season lines with stats | 4687 |
+| Reported stat values | 126909 |
+| Reported zero values | 43065 |
 
 ## Coverage by school and sport
 
@@ -127,7 +127,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ohio | Women's Volleyball | 16 | 15 | 15 | 2026, 2025, 2024, 2023 |
 | Sacramento State | Football | 116 | 72 | 73 | 2026, 2025, 2024, 2023, 2022 |
 | Toledo | Baseball | 34 | 33 | 34 | 2026, 2025, 2024, 2023 |
-| Toledo | Football | 100 | 61 | 67 | 2026, 2025, 2024, 2023 |
+| Toledo | Football | 103 | 64 | 70 | 2026, 2025, 2024, 2023 |
 | Toledo | Men's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24 |
 | Toledo | Men's Tennis | 7 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
 | Toledo | Softball | 25 | 24 | 25 | 2026, 2025, 2024, 2023 |
@@ -157,7 +157,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2026-27 | Women's Tennis | 8 | 8 | 80 |
 | 2026 | Baseball | 346 | 346 | 12903 |
 | 2026 | Field Hockey | 143 | 143 | 1892 |
-| 2026 | Football | 799 | 799 | 17335 |
+| 2026 | Football | 802 | 802 | 17386 |
 | 2026 | Softball | 221 | 221 | 8111 |
 | 2026 | Women's Lacrosse | 99 | 99 | 3308 |
 | 2026 | Women's Soccer | 243 | 243 | 2811 |
@@ -169,7 +169,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2025-26 | Women's Tennis | 29 | 29 | 387 |
 | 2025 | Baseball | 163 | 163 | 6102 |
 | 2025 | Field Hockey | 95 | 95 | 1189 |
-| 2025 | Football | 290 | 290 | 5708 |
+| 2025 | Football | 292 | 292 | 5742 |
 | 2025 | Softball | 143 | 143 | 5404 |
 | 2025 | Women's Lacrosse | 76 | 76 | 2686 |
 | 2025 | Women's Soccer | 160 | 160 | 1880 |
@@ -552,8 +552,8 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Baseball | 2025 | 12 | 12 | 441 |
 | Toledo | Baseball | 2024 | 7 | 7 | 261 |
 | Toledo | Baseball | 2023 | 2 | 2 | 58 |
-| Toledo | Football | 2026 | 61 | 61 | 1327 |
-| Toledo | Football | 2025 | 22 | 22 | 358 |
+| Toledo | Football | 2026 | 64 | 64 | 1378 |
+| Toledo | Football | 2025 | 24 | 24 | 392 |
 | Toledo | Football | 2024 | 8 | 8 | 150 |
 | Toledo | Football | 2023 | 3 | 3 | 36 |
 | Toledo | Men's Basketball | 2026-27 | 13 | 13 | 520 |

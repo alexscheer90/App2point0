@@ -4,6 +4,13 @@ import { favoriteFirstNews } from '../lib/favoritePriority';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useCachedQuery } from './useCachedQuery';
 
+// The all-schools feed is large (about 950 stories). Keep the newest 120 in the
+// offline cache so the feed still opens during an outage or cold start.
+const OFFLINE_NEWS_LIMIT = 120;
+function limitNewsCache(items: NewsItem[]): NewsItem[] {
+  return items.length > OFFLINE_NEWS_LIMIT ? items.slice(0, OFFLINE_NEWS_LIMIT) : items;
+}
+
 // Hook to fetch news items from all schools or a specific school. For the all-school
 // feed, optional `prioritySchoolId` brings that school's stories to the top.
 export function useNews(
@@ -17,6 +24,7 @@ export function useNews(
   const { data: fetchedNews, isLoading, error, refetch, isFetching } = useCachedQuery<NewsItem[]>({
     queryKey: ['news', schoolId],
     cacheKey: `news:${schoolId}`,
+    forCache: schoolId === 'all' ? limitNewsCache : undefined,
     enabled: options.enabled ?? true,
     queryFn: async () => {
       if (schoolId === 'all') {
