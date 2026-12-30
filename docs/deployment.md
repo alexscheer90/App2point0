@@ -1,10 +1,12 @@
 # Production deployment
 
-Status: **prepared, not deployed.** This workspace has a GitHub token but no
-hosting account or API key, so no public production URL exists yet. The
-repository has a Render Blueprint (`render.yaml`) that creates one Node 24 web
-service with HTTPS, WebSockets, a persistent SQLite disk and a generated admin
-key.
+Status: **deployed on Render.** Production runs at
+`https://mobile-maction-api.onrender.com` and auto-deploys from `main`. On
+release commit `c10b4e2`, `/api/health` returned `{"ok":true,"version":"2.0.2","storage":{"durable":true}}`
+and production read-only smoke passed 39 checks (7 admin/write checks skipped
+by design). This page is the setup and recovery runbook for the Render
+Blueprint (`render.yaml`), which creates one Node 24 web service with HTTPS,
+WebSockets, a persistent SQLite disk and a generated admin key.
 
 ## What runs in production
 
@@ -181,8 +183,10 @@ Result: `RESTART_RESTORE_OK`.
 
 `npm run test:services` also closes and reopens the database for durable store,
 security-flag, game-cache and scoreboard-snapshot checks. Repeat the smoke test
-against a fresh database after any storage change. Production restart behavior
-still needs one check against the live Render service after it exists.
+against a fresh database after any storage change. After the `c10b4e2` deploy,
+production `/api/health` returned version `2.0.2` and `storage.durable: true`,
+and `/api/status` passed the read-only smoke check; repeat this checklist after
+future deploys.
 
 ## 5. Monitoring, uptime and error reporting
 
@@ -204,12 +208,12 @@ Existing server endpoints:
 - `GET /api/beta/crashes` and `GET /api/beta/feedback` (admin key) — recent
   opt-in error reports (sensitive text redacted) and in-app beta feedback.
 
-### Scheduled GitHub uptime check (prepared)
+### Scheduled GitHub uptime check
 
-`.github/workflows/uptime-check.yml` runs every 10 minutes. After the backend
-is deployed, add the repository variable `PRODUCTION_API_URL` (Settings →
-Secrets and variables → Actions → Variables) with the public HTTPS origin, for
-example `https://mobile-maction-api.onrender.com`. The job checks out the repo
+`.github/workflows/uptime-check.yml` runs every 10 minutes. Set the repository
+variable `PRODUCTION_API_URL` (Settings → Secrets and variables → Actions →
+Variables) to `https://mobile-maction-api.onrender.com` to activate it. The job
+checks out the repo
 and runs `node scripts/check-production-health.mjs`, which:
 
 - requests `/api/health` up to three times and requires HTTP 200, `ok: true`
@@ -235,17 +239,18 @@ simulated database failure (HTTP 200 with `storage.durable: false`), missing
 storage flags, down feeds, 503/502 provider errors, invalid JSON, request
 timeouts, recovery after a temporary 503, the CLI skip when the URL is unset,
 and real local mock HTTP servers. It runs as part of `npm run test:services`.
-The simulated responses are not a live production alert test: the deployed
-URL is still needed for that.
+The simulated responses are not a live alert test; after `PRODUCTION_API_URL`
+is set, run the workflow once against the live URL.
 
-Still needs an external account or destination (not configured here):
+Owner actions for monitoring:
 
-- the Render account and deployed URL, then setting `PRODUCTION_API_URL` for
-  the scheduled uptime check above;
-- Render deploy-failure, disk-usage and service alert recipients in the Render
-  dashboard (and an external uptime service if one is preferred);
-- a log retention/drain destination if logs must be kept longer than Render's
-  default.
+- set the repository variable `PRODUCTION_API_URL` to
+  `https://mobile-maction-api.onrender.com` so the scheduled uptime workflow
+  starts running;
+- configure Render deploy-failure, disk-usage and service alert recipients in
+  the Render dashboard (and an external uptime service if one is preferred);
+- add a log retention/drain destination if logs must be kept longer than
+  Render's default.
 
 Error records are stored in SQLite without request bodies. Beta route bodies
 are excluded from the request log. See `docs/beta-monitoring.md` for the beta
@@ -265,14 +270,14 @@ After each production deploy or host restart:
 6. Admin routes reject a missing key with 403 and accept the dashboard key.
 7. Logs show no `uncaughtException` or database worker failure.
 
-## Current blockers
+## Current status and owner actions
 
-- A Render account (or another host with a persistent disk) and its API key are
-  needed to create the public service. No Render credential exists in this
-  workspace yet.
-- After deployment, the production API URL is needed for functional native
-  test builds, the `PRODUCTION_API_URL` uptime variable and App Store/Play
-  submission URLs.
-- Off-site backup storage and any external uptime alert destination need
-  accounts. Render's own service alerts are enabled in its dashboard after the
-  service exists.
+- The production service `mobile-maction-api` is live on Render at
+  `https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
+  storage) and auto-deploys from `main`.
+- Set `PRODUCTION_API_URL` to activate the scheduled uptime workflow and
+  configure any external alert recipients.
+- Off-site backup storage and any external log drain need owner accounts.
+  Render service alerts are configured in its dashboard.
+- Production read-only smoke skipped the 7 admin/write checks by design; run
+  the admin/write smoke with the Render dashboard `IMPORT_API_KEY` when needed.

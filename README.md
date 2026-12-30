@@ -6,21 +6,27 @@ news, radio, highlights, #MSCnarios and conference history. It is a fan-made
 app with no official affiliation; sources and disclaimers are in
 `shared/legal.ts` and `docs/store-compliance.md`.
 
-Current version: **2.0.1** beta candidate (web, server, iOS, Android), from
+Current version: **2.0.2** beta release (web, server, iOS, Android), from
 `package.json` `version`.
 
 ## Status at a glance
 
 - Web app, API and WebSocket server run from one Node 24 process with SQLite
   durable storage.
-- Automated data, type, service, build and API smoke checks pass on the current
-  code (details in `docs/beta-readiness.md`).
-- Android debug APK and unsigned iOS Simulator app compile in GitHub Actions.
-- The production backend is **not deployed yet**: this workspace has no Render
-  account or API key. `render.yaml` is ready; see `docs/deployment.md`.
-- Signed App Store/TestFlight and Google Play builds are **not produced**: this
-  workspace has no Apple or Google signing credentials, store records or
-  physical devices. See `docs/release-process.md`.
+- Automated data, dependency, type, service, build and API smoke checks pass on
+  release commit `c10b4e2` (version `2.0.2`; details in
+  `docs/beta-readiness.md`).
+- Android debug APK and unsigned iOS Simulator app build and upload in GitHub
+  Actions (run 52799885417 on `c10b4e2`), including build-number and embedded
+  web-build marker checks.
+- The production backend is live on Render at
+  `https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
+  storage). Read-only production smoke passed 39 checks; 7 admin/write checks
+  are skipped by design. See `docs/deployment.md`.
+- Signed iOS TestFlight builds use `codemagic.yaml`; the owner starts the
+  workflow after adding Apple signing assets and the `production` environment
+  group. Android Play signing needs an upload keystore and Play Console account.
+  See `docs/release-process.md`.
 
 ## Quick start
 
@@ -44,6 +50,8 @@ keys or provider settings. Useful variables:
 ## Checks
 
 ```bash
+npm run verify:deps        # dependency audit gate (accepted findings in docs/security-audit.md)
+npm run check:version      # package.json and native project versions match
 npm run verify:data        # generated team stats, player/roster data and coverage report
 npm run check              # TypeScript, client and server
 npm run test:services      # data, roster, stats, scores, scenarios, security,
@@ -177,11 +185,13 @@ process crashes outside the WebView are not captured.
 
 The shared Capacitor config is `capacitor.config.ts` (app id
 `com.mobilemaction.app`; Android keeps application ID `com.mobilemaction.app`,
-version `2.0.1`, build `1`). The iOS Xcode project uses the existing App Store
-Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.1`, and
-Codemagic increments the build number for TestFlight. Both native versions come
-from `package.json` `version` (`npm run sync:version`, run by `npm run
-build:web`). App icons and splash
+version `2.0.2`, build `2`). The iOS Xcode project uses the existing App Store
+Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.2`, and
+its project build fallback is `1`. Codemagic calculates the final TestFlight
+build number before the web build, embeds it in the web bundle, and checks the
+signed app's `CFBundleVersion` and embedded build marker before upload. Both
+native marketing versions come from `package.json` `version`
+(`npm run sync:version`, run by `npm run build:web`). App icons and splash
 screens use the existing MAC shield on MAC navy.
 
 ```bash
@@ -211,4 +221,4 @@ iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
   text.
 - `docs/stress-test-report.md` — stress harness results.
 - `docs/native-builds.md` — CI native artifacts and tool versions.
-- `CHANGELOG.md` — release notes for 2.0.1.
+- `CHANGELOG.md` — release notes for 2.0.2.

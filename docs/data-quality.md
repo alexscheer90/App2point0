@@ -3,8 +3,8 @@
 ## 2026-12-30 refresh: 3,750 -> 3,753 players
 
 The daily `Refresh MAC stats` workflow committed `54b23c9` at 13:56 UTC on
-December 30, 2026. That refresh lowered the player count from 3,755 to 3,750,
-added no players, and made four other changes: it improved Miami (OH) men's
+December 30, 2026. That refresh lowered the player count from the previous
+snapshot to 3,750, added no players, and made four other changes: it improved Miami (OH) men's
 basketball coverage and updated team statistics, ESPN logos and this coverage
 report. The five removed records were all Toledo football players:
 
@@ -26,8 +26,9 @@ roster page no longer lists these five names; a live check of
 of them. The school cumulative statistics pages were matched only against
 athletes still in the current player list, so the archived 2025 lines and the
 2026 lines could not be attached to a removed athlete. The existing keep-ratio
-guards passed because losing 5 of 3,755 players is small, and the validator did
-not require every stat-bearing athlete from the previous file to remain.
+guards passed because losing a few players from the previous snapshot is
+small, and the validator did not require every stat-bearing athlete from the
+previous file to remain.
 
 **Fix.** `scripts/lib/playerHistory.mjs` now carries forward any previously
 stored athlete who has recorded statistics in any season after a successful
@@ -126,8 +127,8 @@ The checks passed on this snapshot:
 | Current-season zero values | 23,794 | 36.4% |
 
 Coverage is 65.3% of roster records with at least one current-season number. The
-earlier 65.2% figure was measured on the 3,755-player snapshot before this
-refresh. A missing number is not stored as zero.
+earlier 65.2% figure was measured on the previous snapshot before this refresh.
+A missing number is not stored as zero.
 
 ## Coverage by school
 

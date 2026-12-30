@@ -2,13 +2,21 @@
 
 ## Status at 2.0.2
 
-Version 2.0.2 adds persistent last-good caching, lazy section loading,
-school-schedule merging, platform-aware update notices, per-provider National
-Media health, stronger navigation/deep-link recovery and security hardening.
-Before commercial launch or transfer, resolve the open items documented in
-`docs/security-audit.md` (dependency advisories — 4 critical), confirm content
-and logo permissions in `docs/content-ownership.md`, complete physical-device
-and signed-build checks, and review the production Render/Codemagic settings.
+Version 2.0.2 is the current release (commit `c10b4e2`). It adds persistent
+last-good caching with key isolation and offline news limits, lazy section
+loading, school-schedule reconciliation with canonical IDs and conflict flags,
+platform-aware update notices, per-provider National Media health, stronger
+navigation/deep-link recovery, security hardening, dependency updates with a
+release gate, native build-number enforcement, and restored stat-bearing player
+rows. Production runs on Render at `https://mobile-maction-api.onrender.com`
+(version `2.0.2`, durable SQLite storage); CI and native builds passed on
+`c10b4e2`. The dependency audit reports 0 critical, 5 high, 0 moderate and 0
+low findings; the five high entries are one accepted `domutils`/`cheerio`
+chain documented in `docs/security-audit.md` and gated by
+`npm run verify:deps`. Before commercial launch or transfer, complete
+physical-device checks, the owner-run Codemagic signed TestFlight build,
+Android Play signing, content and logo permissions in
+`docs/content-ownership.md`, and owner/counsel legal and store reviews.
 
 This guide gives a new organization the technical facts needed to evaluate,
 operate, maintain or acquire Mobile #MACtion. It does not promise ownership or
@@ -65,7 +73,7 @@ names only.
 - Codemagic account/macOS build minutes for signed TestFlight builds (manual
   `ios-testflight` workflow).
 - Google Play Console account and Android upload keystore for Android store
-  releases (not yet configured).
+  releases (owner action).
 - Optional off-site backup storage and external uptime/alert service.
 - Optional support mailbox and any future commercial API or data contracts.
 - GitHub repository and Actions minutes (public repository minutes are
@@ -85,7 +93,7 @@ Names are listed. Values belong in the provider dashboards, never in Git.
 | Apple / App Store Connect | Existing app ID `6463467308`, SKU `111946`, bundle ID `CSC-POD.MAC-APP-Like-ESPN`, external group `MAC Chat` | TestFlight and iOS distribution | `codemagic.yaml` |
 | Apple Developer | APNs auth key (`.p8`), key ID, team ID, Push Notifications enabled for bundle ID | iOS game-start push alerts | Render env `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRODUCTION` |
 | Google / Firebase | Firebase project, Android package `com.mobilemaction.app`, `google-services.json`, service account key | Android push alerts | `android/app/google-services.json` (not committed); Render env `FCM_SERVICE_ACCOUNT_FILE` or `FCM_SERVICE_ACCOUNT_JSON` |
-| Google Play | Play Console app record and upload keystore (not yet created) | Android store distribution | Keystore outside Git; not in `codemagic.yaml` |
+| Google Play | Play Console app record and upload keystore (owner action) | Android store distribution | Keystore outside Git; not in `codemagic.yaml` |
 | Support | Support mailbox (`Mobilemaction@gmail.com` default or custom) | Privacy, support and takedown contact | Server `SUPPORT_EMAIL`, client `VITE_SUPPORT_EMAIL` |
 | Web Push | VAPID key pair | Browser push alerts | Auto-generated on first server start and stored in SQLite, or set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
 | Optional monitoring | External uptime service or Render alert recipients | Outage/disk/feed alerts | GitHub uptime workflow uses `PRODUCTION_API_URL`; Render alerts configured in dashboard |
@@ -116,6 +124,7 @@ npm run dev
 
 ```bash
 npm ci --no-audit --no-fund
+npm run verify:deps
 npm run check:version
 npm run check
 npm run verify:data
@@ -145,9 +154,10 @@ SMOKE_BASE_URL=https://mobile-maction-api.onrender.com \
 SMOKE_READ_ONLY=1 node scripts/smoke-api.mjs
 ```
 
-`SMOKE_READ_ONLY=1` skips the one accepted crash-report write. Do not pass
-`SMOKE_IMPORT_KEY` or `SMOKE_WRITE_SECURITY=1` to the production API unless a
-maintainer approves the write test.
+`SMOKE_READ_ONLY=1` skips the admin and write checks (7 checks were skipped in
+the release run; 39 passed). Do not pass `SMOKE_IMPORT_KEY` or
+`SMOKE_WRITE_SECURITY=1` to the production API unless a maintainer approves the
+write test.
 
 Additional checks:
 
@@ -298,7 +308,9 @@ the build.
   and Android FCM delivery need production credentials, a signed/installed
   build and physical-device tests. Do not claim delivery is production-ready
   without those tests.
-- Signed Android release builds and Google Play listing are not configured.
+- Signed Android release builds and the Google Play listing are owner actions:
+  create the upload keystore (kept out of Git), Play Console records and a
+  signed AAB.
 - No native crash SDK; beta crash reports cover WebView JavaScript errors only.
 - Service worker `public/sw.js` handles push and notification clicks, not full
   offline app caching.
@@ -394,11 +406,11 @@ the build.
    hardware/accounts.
 6. **Data quality limitations:** statistical coverage is incomplete for some
    school/sport/season groups; unavailable values are omitted rather than set
-   to zero. Duplicate-stat warnings were checked in the 2.0.1 pass, but future
+   to zero. Duplicate-stat warnings were checked in the 2.0.2 pass, but future
    imports need regular review and source verification.
-7. **Documentation drift:** README, deployment and release pages contain
-   historical dates and status statements that may lag the live service. Treat
-   deployed facts and the chosen commit's records as current.
+7. **Documentation drift:** update the README, deployment and release pages
+   when the live service or release state changes. Treat deployed facts and the
+   chosen commit's records as current.
 8. **Legal and rights risk:** trademark/logo use, news full-text reading, video
    embedding, podcast/radio redistribution, name/likeness and historical
    content rights need legal confirmation. No license file exists; package

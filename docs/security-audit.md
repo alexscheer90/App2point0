@@ -1,7 +1,8 @@
 # Security and privacy audit
 
-Date: December 30, 2026. Scope: current working tree of `main` (after commit
-`06ce08a`) and the production site `https://mobile-maction-api.onrender.com`.
+Date: December 30, 2026. Scope: current working tree of `main` at release
+commit `c10b4e2` and the production site
+`https://mobile-maction-api.onrender.com`.
 The original audit below was read-only. The 2.0.2 follow-up changes are listed
 first; the audit body is kept as written so the original findings stay clear.
 
@@ -97,7 +98,8 @@ through `cheerio@1.2.0`:
 finding and on any high finding outside the exact advisory allowlist above,
 and prints moderate/low findings for review. It runs in GitHub Actions CI and
 in `codemagic.yaml` before the web build. Any new advisory on this chain fails
-the gate until it is reviewed and documented.
+the gate until it is reviewed and documented. The gate passed on release
+commit `c10b4e2`.
 
 ## 2.0.2 remediation update
 
@@ -139,8 +141,10 @@ Still open and **not** resolved by 2.0.2:
 - No `LICENSE` file exists while `package.json` declares MIT; ownership and
   content permissions still need owner/counsel review (see
   `docs/content-ownership.md`).
-- Push delivery, APNs/FCM credentials, physical-device checks and production
-  environment variables could not be verified from this environment.
+- Push delivery, APNs/FCM credentials and physical-device security checks are
+  owner actions. Production health, app-version, public pages and read-only API
+  routes passed production smoke at `c10b4e2` (39 passed, 7 admin/write checks
+  skipped by design).
 
 ## Release blocker status
 
@@ -444,10 +448,11 @@ collect native crashes; keep that statement accurate.
   access logs. The privacy policy mentions hosting-provider logs in general
   terms.
 
-## What was not checked
+## Audit scope limits
 
-- Production Render environment variables, secret values, and dashboard
-  access controls (only public responses were observed).
+- Production Render environment variables, secret values and dashboard access
+  controls were outside this read-only audit (only public responses were
+  observed).
 - Cloudflare WAF, bot, TLS, and logging configuration.
 - Apple Push Notification Service, Firebase Cloud Messaging, and Web Push
   delivery with real credentials and devices.
@@ -463,13 +468,18 @@ collect native crashes; keep that statement accurate.
 
 ## Required follow-up before release
 
-Release blockers (critical): update and re-audit the dependency tree listed
-above. Also fix the push endpoint SSRF exposure before alerts are enabled for
-a public audience.
+Resolved in 2.0.2 (see the top of this file): the dependency tree was updated
+and re-audited; the push endpoint SSRF exposure was fixed with an HTTPS host
+allowlist; security headers, an explicit CORS allowlist, `.env` ignore rules,
+error-log redaction and the privacy policy update for alert delivery rows were
+added.
 
-Recommended before public release: add security headers, set an explicit CORS
-allowlist, add `.env` ignore rules, redact the global error logger, add edge
-rate limits, and update the privacy policy for alert delivery rows.
+Remaining accepted item: the five high `domutils`/`cheerio` entries documented
+above. `npm run verify:deps` gates new findings in CI and Codemagic.
+
+Recommended before a large public release: add a strict Content-Security-Policy,
+put rate limiting at the edge, and complete owner/counsel review of licensing
+and content permissions.
 
 ## Commands used for evidence
 

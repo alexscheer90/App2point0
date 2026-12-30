@@ -376,5 +376,6 @@ VM, and no request failed.
 | Hanging provider outage | Groups finished in 15.3 s with 0 client timeouts: standings 503 p95 11.2 s, scenarios 503 p95 11.2 s, scores 200 p95 12.3 s, news 503 p95 12.2 s, MAC calendar 503 p95 10.2 s, school schedule 502 p95 5.3 s, podcast 502 15.3 s, highlights 503 8.3 s, fan blogs 200 12.3 s |
 
 These results are from the local loopback harness, not from a deployed Render
-service. A deployed-environment repeat run is still blocked until the backend
-is deployed.
+service. The production backend is live at
+`https://mobile-maction-api.onrender.com`; a deployed-environment stress repeat
+run is an owner action before a large public launch.

@@ -7,6 +7,41 @@ even when the marketing version stays the same.
 
 ## [2.0.2] - 2026-12-30 (reliability, accuracy and readiness pass)
 
+### Final release stabilization at commit c10b4e2 (December 30, 2026)
+
+- **Dependency security update:** updated dependencies within compatible major
+  chains and removed unused packages (including `drizzle-kit`,
+  `drizzle.config.ts` and `db:push`). `npm audit` now reports 0 critical, 5
+  high, 0 moderate and 0 low findings; the five high entries are one accepted
+  `domutils`/`cheerio` chain documented in `docs/security-audit.md` because
+  the patched `domutils@4.1.2` breaks parsing. Added `npm run verify:deps`,
+  which fails on any critical finding or an unlisted high finding and runs in
+  GitHub Actions CI and Codemagic.
+- **Cache isolation and offline news:** persistent cache reads and writes are
+  key-scoped, invalid or unavailable responses are rejected, and the
+  all-school news feed stores the newest 120 stories (about 67 KB) for offline
+  use. Added regression checks in `scripts/verify-cache.ts`.
+- **Schedule reconciliation:** school-site and MAC calendar schedules use
+  canonical team and event IDs, strict date parsing, home/away score sides and
+  conflict flags for differing final scores. Ambiguous names such as a bare
+  "Miami" stay unmatched instead of being guessed; doubleheaders and
+  neutral-site games are handled.
+- **Native build-number flow:** Codemagic and CI resolve the build number
+  before the web build, compile `VITE_APP_BUILD` into the web bundle, and
+  verify it against the signed or simulator app's `CFBundleVersion` and the
+  Android `versionCode`. Added `scripts/native-build-number.ts` and
+  `scripts/verify-native-build.ts`. Per-platform tester variables
+  (`APP_IOS_TESTER_*`, `APP_ANDROID_TESTER_*`) override the shared tester
+  settings when present, and forced updates stay off in beta.
+- **Statistics preservation:** refreshed statistics keep stat-bearing players
+  when a roster page changes. Three stat-bearing Toledo football players
+  (Israel Petite, Lucas Lambert-Pipkin, Nathaniel Chandler) were restored; two
+  roster-only rows were left out. The snapshot is 3,753 players (2,452 with
+  current-season stats, 2,638 with any-season stats), and the importer and
+  validator now reject losing a verified stat-bearing athlete.
+- **Release documentation:** refreshed release, security, data-quality,
+  native-build and readiness records for the final `c10b4e2` build.
+
 ### Reliability, accuracy and commercial readiness (December 30, 2026)
 
 - **Faster, resilient startup:** the app shows the last good public data
@@ -54,15 +89,15 @@ even when the marketing version stays the same.
   CORS is fail-closed except configured origins and the phone shells, `.env`
   and signing files are ignored, error responses and logs are sanitized, and
   the privacy notice discloses stored alert records and 14-day delivery
-  retention. Dependency advisories remain an unresolved release blocker.
+  retention. Dependency advisories were resolved by the update listed above;
+  five high `domutils`/`cheerio` entries remain accepted and documented in
+  `docs/security-audit.md`.
 - **Accessibility:** visible keyboard focus rings use the existing team colour
   token, reduced-motion preferences are respected, and loading/error states use
   status roles and labels.
 - **Documentation:** added architecture, data-quality, content-ownership,
   security-audit, acquisition-readiness and notification-audit documents for
   maintainers and commercial evaluation.
-
-## [2.0.1] - 2026-12-30 (beta stabilization and QA pass)
 
 ### Beta stabilization and QA pass (December 30, 2026)
 
@@ -113,11 +148,11 @@ even when the marketing version stays the same.
   `npm run test:services`; expanded app-update and national-news checks; updated
   documentation and workflows for beta rules and the production URL.
 
-### Version 2.0.1 (December 30, 2026)
+### Version baseline (December 30, 2026)
 
-- Set the app version to `2.0.1` for the web app, server, iOS and Android, from
-  `package.json` `version`. During beta, TestFlight sends its own update notice
-  and the server does not point testers to a public store page. See
+- Set the app version from `package.json` `version` for the web app, server,
+  iOS and Android. During beta, TestFlight sends its own update notice and the
+  server does not point testers to a public store page. See
   `docs/app-updates.md` for beta and public store settings.
 - This release includes the opponent logo fix and the sport icons for event
   rows, plus the changes listed below.
@@ -297,8 +332,8 @@ even when the marketing version stays the same.
   and 2025-26 through 2023-24 archives). Gymnastics uses the
   `womens-gymnastics` roster path and Miami's combined men's/women's swimming
   roster is skipped; those two sports remain standings/rosters only. Coverage
-  rises from 9 to 12 sports with statistics: 3,755 players, 2,449 with
-  current-season stats and 2,636 with stats in any season.
+  rises from 9 to 12 sports with statistics, with player and season coverage
+  increasing in that pass.
 
 ### Review corrections (December 25, 2026)
 
@@ -447,7 +482,8 @@ even when the marketing version stays the same.
 - Add automated API smoke checks for NCAA box scores, beta routes, authorized
   imports and legacy live-stat routes.
 - Add a Render Blueprint (`render.yaml`) with a persistent disk and generated
-  admin key. The backend is not deployed yet; see `docs/deployment.md`.
+  admin key. The production backend runs on Render at
+  `https://mobile-maction-api.onrender.com`; see `docs/deployment.md`.
 
 ### Release preparation
 
@@ -455,8 +491,9 @@ even when the marketing version stays the same.
 - Keep reproducible CI builds for the Android debug APK and unsigned iOS
   Simulator app on Node 24 and Java 21.
 - Add deployment, beta monitoring, store compliance and release process docs.
-- Signed App Store/TestFlight and Google Play builds are not produced yet;
-  they need Apple and Google accounts, signing keys and store records.
+- Signed iOS TestFlight builds use `codemagic.yaml` and are started by the
+  owner in Codemagic with Apple signing assets; Google Play signing needs an
+  upload keystore and Play Console account.
 
 ### Known issues
 

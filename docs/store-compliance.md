@@ -1,10 +1,13 @@
 # Store compliance notes
 
 Status: the privacy policy, terms, support page, app icons and draft listing
-text are in the repository. Public policy/support URLs, store screenshots,
-Apple App Privacy answers, Google Play Data Safety submission, store records
-and final legal/branding clearance are **not completed** here. This file is a
-checklist and source of facts for the owner, not legal advice.
+text are in the repository. The production backend is live at
+`https://mobile-maction-api.onrender.com`, so the public policy and support
+pages are available at `/privacy` and `/support` (both returned HTTP 200 on
+December 30, 2026). Store screenshots, App Privacy answers, Data Safety
+submission, store records and final legal/branding clearance remain owner
+actions. This file is a checklist and source of facts for the owner, not legal
+advice.
 
 ## 1. Privacy Policy and Terms of Use
 
@@ -18,9 +21,9 @@ checklist and source of facts for the owner, not legal advice.
 - The policy covers local storage, opt-in beta diagnostics, crash reports,
   beta feedback, email feedback, push alert data, security flags, third-party
   sources/YouTube embeds, children, security, retention and contact.
-- **Needs deployment:** store listings need the public HTTPS URLs
-  `https://<production-host>/privacy` and `https://<production-host>/support`.
-  They do not exist until the backend is deployed.
+- **Public URLs:** `https://mobile-maction-api.onrender.com/privacy` and
+  `https://mobile-maction-api.onrender.com/support` (HTTP 200 on
+  December 30, 2026).
 
 ## 2. Apple App Privacy disclosure (draft answers)
 
@@ -98,11 +101,11 @@ Status and items to confirm before wide release:
 - The app is independent and states it is not affiliated with, endorsed by or
   sponsored by the MAC or its schools. The disclaimer is in the privacy policy
   and terms.
-- **Trademark and logo clearance is not completed.** Confirm permission or
-  nominative fair-use position for conference and school marks with the owner
-  or counsel. Do not suggest sponsorship.
-- **Feed and media terms were not legally reviewed here.** Review the terms of
-  use and robots/API policies for NCAA, ESPN, Sidearm/school sites, YouTube and
+- **Trademark and logo clearance:** owner or counsel must confirm permission
+  or a nominative fair-use position for conference and school marks. Do not
+  suggest sponsorship.
+- **Feed and media terms:** owner or counsel must review the terms of use and
+  robots/API policies for NCAA, ESPN, Sidearm/school sites, YouTube and
   podcast/radio streams. Keep linking to the source; do not host full articles
   or highlight video files.
 - **Radio streams** are linked/proxied from school or third-party providers.
@@ -138,10 +141,9 @@ branding was designed.
   PNG, checked).
 - Brand artwork: `public/maction-logo.svg`, `public/mac-logo*.png`.
 
-Still needed for stores: verify icon safe zones, splash appearance and colors
-on real iOS and Android devices (including Android themed icons if the
-launcher applies one). No device was available here, so native appearance was
-not viewed on hardware.
+Owner device check: verify icon safe zones, splash appearance and colors on
+real iOS and Android devices (including Android themed icons if the launcher
+applies one).
 
 ### Screenshots
 
@@ -203,13 +205,14 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 
 ## 7. Before submission checklist
 
-- [ ] Backend deployed; `/privacy` and `/support` return 200 over HTTPS.
+- [x] Backend deployed on Render; `/privacy` and `/support` returned HTTP 200
+      over HTTPS on December 30, 2026.
 - [ ] iOS: existing App Store Connect app `Mobile #MACtion` (bundle ID
       `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`),
-      version `2.0.1`, build number from Codemagic/TestFlight confirmed in the
+      version `2.0.2`, build number from Codemagic/TestFlight confirmed in the
       signed build.
-- [ ] Android: application ID `com.mobilemaction.app`, version `2.0.1`, build
-      `1` confirmed in the signed build; increase `versionCode` for each upload.
+- [ ] Android: application ID `com.mobilemaction.app`, version `2.0.2`, build
+      `2` confirmed in the signed build; increase `versionCode` for each upload.
 - [ ] Apple App Privacy answers match the shipped build.
 - [ ] Google Play Data Safety form matches the shipped build.
 - [ ] Content rating, ads declaration, account declaration and news/app

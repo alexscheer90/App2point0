@@ -1,5 +1,5 @@
 /**
- * Release readiness checks for the 2.0.1 TestFlight stabilization pass:
+ * Release readiness checks for the 2.0.2 TestFlight release:
  * - production API address and release workflow safeguards;
  * - news share links point at real in-app routes or the original outlet;
  * - podcast show filters never show unrelated episodes;

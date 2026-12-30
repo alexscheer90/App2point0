@@ -1,11 +1,15 @@
 # Release process
 
-Status: unsigned debug builds compile in GitHub Actions. The iOS app reuses the
-existing App Store Connect application **Mobile #MACtion** (bundle ID
-`CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`). Codemagic is
-configured for signed TestFlight builds; a build needs the Apple Distribution
-certificate, App Store provisioning profile and `VITE_API_BASE_URL` in
-Codemagic. Google Play signing is still not configured.
+Status: the production web app and API are live on Render at
+`https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
+storage). Unsigned Android debug and iOS Simulator builds compile in GitHub
+Actions; both passed on release commit `c10b4e2` (run 52799885417). The iOS app
+reuses the existing App Store Connect application **Mobile #MACtion** (bundle
+ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID `6463467308`, SKU `111946`). Codemagic
+is configured for signed TestFlight builds; the owner starts the workflow after
+adding the Apple Distribution certificate, App Store provisioning profile and
+`VITE_API_BASE_URL` in the `production` group. Google Play signing needs an
+upload keystore and Play Console account (owner actions).
 
 ## Version numbering
 
@@ -39,6 +43,25 @@ Rules:
   `APP_LATEST_VERSION` and `APP_MIN_VERSION` unset during beta.
 - No feature work is planned for the 2.0.2 beta; changes should be fixes,
   deployment, compliance or validation only.
+
+## Release verification at commit `c10b4e2`
+
+The shipped `2.0.2` release commit is
+`c10b4e234198bbf47525ccfdcedd808da0ee2277`.
+
+- GitHub Actions CI run 52799885575 passed: dependency security check, data
+  validation, typecheck, service checks, production build and API smoke.
+- GitHub Actions Native app builds run 52799885417 passed: Android debug APK
+  and iOS Simulator app built and uploaded with build-number and embedded
+  web-build checks.
+- Local checks passed: `npm ci`, `npm run check:version`, `npm run verify:deps`,
+  `npm run verify:data`, `npm run check`, `npm run test:services`,
+  `npm run build`; local API smoke passed 57 checks with 0 failed and 0 skipped.
+- Production read-only smoke passed 39 checks with 0 failed and 7 admin/write
+  checks skipped by design; `/api/health` reports version `2.0.2` and
+  `storage.durable: true`.
+- `docs/beta-readiness.md` records the full verification results and the
+  physical-device and owner-action checklist.
 
 ## Reproducible checks before any build
 
@@ -110,10 +133,9 @@ The default CI build compiles the production API
 
 ### Signed Android App Bundle (needs keystore)
 
-Not run yet: there is no keystore or Play Console account here. Creating one is
-an owner action; keep the keystore and passwords out of Git and back them up
-safely (losing the upload key blocks future updates unless Play App Signing key
-reset is used).
+Owner action: create the upload keystore and Play Console account. Keep the
+keystore and passwords out of Git and back them up safely (losing the upload
+key blocks future updates unless Play App Signing key reset is used).
 
 1. Create an upload keystore with `keytool` and store it outside the repository.
 2. Add Android release signing support to `android/app/build.gradle` (or use
@@ -168,9 +190,9 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Build number | calculated at the start of the Codemagic run from the latest TestFlight build (or `BUILD_NUMBER` when no build exists), then compiled into the web bundle through `VITE_APP_BUILD` before `npm run build:web` and verified against the signed app's `CFBundleVersion` |
 | Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`); every new build goes to the external testing group `MAC Chat`, earlier builds stay available (`expire_build_submitted_for_review: false`) |
 
-Not run yet: the Codemagic App Store Connect integration named `Mobile MACtion`,
-Apple Distribution certificate and App Store provisioning profile for
-`CSC-POD.MAC-APP-Like-ESPN` still need to be configured.
+Owner setup before the first signed build: configure the Codemagic App Store
+Connect integration named `Mobile MACtion`, the Apple Distribution certificate
+and the App Store provisioning profile for `CSC-POD.MAC-APP-Like-ESPN`.
 
 1. In Apple Developer, confirm the App ID `CSC-POD.MAC-APP-Like-ESPN` has
    **Push Notifications** enabled, then create or refresh an App Store
@@ -253,9 +275,13 @@ increment the build number for each upload.
 
 ## Known issues and deliverables
 
-- Known issues and remaining gaps: `docs/beta-readiness.md`.
-- Installable artifacts that exist today: CI Android debug APK and unsigned iOS
-  Simulator app (compilation-only API by default). Functional/signed beta
-  builds for testers are blocked by missing signing assets in Codemagic, the
-  Google Play account and a deployed production URL. The iOS app reuses the
-  existing App Store Connect app `CSC-POD.MAC-APP-Like-ESPN`.
+- Known issues, remaining limits and owner actions: `docs/beta-readiness.md`.
+- Installable artifacts from run 52799885417: Android debug APK and unsigned
+  iOS Simulator app, both compiled with the production API
+  `https://mobile-maction-api.onrender.com`.
+- Signed TestFlight build and upload: start the Codemagic `ios-testflight`
+  workflow after adding the Apple signing assets and `VITE_API_BASE_URL` in the
+  `production` group. The iOS app reuses the existing App Store Connect app
+  `CSC-POD.MAC-APP-Like-ESPN`.
+- Signed Android App Bundle and Play distribution: owner actions (upload
+  keystore and Play Console account).

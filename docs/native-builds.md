@@ -73,32 +73,34 @@ artifact contains `app-debug.apk`. The `ios-simulator-app` artifact contains
 `ios-simulator-app.zip`; unzip it to get `App.app` (GitHub wraps every upload
 in its own zip file).
 
+The signed iOS TestFlight build is made in Codemagic (`ios-testflight` in
+`codemagic.yaml`). It resolves the next build number before the web build,
+embeds and verifies the build marker, checks the signed IPA's `CFBundleVersion`
+and uploads to TestFlight group `MAC Chat`. See `docs/release-process.md` and
+`docs/app-updates.md`.
+
 ## Last verified run
 
-- Run: https://github.com/alexscheer90/App2point0/actions/runs/51621549365
-  (commit `416e675`, December 24, 2026). Both jobs passed.
-- Android job `159558372811`: SDK Platform `android-37.0` and Build-Tools
-  `37.0.0`; Java 21.0.13 (Temurin), Node 24, Gradle 9.8.2, Android Gradle
-  Plugin 9.4.1 and Capacitor CLI 9.2.0. `BUILD SUCCESSFUL` in 1m 22s;
-  `app-debug.apk` was 22 MB and uploaded as `android-debug-apk`
-  (20,602,894 bytes).
-- iOS job `159558372232`: the job waited about 5 minutes for a macOS runner,
-  then built with Xcode 26.6 and Simulator SDK 26.5. `BUILD SUCCEEDED`;
-  `App.app` (then `com.mobilemaction.app`, version 1.0.0, build 1) was packed into
-  a 15 MB zip and uploaded as `ios-simulator-app` (15,375,133 bytes).
-- This follows a cancelled iOS attempt on commit `b5f7500` (run 51610097042):
-  that job was cancelled after about 15 minutes with 0 steps and no runner
-  assigned, while Android passed. Pushing `416e675` started a new run and both
-  jobs finished. If a macOS job is cancelled before any step, check the run
-  page and trigger the workflow again; the workflow itself did not fail to
-  compile.
-- CI run 51621549454 passed on `416e675`: data validation, typecheck, service
-  checks, production build and API smoke test (54 checks, 0 failed, 0 skipped).
-- Earlier run 51493577027 on `6c80a0a` also passed both native jobs.
+- Run: https://github.com/alexscheer90/App2point0/actions/runs/52799885417
+  (commit `c10b4e2`, version `2.0.2`, December 30, 2026). Both jobs passed.
+- Android: SDK Platform `android-37.0`, Build-Tools `37.0.0`, Java 21, Node 24,
+  Gradle 9.8.2 and Capacitor 9.2.0. The workflow resolved `versionCode 2` with
+  `scripts/native-build-number.ts android-version-code`, set `VITE_APP_BUILD=2`
+  before the web build, checked the embedded web build marker in `dist/public`
+  and `android/app/src/main/assets/public`, built `app-debug.apk` and uploaded it
+  as `android-debug-apk`.
+- iOS: Xcode 26.6 built the unsigned iPhone Simulator app. The workflow
+  resolved the project build number `1` before the web build, checked the
+  embedded web build marker in `dist/public` and `ios/App/App/public`, built
+  `App.app`, verified that `CFBundleVersion` equals the resolved build number
+  and that the copied web files carry the matching marker, then packed and
+  uploaded `ios-simulator-app`.
+- Earlier runs 51621549365 on `416e675`, 52676316490 on `71eeaa6` and
+  51493577027 on `6c80a0a` also passed both jobs.
 - Note: `sdkmanager` prints a deprecation warning ("Use Android CLI
   instead") but still installs and verifies the packages. The runner also
   prints a Node 20 deprecation warning for `actions/checkout@v4`,
   `actions/setup-node@v4` and `actions/setup-java@v4`; the jobs run on Node 24
-  and pass. Since the 2.0.1 stabilization pass the workflow defaults to the
-  production API `https://mobile-maction-api.onrender.com`; a manual run can
-  override it with the `workflow_dispatch` input `api_base_url`.
+  and pass. The workflow defaults to the production API
+  `https://mobile-maction-api.onrender.com`; a manual run can override it with
+  the `workflow_dispatch` input `api_base_url`.

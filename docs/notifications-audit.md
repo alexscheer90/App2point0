@@ -42,21 +42,21 @@ iPhone/Android apps (APNs/FCM through `@capacitor/push-notifications`).
   configured. Web Push generates a VAPID key pair when none is supplied. APNs
   and FCM require the server environment variables listed in `.env.example`.
 
-## Not verified in this environment
+## Owner checks before production alerts
 
-- Actual delivery on a physical iPhone (APNs production key, permission
-  prompts, background delivery, lock-screen behaviour) and physical Android
-  device (FCM service account, notification channels, power-saving modes).
+- Delivery on a physical iPhone (APNs production key, permission prompts,
+  background delivery, lock-screen behaviour) and physical Android device (FCM
+  service account, notification channels, power-saving modes).
 - Production Apple/Google credentials and Render environment values for APNs
   and FCM.
 - Real Web Push delivery to Chrome, Firefox and Safari with live VAPID keys.
-- Lock-screen/tap cold-start deep links on hardware.
-- Per-sport or per-notification-type controls: only the single game-start
-  alert toggle and followed-school list exist today; there is no separate
-  schedule-change or final-score notification.
+- Lock-screen and tap cold-start deep links on hardware.
+- Scope limit: only the single game-start alert toggle and followed-school list
+  exist today; there is no separate schedule-change or final-score
+  notification.
 
 ## Status
 
-Code paths and automated checks pass. **Push notification delivery is not
-claimed production-ready** until signed iOS and Android builds, APNs/FCM
-credentials and physical-device tests are completed.
+Code paths and automated checks pass. Push notification delivery needs the
+owner device checks above (signed iOS and Android builds, APNs/FCM credentials
+and physical-device tests) before it can be called production-ready.

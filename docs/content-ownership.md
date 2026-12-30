@@ -16,7 +16,7 @@ items before a commercial transfer or a public store release.
 | --- | --- | --- | --- |
 | Application code | Original React, Express and Capacitor code in `client/`, `server/`, `shared/` and `scripts/` | Repository author; no assignment or copyright record found | Ownership needs confirmation |
 | Branding and app artwork | Local MACtion wordmark, MAC shield files, icons and splash images | MAC and school marks belong to their owners; artwork author not recorded | Unresolved for conference marks |
-| School and affiliate logos | Local files in `attached_assets/`, `client/src/assets/`, `public/school-logos/`; ESPN logo map | School marks belong to the schools; local file sources are not recorded; ESPN terms not reviewed | Unresolved |
+| School and affiliate logos | Local files in `attached_assets/`, `client/src/assets/`, `public/school-logos/`; ESPN logo map | School marks belong to the schools; local file sources are not recorded; ESPN terms need review | Unresolved |
 | Fonts and graphics | System font stack; `lucide-react` and `react-icons` | No bundled font files or web fonts; icon packages have ISC and MIT licenses | Verified for fonts; icons listed below |
 | News | School Sidearm pages and RSS, By The Belt, two fan blogs, eight national outlets | Copyright stays with each publisher; full article text is shown in the in-app reader; no permission record found | Unresolved |
 | Scores, schedules, standings and statistics | ESPN, NCAA mirror and NCAA GraphQL, MAC and school Sidearm sites | Public feeds are read without a written license or API agreement in the repo | Unresolved for terms |
@@ -65,8 +65,8 @@ items before a commercial transfer or a public store release.
 - The MAC shield, "MACtion" name and school marks belong to the Mid-American
   Conference or its schools. The repository has no permission letter,
   trademark license or clearance record for these marks.
-- `docs/store-compliance.md` already states that trademark and logo clearance
-  is not completed. It also says the app is independent and not endorsed by
+- `docs/store-compliance.md` lists trademark and logo clearance as an
+  owner/counsel action. It also says the app is independent and not endorsed by
   the MAC or its schools. Keep that disclaimer.
 - Source and authorship of the MACtion wordmark file and icon exports are not
   recorded. Flag this for owner confirmation.
@@ -372,7 +372,8 @@ From `package.json` and `package-lock.json` (checked December 30, 2026):
    `scripts/fetch-rivalry-history.mjs`. Confirm the right to redistribute
    record-book compilations and Wikipedia-derived text.
 9. **Restaurant and venue information:** add source and last-verified fields
-   to `client/src/data/macLocalEats.ts`; remove or refresh unverified entries.
+   to `client/src/data/macLocalEats.ts`; remove or refresh entries without a
+   confirmed source.
 10. **Dependency notices:** review MPL-2.0, LGPL-3.0-or-later and unknown
     license metadata. Confirm the upstream license for `passport-local` and
     add third-party notices.
