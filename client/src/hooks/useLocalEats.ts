@@ -1,19 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { LocalEats } from "@shared/schema";
 import { getLocalEats, getLocalEat } from "@/lib/api";
+import { useCachedQuery } from "./useCachedQuery";
 
-export function useLocalEats(schoolId: string) {
-  return useQuery({
+export function useLocalEats(schoolId: string, options: { enabled?: boolean } = {}) {
+  return useCachedQuery<Awaited<ReturnType<typeof getLocalEats>>>({
     queryKey: ["/api/schools", schoolId || "all", "local-eats"],
+    cacheKey: `local-eats:${schoolId || "all"}`,
     queryFn: () => getLocalEats(schoolId),
-    // Always enable the query, even with empty schoolId
-    enabled: true,
+    enabled: options.enabled ?? true,
   });
 }
 
 export function useLocalEat(id: string) {
-  return useQuery({
+  return useCachedQuery<Awaited<ReturnType<typeof getLocalEat>>>({
     queryKey: ["/api/local-eats", id],
+    cacheKey: `local-eat:${id}`,
     queryFn: () => getLocalEat(id),
     enabled: !!id,
   });

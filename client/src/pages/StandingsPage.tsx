@@ -45,6 +45,16 @@ function formatUpdatedAt(value?: string | null): string {
   });
 }
 
+/** The academic season that contains today's date, shown as 2026–27. */
+function currentSeasonLabel(): string {
+  const now = new Date();
+  const startYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${startYear}–${String((startYear + 1) % 100).padStart(2, "0")}`;
+}
+
+const STANDINGS_SOURCE_NOTE =
+  "Source: MAC regular-season standings from getsomemaction.com. #MSCnarios projections are separate and are not official standings.";
+
 function StandingsLoadError({
   message,
   onRetry,
@@ -176,9 +186,12 @@ const StandingsPage = () => {
                 alt="MAC Conference Logo"
               />
             </div>
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-sm text-muted-foreground mb-2">
               First place in each sport. Rows with a trophy show the tournament champion.
               Tap a sport for full standings.
+            </p>
+            <p className="mb-4 text-[11px] leading-4 text-gray-500">
+              {currentSeasonLabel()} season. {STANDINGS_SOURCE_NOTE}
             </p>
             {(isAllStandingsStale ||
               (isAllStandingsError && Object.keys(allStandings).length > 0)) && (
@@ -357,6 +370,9 @@ const StandingsPage = () => {
 
             <p className="mb-2 text-xs text-muted-foreground">
               Tap a team for its season schedule, stats and players.
+            </p>
+            <p className="mb-2 text-[11px] leading-4 text-gray-500">
+              {currentSeasonLabel()} season. {STANDINGS_SOURCE_NOTE}
             </p>
             {favoriteSchoolId && shownStandings.some((row) => row.schoolId === favoriteSchoolId) && (
               <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-macgreenDark">

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { format as formatDf } from "date-fns";
 import {
@@ -250,7 +250,9 @@ const TodayPage = () => {
   const favoriteSchoolId = useFavoriteSchoolId();
   const { favoriteSchool, theme } = useTeamTheme();
   const { schools: followedSchools } = useFollowing();
-  const { data: schools } = useMacSchools();
+  const [activeSection, setActiveSection] = useState<SectionId>("live");
+  const [deferredReady, setDeferredReady] = useState(false);
+  const { data: schools } = useMacSchools({ enabled: activeSection === "champions" });
   const {
     data: calendarGames = [],
     isLoading: calendarLoading,
@@ -267,20 +269,32 @@ const TodayPage = () => {
     unavailable: scoresUnavailable,
     refetch: refetchScores,
   } = useEspnRecentScores("all", 2);
+  // Sections load only when the reader opens them (or when the hero needs
+  // them), so the first screen is not delayed by secondary feeds.
   const {
-    featuredNews,
-    regularNews,
+    items: allFetchedNews,
     isLoading: newsLoading,
     error: newsError,
     refetch: refetchNews,
     isFetching: newsFetching,
-  } = useNews("all");
-  const favoriteNewsQuery = useNews(favoriteSchoolId ?? "all");
-  const { data: highlights } = useHighlights();
-  const { data: apiRivalries } = useRivalries();
-  const { data: standingsBySport } = useAllStandings();
+  } = useNews("all", undefined, favoriteSchoolId, {
+    enabled: activeSection === "news",
+  });
+  const { data: highlights } = useHighlights({
+    enabled: activeSection === "news" || activeSection === "hubs",
+  });
+  const { data: apiRivalries } = useRivalries({ enabled: activeSection === "rivalries" });
+  const { data: standingsBySport } = useAllStandings({
+    enabled: activeSection === "live" && Boolean(favoriteSchoolId) && deferredReady,
+  });
 
-  const [activeSection, setActiveSection] = useState<SectionId>("live");
+  // Record tables are secondary to the live board and calendar. Wait a short
+  // moment after the shell paints before asking for them.
+  useEffect(() => {
+    const id = window.setTimeout(() => setDeferredReady(true), 500);
+    return () => window.clearTimeout(id);
+  }, []);
+
   const [chosenScoreTab, setChosenScoreTab] = useState<ScoreTab | null>(null);
   const [scenarioPick, setScenarioPick] = useState<string | null>(null);
   const menuPickedRef = useRef(false);
@@ -370,19 +384,19 @@ const TodayPage = () => {
     chosenScoreTab ?? (liveGames.length > 0 ? "live" : upcomingGames.length > 0 ? "upcoming" : "results");
   const scoreTabIndex = Math.max(0, SCORE_TABS.findIndex((tab) => tab.id === scoreTab));
 
-  const allNewsList = useMemo(() => [...featuredNews, ...regularNews], [featuredNews, regularNews]);
+  const allNewsList = allFetchedNews;
   const favoriteNewsList = useMemo(
     () =>
       favoriteSchoolId
-        ? [...favoriteNewsQuery.featuredNews, ...favoriteNewsQuery.regularNews]
+        ? allNewsList.filter((item) => item.schoolId === favoriteSchoolId)
         : [],
-    [favoriteSchoolId, favoriteNewsQuery.featuredNews, favoriteNewsQuery.regularNews],
+    [favoriteSchoolId, allNewsList],
   );
   const latestNews = useMemo(
     () => todayFavoriteNews(allNewsList, favoriteSchoolId, favoriteNewsList, 3),
     [allNewsList, favoriteSchoolId, favoriteNewsList],
   );
-  const newsStillLoading = newsLoading || (Boolean(favoriteSchoolId) && favoriteNewsQuery.isLoading);
+  const newsStillLoading = newsLoading;
   const leadNews = latestNews[0] ?? null;
   const latestVideo = highlights?.[0] ?? null;
 
@@ -1062,6 +1076,15 @@ const TodayPage = () => {
                 <Skeleton className="h-36 w-full rounded-lg" />
                 <Skeleton className="h-14 w-full rounded-lg" />
                 <Skeleton className="h-14 w-full rounded-lg" />
+              </div>
+            ) : newsError && latestNews.length > 0 ? (
+              <div className="gd-panel gd-padded">
+                <p className="gd-live-note" role="status">
+                  The news feed did not answer. Showing saved headlines.
+                </p>
+                {latestNews.map(({ item, isFavorite }) => (
+                  <NewsRow key={item.id} item={item} highlight={isFavorite} />
+                ))}
               </div>
             ) : newsError && latestNews.length === 0 ? (
               <div className="gd-panel" role="alert">

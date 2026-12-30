@@ -1,8 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
 import { NewsItem } from '@shared/schema';
-import { fetchSchoolNewsFeed, fetchAllSchoolsNews, schoolFeedUrls } from '../services/newsFeedParser';
+import { fetchSchoolNewsFeed, fetchAllSchoolsNews } from '../services/newsFeedParser';
 import { favoriteFirstNews } from '../lib/favoritePriority';
 import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useCachedQuery } from './useCachedQuery';
 
 // Hook to fetch news items from all schools or a specific school. For the all-school
 // feed, optional `prioritySchoolId` brings that school's stories to the top.
@@ -10,11 +10,14 @@ export function useNews(
   schoolId: string = 'all',
   matches?: (item: NewsItem) => boolean,
   prioritySchoolId?: string | null,
+  options: { enabled?: boolean } = {},
 ) {
   const [displayCount, setDisplayCount] = useState(5);
 
-  const { data: fetchedNews, isLoading, error, refetch, isFetching } = useQuery<NewsItem[]>({
+  const { data: fetchedNews, isLoading, error, refetch, isFetching } = useCachedQuery<NewsItem[]>({
     queryKey: ['news', schoolId],
+    cacheKey: `news:${schoolId}`,
+    enabled: options.enabled ?? true,
     queryFn: async () => {
       if (schoolId === 'all') {
         // Fetch news from all schools, plus By The Belt
@@ -60,6 +63,7 @@ export function useNews(
   const hasMore = allNews ? regularNews.length < allNews.length - 1 : false;
 
   return {
+    items: allNews ?? [],
     featuredNews,
     regularNews,
     isLoading,
@@ -72,6 +76,6 @@ export function useNews(
 }
 
 // Convenience hook specifically for school news
-export function useSchoolNews(schoolId: string) {
-  return useNews(schoolId);
+export function useSchoolNews(schoolId: string, options: { enabled?: boolean } = {}) {
+  return useNews(schoolId, undefined, undefined, options);
 }

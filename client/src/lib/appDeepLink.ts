@@ -1,30 +1,76 @@
 /**
- * In-app links that come from a push alert.
+ * In-app links that come from a push alert or a shared app link.
  *
- * A phone app has no browser tabs, so a tapped alert sends its game path to
- * the running app instead of opening a URL. The path waits here until the
- * router is ready, then moves the app to the game page.
+ * A phone app has no browser tabs, so a tapped alert sends its path to the
+ * running app instead of opening a URL. Paths wait here until the router is
+ * ready, then move the app to the matching screen. Only known app screens are
+ * allowed; external URLs are rejected.
  */
 
-type GameLinkListener = (path: string) => void;
+type AppLinkListener = (path: string) => void;
 
-const listeners = new Set<GameLinkListener>();
+const listeners = new Set<AppLinkListener>();
 let pending: string | null = null;
 
-/** Pull the game path out of a push payload. Only the game screen is allowed. */
-function gamePathFromPushData(data: unknown): string | null {
-  const record = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
-  if (typeof record.url === "string" && /^\/games\/[^/?#]+(?:\?[^#]*)?$/.test(record.url)) {
-    return record.url;
+const ALLOWED_PATH_PATTERNS: RegExp[] = [
+  /^\/games\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/schools\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/podcasts\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/podcast(?:\?[^#]*)?$/,
+  /^\/highlights\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/blogs\/[^/?#]+\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/scenarios(?:\?[^#]*)?$/,
+];
+
+/** True for an in-app route that a link or alert may open. */
+export function isAllowedAppPath(value: string): boolean {
+  if (!value.startsWith("/") || value.startsWith("//")) return false;
+  if (value.length > 2048 || value.includes("#")) return false;
+  if (/^\/news\/article\?(?:[^#]*&)?url=/.test(value)) {
+    try {
+      const parsed = new URL(value, "https://mobile-maction.invalid");
+      const url = parsed.searchParams.get("url") ?? "";
+      return /^https?:\/\//i.test(url) && url.length <= 2048;
+    } catch {
+      return false;
+    }
   }
+  return ALLOWED_PATH_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/**
+ * Turn a link or alert payload into an allowed in-app path. Accepts a path,
+ * a same-site URL, or a full https URL (the path is kept, the host is dropped).
+ */
+export function appPathFromLink(data: unknown): string | null {
+  if (typeof data === "string") {
+    const raw = data.trim();
+    if (!raw) return null;
+    if (isAllowedAppPath(raw)) return raw;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+      const path = `${parsed.pathname}${parsed.search}`;
+      return isAllowedAppPath(path) ? path : null;
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== "object") return null;
+  const record = data as Record<string, unknown>;
+  if (typeof record.url === "string") {
+    const path = appPathFromLink(record.url);
+    if (path) return path;
+  }
+  // Push alerts carry gameId for a game that just started.
   if (typeof record.gameId === "string" && /^[A-Za-z0-9._:-]+$/.test(record.gameId)) {
     return `/games/${encodeURIComponent(record.gameId)}?listen=1`;
   }
   return null;
 }
 
-/** Listen for alert taps. A tap that arrived early is delivered at once. */
-export function listenForAlertGameLinks(listener: GameLinkListener): () => void {
+/** Listen for app link taps. A tap that arrived early is delivered at once. */
+export function listenForAppLinks(listener: AppLinkListener): () => void {
   listeners.add(listener);
   if (pending) {
     const path = pending;
@@ -36,9 +82,9 @@ export function listenForAlertGameLinks(listener: GameLinkListener): () => void 
   };
 }
 
-/** Send a tapped alert to the app. Safe to call before the router is ready. */
-export function openGameFromAlert(data: unknown): void {
-  const path = gamePathFromPushData(data);
+/** Send a tapped alert or shared link to the app. Safe before router ready. */
+export function openAppLink(data: unknown): void {
+  const path = appPathFromLink(data);
   if (!path) return;
   if (listeners.size === 0) {
     pending = path;
@@ -48,7 +94,11 @@ export function openGameFromAlert(data: unknown): void {
     try {
       listener(path);
     } catch (error) {
-      console.error("Alert link listener failed:", error);
+      console.error("App link listener failed:", error);
     }
   }
 }
+
+// Existing push alert helpers keep their names.
+export const listenForAlertGameLinks = listenForAppLinks;
+export const openGameFromAlert = openAppLink;

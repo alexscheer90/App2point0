@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { writeCachedData } from "../lib/persistentCache";
+import { useCachedQuery } from "./useCachedQuery";
 
 interface CalendarResponse {
   games: Game[];
@@ -12,6 +13,42 @@ interface CalendarResponse {
   unavailable: boolean;
 }
 
+async function fetchMacCalendar(
+  schoolId: string | undefined,
+  forceRefresh: boolean,
+  signal?: AbortSignal,
+): Promise<CalendarResponse> {
+  const queryParams = new URLSearchParams();
+  if (schoolId && schoolId !== "all") {
+    queryParams.append("schoolId", schoolId);
+  }
+  // Refresh only asks the server to skip its own copy for this one request.
+  // It is never part of the stable query key or the saved cache key.
+  if (forceRefresh) {
+    queryParams.append("refresh", "1");
+  }
+  const url = `/api/import/mac-calendar${
+    queryParams.toString() ? `?${queryParams.toString()}` : ""
+  }`;
+  const response = await fetchWithRetry(apiUrl(url), { credentials: "include", signal });
+  if (!response.ok) {
+    throw new Error(`${response.status}: ${response.statusText}`);
+  }
+  const payload = await response.json();
+  return {
+    games: Array.isArray(payload?.data) ? payload.data : [],
+    updatedAt: typeof payload?.updatedAt === "string" ? payload.updatedAt : null,
+    lastSuccessAt:
+      typeof payload?.lastSuccessAt === "string"
+        ? payload.lastSuccessAt
+        : typeof payload?.updatedAt === "string"
+          ? payload.updatedAt
+          : null,
+    stale: Boolean(payload?.stale),
+    unavailable: Boolean(payload?.unavailable),
+  };
+}
+
 /**
  * Custom hook to fetch MAC calendar data from the official MAC website.
  *
@@ -19,63 +56,49 @@ interface CalendarResponse {
  * last good schedule with a stale flag, while a successful empty calendar
  * means there are no events.
  *
+ * The query key is stable for a school, so a manual refresh updates the same
+ * cached query instead of creating new cache entries or leaving a permanent
+ * force-refresh URL behind.
+ *
  * @param sportId Optional sport ID (filtering is done in the components)
  * @param schoolId Optional school ID to filter events by school
  * @returns Query object with calendar data and refresh function
  */
-export const useMacCalendar = (sportId?: string, schoolId?: string) => {
+export const useMacCalendar = (
+  sportId?: string,
+  schoolId?: string,
+  options: { enabled?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
-  // Bumped when the reader presses Refresh, so the server skips its cache.
-  const [refreshCount, setRefreshCount] = useState(0);
+  const schoolKey = schoolId ?? "all";
+  const queryKey = ["/api/import/mac-calendar", schoolKey];
+  const cacheKey = `calendar:${schoolKey}`;
 
-  const queryParams = new URLSearchParams();
-  if (schoolId && schoolId !== "all") {
-    queryParams.append("schoolId", schoolId);
-  }
-  if (refreshCount > 0) {
-    queryParams.append("refresh", "1");
-  }
-  const url = `/api/import/mac-calendar${
-    queryParams.toString() ? `?${queryParams.toString()}` : ""
-  }`;
-
-  // Key on the school and refresh count: the sport filter is applied locally,
-  // so every sport shares one cached response instead of refetching the whole
-  // calendar on each selection. Keep the array prefix so invalidation still
-  // matches every school variant.
-  const queryKey = ["/api/import/mac-calendar", schoolId ?? "all", refreshCount];
-
-  const query = useQuery<CalendarResponse>({
+  const query = useCachedQuery<CalendarResponse>({
     queryKey,
-    queryFn: async ({ signal }) => {
-      const response = await fetchWithRetry(apiUrl(url), { credentials: "include", signal });
-      if (!response.ok) {
-        throw new Error(`${response.status}: ${response.statusText}`);
-      }
-      const payload = await response.json();
-      return {
-        games: Array.isArray(payload?.data) ? payload.data : [],
-        updatedAt: typeof payload?.updatedAt === "string" ? payload.updatedAt : null,
-        lastSuccessAt:
-          typeof payload?.lastSuccessAt === "string"
-            ? payload.lastSuccessAt
-            : typeof payload?.updatedAt === "string"
-              ? payload.updatedAt
-              : null,
-        stale: Boolean(payload?.stale),
-        unavailable: Boolean(payload?.unavailable),
-      };
-    },
+    cacheKey,
+    enabled: options.enabled ?? true,
+    queryFn: ({ signal }) => fetchMacCalendar(schoolId, false, signal),
     // Don't refresh too frequently since this is external data
     staleTime: 1000 * 60 * 5,
   });
 
-  // Function to manually refresh the data
-  const refreshCalendar = () => {
-    setRefreshCount((count) => count + 1);
-    return queryClient.invalidateQueries({
-      queryKey: ["/api/import/mac-calendar", schoolId ?? "all"],
-    });
+  // Manual refresh: bypass the server cache once, update the same query key,
+  // and keep the fresh copy in the local last-good cache.
+  const refreshCalendar = async () => {
+    await queryClient.cancelQueries({ queryKey });
+    try {
+      const fresh = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: ({ signal }) => fetchMacCalendar(schoolId, true, signal),
+        staleTime: 0,
+      });
+      writeCachedData(cacheKey, fresh);
+      return fresh;
+    } catch (error) {
+      // A failed manual refresh keeps the saved copy visible.
+      return query.data ?? null;
+    }
   };
 
   return {
@@ -84,8 +107,8 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
     meta: query.data,
     updatedAt: query.data?.updatedAt ?? null,
     lastSuccessAt: query.data?.lastSuccessAt ?? null,
-    stale: Boolean(query.data?.stale),
-    unavailable: query.data?.unavailable ?? query.isError,
+    stale: Boolean(query.data?.stale) || query.isError,
+    unavailable: Boolean(query.data?.unavailable) || query.isError,
     refreshCalendar,
   };
 };

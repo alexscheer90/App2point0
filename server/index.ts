@@ -9,8 +9,22 @@ import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
 import { recordRequestMetric } from "./lib/requestMetrics";
 
 const app = express();
+app.disable("x-powered-by");
 // The hosting proxy sits in front of the app, so rate limits use the client IP.
 app.set("trust proxy", 1);
+
+// Conservative headers for API and HTML responses. A strict CSP is not applied
+// to the app shell yet because it uses inline styles and embedded media.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (req.secure || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  }
+  next();
+});
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -29,10 +43,11 @@ app.use(
  * CORS for /api.
  *
  * A phone build loads its files from the device, so its requests to this API
- * come from a different origin. The API serves public data and has no login, so
- * it echoes the caller's origin and allows credentials (the client sends them).
- * Set CORS_ORIGINS to a comma separated list to limit the callers. Leave it
- * unset for the beta, which allows any origin.
+ * come from a different origin. Set CORS_ORIGINS to a comma separated list of
+ * public web origins. The two Capacitor origins are always allowed. When the
+ * list is empty, only the Capacitor origins are allowed; arbitrary origins are
+ * no longer reflected by default. Same-origin website requests need no CORS
+ * header and continue to work.
  */
 const allowedOrigins = [
   ...(process.env.CORS_ORIGINS ?? "")
@@ -52,7 +67,7 @@ app.use((req, res, next) => {
     return next();
   }
 
-  const allowed = allowedOrigins.length === 0 || allowedOrigins.includes(origin);
+  const allowed = allowedOrigins.includes(origin);
   if (allowed) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
@@ -112,13 +127,19 @@ app.use((req, res, next) => {
 
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
 
-    // Log it, save a short record, and stop there. Re-throwing after the response
-    // is sent only hands the error to Express's default handler.
-    console.error("[express] unhandled route error:", err);
-    recordError("express", err, { method: req.method, path: req.path });
-    res.status(status).json({ message });
+    // Log only a generic message, method, path and status. Request bodies,
+    // query strings, stack traces and parser error objects can contain reader
+    // data, so they never go to console output or the operations table.
+    const safeMessage =
+      status >= 500 ? "Unhandled server error." : "The request could not be processed.";
+    console.error(`[express] ${req.method} ${req.path} -> ${status}: ${safeMessage}`);
+    void recordError("express", new Error(safeMessage), {
+      method: req.method,
+      path: req.path,
+      status,
+    });
+    res.status(status).json({ message: safeMessage });
   });
 
   // importantly only setup vite in development and after

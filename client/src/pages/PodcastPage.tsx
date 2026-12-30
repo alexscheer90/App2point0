@@ -6,6 +6,7 @@ import { Link, useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePodcast } from "../hooks/usePodcast";
+import { useAudioPlayer } from "../context/AudioPlayerContext";
 import type { PodcastEpisode } from "../services/podcastFeedParser";
 import {
   Calendar,
@@ -68,11 +69,19 @@ const PodcastPage = () => {
   const [progress, setProgress] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [audioFallback, setAudioFallback] = useState<{ title: string; url: string | null } | null>(null);
+  const {
+    pause: pauseGlobalAudio,
+    status: globalAudioStatus,
+    currentTrack: globalTrack,
+  } = useAudioPlayer();
+  const externalFallbackUrl = (show?.links ?? []).find((link) => !link.internal)?.url ?? null;
 
   const {
     info,
     featuredEpisode,
     regularEpisodes,
+    totalEpisodes,
     isLoading,
     error,
     refetch,
@@ -104,6 +113,14 @@ const PodcastPage = () => {
       audioRef.current.addEventListener("ended", () => {
         setPlayingEpisode(null);
       });
+
+      audioRef.current.addEventListener("error", () => {
+        setPlayingEpisode(null);
+        setAudioFallback({
+          title: audioRef.current?.src ? "this episode" : "this episode",
+          url: externalFallbackUrl,
+        });
+      });
     }
 
     return () => {
@@ -112,7 +129,16 @@ const PodcastPage = () => {
         audioRef.current = null;
       }
     };
-  }, []);
+  }, [externalFallbackUrl]);
+
+  // A live radio stream in the global player and a podcast episode must not
+  // play at the same time.
+  useEffect(() => {
+    if (globalAudioStatus === "playing" && audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      setPlayingEpisode(null);
+    }
+  }, [globalAudioStatus]);
 
   const togglePlay = (episode: PodcastEpisode) => {
     if (playingEpisode === episode.id) {
@@ -122,14 +148,17 @@ const PodcastPage = () => {
     }
 
     if (!episode.audioUrl || !audioRef.current) {
+      setAudioFallback({ title: episode.title, url: externalFallbackUrl || episode.audioUrl || null });
       toast({
         title: "Playback Error",
-        description: "This episode has no audio link.",
+        description: "This episode has no audio link. Open the show page to listen instead.",
         variant: "destructive",
       });
       return;
     }
 
+    if (globalTrack) pauseGlobalAudio();
+    setAudioFallback(null);
     const audio = audioRef.current;
     audio.pause();
     audio.src = episode.audioUrl;
@@ -141,9 +170,10 @@ const PodcastPage = () => {
       if (playError instanceof Error && playError.name === "AbortError") return;
       console.error("Error playing audio:", playError);
       setPlayingEpisode(null);
+      setAudioFallback({ title: episode.title, url: externalFallbackUrl || episode.audioUrl || null });
       toast({
         title: "Playback Error",
-        description: "Unable to play this episode. Please try again.",
+        description: "Unable to play this episode here. Open the external player instead.",
         variant: "destructive",
       });
     });
@@ -265,6 +295,33 @@ const PodcastPage = () => {
   return (
     <div className="pb-6 page-enter">
       {top}
+
+      {audioFallback && (
+        <div
+          className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
+          role="alert"
+        >
+          <span>
+            The in-app player could not play {audioFallback.title}.
+          </span>
+          <div className="flex items-center gap-2">
+            {audioFallback.url && (
+              <a
+                href={audioFallback.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gd-btn gd-btn--primary"
+              >
+                <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
+                Open external player
+              </a>
+            )}
+            <button type="button" className="gd-btn" onClick={() => setAudioFallback(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="episodes" className="w-full">
         <TabsList className="gd-tabs-list">
@@ -472,8 +529,12 @@ const PodcastPage = () => {
               ))
             ) : (
               <div className="gd-plain-card gd-empty">
-                <strong>No episodes yet</strong>
-                <p>No episodes available.</p>
+                <strong>{totalEpisodes > 0 ? "No episodes match this show filter" : "No episodes yet"}</strong>
+                <p>
+                  {totalEpisodes > 0
+                    ? "This shared feed has episodes, but none match the title of this show. Other shows from the feed are not listed here."
+                    : "No episodes available."}
+                </p>
               </div>
             )}
           </div>

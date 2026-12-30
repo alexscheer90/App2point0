@@ -600,6 +600,13 @@ assert.ok(pageSource.includes('params.set("sport", selectedSport)'));
 assert.ok(pageSource.includes('params.set("picks", serialized)'));
 assert.ok(pageSource.includes('queryParams.get("sport")'));
 assert.ok(pageSource.includes('queryParams.get("picks")'));
+assert.ok(
+  pageSource.includes("conditional projection, not a guaranteed outcome") &&
+    pageSource.includes("Unresolved tiebreakers remain") &&
+    pageSource.includes("Standings warning") &&
+    pageSource.includes("Data review notes"),
+  "copied scenarios include conditional, unresolved-tie, and data-quality warnings",
+);
 console.log("ok - shared scenario links keep the sport and picks and use the public website address");
 
 console.log("All scenario checks passed.");

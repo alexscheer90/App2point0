@@ -2,6 +2,7 @@
 
 /** Set at build time from package.json, so the About card can show a version. */
 declare const __APP_VERSION__: string;
+declare const __APP_BUILD__: string;
 
 interface ImportMetaEnv {
   /** Where testers and readers send feedback. Overrides the default address. */

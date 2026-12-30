@@ -1,0 +1,386 @@
+# Security and privacy audit
+
+Date: December 30, 2026. Scope: current working tree of `main` (after commit
+`06ce08a`) and the production site `https://mobile-maction-api.onrender.com`.
+The original audit below was read-only. The 2.0.2 follow-up changes are listed
+first; the audit body is kept as written so the original findings stay clear.
+
+## 2.0.2 remediation update
+
+Code fixes applied after the read-only audit:
+
+- **Push endpoint SSRF:** added `server/lib/pushEndpoint.ts`, an HTTPS
+  allowlist for FCM/Google, Mozilla, Apple and Windows WNS push hosts on the
+  default port with no credentials or IP literals. It is enforced on
+  subscription input in `server/routes/push.ts` and again before sending in
+  `server/services/pushService.ts`. Stored subscription cap lowered from 50,000
+  to 10,000 in `server/services/pushStore.ts`.
+- **Security headers:** `server/index.ts` disables `x-powered-by` and adds
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`,
+  and HSTS on HTTPS requests.
+- **CORS:** arbitrary-origin reflection is removed. `/api` allows only origins
+  listed in `CORS_ORIGINS` plus the Capacitor shell origins. Same-origin website
+  requests need no CORS header. `render.yaml` and `.env.example` comments now
+  describe the fail-closed default.
+- **Secrets and repository hygiene:** `.gitignore` excludes `.env`, `.env.*`
+  (except `.env.example`), signing keystores, certificates, provisioning
+  profiles and push service-account files.
+- **Logging and error responses:** global error handling logs a sanitized error
+  summary and returns a generic production message; security and beta routes
+  omit body capture from request logs.
+- **Privacy disclosure:** `shared/legal.ts` now discloses stored push
+  subscription metadata and the 14-day alert delivery retention period.
+
+Still open and **not** resolved by 2.0.2:
+
+- **Dependency advisories remain release blockers.** `npm audit --omit=dev`
+  reports 41 vulnerabilities: 4 critical, 27 high, 8 moderate, 2 low. The four
+  critical packages are direct `fast-xml-parser@5.2.0` and transitive
+  `cross-spawn`, `form-data` (via axios) and `proxy-addr` (via express). No
+  package was upgraded because this pass kept the lockfile unchanged. Review
+  and apply dependency updates, then rerun the audit, before public release.
+- No strict Content-Security-Policy is set on the app shell yet.
+- Rate limits are in-process and therefore per Render instance; edge/Cloudflare
+  rate limiting is still recommended before a large public launch.
+- No `LICENSE` file exists while `package.json` declares MIT; ownership and
+  content permissions still need owner/counsel review (see
+  `docs/content-ownership.md`).
+- Push delivery, APNs/FCM credentials, physical-device checks and production
+  environment variables could not be verified from this environment.
+
+## Release blocker status
+
+**At audit time, the dependency audit found critical advisories in the
+production dependency tree.** The project directive says a critical security
+vulnerability is a release blocker. Treat these findings as release blockers
+until the packages are updated and the audit is run again:
+
+1. `fast-xml-parser@5.2.0` — direct production dependency. Nine advisories
+   include critical XML entity-expansion denial of service and entity-encoding
+   bypass issues. Used on untrusted third-party XML in
+   `server/services/fanBlogService.ts`, `server/services/dataImporter.ts`, and
+   the client `client/src/services/podcastFeedParser.ts`.
+2. `proxy-addr@2.0.7` — transitive dependency of `express@4.21.2`. Critical
+   advisory GHSA-jqcg-44mw-7w3h covers IPv4-mapped IPv6 trust-subnet IP
+   spoofing. The server sets `app.set("trust proxy", 1)` (`server/index.ts:13`)
+   and uses client IP addresses for rate limits (`server/lib/rateLimit.ts`).
+3. `form-data@4.0.2` — transitive dependency of `axios@1.8.4`. Critical
+   advisories cover weak multipart boundaries and CRLF injection. The server
+   uses axios for upstream requests.
+4. `cross-spawn@7.0.6` — transitive build-tool dependency through
+   `@capacitor/cli` and `tailwindcss`. Critical Windows command-injection
+   advisories. It is not loaded by the server runtime, but it is in the install
+   tree reported by `npm audit --omit=dev`.
+5. `vite@5.4.14` — direct dev dependency. Critical dev-server advisories,
+   including network-exposed development server remote code execution. It is
+   not in the production server bundle (reported by full `npm audit`, not by
+   `npm audit --omit=dev`).
+
+`npm audit` reports available fixes for all five critical packages. Do not
+release the build until dependencies are updated and the audit is clean or
+each remaining critical finding is documented as non-exploitable in production.
+
+## Dependency audit results
+
+Commands run: `npm audit --omit=dev --json` and `npm audit --json` (npm 11.19.1,
+Node 24). No fix was applied.
+
+| Scope | Critical | High | Moderate | Low | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Production (`--omit=dev`) | 4 | 27 | 8 | 2 | 41 |
+| Full tree (includes dev) | 5 | 29 | 15 | 4 | 53 |
+
+Direct production dependencies with high or critical findings at audit time:
+
+| Package | Installed | Severity | Main risk | Fix offered |
+| --- | --- | --- | --- | --- |
+| `fast-xml-parser` | 5.2.0 | Critical | XML entity-expansion DoS, bypass, builder injection | Yes |
+| `axios` | 1.8.4 | High | Many SSRF, prototype-pollution, redirect and DoS advisories | Yes |
+| `ws` | 8.18.0 | High | Memory-exhaustion DoS through fragments and pong buffering | Yes |
+| `express` | 4.21.2 | High | Transitive `body-parser`, `qs`, `path-to-regexp`, `proxy-addr` findings | Yes |
+| `cheerio` | 1.0.0 | High | Transitive `domutils`/`parse5` CPU and stack DoS on large HTML | Major upgrade offered |
+| `sharp` | 0.34.1 | High | libvips/libheif/librsvg advisories | Major upgrade offered |
+| `zod` | 3.23.8 | High | Memory exhaustion with oversized constrained collections | Major upgrade offered |
+| `drizzle-orm` | 0.39.1 | High | Advisories in the ORM dependency | Major upgrade offered |
+| `drizzle-zod` | 0.7.0 | High | Follows `zod` | Major upgrade offered |
+| `jsdom` | 26.0.0 | High | `parse5` advisories | Major upgrade offered |
+| `@types/jsdom` | 21.1.7 | High | `parse5` advisories (types only) | Major upgrade offered |
+| `uuid` | 11.1.0 | Moderate | Dependency advisory | Yes |
+
+Notable transitive findings in the production audit include `body-parser`,
+`brace-expansion`, `cross-spawn`, `form-data`, `glob`, `lodash`, `minimatch`,
+`path-to-regexp`, `picomatch`, `proxy-addr`, `qs`, `semver`, `source-map-js`,
+`undici`, and `yaml`. The full audit adds dev findings in `vite`, `rollup`,
+`esbuild`/`drizzle-kit`, `postcss`, and `@tailwindcss/typography`.
+
+Unused or partly used packages increase the dependency surface:
+`express-session`, `passport`, `passport-local`, `connect-pg-simple`,
+`memorystore`, and their type packages have no references in server, client,
+shared, or script code. `drizzle-orm` and `drizzle-zod` are only imported in
+`shared/schema.ts` for table/schema types. `sharp` is used only by image
+optimization scripts. `jsdom` is listed as a production dependency although
+the server runtime does not import it.
+
+## Findings and evidence
+
+### 1. Critical dependency advisories (release blocker)
+
+Evidence: `package.json`, `package-lock.json`, `npm audit` output;
+`server/services/fanBlogService.ts:3`, `server/services/dataImporter.ts:2`,
+`client/src/services/podcastFeedParser.ts:1`, `server/index.ts:13`,
+`server/lib/rateLimit.ts`.
+
+`fast-xml-parser` processes XML from outside feeds. A malicious or compromised
+feed can trigger the entity-expansion advisories. `proxy-addr` affects trust in
+forwarded client addresses, which the app uses for rate limits and WebSocket
+connection caps. `axios` has multiple SSRF/prototype-pollution advisories even
+though most calls use allowlisted or fixed hosts.
+
+Action: upgrade `fast-xml-parser`, `express` (for `proxy-addr` and related
+packages), `axios` (for `form-data`), `ws`, `zod`, and the other direct
+packages with available fixes. Run `npm audit --omit=dev` and `npm audit` again.
+Re-test XML feeds and WebSocket limits after the upgrades.
+
+### 2. Web push subscription endpoint can cause server-side requests to arbitrary URLs (high)
+
+Evidence: `server/routes/push.ts:30-34` accepts `endpoint: z.string().url()`
+without an HTTPS requirement or host allowlist. `POST /api/push/subscribe` is
+public and stores the record. `server/routes/push.ts:147-196` (`/api/push/test`)
+and `server/services/gameStartAlerts.ts` send through
+`server/services/pushService.ts:89-106` (`sendNotification` with the stored
+endpoint). `server/routes/push.ts:52` allows a 10-second test cooldown and
+`server/services/pushStore.ts:60` allows up to 50,000 subscriptions.
+
+An unauthenticated caller can register a subscription with an arbitrary HTTPS
+or HTTP endpoint and then trigger a test alert or wait for a game-start alert.
+The server then sends a Web Push POST to that endpoint. This is a limited SSRF
+and abuse path.
+
+Action: accept only HTTPS endpoints on known push services (for example
+`fcm.googleapis.com`, Apple Web Push, Mozilla, and Windows push hosts). Reject
+loopback, link-local, private IP, and non-default ports. Lower the
+subscription cap and rate-limits per IP. Log delivery failures without the
+full endpoint. Consider requiring an existing subscription key or proof before
+a test send.
+
+### 3. Missing HTTP security headers and exposed framework header (medium)
+
+Evidence: no `Content-Security-Policy`, `Strict-Transport-Security`,
+`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, or
+`Permissions-Policy` code was found in `server/`, `client/`, or `shared/`
+(`helmet` is not installed). Live checks on production `/api/health` and
+`/privacy` returned `x-powered-by: Express` and no security headers.
+
+Action: disable `x-powered-by`. Add response headers at the app or proxy:
+`X-Content-Type-Options: nosniff`, `Referrer-Policy`,
+`Permissions-Policy`, `X-Frame-Options` or frame-ancestors in CSP, HSTS on the
+HTTPS host, and a tested CSP. Set a conservative CSP for the plain `/privacy`
+and `/support` pages first. Test inline styles and the API before applying a
+strict CSP to the app shell.
+
+### 4. CORS defaults to any origin with credentials (medium)
+
+Evidence: `server/index.ts:34-68` builds `allowedOrigins` from
+`CORS_ORIGINS`, always adds `capacitor://localhost` and `https://localhost`,
+and treats an empty list as "allow any origin". It then reflects the caller's
+origin and sets `Access-Control-Allow-Credentials: true`.
+`render.yaml:41-43` leaves `CORS_ORIGINS` as `""`. The client sends
+`credentials: "include"`.
+
+Production check at audit time: a request to `/api/health` with
+`Origin: https://example.invalid` returned HTTP 200 and `Vary: Origin`, but no
+`Access-Control-Allow-Origin` header. Production therefore appears to have a
+restricted `CORS_ORIGINS` value. The repository default is still unsafe for a
+new deployment.
+
+Impact is lower because the API has no login, session cookie, or user account.
+Admin access uses a request header key, not a cookie. Still, the default sends
+a credential-sharing signal to every origin.
+
+Action: set an explicit production origin list in Render (the production web
+origin plus the two Capacitor origins). Make the server fail closed for
+credentialed CORS when the list is empty, or remove
+`Access-Control-Allow-Credentials` because the app does not use cookies.
+Limit allowed methods and headers to those actually used. Add
+`x-import-key` only if browser admin access is intended.
+
+### 5. `.env` files are not ignored by Git (medium)
+
+Evidence: `.gitignore` ignores `/data/`, signing files, logs, and build output,
+but does not list `.env` or `.env.local`. `git ls-files` shows only
+`.env.example`. The `.env.example` values checked by length/pattern are
+placeholders or the public support address; no VAPID keys are filled in.
+`git log --all --name-only` history scan found only `.env.example` as a
+sensitive-looking path. Pattern scans for private keys, AWS keys, Google API
+keys, GitHub tokens, Slack tokens, and live Stripe keys found zero matches in
+the current tree and across all history scanned.
+
+Action: add `.env`, `.env.*` (except `.env.example`), and local key/secret
+files to `.gitignore`. Keep using Render and Codemagic secret stores. Repeat a
+secret scan before changing repository visibility.
+
+### 6. Server error logging can include request body data (medium)
+
+Evidence: `server/index.ts:111-127` logs `console.error("[express] unhandled
+route error:", err)` and stores the error through `recordError`.
+`recordError` (`server/services/errorMonitor.ts:60-105`) stores message and
+stack (up to 1,500 characters) in SQLite without redaction. Express JSON parse
+errors can carry a `body` property, so malformed JSON sent to a public route
+can put body text in server logs. Beta and security route response bodies are
+excluded from the normal request log (`server/index.ts:79-99`), which is good,
+but the global error path is not redacted.
+
+Action: log only status, route path, and a short error message. Do not log the
+whole error object. Strip `err.body` and query strings. Apply
+`redactBetaText`-style redaction to stored error details. Keep stack traces
+out of database rows that may contain request data.
+
+### 7. Public write routes and in-memory rate limits (medium)
+
+Evidence: global `/api` limit is 300 requests/minute per IP
+(`server/index.ts:19-27`). Route limits are 120 scores, 240 game, 60 stats/20
+podcast, 3 news refresh, 60 import, 60 audio, 60 push, 30 security flags, 180
+beta, and 60 scenarios per minute (`server/routes.ts:129-142`). The limiter is
+an in-memory fixed window per IP (`server/lib/rateLimit.ts`). Limits reset on
+restart and do not coordinate across instances (the deployment uses one
+instance). Write routes store rows for 120 days (beta usage), 90 days (crash
+and feedback), 180 days (security flags), or until removed (push
+subscriptions, up to 50,000).
+
+Unauthenticated public endpoints can be used to add rows. The body limit is
+100 kb (`server/index.ts:14`). The beta, feedback, crash, security flag, and
+push routes validate input with zod schemas and size limits, which is good.
+The limits still depend on client IP, and the `proxy-addr` finding above
+matters for that trust.
+
+Action: add edge rate limiting at Cloudflare or Render. Keep per-route limits.
+Use a shared store if the service is ever scaled past one instance. Consider a
+small CAPTCHA or proof-of-work on feedback and crash reports if abuse is seen.
+Lower the push subscription cap and clean stale subscriptions.
+
+### 8. Privacy policy mostly matches behavior; two disclosure gaps (low)
+
+Evidence checked: `shared/legal.ts`, `server/routes/publicPages.ts`,
+`server/services/betaMonitorStore.ts`, `server/services/securityFlagStore.ts`,
+`shared/beta.ts`, `shared/security.ts`, `server/lib/dbWorker.mjs`,
+`server/lib/sqliteDb.ts`, `docs/store-compliance.md`.
+
+The policy accurately describes: local storage keys, opt-in beta diagnostics
+with a hashed beta ID, 120-day usage retention, 90-day crash/feedback
+retention, crash-text redaction before storage (client and server use
+`redactBetaText` in `shared/beta.ts:70-93`), 180-day security-flag retention,
+7-day database backup rotation, removal of expired flags before backup
+(`server/lib/dbWorker.mjs:144-165`), push alerts off by default, no account, no
+advertising ID, no analytics or crash SDK, and YouTube's embedded player
+privacy. No cookie-setting code was found in the server. The security log line
+contains no device ID (`server/routes/security.ts:87-94`). Beta request logs
+exclude crash, message, and feedback bodies.
+
+Gap A: the policy says game alerts store only the push address and the school
+list. The code also stores the subscription platform, Web Push keys or device
+token, timestamps, a hashed subscription ID, and per-game delivery rows
+(`alert_sent`, `alert_deliveries`) in SQLite (`server/services/pushStore.ts`).
+The policy does not state a retention period for delivery rows.
+
+Gap B: `docs/store-compliance.md` still has `<production-host>` placeholders
+for the privacy and support URLs. That is a documentation step, not a code
+privacy leak.
+
+Action: update the privacy policy to name the alert delivery records and their
+retention. Replace store-compliance placeholders with the production URL.
+No policy wording covers native crash reporting because the app does not
+collect native crashes; keep that statement accurate.
+
+### 9. Positive security controls confirmed
+
+- Admin routes use `IMPORT_API_KEY` with constant-time comparison and close in
+  production when no key is set (`server/routes/importer.ts`,
+  `server/routes/security.ts`, `server/routes/beta.ts`). Live checks on
+  production returned 403 for `/api/security/flags`, `/api/beta/metrics`,
+  `/api/beta/crashes`, and `/api/import/standings/football` without a key.
+- The built frontend bundle contains none of `IMPORT_API_KEY`,
+  `VAPID_PRIVATE_KEY`, `FCM_SERVICE_ACCOUNT`, `APNS_KEY_*`, or
+  `SMOKE_IMPORT_KEY` (0 matching files in `dist/public`). Client code uses only
+  public `VITE_API_BASE_URL`, `VITE_PUBLIC_WEB_URL`, and
+  `VITE_SUPPORT_EMAIL`. Vite defines only `__APP_VERSION__`
+  (`vite.config.ts`).
+- URL fetches use exact-host allowlists for news articles, standings imports,
+  admin imports, and audio proxy redirects (`server/lib/urlAllowlist.ts`,
+  `server/routes/audio.ts`, `server/services/gameMediaService.ts`). Redirects
+  are allowlisted and capped at 4, and audio upstream calls time out at 15
+  seconds.
+- `/api/news/article`, `/api/import`, `/api/push`, `/api/security`, and
+  `/api/beta` use zod validation or strict URL checks. File paths are not
+  taken from request data for storage.
+- WebSocket server sets a payload cap, per-IP connection cap, connection-attempt
+  window, message-rate cap, invalid-message cap, heartbeat, and idle timeout
+  (`server/routes.ts:714-840`, `server/routes.ts:943-975`). Prior stress test
+  measurements are recorded in `docs/stress-test-report.md`.
+- Crash reports are redacted on both client and server. Security flags are
+  deduplicated for 24 hours and are deleted after 180 days.
+- `server/routes/publicPages.ts` escapes policy and support text before HTML
+  output.
+- No hardcoded private-key, cloud-key, GitHub-token, Slack-token, or live
+  payment-key pattern was found in the current tree. The same pattern scan over
+  all Git history returned zero matches. Only `.env.example` exists in the
+  tree and history. This is a pattern-based scan, not proof that no secret can
+  exist in an unusual format.
+- Operational checks exist: `/api/health`, `/api/status`, persistent
+  `operational_errors` (max 1,000 rows), beta metrics/summary with feed health
+  and API timings, and the scheduled `.github/workflows/uptime-check.yml`
+  workflow that opens or updates a GitHub issue when health, durable storage,
+  or feeds fail.
+
+### 10. Repository and ownership observations (not code vulnerabilities)
+
+- The GitHub API reports HTTP 200 for `alexscheer90/App2point0` without
+  authentication. The repository appears publicly visible. No credentials were
+  found, but all code and history are readable.
+- There is no `LICENSE` file in the repository root. `package.json` declares
+  `"license": "MIT"`. This mismatch needs an owner decision; do not change the
+  licence without approval. See `docs/content-ownership.md` for the full rights
+  inventory.
+- The production host is behind Cloudflare (`server: cloudflare`), and Render
+  adds `x-render-origin-server: Render`. Both may keep their own standard
+  access logs. The privacy policy mentions hosting-provider logs in general
+  terms.
+
+## What was not checked
+
+- Production Render environment variables, secret values, and dashboard
+  access controls (only public responses were observed).
+- Cloudflare WAF, bot, TLS, and logging configuration.
+- Apple Push Notification Service, Firebase Cloud Messaging, and Web Push
+  delivery with real credentials and devices.
+- Physical iOS and Android device security checks, keychain/localStorage
+  protection, and jailbreak/root behavior.
+- Dynamic penetration testing, fuzzing, or a full runtime exploit test.
+- GitHub organization secrets, branch protection, and third-party app
+  permissions.
+- Vendor security reports or licences for ESPN, NCAA, Sidearm, YouTube,
+  podcast hosts, and other upstream data providers.
+- A complete binary secret scan of every historic blob; only text-pattern
+  scans were run.
+
+## Required follow-up before release
+
+Release blockers (critical): update and re-audit the dependency tree listed
+above. Also fix the push endpoint SSRF exposure before alerts are enabled for
+a public audience.
+
+Recommended before public release: add security headers, set an explicit CORS
+allowlist, add `.env` ignore rules, redact the global error logger, add edge
+rate limits, and update the privacy policy for alert delivery rows.
+
+## Commands used for evidence
+
+- `npm audit --omit=dev --json`, `npm audit --json`
+- `npm ls ... --all` for dependency chains
+- `git ls-files`, `git log --all --name-only` history path scan, and
+  pattern-only scans for key-like strings (no secret values printed)
+- Bundle name scan for private environment variable names in `dist/public`
+- Read-only `curl` checks of production `/api/health`, `/privacy`, and admin
+  endpoints without a key, plus an arbitrary-origin `Origin` header test
+- Source review of server routes, middleware, stores, allowlists, push
+  service, WebSocket setup, and privacy text

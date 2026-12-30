@@ -77,7 +77,7 @@ async function run(): Promise<void> {
   assert.equal((pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN";/g) ?? []).length, 2);
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
-  assert.match(gradle, /versionName "2\.0\.1"/);
+  assert.match(gradle, /versionName "2\.0\.2"/);
   console.log("ok - production API, bundle ID, workflow and production URL safeguards");
 
   // 2. News share links.
@@ -87,6 +87,8 @@ async function run(): Promise<void> {
     `/news/article?url=${encodeURIComponent(internalUrl)}`,
   );
   assert.equal(newsArticlePath(""), "/news");
+  // In the browser siteUrl() adds window.location.origin; under Node it keeps
+  // the path. The source check below confirms sharing goes through siteUrl().
   assert.equal(
     newsShareTarget({ url: internalUrl, external: false }),
     `/news/article?url=${encodeURIComponent(internalUrl)}`,
@@ -97,6 +99,12 @@ async function run(): Promise<void> {
     "a national story shares the original outlet URL",
   );
   assert.equal(newsShareTarget({ url: "", external: false }), "/news");
+  const newsShareSource = read("client/src/lib/newsShare.ts");
+  assert.ok(
+    newsShareSource.includes("siteUrl(newsArticlePath(clean))") &&
+      newsShareSource.includes("return siteUrl(clean)"),
+    "shared article links are made absolute through siteUrl() on devices",
+  );
   const newsItemSource = read("client/src/components/NewsItem.tsx");
   const featuredSource = read("client/src/components/FeaturedNewsItem.tsx");
   assert.doesNotMatch(newsItemSource, /\/news\/\$\{news\.id\}/);

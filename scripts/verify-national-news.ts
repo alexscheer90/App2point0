@@ -390,7 +390,17 @@ async function run(): Promise<void> {
     requested.some((url) => url.startsWith("https://news.google.com/rss/search?q=")),
     "Google News searches were requested",
   );
-  console.log("ok - the combined feed survives a failing source and removes repeats");
+  const providerStatuses = service.getNationalNewsProviderStatus();
+  assert.ok(providerStatuses.length > 0, "each national provider is tracked");
+  assert.ok(
+    providerStatuses.some((provider) => provider.status === "ok" && provider.lastSuccessAt),
+    "working providers report success and a success time",
+  );
+  assert.ok(
+    providerStatuses.some((provider) => provider.status === "failed" && provider.error),
+    "a failing provider is recorded on its own without disabling the others",
+  );
+  console.log("ok - the combined feed survives a failing source, tracks each provider and removes repeats");
 
   // 8. The news route uses the same source and reports stale state correctly.
   const viaNews = await newsService.fetchNews("national");

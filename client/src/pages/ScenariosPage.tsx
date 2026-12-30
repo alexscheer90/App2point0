@@ -563,6 +563,30 @@ export default function ScenariosPage() {
         `Based on ${officialRules.seasonLabel} MAC standings and regular-season conference games.`,
         "Unpicked games are not counted. Not an official MAC standings release.",
       );
+      if (evaluation.remainingGames > 0) {
+        lines.push(
+          "This is a conditional projection, not a guaranteed outcome. Some conference games are still unpicked.",
+        );
+      }
+      if (evaluation.tieGroups.some((group) => !group.resolved)) {
+        lines.push(
+          "Unresolved tiebreakers remain. Affected seeds and qualifiers are not final until the official procedure can be applied.",
+        );
+      }
+      if (scenarioData && !scenarioData.verifiedAgainstStandings) {
+        lines.push(
+          "Standings warning: the projection could not be fully verified against the MAC standings page.",
+        );
+        for (const mismatch of scenarioData.verificationMismatches ?? []) {
+          lines.push(`- ${mismatch}`);
+        }
+      }
+      if (scenarioData && scenarioData.dataIssues.length > 0) {
+        lines.push("", "Data review notes:");
+        for (const issue of scenarioData.dataIssues) {
+          lines.push(`- ${issue}`);
+        }
+      }
       return lines.join("\n");
     }
 

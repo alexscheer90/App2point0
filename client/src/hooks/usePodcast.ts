@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import {
   fetchPodcastFeed,
   filterPodcastEpisodes,
@@ -6,6 +5,7 @@ import {
   PodcastEpisode,
   PodcastInfo,
 } from '../services/podcastFeedParser';
+import { useCachedQuery } from './useCachedQuery';
 
 /**
  * Fetches one show's episodes. Some feeds carry several shows (Ball State
@@ -16,8 +16,9 @@ export function usePodcast(
   showId: string = DEFAULT_PODCAST_ID,
   episodeTitleIncludes?: string,
 ) {
-  const { data, isLoading, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useCachedQuery({
     queryKey: ['/api/podcast', showId, episodeTitleIncludes ?? ''],
+    cacheKey: `/api/podcast:${showId}`,
     queryFn: async () => {
       try {
         return await fetchPodcastFeed(showId);
@@ -27,7 +28,8 @@ export function usePodcast(
       }
     },
     staleTime: 1000 * 60 * 5, // 5 minutes
-    refetchOnMount: true,
+    // A fresh saved copy does not need another request on every mount.
+    refetchOnMount: false,
   });
 
   const info: PodcastInfo | undefined = data?.info;
@@ -40,6 +42,7 @@ export function usePodcast(
   return {
     info,
     episodes,
+    totalEpisodes: allEpisodes.length,
     featuredEpisode,
     regularEpisodes,
     isLoading,

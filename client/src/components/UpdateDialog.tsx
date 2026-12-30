@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
 import {
+  isAllowedTesterUrl,
   updateDecision,
   type AppUpdateNotice,
   type UpdateDecision,
+  type UpdatePlatform,
 } from "@shared/appUpdate";
 import {
   AlertDialog,
@@ -19,65 +21,141 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+const APP_BUILD =
+  typeof __APP_BUILD__ === "string" && /^\d+$/.test(__APP_BUILD__.trim())
+    ? Number(__APP_BUILD__.trim())
+    : null;
 const isNative = Capacitor.isNativePlatform();
-const isAndroid = Capacitor.getPlatform() === "android";
+const platform: UpdatePlatform = Capacitor.getPlatform() === "android"
+  ? "android"
+  : Capacitor.getPlatform() === "ios"
+    ? "ios"
+    : "web";
+/** Check again when the app returns from a long time in the background. */
+const RECHECK_AFTER_MS = 15 * 60 * 1000;
 
 /**
- * Show an update pop-up when the server says a newer version is available.
- * The app sends ?channel=beta. During beta the notice has no store links and
- * no mandatory update, so a TestFlight tester is never sent to an unavailable
- * public App Store page. A failed check never blocks the app.
+ * Show an update notice when the server says a newer version or build is
+ * available to this audience.
+ *
+ * - Beta (TestFlight / Google Play testing): no mandatory update and no public
+ *   store link. If a valid testing invite URL is configured, the dialog opens
+ *   that. Otherwise it has only OK.
+ * - Public store: shows the store action on a phone and Refresh on the web.
+ * - A failed or unavailable version endpoint never blocks the app.
+ * - The check runs again when the app returns to the foreground after at
+ *   least 15 minutes in the background.
  */
 export default function UpdateDialog() {
   const [notice, setNotice] = useState<AppUpdateNotice | null>(null);
   const [decision, setDecision] = useState<UpdateDecision>("none");
   const [open, setOpen] = useState(false);
+  const requestIdRef = useRef(0);
+  const lastCheckRef = useRef(0);
+  const dismissedKeyRef = useRef<string | null>(null);
+
+  const noticeKey = (data: AppUpdateNotice) =>
+    `${data.latestVersion ?? ""}:${data.latestBuild ?? ""}:${data.channel}`;
+
+  const checkForUpdate = useCallback(async () => {
+    if (APP_VERSION === "dev" || APP_VERSION === "0.0.0") return;
+    const requestId = ++requestIdRef.current;
+    lastCheckRef.current = Date.now();
+
+    const params = new URLSearchParams({
+      channel: "beta",
+      platform,
+      version: APP_VERSION,
+    });
+    if (APP_BUILD !== null) params.set("build", String(APP_BUILD));
+
+    try {
+      const response = await fetchWithRetry(apiUrl(`/api/app-version?${params.toString()}`), {
+        cache: "no-store",
+        attempts: 3,
+        timeoutMs: 8_000,
+        retryDelayMs: 1_500,
+        maxDelayMs: 6_000,
+        reportStatus: false,
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as AppUpdateNotice | null;
+      if (requestId !== requestIdRef.current || !data?.latestVersion) return;
+      // A web beta has no separate build to install; the server returns null.
+      if (data.channel !== "public" && !isNative) return;
+      const nextDecision = updateDecision(APP_VERSION, data, APP_BUILD);
+      if (nextDecision === "none") return;
+      if (
+        nextDecision === "optional" &&
+        dismissedKeyRef.current === noticeKey(data)
+      ) {
+        return;
+      }
+      setNotice(data);
+      setDecision(nextDecision);
+      setOpen(true);
+    } catch {
+      // A failed check must never block the app.
+    }
+  }, []);
 
   useEffect(() => {
     if (APP_VERSION === "dev" || APP_VERSION === "0.0.0") return;
-    let cancelled = false;
-    const platform = isAndroid ? "android" : isNative ? "ios" : "web";
-    const url = apiUrl(
-      `/api/app-version?channel=beta&platform=${platform}&version=${encodeURIComponent(APP_VERSION)}`,
-    );
+    void checkForUpdate();
 
-    fetchWithRetry(url, {
-      cache: "no-store",
-      attempts: 3,
-      timeoutMs: 8_000,
-      retryDelayMs: 1_500,
-      maxDelayMs: 6_000,
-      reportStatus: false,
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: AppUpdateNotice | null) => {
-        if (cancelled || !data?.latestVersion) return;
-        const nextDecision = updateDecision(APP_VERSION, data);
-        if (nextDecision === "none") return;
-        setNotice(data);
-        setDecision(nextDecision);
-        setOpen(true);
-      })
-      .catch(() => {
-        // A failed check must never block the app.
-      });
-
-    return () => {
-      cancelled = true;
+    const checkOnReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastCheckRef.current < RECHECK_AFTER_MS) return;
+      void checkForUpdate();
     };
-  }, []);
+    document.addEventListener("visibilitychange", checkOnReturn);
+    window.addEventListener("focus", checkOnReturn);
+    return () => {
+      requestIdRef.current += 1;
+      document.removeEventListener("visibilitychange", checkOnReturn);
+      window.removeEventListener("focus", checkOnReturn);
+    };
+  }, [checkForUpdate]);
 
   if (!notice || decision === "none") return null;
 
-  // Beta downloads only come from TestFlight or a beta invite. Never open a
+  // Beta downloads only come from TestFlight or Play testing. Never open a
   // public store page during beta, even if an old response had a link.
   const beta = notice.channel !== "public";
+  if (beta && !isNative) return null;
   const required = decision === "required" && !beta;
-  const storeUrl = isAndroid ? notice.androidUrl : notice.iosUrl;
+  const storeUrl =
+    !beta && isNative
+      ? platform === "android"
+        ? notice.androidUrl
+        : notice.iosUrl
+      : null;
   const canOpenStore = !beta && isNative && Boolean(storeUrl);
   const canRefreshWeb = !beta && !isNative;
+  const testerUrl =
+    beta &&
+    isNative &&
+    notice.testerUrl &&
+    isAllowedTesterUrl(notice.testerUrl, platform)
+      ? notice.testerUrl
+      : null;
+  const canOpenTester = Boolean(testerUrl);
+  const buildText =
+    notice.latestBuild !== null ? ` (build ${notice.latestBuild})` : "";
+  const installedBuildText = APP_BUILD !== null ? ` (build ${APP_BUILD})` : "";
+  const betaProgram = platform === "android" ? "Google Play testing" : "TestFlight";
+
+  const dismiss = () => {
+    dismissedKeyRef.current = noticeKey(notice);
+    setOpen(false);
+  };
 
   const handleAction = () => {
+    if (canOpenTester && testerUrl) {
+      window.open(testerUrl, "_system");
+      setOpen(false);
+      return;
+    }
     if (canOpenStore && storeUrl) {
       window.open(storeUrl, "_system");
       return;
@@ -93,33 +171,43 @@ export default function UpdateDialog() {
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !required) setOpen(false);
+        if (next) {
+          setOpen(true);
+        } else if (!required) {
+          dismiss();
+        }
       }}
     >
       <AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl">
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {required ? "Your app needs an update" : "Update available"}
+            {required ? "Your app needs an update" : beta ? "Beta update available" : "Update available"}
           </AlertDialogTitle>
           <AlertDialogDescription className="space-y-2">
             <span className="block">{notice.message}</span>
             <span className="block text-xs">
               {beta
-                ? `Installed version ${APP_VERSION}. TestFlight beta version ${notice.latestVersion}.`
-                : `Installed version ${APP_VERSION}. Newest version ${notice.latestVersion}.`}
+                ? `Installed version ${APP_VERSION}${installedBuildText}. ${betaProgram} build ${notice.latestVersion}${buildText}.`
+                : `Installed version ${APP_VERSION}${installedBuildText}. Newest version ${notice.latestVersion}${buildText}.`}
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           {!required && !beta && (
-            <AlertDialogCancel onClick={() => setOpen(false)}>Not now</AlertDialogCancel>
+            <AlertDialogCancel onClick={dismiss}>Not now</AlertDialogCancel>
           )}
-          {canOpenStore || canRefreshWeb ? (
+          {canOpenStore || canRefreshWeb || canOpenTester ? (
             <AlertDialogAction
               onClick={handleAction}
               className="bg-macgreenDark text-white hover:bg-macgreen"
             >
-              {canRefreshWeb ? "Refresh" : "Update now"}
+              {canOpenTester
+                ? platform === "android"
+                  ? "Open Play testing"
+                  : "Open TestFlight"
+                : canRefreshWeb
+                  ? "Refresh"
+                  : "Update now"}
             </AlertDialogAction>
           ) : (
             <AlertDialogAction
@@ -129,8 +217,8 @@ export default function UpdateDialog() {
               OK
             </AlertDialogAction>
           )}
-          {!required && beta && canOpenStore && (
-            <AlertDialogCancel onClick={() => setOpen(false)}>Not now</AlertDialogCancel>
+          {!required && beta && canOpenTester && (
+            <AlertDialogCancel onClick={dismiss}>Not now</AlertDialogCancel>
           )}
         </AlertDialogFooter>
       </AlertDialogContent>

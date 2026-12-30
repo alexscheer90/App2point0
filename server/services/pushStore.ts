@@ -57,7 +57,7 @@ interface LegacyPushStoreData {
   deliveries?: Record<string, AlertDeliveryRecord>;
 }
 
-const MAX_SUBSCRIPTIONS = 50_000;
+const MAX_SUBSCRIPTIONS = 10_000;
 const MAX_SCHOOLS = 60;
 const SENT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 

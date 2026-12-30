@@ -1,14 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { getSchoolStandings, getSports, getStandingsSnapshot } from "../lib/api";
+import { useCachedQuery } from "./useCachedQuery";
 
 // A separate key from the plain map used by #MSCnarios, so both shapes can
 // share React Query's cache without colliding.
 const STANDINGS_SNAPSHOT_KEY = ["/api/sheets/standings-full"];
 
 /** Every standings table plus stale and last-updated details. */
-export function useAllStandings() {
-  const query = useQuery({
+export function useAllStandings(options: { enabled?: boolean } = {}) {
+  const query = useCachedQuery<Awaited<ReturnType<typeof getStandingsSnapshot>>>({
     queryKey: STANDINGS_SNAPSHOT_KEY,
+    cacheKey: "standings:snapshot",
+    enabled: options.enabled ?? true,
     queryFn: getStandingsSnapshot,
     staleTime: 1000 * 60 * 5,
   });
@@ -18,7 +20,7 @@ export function useAllStandings() {
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,
-    stale: query.data?.stale ?? false,
+    stale: Boolean(query.data?.stale) || query.isError,
     staleSports: query.data?.staleSports ?? [],
     unavailableSports: query.data?.unavailableSports ?? [],
     updatedAt: query.data?.updatedAt ?? null,
@@ -33,9 +35,11 @@ export function useStandings(sportId: string) {
   return { ...all, data: all.data[sportId] ?? [] };
 }
 
-export function useSchoolStandings(schoolId: string) {
-  const query = useQuery({
+export function useSchoolStandings(schoolId: string, options: { enabled?: boolean } = {}) {
+  const query = useCachedQuery<Awaited<ReturnType<typeof getSchoolStandings>>>({
     queryKey: [`/api/schools/${schoolId}/standings`],
+    cacheKey: `school-standings:${schoolId}`,
+    enabled: (options.enabled ?? true) && Boolean(schoolId),
     queryFn: () => getSchoolStandings(schoolId),
   });
 
@@ -44,7 +48,7 @@ export function useSchoolStandings(schoolId: string) {
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,
-    stale: query.data?.stale ?? false,
+    stale: Boolean(query.data?.stale) || query.isError,
     staleSports: query.data?.staleSports ?? [],
     unavailableSports: query.data?.unavailableSports ?? [],
     updatedAt: query.data?.updatedAt ?? null,
@@ -54,8 +58,9 @@ export function useSchoolStandings(schoolId: string) {
 }
 
 export function useMacSports() {
-  return useQuery({
+  return useCachedQuery<Awaited<ReturnType<typeof getSports>>>({
     queryKey: ['/api/sports'],
+    cacheKey: "sports",
     queryFn: getSports,
   });
 }

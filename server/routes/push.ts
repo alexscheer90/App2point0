@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { buildTestAlert } from "../services/gameStartAlerts";
+import { isAllowedWebPushEndpoint } from "../lib/pushEndpoint";
 import {
   getPushPlatformStatus,
   getWebPushPublicKey,
@@ -26,8 +27,14 @@ const router = Router();
 
 const schoolsSchema = z.array(z.string().max(64)).max(60);
 
+const webEndpointSchema = z
+  .string()
+  .url()
+  .max(2048)
+  .refine(isAllowedWebPushEndpoint, "Unsupported web push service.");
+
 const webSubscriptionSchema = z.object({
-  endpoint: z.string().url().max(2048),
+  endpoint: webEndpointSchema,
   expirationTime: z.number().nullable().optional(),
   keys: z.object({
     p256dh: z.string().min(16).max(512),
@@ -42,7 +49,7 @@ const subscribeSchema = z.discriminatedUnion("platform", [
 ]);
 
 const deviceSchema = z.discriminatedUnion("platform", [
-  z.object({ platform: z.literal("web"), endpoint: z.string().url().max(2048) }),
+  z.object({ platform: z.literal("web"), endpoint: webEndpointSchema }),
   z.object({ platform: z.literal("android"), token: z.string().min(20).max(4096) }),
   z.object({ platform: z.literal("ios"), token: z.string().min(20).max(4096) }),
 ]);

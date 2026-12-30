@@ -3,6 +3,7 @@ import fs from "node:fs";
 import http2 from "node:http2";
 import { generateVAPIDKeys, sendNotification, setVapidDetails } from "web-push";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
+import { isAllowedWebPushEndpoint } from "../lib/pushEndpoint";
 import {
   getStoredVapidKeys,
   setStoredVapidKeys,
@@ -90,6 +91,8 @@ async function sendWebPush(
   subscription: WebPushSubscription,
   message: PushMessage,
 ): Promise<PushSendResult> {
+  // Re-check at send time in case an older stored record has an unsafe host.
+  if (!isAllowedWebPushEndpoint(subscription.endpoint)) return "failed";
   if (!(await ensureWebPush())) return "skipped";
   try {
     await sendNotification(

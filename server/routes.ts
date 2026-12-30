@@ -36,6 +36,7 @@ import { createRateLimiter } from "./lib/rateLimit";
 import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
 import { fetchNews, clearNewsCache, isNewsStale } from "./services/newsService";
+import { getNationalNewsProviderStatus } from "./services/nationalNewsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
 import { fetchArticle } from "./services/articleService";
 import { getHighlightsSnapshot } from "./services/highlightsService";
@@ -94,7 +95,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/app-version", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const testerRequest = req.query.channel === "beta";
-    res.json(buildAppUpdateNotice(process.env, APP_VERSION, { testerRequest }));
+    const platform =
+      req.query.platform === "ios" ||
+      req.query.platform === "android" ||
+      req.query.platform === "web"
+        ? req.query.platform
+        : null;
+    res.json(buildAppUpdateNotice(process.env, APP_VERSION, { testerRequest, platform }));
   });
 
   // Health and last update time for every outside data feed. The Settings
@@ -571,6 +578,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // The full text of one story, read from the site that published it. A null
   // answer means the real text was not on the page, so the app says so.
+  // Per-provider health for National Media. Shows which outlet feed or Google
+  // News search answered on the latest fetch without exposing credentials.
+  app.get("/api/national-news/providers", newsLimiter, (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      stale: isNewsStale("national"),
+      providers: getNationalNewsProviderStatus(),
+    });
+  });
+
   app.get("/api/news/article", articleLimiter, async (req, res) => {
     try {
       const url = typeof req.query.url === "string" ? req.query.url : "";

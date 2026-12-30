@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { useCachedQuery } from "./useCachedQuery";
 
 /** One block of story text, as the site published it. */
 export type ArticleBlock =
@@ -25,15 +25,17 @@ export interface FullArticle {
  * never shows a partial story.
  */
 export function useArticle(url: string | null) {
-  return useQuery<FullArticle>({
+  return useCachedQuery<FullArticle>({
     queryKey: ["news-article", url],
+    cacheKey: `article:${url ?? ""}`,
     enabled: Boolean(url),
     staleTime: 1000 * 60 * 30,
     retry: 0,
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(
         apiUrl(`/api/news/article?url=${encodeURIComponent(url ?? "")}`),
-        { credentials: "include", signal, timeoutMs: 20_000 },
+        // Reading the publisher page can be slow. Two tries keep the fallback quick.
+        { credentials: "include", signal, timeoutMs: 15_000, attempts: 2, retryDelayMs: 1_000, maxDelayMs: 3_000 },
       );
       const payload = await response.json().catch(() => null);
       if (!response.ok) {

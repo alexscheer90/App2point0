@@ -1,4 +1,14 @@
 node_modules
+
+# Local environment and secret files. Keep the example file tracked.
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.keystore
+*.jks
 dist
 .DS_Store
 server/public

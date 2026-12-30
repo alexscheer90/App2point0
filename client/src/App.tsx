@@ -15,7 +15,8 @@ import ServerStatusBanner from "./components/ServerStatusBanner";
 import { AudioPlayerProvider } from "./context/AudioPlayerContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
-import { listenForAlertGameLinks } from "./lib/appDeepLink";
+import { listenForAppLinks } from "./lib/appDeepLink";
+import { syncAppHistoryDepth } from "./hooks/useGoBack";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
 import { runSecurityChecksOnLaunch } from "./lib/securityChecks";
 import {
@@ -62,7 +63,7 @@ const LegacyLiveRedirect = () => <Redirect to="/scores" replace />;
 
 // Links that a reader may share. A cold phone launch on one of these keeps the
 // link instead of jumping to the home screen.
-const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/", "/scenarios"];
+const SHARED_ROUTE_PREFIXES = ["/games/", "/schools/", "/news/article", "/highlights/", "/blogs/", "/podcasts/", "/podcast", "/scenarios"];
 
 function App() {
   // Reads iPhone, iPad, Android or web, and sets data-platform on <html>.
@@ -82,11 +83,39 @@ function App() {
   // path here; a browser tab opened by the service worker already has it in
   // the address. This effect runs before the launch redirect below.
   useEffect(() => {
-    return listenForAlertGameLinks((path) => {
+    return listenForAppLinks((path) => {
       openedFromAlert.current = true;
       setLocation(path);
     });
   }, [setLocation]);
+
+  // Track in-app history depth so a header back arrow never exits the app on
+  // a direct or shared-link launch.
+  useEffect(() => {
+    syncAppHistoryDepth();
+  }, [location]);
+
+  // After the connection returns, refresh visible data instead of leaving a
+  // cached error on screen. Saved data stays visible while requests run.
+  useEffect(() => {
+    const onOnline = () => {
+      void queryClient.invalidateQueries({
+        refetchType: "active",
+        predicate: (query) => {
+          const key = query.queryKey[0];
+          return (
+            typeof key === "string" &&
+            (key.startsWith("/api/") ||
+              key.startsWith("espn-") ||
+              key === "news" ||
+              key === "news-article")
+          );
+        },
+      });
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   // Watch for alert taps in the phone app and keep its push token fresh.
   useEffect(() => {

@@ -1,15 +1,13 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { apiUrl } from "./apiBase";
 import { fetchWithRetry } from "./http";
+import { readCachedData, writeCachedData } from "./persistentCache";
 
 // Cache constants
 const CACHE_TIME = 1000 * 60 * 30; // 30 minutes
 const STALE_TIME = 1000 * 60 * 5; // 5 minutes
 const SHORT_CACHE_TIME = 1000 * 60 * 10; // 10 minutes
 const SHORT_STALE_TIME = 1000 * 60 * 2; // 2 minutes
-
-// For checking if online
-const isOnline = (): boolean => typeof navigator !== "undefined" && navigator.onLine;
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -46,8 +44,8 @@ export const getQueryFn: <T>(options: {
     // Get cache key from query key
     const url = queryKey[0] as string;
 
-    // Check for cached response in sessionStorage for certain endpoints.
-    // Large player payloads are left out so the storage quota stays free.
+    // Keep last-good copies for public sports endpoints. Large player payloads
+    // and forced refresh URLs stay out of the cache.
     const shouldCacheLocally =
       (url.includes("/api/scores") ||
         url.includes("/api/games") ||
@@ -59,26 +57,11 @@ export const getQueryFn: <T>(options: {
       !url.includes("/players") &&
       !url.includes("refresh=1");
 
-    const readCached = (): { data: unknown; timestamp: number } | null => {
-      if (!shouldCacheLocally || typeof sessionStorage === "undefined") return null;
-      try {
-        const raw = sessionStorage.getItem(`cache:${url}`);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== "object" || !("data" in parsed)) return null;
-        return parsed as { data: unknown; timestamp: number };
-      } catch {
-        return null;
-      }
-    };
-
-    const cached = readCached();
+    const cached = shouldCacheLocally ? readCachedData<unknown>(url) : null;
     if (cached) {
-      const age = Date.now() - (Number(cached.timestamp) || 0);
-
-      // Return cached data if it's fresh enough
+      const age = Date.now() - cached.timestamp;
+      // Return a fresh cached copy without a network request.
       if (age < SHORT_STALE_TIME) {
-        console.log(`Using cached data for ${url}, age: ${Math.round(age / 1000)}s`);
         return cached.data;
       }
     }
@@ -99,31 +82,13 @@ export const getQueryFn: <T>(options: {
       await throwIfResNotOk(res);
       const data = await res.json();
 
-      // Cache the response in sessionStorage if appropriate
-      if (shouldCacheLocally && isOnline() && typeof sessionStorage !== "undefined") {
-        const cacheEntry = {
-          data,
-          timestamp: Date.now(),
-        };
-
-        try {
-          sessionStorage.setItem(`cache:${url}`, JSON.stringify(cacheEntry));
-        } catch (e) {
-          // Handle storage quota exceeded or other issues
-          console.warn("Failed to cache data in sessionStorage:", e);
-        }
-      }
+      if (shouldCacheLocally) writeCachedData(url, data);
 
       return data;
     } catch (error) {
       // Fall back to the saved copy after a timeout, gateway error or outage.
-      if (shouldCacheLocally) {
-        const fallback = readCached();
-        if (fallback) {
-          console.log(`Request failed, using cached data for ${url}`);
-          return fallback.data;
-        }
-      }
+      const fallback = shouldCacheLocally ? readCachedData<unknown>(url) : null;
+      if (fallback) return fallback.data;
 
       throw error;
     }

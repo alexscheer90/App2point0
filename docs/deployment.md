@@ -76,7 +76,7 @@ dashboard, never in Git, `render.yaml` values, or phone builds.
 | `DATA_DB_PATH` | `/var/data/mobile-maction.sqlite` | Must be inside the persistent disk mount. |
 | `DATA_BACKUP_DIR` | `/var/data/backups` | Daily backups kept seven deep on the disk. |
 | `IMPORT_API_KEY` | generated secret | Admin imports, security flags and beta monitoring. |
-| `CORS_ORIGINS` | blank or a comma-separated list | Blank allows any origin. Phone origins `capacitor://localhost` and `https://localhost` are always allowed. |
+| `CORS_ORIGINS` | blank or a comma-separated list | Blank is fail-closed: same-origin website calls and phone origins `capacitor://localhost` and `https://localhost` are allowed; other origins must be listed. |
 | `SUPPORT_EMAIL` | optional | Defaults to `Mobilemaction@gmail.com`. |
 | `NCAA_API_BASE` | optional | Defaults to `https://ncaa-api.henrygd.me`. |
 | `NCAA_OFFICIAL_BASE` | optional | Defaults to `https://sdataprod.ncaa.com` (box score fallback). |

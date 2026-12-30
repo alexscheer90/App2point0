@@ -41,15 +41,30 @@ export function setNationalNewsFetcher(fetcher: NationalNewsFetcher | null): voi
   testFetcher = fetcher;
 }
 
+export interface NationalNewsProviderStatus {
+  id: string;
+  name: string;
+  status: "ok" | "failed";
+  lastSuccessAt: string | null;
+  error?: string;
+}
+
 let cache: { items: NewsItem[]; fetchedAt: number } | null = null;
 let hydrated = false;
 let inFlight: Promise<NewsItem[]> | null = null;
 let failure: { attempts: number; retryAfter: number; message: string } | null = null;
+let providerStatuses: NationalNewsProviderStatus[] = [];
 
 export function clearNationalNewsCache(): void {
   cache = null;
   hydrated = false;
   failure = null;
+  providerStatuses = [];
+}
+
+/** Health of each national feed and Google News search from the latest fetch. */
+export function getNationalNewsProviderStatus(): NationalNewsProviderStatus[] {
+  return providerStatuses.map((provider) => ({ ...provider }));
 }
 
 /** True when saved national stories are not verified yet, or the last try failed. */
@@ -241,14 +256,47 @@ async function fetchGoogleQuery(query: string): Promise<NewsItem[]> {
   return parseGoogleNewsFeed(xml);
 }
 
+interface NationalFeedTask {
+  id: string;
+  name: string;
+  run: Promise<NewsItem[]>;
+}
+
 async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: boolean }> {
-  const tasks: Promise<NewsItem[]>[] = [
+  const tasks: NationalFeedTask[] = [
     ...NATIONAL_NEWS_OUTLETS.flatMap((outlet) =>
-      outlet.feedUrls.map((url) => fetchOutletFeed(outlet, url)),
+      outlet.feedUrls.map((url) => ({
+        id: `${outlet.id}:rss`,
+        name: outlet.name,
+        run: fetchOutletFeed(outlet, url),
+      })),
     ),
-    ...NATIONAL_NEWS_GOOGLE_QUERIES.map((query) => fetchGoogleQuery(query)),
+    ...NATIONAL_NEWS_GOOGLE_QUERIES.map((query, index) => ({
+      id: `google:${index + 1}`,
+      name: `Google News search ${index + 1}`,
+      run: fetchGoogleQuery(query),
+    })),
   ];
-  const settled = await Promise.allSettled(tasks);
+  const settled = await Promise.allSettled(tasks.map((task) => task.run));
+  const now = new Date().toISOString();
+  const previousById = new Map(providerStatuses.map((provider) => [provider.id, provider]));
+  providerStatuses = tasks.map((task, index) => {
+    const result = settled[index];
+    const previous = previousById.get(task.id);
+    if (result.status === "fulfilled") {
+      return { id: task.id, name: task.name, status: "ok", lastSuccessAt: now };
+    }
+    const reason =
+      result.reason instanceof Error ? result.reason.message : "Feed did not answer.";
+    return {
+      id: task.id,
+      name: task.name,
+      status: "failed",
+      lastSuccessAt: previous?.lastSuccessAt ?? null,
+      error: reason.slice(0, 160),
+    };
+  });
+
   const lists = settled
     .filter((result): result is PromiseFulfilledResult<NewsItem[]> => result.status === "fulfilled")
     .map((result) => result.value);

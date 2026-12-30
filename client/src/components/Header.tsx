@@ -19,7 +19,9 @@ function backFallback(location: string): string {
   if (location.startsWith("/blogs/")) return "/media";
   if (location.startsWith("/podcasts/") || location === "/podcast") return "/podcasts";
   if (location === "/championship-history") return "/legacy";
-  if (location === "/legal") return "/settings";
+  if (location === "/championships") return "/legacy";
+  if (location === "/history" || location === "/beyond" || location === "/rivalries") return "/legacy";
+  if (location === "/legal" || location === "/settings") return location === "/legal" ? "/settings" : "/today";
   return HOME_PATH;
 }
 

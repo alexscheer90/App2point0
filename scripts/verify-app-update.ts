@@ -1,10 +1,13 @@
 /**
  * Checks for the app update notice rules:
- * - version compare handles normal and unusual version strings;
+ * - version and build compare handle normal and unusual strings;
  * - beta is the default: legacy requests get no version, no mandatory
  *   updates, and no public store links;
- * - APP_TESTER_VERSION is separate from the deployed server version;
- * - public store rules only start with APP_PUBLIC_STORE=true;
+ * - TestFlight and Google Play testing clients get tester builds and invite
+ *   links only, never a public store page;
+ * - web beta clients get no phone-style notice;
+ * - public store rules only start with APP_PUBLIC_STORE=true, and a minimum
+ *   version or build above the latest offered version is ignored;
  * - package.json remains the one version source for the native projects.
  *
  * Run with `npm run test:services`.
@@ -18,11 +21,17 @@ import {
   BETA_UPDATE_MESSAGE,
   IOS_STORE_URL,
   buildAppUpdateNotice,
+  compareAppVersions,
+  isAllowedTesterUrl,
   isVersionOlder,
   parseAppVersion,
+  parseBuildNumber,
   updateDecision,
 } from "../shared/appUpdate";
 import { syncNativeVersions } from "./sync-app-version";
+
+const TESTFLIGHT_URL = "https://testflight.apple.com/join/AbCdEf12";
+const PLAY_TESTING_URL = "https://play.google.com/apps/testing/com.mobilemaction.app";
 
 assert.deepEqual(parseAppVersion("1.2.3"), [1, 2, 3]);
 assert.deepEqual(parseAppVersion("v2.0"), [2, 0]);
@@ -36,52 +45,150 @@ assert.equal(isVersionOlder("1.9.0", "1.10.0"), true, "numeric parts compare as 
 assert.equal(isVersionOlder("2.0", "2.0.0"), false);
 assert.equal(isVersionOlder("dev", "1.0.1"), false, "a dev build never asks to update");
 assert.equal(isVersionOlder("1.0.0", "1.0.1-beta"), true, "a suffix does not hide a newer version");
+assert.equal(compareAppVersions("2.0.2", "2.0.1"), 1);
+assert.equal(compareAppVersions("2.0.2", "2.0.2"), 0);
+
+assert.equal(parseBuildNumber("42"), 42);
+assert.equal(parseBuildNumber(" 7 "), 7);
+assert.equal(parseBuildNumber("0"), null);
+assert.equal(parseBuildNumber("-3"), null);
+assert.equal(parseBuildNumber("1.5"), null);
+assert.equal(parseBuildNumber(""), null);
+assert.equal(parseBuildNumber(undefined), null);
+
+assert.equal(isAllowedTesterUrl(TESTFLIGHT_URL, "ios"), true);
+assert.equal(isAllowedTesterUrl(PLAY_TESTING_URL, "android"), true);
+assert.equal(isAllowedTesterUrl(IOS_STORE_URL, "ios"), false, "public store links are not tester links");
+assert.equal(isAllowedTesterUrl(ANDROID_STORE_URL, "android"), false);
+assert.equal(isAllowedTesterUrl(PLAY_TESTING_URL, "ios"), false);
+assert.equal(isAllowedTesterUrl(TESTFLIGHT_URL, "android"), false);
+assert.equal(isAllowedTesterUrl("http://testflight.apple.com/join/x", "ios"), false);
+assert.equal(isAllowedTesterUrl("https://testflight.apple.com.evil.test/join/x", "ios"), false);
+assert.equal(isAllowedTesterUrl("https://play.google.com/store/apps/details?id=x", "android"), false);
+assert.equal(isAllowedTesterUrl(null, "ios"), false);
 
 // Beta defaults: no install target, no mandatory update, no store links.
 const defaults = buildAppUpdateNotice({}, "1.2.0", { testerRequest: true });
 assert.equal(defaults.latestVersion, null, "the server version is not an install target");
 assert.equal(defaults.serverVersion, "1.2.0");
 assert.equal(defaults.testerVersion, null);
+assert.equal(defaults.testerBuild, null);
+assert.equal(defaults.latestBuild, null);
 assert.equal(defaults.minVersion, null);
+assert.equal(defaults.minBuild, null);
 assert.equal(defaults.channel, "beta");
+assert.equal(defaults.distribution, "beta");
+assert.equal(defaults.platform, null);
 assert.equal(defaults.mandatoryUpdatesEnabled, false);
 assert.equal(defaults.message, BETA_UPDATE_MESSAGE);
 assert.equal(defaults.iosUrl, null);
 assert.equal(defaults.androidUrl, null);
+assert.equal(defaults.testerUrl, null);
 
 // Legacy builds do not get a version during beta, even when APP_LATEST_VERSION
 // or APP_TESTER_VERSION is set. This stops old TestFlight pop-ups.
 const legacy = buildAppUpdateNotice(
-  { APP_LATEST_VERSION: " 1.3.0 ", APP_TESTER_VERSION: "1.3.0", APP_MIN_VERSION: "1.3.0" },
+  {
+    APP_LATEST_VERSION: " 1.3.0 ",
+    APP_TESTER_VERSION: "1.3.0",
+    APP_MIN_VERSION: "1.3.0",
+    APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+  },
   "1.2.0",
 );
 assert.equal(legacy.latestVersion, null, "legacy requests get no notice during beta");
 assert.equal(legacy.minVersion, null);
 assert.equal(legacy.iosUrl, null);
+assert.equal(legacy.testerUrl, null, "legacy requests get no tester link");
+assert.equal(legacy.distribution, "beta");
 
-// The beta client gets only the explicit tester version, never APP_LATEST_VERSION.
+// The iOS beta client gets the tester version and build, a TestFlight invite
+// only, and never APP_LATEST_VERSION or a public App Store link.
 const betaTester = buildAppUpdateNotice(
   {
     APP_LATEST_VERSION: "9.9.9",
     APP_TESTER_VERSION: " 1.3.0 ",
+    APP_TESTER_BUILD: "42",
     APP_MIN_VERSION: "1.3.0",
+    APP_MIN_BUILD: "40",
+    APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+    APP_PLAY_TESTING_URL: PLAY_TESTING_URL,
     APP_UPDATE_MESSAGE: "A new beta is in TestFlight.",
   },
   "1.2.0",
-  { testerRequest: true },
+  { testerRequest: true, platform: "ios" },
 );
 assert.equal(betaTester.latestVersion, "1.3.0");
 assert.equal(betaTester.serverVersion, "1.2.0", "server and tester versions stay separate");
 assert.equal(betaTester.testerVersion, "1.3.0");
+assert.equal(betaTester.testerBuild, 42);
+assert.equal(betaTester.latestBuild, 42);
 assert.equal(betaTester.minVersion, null, "mandatory updates are disabled in beta");
+assert.equal(betaTester.minBuild, null, "minimum build checks are disabled in beta");
 assert.equal(betaTester.mandatoryUpdatesEnabled, false);
+assert.equal(betaTester.channel, "beta");
+assert.equal(betaTester.distribution, "testflight");
+assert.equal(betaTester.platform, "ios");
 assert.equal(betaTester.message, "A new beta is in TestFlight.");
-assert.equal(betaTester.iosUrl, null);
+assert.equal(betaTester.iosUrl, null, "no public App Store link during beta");
 assert.equal(betaTester.androidUrl, null);
+assert.equal(betaTester.testerUrl, TESTFLIGHT_URL);
+
+// Android beta client gets only the Google Play testing invite.
+const androidTester = buildAppUpdateNotice(
+  {
+    APP_TESTER_VERSION: "1.3.0",
+    APP_TESTER_BUILD: "17",
+    APP_TESTFLIGHT_URL: TESTFLIGHT_URL,
+    APP_PLAY_TESTING_URL: PLAY_TESTING_URL,
+  },
+  "1.2.0",
+  { testerRequest: true, platform: "android" },
+);
+assert.equal(androidTester.distribution, "play-testing");
+assert.equal(androidTester.latestVersion, "1.3.0");
+assert.equal(androidTester.latestBuild, 17);
+assert.equal(androidTester.testerUrl, PLAY_TESTING_URL);
+assert.equal(androidTester.iosUrl, null);
+assert.equal(androidTester.androidUrl, null);
+
+// An invalid tester invite is dropped, and none is ever sent to the wrong platform.
+assert.equal(
+  buildAppUpdateNotice(
+    { APP_TESTER_VERSION: "1.3.0", APP_PLAY_TESTING_URL: TESTFLIGHT_URL },
+    "1.2.0",
+    { testerRequest: true, platform: "android" },
+  ).testerUrl,
+  null,
+);
+assert.equal(
+  buildAppUpdateNotice(
+    { APP_TESTER_VERSION: "1.3.0", APP_TESTFLIGHT_URL: IOS_STORE_URL },
+    "1.2.0",
+    { testerRequest: true, platform: "ios" },
+  ).testerUrl,
+  null,
+  "a public store URL is rejected as a tester invite",
+);
+
+// Web beta updates itself on deploy and gets no phone-style notice.
+const webBeta = buildAppUpdateNotice(
+  { APP_TESTER_VERSION: "1.3.0", APP_TESTFLIGHT_URL: TESTFLIGHT_URL },
+  "1.2.0",
+  { testerRequest: true, platform: "web" },
+);
+assert.equal(webBeta.latestVersion, null);
+assert.equal(webBeta.testerVersion, "1.3.0");
+assert.equal(webBeta.testerUrl, null);
+assert.equal(webBeta.distribution, "web");
+assert.equal(updateDecision("1.2.0", webBeta), "none");
 
 // Empty strings fall back safely.
 assert.equal(
-  buildAppUpdateNotice({ APP_TESTER_VERSION: "   " }, "1.2.0", { testerRequest: true }).latestVersion,
+  buildAppUpdateNotice({ APP_TESTER_VERSION: "   " }, "1.2.0", {
+    testerRequest: true,
+    platform: "ios",
+  }).latestVersion,
   null,
 );
 assert.equal(
@@ -89,23 +196,98 @@ assert.equal(
   null,
 );
 
-// Public store mode is opt-in. APP_MIN_VERSION works only there.
+// Public store mode is opt-in. APP_MIN_VERSION works only there and is ignored
+// when it is above APP_LATEST_VERSION.
 const publicNotice = buildAppUpdateNotice(
   {
     APP_PUBLIC_STORE: "true",
     APP_LATEST_VERSION: " 1.3.0 ",
+    APP_LATEST_BUILD: "50",
     APP_MIN_VERSION: "1.2.0",
+    APP_MIN_BUILD: "40",
     APP_UPDATE_MESSAGE: "Please update to get the new scores.",
   },
   "1.2.0",
+  { platform: "ios" },
 );
 assert.equal(publicNotice.channel, "public");
+assert.equal(publicNotice.distribution, "public");
+assert.equal(publicNotice.platform, "ios");
 assert.equal(publicNotice.latestVersion, "1.3.0");
+assert.equal(publicNotice.latestBuild, 50);
+assert.equal(publicNotice.testerVersion, "1.3.0");
+assert.equal(publicNotice.testerBuild, 50);
 assert.equal(publicNotice.minVersion, "1.2.0");
+assert.equal(publicNotice.minBuild, null, "a minimum build applies only on the same version");
 assert.equal(publicNotice.mandatoryUpdatesEnabled, true);
 assert.equal(publicNotice.message, "Please update to get the new scores.");
 assert.equal(publicNotice.iosUrl, IOS_STORE_URL);
-assert.equal(publicNotice.androidUrl, ANDROID_STORE_URL);
+assert.equal(publicNotice.androidUrl, null, "iOS gets only the App Store link");
+assert.equal(publicNotice.testerUrl, null);
+
+const androidPublic = buildAppUpdateNotice(
+  { APP_PUBLIC_STORE: "true", APP_LATEST_VERSION: "1.3.0" },
+  "1.2.0",
+  { platform: "android" },
+);
+assert.equal(androidPublic.iosUrl, null);
+assert.equal(androidPublic.androidUrl, ANDROID_STORE_URL);
+
+const publicAnyPlatform = buildAppUpdateNotice(
+  { APP_PUBLIC_STORE: "true", APP_LATEST_VERSION: "1.3.0" },
+  "1.2.0",
+);
+assert.equal(publicAnyPlatform.iosUrl, IOS_STORE_URL);
+assert.equal(publicAnyPlatform.androidUrl, ANDROID_STORE_URL);
+assert.equal(publicAnyPlatform.distribution, "public");
+
+const publicWeb = buildAppUpdateNotice(
+  { APP_PUBLIC_STORE: "true", APP_LATEST_VERSION: "1.3.0" },
+  "1.2.0",
+  { platform: "web" },
+);
+assert.equal(publicWeb.iosUrl, null, "web gets no store links");
+assert.equal(publicWeb.androidUrl, null);
+assert.equal(publicWeb.distribution, "web");
+assert.equal(updateDecision("1.2.0", publicWeb), "optional", "web never forces an update");
+
+const badMin = buildAppUpdateNotice(
+  {
+    APP_PUBLIC_STORE: "true",
+    APP_LATEST_VERSION: "1.3.0",
+    APP_MIN_VERSION: "1.4.0",
+  },
+  "1.2.0",
+);
+assert.equal(badMin.latestVersion, "1.3.0");
+assert.equal(badMin.minVersion, null, "a minimum above the latest version is ignored");
+assert.equal(badMin.mandatoryUpdatesEnabled, false, "forced updates cannot run without a valid minimum");
+assert.equal(updateDecision("1.2.0", badMin), "optional");
+
+const badMinBuild = buildAppUpdateNotice(
+  {
+    APP_PUBLIC_STORE: "true",
+    APP_LATEST_VERSION: "1.3.0",
+    APP_LATEST_BUILD: "50",
+    APP_MIN_VERSION: "1.3.0",
+    APP_MIN_BUILD: "60",
+  },
+  "1.3.0",
+);
+assert.equal(badMinBuild.minBuild, null, "a minimum build above the latest build is ignored");
+
+const sameVersionMin = buildAppUpdateNotice(
+  {
+    APP_PUBLIC_STORE: "true",
+    APP_LATEST_VERSION: "1.3.0",
+    APP_LATEST_BUILD: "50",
+    APP_MIN_VERSION: "1.3.0",
+    APP_MIN_BUILD: "40",
+  },
+  "1.3.0",
+);
+assert.equal(sameVersionMin.minBuild, 40, "a minimum build on the same version is kept");
+
 assert.equal(
   buildAppUpdateNotice({ APP_PUBLIC_STORE: "true", APP_LATEST_VERSION: "   " }, "1.2.0").latestVersion,
   null,
@@ -120,14 +302,68 @@ assert.equal(
   "required",
 );
 assert.equal(
+  updateDecision("1.1.0", { latestVersion: "1.3.0", minVersion: "1.2.0" }),
+  "required",
+  "a version below the valid minimum is required",
+);
+assert.equal(
   updateDecision("1.3.0", { latestVersion: "1.4.0", minVersion: "1.3.0" }),
   "optional",
   "a version at minVersion may still dismiss the prompt",
 );
+assert.equal(
+  updateDecision("1.2.0", { latestVersion: "1.3.0", minVersion: "1.4.0" }),
+  "optional",
+  "an invalid minimum never forces an update",
+);
 
-// The live server check must never send a beta client to a store.
-const betaDecision = updateDecision("1.2.0", betaTester);
+// Build-number comparisons apply when the marketing version is equal.
+assert.equal(
+  updateDecision("1.3.0", { latestVersion: "1.3.0", minVersion: null, latestBuild: 50 }, 45),
+  "optional",
+);
+assert.equal(
+  updateDecision("1.3.0", { latestVersion: "1.3.0", minVersion: null, latestBuild: 50 }, 50),
+  "none",
+);
+assert.equal(
+  updateDecision("1.3.0", { latestVersion: "1.3.0", minVersion: null, latestBuild: 50 }, 55),
+  "none",
+);
+assert.equal(
+  updateDecision(
+    "1.3.0",
+    { latestVersion: "1.3.0", minVersion: "1.3.0", latestBuild: 50, minBuild: 40 },
+    35,
+  ),
+  "required",
+  "a build below the minimum build is required",
+);
+assert.equal(
+  updateDecision(
+    "1.3.0",
+    { latestVersion: "1.3.0", minVersion: "1.3.0", latestBuild: 50, minBuild: 40 },
+    40,
+  ),
+  "optional",
+);
+assert.equal(
+  updateDecision(
+    "1.2.0",
+    { latestVersion: "1.3.0", minVersion: "1.3.0", latestBuild: 50, minBuild: 40 },
+    10,
+  ),
+  "required",
+  "build checks do not hide a required version update",
+);
+
+// The live server check must never send a beta client to a store or force an update.
+const betaDecision = updateDecision("1.2.0", betaTester, 10);
 assert.equal(betaDecision, "optional");
+const betaCurrent = updateDecision("1.3.0", betaTester, 42);
+assert.equal(betaCurrent, "none");
+const betaOlderBuild = updateDecision("1.3.0", betaTester, 41);
+assert.equal(betaOlderBuild, "optional", "an older beta build gets an optional notice, not a forced one");
 
 // package.json is the one version source: the native projects must match it,
 // so the store version and the version the app reports are the same number.

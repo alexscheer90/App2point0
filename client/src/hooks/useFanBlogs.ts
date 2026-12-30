@@ -1,12 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import type { FanBlogFeedResponse, FanBlogPost } from "@shared/fanBlogs";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { useCachedQuery } from "./useCachedQuery";
 
 /** Latest posts from the fan blogs that publish public RSS feeds. */
 export function useFanBlogs() {
-  return useQuery<FanBlogFeedResponse>({
+  return useCachedQuery<FanBlogFeedResponse>({
     queryKey: ["/api/fan-blogs"],
+    cacheKey: "fan-blogs",
     staleTime: 10 * 60 * 1000,
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(apiUrl("/api/fan-blogs"), { credentials: "include", signal });
@@ -29,8 +30,9 @@ export function useFanBlogs() {
 
 /** One post from a fan blog, with its text blocks for the in-app reader. */
 export function useFanBlogPost(sourceId: string | undefined, slug: string | undefined) {
-  return useQuery<FanBlogPost>({
+  return useCachedQuery<FanBlogPost>({
     queryKey: ["/api/fan-blogs", sourceId, slug],
+    cacheKey: `fan-blog-post:${sourceId ?? ""}:${slug ?? ""}`,
     staleTime: 10 * 60 * 1000,
     enabled: Boolean(sourceId && slug),
     queryFn: async ({ signal }) => {

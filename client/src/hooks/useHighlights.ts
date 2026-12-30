@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { useCachedQuery } from "./useCachedQuery";
 
 /** One highlight video from the conference's YouTube channel. */
 export interface HighlightVideo {
@@ -23,9 +23,11 @@ interface HighlightsPayload {
   unavailable: boolean;
 }
 
-export const useHighlights = () => {
-  const query = useQuery<HighlightsPayload>({
+export const useHighlights = (options: { enabled?: boolean } = {}) => {
+  const query = useCachedQuery<HighlightsPayload>({
     queryKey: ["/api/highlights"],
+    cacheKey: "highlights",
+    enabled: options.enabled ?? true,
     staleTime: 1000 * 60 * 30,
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(apiUrl("/api/highlights"), { credentials: "include", signal });
@@ -58,8 +60,8 @@ export const useHighlights = () => {
     ...query,
     data: query.data?.videos,
     meta: query.data,
-    stale: Boolean(query.data?.stale),
-    unavailable: query.data?.unavailable ?? query.isError,
+    stale: Boolean(query.data?.stale) || query.isError,
+    unavailable: Boolean(query.data?.unavailable) || query.isError,
     lastSuccessAt: query.data?.lastSuccessAt ?? query.data?.updatedAt ?? null,
   };
 };

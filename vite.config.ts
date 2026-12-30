@@ -27,6 +27,8 @@ export default defineConfig({
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version ?? "0.0.0"),
+    // Optional native build number supplied at build time (for update checks).
+    __APP_BUILD__: JSON.stringify((process.env.VITE_APP_BUILD || "").trim()),
   },
   root: path.resolve(import.meta.dirname, "client"),
   // Logos and other images live in the project-level public/ folder. Point Vite

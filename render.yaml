@@ -36,8 +36,8 @@ services:
       - key: IMPORT_API_KEY
         generateValue: true
       # Optional: comma-separated browser origins allowed to call the API.
-      # Blank allows any origin; phone origins are always allowed. Edit in the
-      # Render dashboard after the first deploy if a stricter list is wanted.
+      # Blank allows only the website's own origin and the phone shell origins.
+      # Add other browser origins explicitly; arbitrary origins are not reflected.
       - key: CORS_ORIGINS
         value: ""
       # Optional: set a custom support address in the Render dashboard.

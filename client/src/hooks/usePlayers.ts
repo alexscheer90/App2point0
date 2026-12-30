@@ -19,9 +19,14 @@ export interface SchoolPlayersResult {
  * `X-Players-Updated-At` carries the last successful source update time, and
  * `X-Players-Refreshed-At` carries the last completed refresh attempt.
  */
-export function usePlayers(schoolId: string, sportId: string = "all") {
+export function usePlayers(
+  schoolId: string,
+  sportId: string = "all",
+  options: { enabled?: boolean } = {},
+) {
   return useQuery<SchoolPlayersResult>({
     queryKey: ["/api/schools", schoolId, "players", sportId],
+    enabled: Boolean(schoolId) && (options.enabled ?? true),
     queryFn: async () => {
       const res = await fetchWithRetry(
         apiUrl(`/api/schools/${encodeURIComponent(schoolId)}/players?sportId=${encodeURIComponent(sportId)}`),
@@ -36,6 +41,5 @@ export function usePlayers(schoolId: string, sportId: string = "all") {
       };
     },
     staleTime: 1000 * 60 * 30,
-    enabled: !!schoolId,
   });
 }

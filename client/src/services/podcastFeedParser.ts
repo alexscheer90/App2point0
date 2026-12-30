@@ -53,10 +53,12 @@ export function filterPodcastEpisodes(
   episodes: PodcastEpisode[],
   episodeTitleIncludes?: string,
 ): PodcastEpisode[] {
-  const needle = String(episodeTitleIncludes ?? '').trim().toLowerCase();
+  const needle = String(episodeTitleIncludes ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!needle) return episodes;
+  // Match the show's title text across case and repeated spaces. A miss returns
+  // an empty list, never the full shared feed with episodes from other shows.
   return episodes.filter((episode) =>
-    String(episode.title ?? '').toLowerCase().includes(needle),
+    String(episode.title ?? '').toLowerCase().replace(/\s+/g, ' ').includes(needle),
   );
 }
 

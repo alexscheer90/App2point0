@@ -1,10 +1,12 @@
 import { useMemo } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { dedupeGames } from "@shared/gameMatching";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
 import { latestScoreSuccessAt } from "../lib/scoreFeedTime";
+import { readCachedData, writeCachedData } from "../lib/persistentCache";
+import { useCachedQuery } from "./useCachedQuery";
 
 export interface ScoreFeedState {
   sportId: string;
@@ -69,8 +71,9 @@ async function fetchEspnScores(
  * feed failed or simply had no games.
  */
 export function useEspnDailyScores(sportId: string, date: string) {
-  return useQuery<ScoreFeedResponse>({
+  return useCachedQuery<ScoreFeedResponse>({
     queryKey: ["espn-daily-scores", sportId, date],
+    cacheKey: `espn-scores:${sportId}:${date}`,
     queryFn: ({ signal }) => fetchEspnScores(sportId, date, signal),
     refetchInterval: 60 * 1000,
     staleTime: 30 * 1000,
@@ -100,7 +103,12 @@ export function recentLocalDateKeys(days: number, end = new Date()): string[] {
  * old scores with a stale marker. An empty list without that marker means the
  * feed answered and there are no games.
  */
-export function useEspnRecentScores(sportId: string, days = 8, extraDates: string[] = []) {
+export function useEspnRecentScores(
+  sportId: string,
+  days = 8,
+  extraDates: string[] = [],
+  options: { enabled?: boolean } = {},
+) {
   const todayKey = localDateKey();
   const recentDates = useMemo(() => recentLocalDateKeys(days), [days, todayKey]);
   // Dates after today (for example, the visible upcoming games) bring in the
@@ -112,12 +120,23 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
   );
 
   const queries = useQueries({
-    queries: dates.map((date) => ({
-      queryKey: ["espn-daily-scores", sportId, date],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchEspnScores(sportId, date, signal),
-      staleTime: date === todayKey ? 30 * 1000 : 5 * 60 * 1000,
-      refetchInterval: date === todayKey ? 60 * 1000 : (false as const),
-    })),
+    queries: dates.map((date) => {
+      const cacheKey = `espn-scores:${sportId}:${date}`;
+      const cached = readCachedData<ScoreFeedResponse>(cacheKey);
+      return {
+        queryKey: ["espn-daily-scores", sportId, date],
+        enabled: options.enabled ?? true,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+          const payload = await fetchEspnScores(sportId, date, signal);
+          writeCachedData(cacheKey, payload);
+          return payload;
+        },
+        initialData: cached?.data,
+        initialDataUpdatedAt: cached?.timestamp,
+        staleTime: date === todayKey ? 30 * 1000 : 5 * 60 * 1000,
+        refetchInterval: date === todayKey ? 60 * 1000 : (false as const),
+      };
+    }),
   });
 
   const payloads = queries
@@ -130,7 +149,7 @@ export function useEspnRecentScores(sportId: string, days = 8, extraDates: strin
   // must never turn into a fresh "Scores updated" label.
   const updatedAt = latestScoreSuccessAt(payloads);
 
-  const hasQueries = queries.length > 0;
+  const hasQueries = (options.enabled ?? true) && queries.length > 0;
   const anyQueryError = queries.some((query) => query.isError);
   const anyUnavailablePayload = payloads.some((payload) => payload.unavailable);
   const unavailable =

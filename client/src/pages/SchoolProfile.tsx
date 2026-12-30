@@ -27,7 +27,7 @@ import { useSchoolSounds } from "../hooks/useSchoolSounds";
 import { useLocalEats } from "../hooks/useLocalEats";
 import { useTeamStats } from "../hooks/useTeamStats";
 import { usePlayers } from "../hooks/usePlayers";
-import { useSchoolSiteSchedule } from "../hooks/useSchoolSiteSchedule";
+import { useSchoolSiteSchedule, type SchoolSiteGame } from "../hooks/useSchoolSiteSchedule";
 import GameScoreCard from "../components/GameScoreCard";
 import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
@@ -36,6 +36,7 @@ import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { sportIcon } from "../data/sportIcons";
 import StandingsTable from "../components/StandingsTable";
 import { macSports } from "../data/macSports";
+import { macSchools } from "../data/macSchools";
 import RivalryCard from "../components/RivalryCard";
 import SchoolSoundCard from "../components/SchoolSoundCard";
 import LocalEatCard from "../components/LocalEatCard";
@@ -46,7 +47,9 @@ import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { formatDataUpdateTime } from "@shared/statPresentation";
+import { MAC_AFFILIATE_MEMBERSHIPS, isAffiliateMembershipActive } from "@shared/conferenceMembership";
 import { useState } from "react";
+import { mergeSchoolSchedule } from "../lib/schoolSchedule";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -96,6 +99,50 @@ function opponentLogo(name: string): string | undefined {
   return resolveExactTeamLogo(name) || resolveEspnTeamLogo(name) || undefined;
 }
 
+/** One game that exists only on the school athletics site schedule. */
+function SiteScheduleRow({ game }: { game: SchoolSiteGame }) {
+  const start = new Date(game.date);
+  const hasDate = Number.isFinite(start.getTime());
+  const won = game.result?.startsWith("W");
+  const lost = game.result?.startsWith("L");
+  const logo = opponentLogo(game.opponent);
+  return (
+    <div className="gd-plain-row">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <LogoPlate
+          size="xs"
+          src={logo}
+          icon={logo ? undefined : sportIcon(game.sportId)}
+          teamName={game.opponent}
+        />
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+            {hasDate ? `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")}` : "Date TBD"}
+          </p>
+          <p className="text-sm font-extrabold leading-snug" style={{ color: "var(--ink)" }}>
+            <span className="mr-1.5 text-[10px] font-bold uppercase text-gray-500">
+              {game.home ? "vs" : "at"}
+            </span>
+            {game.opponent}
+          </p>
+          {game.venue && (
+            <p className="truncate text-xs text-gray-500">{game.venue}</p>
+          )}
+        </div>
+      </div>
+      {game.result && (
+        <span
+          className={`shrink-0 text-sm font-extrabold ${
+            won ? "text-[rgb(var(--mac-green-dark-rgb))]" : lost ? "text-red-600" : "text-gray-700"
+          }`}
+        >
+          {game.result}
+        </span>
+      )}
+    </div>
+  );
+}
+
 const SchoolProfile = () => {
   const { toast } = useToast();
   const { id } = useParams();
@@ -112,10 +159,28 @@ const SchoolProfile = () => {
   );
   const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(sportParam);
   const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>(sportParam);
+  // Only the visible tab loads its network data. Schedule is the default tab.
+  const [activeTab, setActiveTab] = useState("schedule");
   
-  const { data: school, isLoading: isSchoolLoading } = useSchool(schoolId);
-  const { allGames, liveGames, isLoading: isGamesLoading } = useSchoolGames(schoolId);
-  const { featuredNews, regularNews, isLoading: isNewsLoading } = useSchoolNews(schoolId);
+  const {
+    data: school,
+    isLoading: isSchoolLoading,
+    isError: isSchoolError,
+    refetch: refetchSchool,
+  } = useSchool(schoolId);
+  const {
+    allGames,
+    liveGames,
+    isLoading: isGamesLoading,
+  } = useSchoolGames(schoolId, { enabled: activeTab === "schedule" });
+  const {
+    featuredNews,
+    regularNews,
+    isLoading: isNewsLoading,
+    error: newsError,
+    refetch: refetchNews,
+    isFetching: isNewsFetching,
+  } = useSchoolNews(schoolId, { enabled: activeTab === "news" });
   // Combine featured and regular news for display
   const news = [...(featuredNews || []), ...(regularNews || [])];
   const {
@@ -127,7 +192,7 @@ const SchoolProfile = () => {
     updatedAt: standingsUpdatedAt,
     sportUpdatedAt: standingsSportUpdatedAt,
     refetch: refetchStandings,
-  } = useSchoolStandings(schoolId);
+  } = useSchoolStandings(schoolId, { enabled: activeTab === "standings" });
   const standingsLatestUpdate = (() => {
     const times = standings
       .map((group) => standingsSportUpdatedAt[group.sportId])
@@ -141,6 +206,8 @@ const SchoolProfile = () => {
   })();
   const showStandingsStale = isStandingsStale || (isStandingsError && standings.length > 0);
   const formatStandingsTime = (value?: string | null) => {
+    // Standings can arrive from a saved copy. Show the server's verification
+    // time when one exists; never invent a time from the device clock.
     if (!value) return "";
     const date = new Date(value);
     return Number.isNaN(date.getTime())
@@ -152,11 +219,19 @@ const SchoolProfile = () => {
           minute: "2-digit",
         });
   };
-  const { data: rivalries, isLoading: isRivalriesLoading } = useSchoolRivalries(schoolId);
-  const { data: schoolSounds, isLoading: isSchoolSoundsLoading } = useSchoolSounds(schoolId);
-  const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId);
+  const { data: rivalries, isLoading: isRivalriesLoading } = useSchoolRivalries(schoolId, {
+    enabled: activeTab === "rivalries",
+  });
+  const { data: schoolSounds, isLoading: isSchoolSoundsLoading } = useSchoolSounds(schoolId, {
+    enabled: activeTab === "sounds",
+  });
+  const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId, {
+    enabled: activeTab === "eats",
+  });
   const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(schoolId);
-  const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId);
+  const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId, "all", {
+    enabled: activeTab === "players",
+  });
   const players = playersResult?.players;
   const playersUpdatedAt = playersResult?.updatedAt ?? null;
   const playersRefreshedAt = playersResult?.refreshedAt ?? null;
@@ -180,7 +255,9 @@ const SchoolProfile = () => {
     error: siteScheduleError,
     isFetching: isSiteScheduleFetching,
     refetch: refetchSiteSchedule,
-  } = useSchoolSiteSchedule(schoolId, siteSportId);
+  } = useSchoolSiteSchedule(schoolId, siteSportId, {
+    enabled: activeTab === "schedule" && Boolean(siteSportId),
+  });
   const siteScheduleStale = Boolean(siteSeason?.stale);
   const siteScheduleLastSuccessAt = siteSeason?.lastSuccessAt ?? null;
   const siteSchedule = siteSeason?.games ?? [];
@@ -260,47 +337,103 @@ const SchoolProfile = () => {
       <div className="pb-6 page-enter">
         <PageHero
           kicker="MAC Schools"
-          title="School Not Found"
+          title={isSchoolError ? "School Unavailable" : "School Not Found"}
           watermark="MACS"
         />
         <div className="p-4">
-          <div className="gd-plain-card gd-empty">
-            <strong>School not found</strong>
-            <p>This school is not in the MAC list.</p>
-            <Link href="/schools" className="gd-btn gd-btn--primary">
-              Back to Schools
-            </Link>
+          <div className="gd-plain-card gd-empty" role={isSchoolError ? "alert" : undefined}>
+            {isSchoolError ? (
+              <>
+                <strong>This school profile could not be loaded right now</strong>
+                <p>Check your connection and try again. Saved data is shown when available.</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => refetchSchool()}
+                    className="gd-btn gd-btn--primary"
+                  >
+                    Try again
+                  </button>
+                  <Link href="/schools" className="gd-btn">
+                    Back to Schools
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <strong>School not found</strong>
+                <p>This school is not in the MAC list.</p>
+                <Link href="/schools" className="gd-btn gd-btn--primary">
+                  Back to Schools
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-  // Season schedule: every game the feed lists for this school, filterable by sport.
+  // Sport choices: an affiliate member only sees its active conference sports;
+  // a full member sees every conference sport plus any sport found in feeds.
+  // This list stays complete even when one schedule source is unavailable.
+  const schoolRecord = macSchools.find((item) => item.id === schoolId);
+  const sponsoredSportIds = schoolRecord?.affiliate
+    ? MAC_AFFILIATE_MEMBERSHIPS.filter(
+        (membership) =>
+          membership.schoolId === schoolId && isAffiliateMembershipActive(membership),
+      ).map((membership) => membership.sportId)
+    : macSports.map((sport) => sport.id);
   const scheduleSportIds = Array.from(
     new Set([
-      ...(allGames || []).map(game => game.sportId).filter(Boolean),
+      ...sponsoredSportIds,
+      ...(allGames || []).map((game) => game.sportId).filter(Boolean),
+      ...(siteSchedule || []).map((game) => game.sportId).filter(Boolean),
       ...(sportParam !== "all" ? [sportParam] : []),
-    ])
+    ]),
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
 
   const ticketUrl = getTicketUrl(school.id);
 
-  const scheduleGames = (allGames || []).filter(game =>
-    selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule)
+  const scheduleGames = (allGames || []).filter((game) =>
+    selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule),
   );
 
-  const scheduleGroups: { key: string; label: string; games: Game[] }[] = [];
-  scheduleGames.forEach(game => {
-    const start = new Date(game.startTime);
-    const key = `${start.getFullYear()}-${start.getMonth()}`;
-    const existing = scheduleGroups.find(group => group.key === key);
+  // Merge verified school-site schedules into the conference calendar for the
+  // selected sport. Unmatched site rows keep older results accessible.
+  const mergedSchedule = selectedSportForSchedule === "all"
+    ? mergeSchoolSchedule(scheduleGames, [], schoolId, "all")
+    : mergeSchoolSchedule(
+        scheduleGames,
+        siteSchedule.filter((game) => matchesSport({ sportId: game.sportId } as Game, selectedSportForSchedule)),
+        schoolId,
+        selectedSportForSchedule,
+      );
+
+  const scheduleGroups: { key: string; label: string; entries: typeof mergedSchedule }[] = [];
+  mergedSchedule.forEach((entry) => {
+    const rawDate = entry.kind === "calendar" && entry.game
+      ? entry.game.scheduledTime || entry.game.startTime || ""
+      : entry.site?.date || "";
+    const start = new Date(rawDate);
+    const valid = Number.isFinite(start.getTime());
+    const key = valid ? `${start.getFullYear()}-${start.getMonth()}` : "unknown";
+    const existing = scheduleGroups.find((group) => group.key === key);
     if (existing) {
-      existing.games.push(game);
+      existing.entries.push(entry);
     } else {
-      scheduleGroups.push({ key, label: format(start, "MMMM yyyy"), games: [game] });
+      scheduleGroups.push({
+        key,
+        label: valid ? format(start, "MMMM yyyy") : "Date to be announced",
+        entries: [entry],
+      });
     }
   });
+  const siteScheduleUnavailable =
+    selectedSportForSchedule !== "all" &&
+    (isSiteScheduleError || Boolean(siteSeason?.unavailable));
+  const siteScheduleWarning = selectedSportForSchedule !== "all" &&
+    (siteScheduleUnavailable || siteScheduleStale);
   
   return (
     <div className="pb-6 page-enter">
@@ -347,7 +480,7 @@ const SchoolProfile = () => {
         </div>
       )}
       
-      <Tabs defaultValue="schedule" className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         {/* Every section below had a TabsContent but no visible trigger, so the
             Schedule, Standings, News, Rivalries, Sounds and Eats tabs
             could never be opened from the UI. Scrollable bar instead. */}
@@ -363,7 +496,7 @@ const SchoolProfile = () => {
         </TabsList>
         
         <TabsContent value="schedule">
-          {isGamesLoading ? (
+          {isGamesLoading && scheduleGroups.length === 0 ? (
             <>
               <Skeleton className="h-32 w-full mb-3" />
               <Skeleton className="h-32 w-full mb-3" />
@@ -391,7 +524,7 @@ const SchoolProfile = () => {
                     : `${sportLabel(selectedSportForSchedule)} Schedule`}
                 </h2>
                 <Select value={selectedSportForSchedule} onValueChange={setSelectedSportForSchedule}>
-                  <SelectTrigger className="gd-filter w-[170px]">
+                  <SelectTrigger className="gd-filter w-[170px]" aria-label="Choose a sport for the schedule">
                     <SelectValue placeholder="All sports" />
                   </SelectTrigger>
                   <SelectContent>
@@ -405,87 +538,55 @@ const SchoolProfile = () => {
                 </Select>
               </div>
 
+              {siteScheduleWarning && (
+                <div
+                  className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                  role="status"
+                >
+                  <span>
+                    {siteScheduleUnavailable
+                      ? "The school athletics site did not answer. Showing MAC calendar games and any saved school results."
+                      : "The school athletics site did not answer fully. Showing the last verified school schedule."}
+                    {siteScheduleLastSuccessAt
+                      ? ` Last verified ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}.`
+                      : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => refetchSiteSchedule()}
+                    disabled={isSiteScheduleFetching}
+                    className="gd-btn disabled:opacity-60"
+                  >
+                    {isSiteScheduleFetching ? "Trying again…" : "Try again"}
+                  </button>
+                </div>
+              )}
+
+              {selectedSportForSchedule !== "all" && scheduleGroups.length > 0 && (
+                <p className="gd-article-meta mb-2">
+                  {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule combining the MAC calendar
+                  {siteSchedule.length > 0 ? ` and the ${school.name} athletics site` : ""}.
+                </p>
+              )}
+
               {scheduleGroups.length > 0 ? (
                 scheduleGroups.map(group => (
                   <div key={group.key} className="mb-5">
                     <h3 className="gd-kicker-text mb-2" style={{ fontSize: 10 }}>{group.label}</h3>
-                    {group.games.map(game => (
-                      <ScoreListRow key={game.id} game={game} favoriteSchoolId={schoolId} />
+                    {group.entries.map(entry => (
+                      entry.kind === "calendar" && entry.game ? (
+                        <ScoreListRow key={entry.key} game={entry.game} favoriteSchoolId={schoolId} />
+                      ) : entry.site ? (
+                        <div key={entry.key} className="gd-plain-card mb-2">
+                          <SiteScheduleRow game={entry.site} />
+                        </div>
+                      ) : null
                     ))}
                   </div>
                 ))
-              ) : siteSchedule && siteSchedule.length > 0 ? (
-                <div>
-                  {siteScheduleStale && (
-                    <div
-                      className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-                      role="status"
-                    >
-                      <span>
-                        The school athletics site did not answer. Showing the last verified
-                        schedule{siteScheduleLastSuccessAt ? ` from ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}` : ""}.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => refetchSiteSchedule()}
-                        disabled={isSiteScheduleFetching}
-                        className="gd-btn disabled:opacity-60"
-                      >
-                        {isSiteScheduleFetching ? "Trying again…" : "Try again"}
-                      </button>
-                    </div>
-                  )}
-                  <p className="gd-article-meta mb-2">
-                    {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule from the{" "}
-                    {school.name} athletics site.
-                  </p>
-                  <div className="gd-plain-card">
-                    {siteSchedule.map((game, index) => {
-                      const start = new Date(game.date);
-                      const won = game.result?.startsWith("W");
-                      const lost = game.result?.startsWith("L");
-                      const logo = opponentLogo(game.opponent);
-                      return (
-                        <div key={`${game.date}-${index}`} className="gd-plain-row">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <LogoPlate
-                              size="xs"
-                              src={logo}
-                              icon={logo ? undefined : sportIcon(game.sportId)}
-                              teamName={game.opponent}
-                            />
-                            <div className="min-w-0">
-                              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-                                {format(start, "EEE, MMM d")} · {format(start, "h:mm a")}
-                              </p>
-                              <p className="text-sm font-extrabold leading-snug" style={{ color: "var(--ink)" }}>
-                                <span className="mr-1.5 text-[10px] font-bold uppercase text-gray-500">
-                                  {game.home ? "vs" : "at"}
-                                </span>
-                                {game.opponent}
-                              </p>
-                              {game.venue && (
-                                <p className="truncate text-xs text-gray-500">{game.venue}</p>
-                              )}
-                            </div>
-                          </div>
-                          {game.result && (
-                            <span
-                              className={`shrink-0 text-sm font-extrabold ${
-                                won ? "text-[rgb(var(--mac-green-dark-rgb))]" : lost ? "text-red-600" : "text-gray-700"
-                              }`}
-                            >
-                              {game.result}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : isSiteScheduleLoading ? (
+              ) : selectedSportForSchedule !== "all" && isSiteScheduleLoading ? (
                 <Skeleton className="h-32 w-full" />
-              ) : isSiteScheduleError ? (
+              ) : selectedSportForSchedule !== "all" && siteScheduleUnavailable ? (
                 <div className="gd-plain-card gd-empty" role="alert">
                   <strong>The school schedule could not be loaded right now.</strong>
                   <p>
@@ -508,8 +609,8 @@ const SchoolProfile = () => {
                   <strong>No games listed</strong>
                   <p>
                     {selectedSportForSchedule === "all"
-                      ? `No games found for ${school.name}.`
-                      : `The MAC calendar lists no ${sportLabel(selectedSportForSchedule)} games for ${school.name} right now.`}
+                      ? `No games are listed for ${school.name} in the MAC calendar right now. Choose a sport to load the full season from the school athletics site.`
+                      : `No ${sportLabel(selectedSportForSchedule)} games are listed for ${school.name} in the MAC calendar or the school athletics site.`}
                   </p>
                 </div>
               )}
@@ -524,10 +625,30 @@ const SchoolProfile = () => {
               <Skeleton className="h-28 w-full mb-3" />
               <Skeleton className="h-28 w-full" />
             </>
+          ) : newsError && news.length === 0 ? (
+            <div className="gd-plain-card gd-empty" role="alert">
+              <strong>News could not be loaded right now</strong>
+              <p>This is a feed problem, not an empty news list.</p>
+              <button
+                type="button"
+                onClick={() => refetchNews()}
+                disabled={isNewsFetching}
+                className="gd-btn mt-3 disabled:opacity-60"
+              >
+                {isNewsFetching ? "Trying again…" : "Try again"}
+              </button>
+            </div>
           ) : news && news.length > 0 ? (
-            news.map((item: NewsItemType) => (
-              <NewsItem key={item.id} news={item} onClick={handleNewsClick} />
-            ))
+            <>
+              {newsError && (
+                <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                  The news feed did not answer. Showing saved stories.
+                </p>
+              )}
+              {news.map((item: NewsItemType) => (
+                <NewsItem key={item.id} news={item} onClick={handleNewsClick} />
+              ))}
+            </>
           ) : (
             <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">No news available for {school.name}.</p>

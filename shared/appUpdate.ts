@@ -9,16 +9,19 @@
  * - latestVersion is the version actually available to install. It comes
  *   only from explicit release settings on the server.
  *
- * During beta (the default) the update check does not start a public store
- * redirect and mandatory updates are disabled:
- * - Legacy clients (no ?channel=beta) receive latestVersion: null, so old
- *   TestFlight builds do not show a pop-up that would open the App Store.
- * - Beta clients receive APP_TESTER_VERSION only when it is set. TestFlight
- *   sends its own update notice, so this is normally empty.
- * - APP_MIN_VERSION is ignored and minVersion is always null.
- * - Store links are null. The app never opens a public store page in beta.
- *
- * Set APP_PUBLIC_STORE=true only after the app is in the public stores.
+ * Audience rules:
+ * - Beta is the default. Legacy clients (no ?channel=beta) get no version.
+ * - TestFlight (iOS beta) and Google Play testing (Android beta) clients get
+ *   APP_TESTER_VERSION only when it is set. They get a testing invite link
+ *   only from APP_TESTFLIGHT_URL or APP_PLAY_TESTING_URL, never a public store
+ *   link. Mandatory updates are always off during beta.
+ * - Web beta clients get no update notice; a web deployment updates itself.
+ * - Public store rules start only with APP_PUBLIC_STORE=true. Then
+ *   APP_LATEST_VERSION is the install target, APP_MIN_VERSION is checked
+ *   against it (a minimum above the latest version is ignored), and store
+ *   links are platform-specific.
+ * - Build numbers can also trigger a notice when the version is equal and the
+ *   installed build is older than the offered build.
  */
 
 /** App Store listing for the iOS app, Mobile #MACtion (Apple ID 6463467308). */
@@ -35,6 +38,8 @@ export const BETA_UPDATE_MESSAGE =
   "A new beta build of Mobile #MACtion is ready. Install it from TestFlight.";
 
 export type UpdateChannel = "beta" | "public";
+export type UpdatePlatform = "ios" | "android" | "web";
+export type UpdateDistribution = "testflight" | "play-testing" | "public" | "web" | "beta";
 
 export interface AppUpdateNotice {
   /** The newest version available to install. Null when none is published. */
@@ -45,10 +50,20 @@ export interface AppUpdateNotice {
   serverVersion: string;
   /** The version currently offered to testers. Null during beta by default. */
   testerVersion: string | null;
+  /** Build number offered to testers, when set. */
+  testerBuild: number | null;
+  /** Build number offered to install (tester build in beta, store build in public). */
+  latestBuild: number | null;
+  /** Oldest build that may still run. Always null during beta. */
+  minBuild: number | null;
   message: string;
   iosUrl: string | null;
   androidUrl: string | null;
+  /** TestFlight or Google Play testing invite. Never a public store link. */
+  testerUrl: string | null;
   channel: UpdateChannel;
+  platform: UpdatePlatform | null;
+  distribution: UpdateDistribution;
   mandatoryUpdatesEnabled: boolean;
 }
 
@@ -59,80 +74,235 @@ export function parseAppVersion(value: string): number[] | null {
   return clean.split(".").map((part) => Number(part));
 }
 
-/** True when `current` is older than `latest`. Equal or bad values give false. */
-export function isVersionOlder(current: string, latest: string): boolean {
-  const a = parseAppVersion(current);
-  const b = parseAppVersion(latest);
-  if (!a || !b) return false;
-  const length = Math.max(a.length, b.length);
-  for (let i = 0; i < length; i += 1) {
-    const left = a[i] ?? 0;
-    const right = b[i] ?? 0;
-    if (left !== right) return left < right;
-  }
-  return false;
+/** Remove a leading v and return the clean version when it is valid. */
+export function cleanAppVersion(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!parseAppVersion(text)) return null;
+  return text.replace(/^v/i, "");
 }
 
-export type UpdateDecision = "none" | "optional" | "required";
+/** Parse a positive whole build number. Returns null for anything else. */
+export function parseBuildNumber(value: unknown): number | null {
+  const text = String(value ?? "").trim();
+  if (!/^\d+$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
+/** Compare two versions: -1 when a is older, 0 when equal, 1 when newer. */
+export function compareAppVersions(a: string, b: string): number | null {
+  const left = parseAppVersion(a);
+  const right = parseAppVersion(b);
+  if (!left || !right) return null;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const l = left[i] ?? 0;
+    const r = right[i] ?? 0;
+    if (l !== r) return l < r ? -1 : 1;
+  }
+  return 0;
+}
+
+/** True when `current` is older than `latest`. Equal or bad values give false. */
+export function isVersionOlder(current: string, latest: string): boolean {
+  return compareAppVersions(current, latest) === -1;
+}
+
+function isDeliverableVersion(value: string | null): value is string {
+  return Boolean(value && parseAppVersion(value));
+}
 
 /**
- * What the pop-up should do for the installed version.
- * - none: no version is offered, or the app is current.
- * - optional: a newer version exists; the reader may pick "Not now".
- * - required: the app is older than minVersion; the reader must update.
+ * True when a beta invite link is safe for the platform. TestFlight links must
+ * be on testflight.apple.com. Google Play testing links must be on
+ * play.google.com under /apps/testing/. Public store pages are rejected.
  */
-export function updateDecision(
-  current: string,
-  notice: Pick<AppUpdateNotice, "latestVersion" | "minVersion">,
-): UpdateDecision {
-  if (!notice.latestVersion) return "none";
-  if (!isVersionOlder(current, notice.latestVersion)) return "none";
-  if (notice.minVersion && isVersionOlder(current, notice.minVersion)) return "required";
-  return "optional";
+export function isAllowedTesterUrl(url: string | null | undefined, platform: UpdatePlatform): boolean {
+  if (!url || platform === "web") return false;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== "443") return false;
+    if (platform === "ios") {
+      return parsed.hostname === "testflight.apple.com";
+    }
+    return (
+      parsed.hostname === "play.google.com" &&
+      parsed.pathname.startsWith("/apps/testing/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizePlatform(value: UpdatePlatform | null | undefined): UpdatePlatform | null {
+  return value === "ios" || value === "android" || value === "web" ? value : null;
 }
 
 /**
  * Build the notice for GET /api/app-version.
  *
- * APP_PUBLIC_STORE=true turns on public store rules. Any other value (or no
- * value) keeps beta rules. `testerRequest` is true only when the app sends
- * ?channel=beta. Legacy clients without that parameter never get a version
- * during beta, so an old build cannot open an unavailable App Store page.
+ * APP_PUBLIC_STORE=true turns on public store rules. Any other value keeps
+ * beta rules. `testerRequest` is true only when the app sends ?channel=beta.
+ * Legacy clients without that parameter never get a version during beta, so
+ * an old build cannot open an unavailable public store page.
  */
 export function buildAppUpdateNotice(
   env: Record<string, string | undefined>,
   appVersion: string,
-  options: { testerRequest?: boolean } = {},
+  options: {
+    testerRequest?: boolean;
+    platform?: UpdatePlatform | null;
+  } = {},
 ): AppUpdateNotice {
   const publicStore = (env.APP_PUBLIC_STORE || "").trim().toLowerCase() === "true";
   const message = (env.APP_UPDATE_MESSAGE || "").trim();
+  const platform = normalizePlatform(options.platform);
 
   if (!publicStore) {
-    const testerVersion = (env.APP_TESTER_VERSION || "").trim() || null;
+    const testerVersionRaw = cleanAppVersion(env.APP_TESTER_VERSION);
+    const testerVersion = isDeliverableVersion(testerVersionRaw) ? testerVersionRaw : null;
+    const testerBuild = testerVersion ? parseBuildNumber(env.APP_TESTER_BUILD) : null;
+    const testerRequest = options.testerRequest === true;
+    // Web apps update with a normal deploy. Do not show a phone-style notice.
+    const offerTesterVersion = testerRequest && platform !== "web" && testerVersion !== null;
+    const testerUrl = offerTesterVersion && platform
+      ? isAllowedTesterUrl(
+          platform === "ios" ? env.APP_TESTFLIGHT_URL : env.APP_PLAY_TESTING_URL,
+          platform,
+        )
+        ? (platform === "ios" ? env.APP_TESTFLIGHT_URL : env.APP_PLAY_TESTING_URL)!.trim()
+        : null
+      : null;
+    const distribution: UpdateDistribution =
+      testerRequest && platform === "ios"
+        ? "testflight"
+        : testerRequest && platform === "android"
+          ? "play-testing"
+          : platform === "web"
+            ? "web"
+            : "beta";
+
     return {
-      latestVersion: options.testerRequest === true ? testerVersion : null,
+      latestVersion: offerTesterVersion ? testerVersion : null,
       minVersion: null,
       serverVersion: appVersion,
       testerVersion,
+      testerBuild,
+      latestBuild: offerTesterVersion ? testerBuild : null,
+      minBuild: null,
       message: message || BETA_UPDATE_MESSAGE,
       iosUrl: null,
       androidUrl: null,
+      testerUrl,
       channel: "beta",
+      platform,
+      distribution,
       mandatoryUpdatesEnabled: false,
     };
   }
 
-  const latestVersion = (env.APP_LATEST_VERSION || "").trim() || null;
-  const minVersion = (env.APP_MIN_VERSION || "").trim() || null;
+  const latestVersion = cleanAppVersion(env.APP_LATEST_VERSION);
+  const latestBuild = isDeliverableVersion(latestVersion)
+    ? parseBuildNumber(env.APP_LATEST_BUILD)
+    : null;
+
+  // A minimum above the latest offered version is invalid. Ignoring it keeps
+  // the app usable and avoids a forced update that has no target.
+  let minVersion = cleanAppVersion(env.APP_MIN_VERSION);
+  if (
+    !isDeliverableVersion(latestVersion) ||
+    !isDeliverableVersion(minVersion) ||
+    isVersionOlder(latestVersion, minVersion)
+  ) {
+    minVersion = null;
+  }
+
+  // A minimum build only applies when it is on the same version as the latest
+  // build, and it cannot be above the latest build.
+  let minBuild = parseBuildNumber(env.APP_MIN_BUILD);
+  if (
+    !minVersion ||
+    !latestBuild ||
+    minVersion !== latestVersion ||
+    latestBuild === null ||
+    minBuild === null ||
+    minBuild > latestBuild
+  ) {
+    minBuild = null;
+  }
+
+  const storeUrlsForPlatform = platform === null || platform === "ios" || platform === "android";
+  const iosUrl =
+    storeUrlsForPlatform && (platform === null || platform === "ios") ? IOS_STORE_URL : null;
+  const androidUrl =
+    storeUrlsForPlatform && (platform === null || platform === "android")
+      ? ANDROID_STORE_URL
+      : null;
+  const distribution: UpdateDistribution =
+    platform === "web" ? "web" : "public";
+
   return {
-    latestVersion,
+    latestVersion: isDeliverableVersion(latestVersion) ? latestVersion : null,
     minVersion,
     serverVersion: appVersion,
-    testerVersion: latestVersion,
+    testerVersion: isDeliverableVersion(latestVersion) ? latestVersion : null,
+    testerBuild: latestBuild,
+    latestBuild,
+    minBuild,
     message: message || DEFAULT_UPDATE_MESSAGE,
-    iosUrl: IOS_STORE_URL,
-    androidUrl: ANDROID_STORE_URL,
+    iosUrl,
+    androidUrl,
+    testerUrl: null,
     channel: "public",
-    mandatoryUpdatesEnabled: true,
+    platform,
+    distribution,
+    mandatoryUpdatesEnabled: minVersion !== null,
   };
+}
+
+export type UpdateDecision = "none" | "optional" | "required";
+
+/**
+ * What the pop-up should do for the installed version and build.
+ * - none: no version is offered, the app is current, or the values are invalid.
+ * - optional: a newer version or build exists and the reader may dismiss it.
+ * - required: the app is below a valid minVersion (or minBuild) and the update
+ *   has a real target. This never becomes "required" without a latest target.
+ */
+export function updateDecision(
+  current: string,
+  notice: Pick<AppUpdateNotice, "latestVersion" | "minVersion"> & {
+    latestBuild?: number | null;
+    minBuild?: number | null;
+  },
+  currentBuild?: number | null,
+): UpdateDecision {
+  const latest = notice.latestVersion;
+  if (!isDeliverableVersion(latest)) return "none";
+  const comparison = compareAppVersions(current, latest);
+  if (comparison === null || comparison === 1) return "none";
+
+  if (comparison === -1) {
+    const min = isDeliverableVersion(notice.minVersion ?? null)
+      ? notice.minVersion ?? null
+      : null;
+    const validMin = min !== null && !isVersionOlder(latest, min);
+    return validMin && isVersionOlder(current, min) ? "required" : "optional";
+  }
+
+  // Same marketing version: compare build numbers when both are known.
+  const latestBuild = parseBuildNumber(notice.latestBuild);
+  const installedBuild = parseBuildNumber(currentBuild);
+  if (latestBuild === null || installedBuild === null || installedBuild >= latestBuild) {
+    return "none";
+  }
+  const minBuild = parseBuildNumber(notice.minBuild);
+  if (minBuild !== null && minBuild <= latestBuild) {
+    const minVersion = notice.minVersion ?? null;
+    if (minVersion === latest && installedBuild < minBuild) return "required";
+  }
+  return "optional";
 }

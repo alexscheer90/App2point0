@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { useCachedQuery } from "./useCachedQuery";
 
 /** One game from a school's own athletics site. */
 export interface SchoolSiteGame {
@@ -27,10 +27,15 @@ export interface SchoolSiteSeason {
  * when the MAC calendar no longer lists the games. No placeholder data, so a
  * slow lookup shows a loading skeleton instead of a false "no games" message.
  */
-export const useSchoolSiteSchedule = (schoolId?: string, sportId?: string) => {
-  return useQuery<SchoolSiteSeason>({
+export const useSchoolSiteSchedule = (
+  schoolId?: string,
+  sportId?: string,
+  options: { enabled?: boolean } = {},
+) => {
+  return useCachedQuery<SchoolSiteSeason>({
     queryKey: [`/api/schools/${schoolId}/site-schedule`, sportId],
-    enabled: Boolean(schoolId && sportId && sportId !== "all"),
+    cacheKey: `school-site:${schoolId ?? ""}:${sportId ?? ""}`,
+    enabled: Boolean(schoolId && sportId && sportId !== "all") && (options.enabled ?? true),
     staleTime: 1000 * 60 * 30,
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(

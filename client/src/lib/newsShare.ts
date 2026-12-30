@@ -1,4 +1,5 @@
 import type { NewsItem } from "@shared/schema";
+import { siteUrl } from "./apiBase";
 
 /** In-app article route for one story URL, or /news when there is no URL. */
 export function newsArticlePath(url?: string | null): string {
@@ -19,6 +20,8 @@ export function newsShareTarget(
 ): string {
   const clean = String(item.url ?? "").trim();
   if (!clean) return "/news";
-  if (item.external) return clean;
-  return newsArticlePath(clean);
+  if (item.external) return siteUrl(clean);
+  // Share an absolute public link. On a phone shell a relative path would point
+  // at capacitor://localhost and fail when another person opens it.
+  return siteUrl(newsArticlePath(clean));
 }

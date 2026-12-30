@@ -5,6 +5,63 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [2.0.2] - 2026-12-30 (reliability, accuracy and readiness pass)
+
+### Reliability, accuracy and commercial readiness (December 30, 2026)
+
+- **Faster, resilient startup:** the app shows the last good public data
+  immediately from a small persistent cache (24-hour limit, public sports data
+  only) while fresh data loads. Today no longer sends duplicate favorite-news
+  requests, and secondary sections and School Profile tabs load only when
+  opened. Unavailable data, empty schedules, cached results and connection
+  errors show distinct messages with retry actions instead of indefinite
+  loading screens. Returning online refreshes visible data.
+- **Platform-aware update notices:** `/api/app-version` now distinguishes
+  TestFlight, Google Play testing, public app store and web builds. Beta
+  testers get only a matching testing invite (never a public store link), web
+  beta gets no phone-style notice, build numbers are compared, a minimum
+  version above the latest version is ignored, forced updates stay off in
+  beta, and the app rechecks after 15 minutes in the background without ever
+  locking users out when the endpoint fails.
+- **School profiles and schedules:** full-season school-site schedules and the
+  MAC calendar now merge and deduplicate by Eastern date, opponent and home
+  status. Final results from the school site fill in scheduled calendar rows,
+  older results stay available when the calendar drops them, and every
+  sponsored or active affiliate sport remains selectable even when one source
+  is down. Date-only schedule values no longer shift back a day in Eastern
+  time.
+- **Scores, standings and Game Details:** standings show the season, source
+  and last update time, and distinguish official regular-season tables from
+  #MSCnarios projections. Game Details adds a clear unavailable state, retry,
+  stale-stat warnings, unpublished/live/final/scheduled statistics messages
+  and no placeholder box scores. School and team sport names use consistent
+  labels.
+- **#MSCnarios sharing:** copied scenario results now carry conditional
+  projection, unresolved-tiebreaker, standings-verification and data-review
+  warnings, not only the on-screen disclaimers.
+- **News, podcasts and links:** article shares use absolute public URLs,
+  failed article loads show the original publisher link and a retry, podcast
+  filters are case-insensitive and never fall back to unrelated episodes, and
+  failed episode playback offers an external player. Back navigation falls
+  back to a sensible parent page, deep links cover games, schools, podcasts,
+  articles, highlights, blogs and scenarios, and shared links open in the app.
+- **National Media health:** each outlet feed and Google News search is tracked
+  separately; a failing provider no longer disables the rest of the feed. The
+  new read-only endpoint `GET /api/national-news/providers` reports per-provider
+  status for operations.
+- **Security and privacy hardening:** web push endpoints are restricted to real
+  browser push services (blocking SSRF), response security headers are set,
+  CORS is fail-closed except configured origins and the phone shells, `.env`
+  and signing files are ignored, error responses and logs are sanitized, and
+  the privacy notice discloses stored alert records and 14-day delivery
+  retention. Dependency advisories remain an unresolved release blocker.
+- **Accessibility:** visible keyboard focus rings use the existing team colour
+  token, reduced-motion preferences are respected, and loading/error states use
+  status roles and labels.
+- **Documentation:** added architecture, data-quality, content-ownership,
+  security-audit, acquisition-readiness and notification-audit documents for
+  maintainers and commercial evaluation.
+
 ## [2.0.1] - 2026-12-30 (beta stabilization and QA pass)
 
 ### Beta stabilization and QA pass (December 30, 2026)

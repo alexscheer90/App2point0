@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import LogoPlate from "@/components/LogoPlate";
-import { useParams, useSearch } from 'wouter';
+import { Link, useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -78,7 +78,13 @@ const GameDetails: React.FC = () => {
 
   // The server refreshes this game from its provider when the page opens. Ask
   // again only while the game can still change. A final game is never polled.
-  const { data: game, isLoading, error } = useQuery<Game>({
+  const {
+    data: game,
+    isLoading,
+    error,
+    refetch: refetchGame,
+    isFetching: gameFetching,
+  } = useQuery<Game>({
     queryKey: gameQueryKey,
     enabled: !!gameId,
     refetchInterval: (query) => {
@@ -257,13 +263,20 @@ const GameDetails: React.FC = () => {
   // MAC games are matched to the ESPN game by teams and date.
   const localDateKey = game
     ? (() => {
-        const date = new Date(game.startTime);
+        const date = new Date(game.startTime || game.scheduledTime || '');
+        if (!Number.isFinite(date.getTime())) return undefined;
         return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(
           date.getDate(),
         ).padStart(2, '0')}`;
       })()
     : undefined;
-  const { data: gameStatsData, isLoading: statsLoading } = useEspnGameStats({
+  const {
+    data: gameStatsData,
+    isLoading: statsLoading,
+    isError: statsError,
+    isFetching: statsFetching,
+    refetch: refetchStats,
+  } = useEspnGameStats({
     sportId: game?.sportId,
     eventId: game?.id?.startsWith('espn-') ? game.id : undefined,
     homeTeamName: game?.homeTeamName ?? game?.homeTeam,
@@ -278,8 +291,16 @@ const GameDetails: React.FC = () => {
   if (isLoading && !game) {
     return (
       <div className="pb-6 page-enter">
-        <div className="flex justify-center items-center h-96">
-          <Spinner size="large" />
+        <PageHero kicker="Game Center" title="Loading Game" watermark="GAME DAY" />
+        <div className="p-4">
+          <div className="gd-plain-card gd-padded" aria-label="Loading game details">
+            <div className="flex justify-center py-8">
+              <Spinner size="large" />
+            </div>
+            <p className="text-center text-sm text-muted-foreground">
+              Checking the score and game details. This page has a time limit and will offer a retry if the feed does not answer.
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -298,9 +319,19 @@ const GameDetails: React.FC = () => {
         <div className="p-4">
           <div className="gd-plain-card gd-empty" role="alert">
             <strong>We couldn't load this game from the data feed.</strong>
-            <p>This is usually temporary — try again in a moment.</p>
-            <div className="mt-4 text-center text-sm text-muted-foreground">
-              -- Mobile #MACtion --
+            <p>This is a connection or feed problem, not an empty game.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void refetchGame()}
+                disabled={gameFetching}
+                className="gd-btn gd-btn--primary disabled:opacity-60"
+              >
+                {gameFetching ? "Trying again…" : "Try again"}
+              </button>
+              <Link href="/scores" className="gd-btn">
+                Back to Scores
+              </Link>
             </div>
           </div>
         </div>
@@ -309,40 +340,32 @@ const GameDetails: React.FC = () => {
   }
 
   if (!game) {
-    // If we have gameId but no game data yet
+    // The server answered without a game. Do not claim the game has not
+    // started; this may be a wrong ID or a game that is not published yet.
     return (
       <div className="pb-6 page-enter">
-        <PageHero
-          kicker="Game Preview"
-          title={gameId ? `Game ${gameId}` : "Game Preview"}
-          watermark="GAME DAY"
-        />
+        <PageHero kicker="Game Center" title="Game Not Available" watermark="GAME DAY" />
         <div className="p-4">
-        <div className="gd-plain-card gd-padded">
-          <p className="gd-kicker-text mb-2">Game Preview</p>
-          <p className="mb-4 text-sm text-gray-600">
-            This game has not yet started. Live stats will automatically populate when the game begins.
-          </p>
-          
-          {gameId && (
-            <div className="mb-4 rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
-              <p className="text-sm text-muted-foreground mb-2">Game ID: {gameId}</p>
-              <p className="text-sm text-muted-foreground">
-                We're ready to connect to the official team stats feed as soon as the game goes live.
-              </p>
-            </div>
-          )}
-          
-          <div className="mt-4 text-center">
-            <div className="gd-chip">
-              Ready for Live Updates
+          <div className="gd-plain-card gd-empty">
+            <strong>No game details are available for this ID</strong>
+            <p>
+              The game may not be published yet, or the link may be out of date. Scores and the
+              calendar list every game that is currently available.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void refetchGame()}
+                disabled={gameFetching}
+                className="gd-btn gd-btn--primary disabled:opacity-60"
+              >
+                {gameFetching ? "Trying again…" : "Try again"}
+              </button>
+              <Link href="/scores" className="gd-btn">
+                Open Scores
+              </Link>
             </div>
           </div>
-          
-          <div className="mt-4 text-center text-sm text-muted-foreground">
-            -- Mobile #MACtion --
-          </div>
-        </div>
         </div>
       </div>
     );
@@ -674,86 +697,67 @@ const GameDetails: React.FC = () => {
 
             {statsLoading && <Skeleton className="h-40 w-full" />}
 
-            {!statsLoading && gameStats && <GameStatsComparison teams={gameStats} sportId={game.sportId} />}
+            {!statsLoading && statsError && !gameStats && playerStats.length === 0 && (
+              <div className="gd-plain-card p-3" role="alert">
+                <p className="text-sm font-semibold text-gray-800">
+                  Game statistics could not be loaded right now.
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  This is a feed or connection problem. It does not mean the teams had zero statistics.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refetchStats()}
+                  disabled={statsFetching}
+                  className="gd-btn mt-3 disabled:opacity-60"
+                >
+                  {statsFetching ? 'Trying again…' : 'Try again'}
+                </button>
+              </div>
+            )}
 
-            {!statsLoading && <PlayerStats groups={playerStats} />}
-
-            {!statsLoading && !gameStats && playerStats.length === 0 && (game.status === 'live' ? (
-              <>
-                <div className="gd-plain-card mb-4 p-3">
-                  <p className="text-sm text-gray-700">
-                    Live statistics aren't connected to a data source yet. When they are,
-                    they'll appear here automatically.
-                  </p>
-                </div>
-
-                <div className="mt-4">
-                  <h4 className="font-medium text-lg mb-3">Game Summary</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
-                      <h5 className="font-medium text-sm mb-2 text-gray-700">Last Play</h5>
-                      <div className="flex items-center mb-2">
-                        <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse mr-2"></span>
-                        <span className="font-medium">{formatGamePeriod(game)}</span>
-                      </div>
-                      {game.situation && (
-                        <p className="text-sm text-muted-foreground">{game.situation}</p>
-                      )}
-                    </div>
-                    
-                    <div className="rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
-                      <h5 className="font-medium text-sm mb-2 text-gray-700">Game Info</h5>
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">Game Time:</span>
-                          <span>{new Date(game.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">Venue:</span>
-                          <span>{game.venue || 'N/A'}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            ) : (
+            {!statsLoading && !statsError && !gameStats && playerStats.length === 0 && (
               <div className="gd-empty py-6">
                 <p className="text-center text-muted-foreground mb-4">
                   {game.status === 'scheduled'
                     ? startPassedUnverified
-                      ? 'No verified status or statistics are available for this game yet.'
-                      : 'Statistics will be available once the game starts.'
-                    : isAbnormalStatus(game.status)
-                      ? `Statistics are not available because this game is ${gameStatusLabel(game.status).toLowerCase()}.`
-                      : 'Full game statistics will be available after the game.'}
+                      ? 'The start time has passed and no verified status or statistics are available yet.'
+                      : 'This game has not started. Box score and player statistics will appear after play begins.'
+                    : game.status === 'live'
+                      ? 'Live statistics are not available yet. The statistics provider has not published a box score for this game.'
+                      : game.status === 'final'
+                        ? 'Box score and player statistics have not been published for this game.'
+                        : isAbnormalStatus(game.status)
+                          ? `Statistics are not available because this game is ${gameStatusLabel(game.status).toLowerCase()}.`
+                          : 'No box score or player statistics are available for this game.'}
                 </p>
-                
-                {game.period && (
-                  <div className="mx-auto mt-4 max-w-md rounded-lg border border-[color:var(--line-soft)] bg-white p-3">
-                    <h5 className="font-medium text-sm mb-2 text-gray-700">Game Info</h5>
-                    <div className="space-y-1">
-                      {game.period && (
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">Status:</span>
-                          <span className="font-medium">{formatGamePeriod(game)}</span>
-                        </div>
-                      )}
-                      {game.situation && (
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">Situation:</span>
-                          <span>{game.situation}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Venue:</span>
-                        <span>{game.venue || 'N/A'}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => void refetchStats()}
+                    disabled={statsFetching || game.status === 'scheduled'}
+                    className="gd-btn disabled:opacity-60"
+                  >
+                    {statsFetching ? 'Checking…' : 'Check again'}
+                  </button>
+                </div>
               </div>
-            ))}
+            )}
+
+            {!statsLoading && (gameStats || playerStats.length > 0) && (
+              <>
+                {statsError && (
+                  <p
+                    className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                    role="status"
+                  >
+                    The statistics feed did not answer. Showing saved statistics.
+                  </p>
+                )}
+                {gameStats && <GameStatsComparison teams={gameStats} sportId={game.sportId} />}
+                <PlayerStats groups={playerStats} />
+              </>
+            )}
           </div>
         </TabsContent>
         

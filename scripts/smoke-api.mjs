@@ -288,7 +288,7 @@ async function main() {
     (body.latestVersion === null || body.latestVersion === body.testerVersion
       ? null
       : "latestVersion does not match testerVersion");
-  await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.0.1", {
+  await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.0.2", {
     statuses: [200],
     validate: checkBetaUpdate,
   });

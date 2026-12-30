@@ -1,16 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
 import { getSchools, getSchool } from "../lib/api";
+import { useCachedQuery } from "./useCachedQuery";
 
-export function useMacSchools() {
-  return useQuery({
+export function useMacSchools(options: { enabled?: boolean } = {}) {
+  return useCachedQuery<Awaited<ReturnType<typeof getSchools>>>({
     queryKey: ['/api/schools'],
+    cacheKey: "schools",
+    enabled: options.enabled ?? true,
     queryFn: getSchools,
   });
 }
 
 export function useSchool(id: string) {
-  return useQuery({
+  return useCachedQuery<Awaited<ReturnType<typeof getSchool>>>({
     queryKey: [`/api/schools/${id}`],
+    cacheKey: `school:${id}`,
     queryFn: () => getSchool(id),
     enabled: !!id,
   });

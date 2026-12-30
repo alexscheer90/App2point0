@@ -161,17 +161,19 @@ export function useGames(sportId: string = "all") {
   };
 }
 
-export function useSchoolGames(schoolId: string) {
+export function useSchoolGames(schoolId: string, options: { enabled?: boolean } = {}) {
+  const enabled = options.enabled ?? true;
   // Use our MAC calendar API for real event data
   const { data: macCalendarGames, isLoading } = useMacCalendar(
     undefined, // all sports
-    schoolId   // for specific school
+    schoolId,  // for specific school
+    { enabled },
   );
   // The score feeds carry verified live and final status; the calendar only
   // lists the schedule. Merge them so a school page matches Today, Scores and
   // MACtion Live. Live board updates flow into the same score cache.
   useLiveBoardScores();
-  const { games: providerGames } = useEspnRecentScores("all", 8);
+  const { games: providerGames } = useEspnRecentScores("all", 8, [], { enabled });
   const schoolProviders = (providerGames || []).filter(
     (game) => game.homeTeamId === schoolId || game.awayTeamId === schoolId,
   );
