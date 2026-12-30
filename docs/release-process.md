@@ -13,10 +13,10 @@ Current release candidate:
 
 | Place | Version | Build number |
 | --- | --- | --- |
-| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.0.0` | n/a |
-| Android: `android/app/build.gradle` | `versionName "2.0.0"` (written by `npm run sync:version`) | `versionCode 1` |
+| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.0.1` | n/a |
+| Android: `android/app/build.gradle` | `versionName "2.0.1"` (written by `npm run sync:version`) | `versionCode 1` |
 | Android application ID | `com.mobilemaction.app` | n/a |
-| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.0` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
+| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.1` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
 | iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 
 Rules:
@@ -36,7 +36,7 @@ Rules:
   out, old installs show an update pop-up (see `docs/app-updates.md`); set
   `APP_LATEST_VERSION` or `APP_MIN_VERSION` on the server host to change that
   notice without a server deploy.
-- No feature work is planned for the 2.0.0 beta; changes should be fixes,
+- No feature work is planned for the 2.0.1 beta; changes should be fixes,
   deployment, compliance or validation only.
 
 ## Reproducible checks before any build
@@ -156,7 +156,7 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Apple App ID | `6463467308` |
 | SKU | `111946` |
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
-| Marketing version | `2.0.0` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`) |
+| Marketing version | `2.0.1` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`) |
 | Build number | incremented automatically in Codemagic from the latest TestFlight build (or `BUILD_NUMBER` when no build exists) |
 | Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`); every new build goes to the external testing group `MAC Chat`, earlier builds stay available (`expire_build_submitted_for_review: false`) |
 

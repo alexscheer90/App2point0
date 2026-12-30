@@ -5,7 +5,16 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
-## [Unreleased] - 2026-12-29 (game-day theme and logo pass)
+## [2.0.1] - 2026-12-30 (game-day theme, logo fix and update pop-up)
+
+### Version 2.0.1 (December 30, 2026)
+
+- Set the app version to `2.0.1` for the web app, server, iOS and Android, from
+  `package.json` `version`. Installed `2.0.0` builds show the update pop-up
+  when the server reports `2.0.1` (deploy the server, or set
+  `APP_LATEST_VERSION=2.0.1` in the host environment).
+- This release includes the opponent logo fix and the sport icons for event
+  rows, plus the changes listed below.
 
 ### Opponent logo fix (December 30, 2026)
 

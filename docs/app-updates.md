@@ -8,7 +8,7 @@ newest version.
 ## One version source
 
 `package.json` `version` is the only place to change the app version. The
-current version is `2.0.0` on the web app, server, iOS and Android.
+current version is `2.0.1` on the web app, server, iOS and Android.
 
 - The web app gets it as `__APP_VERSION__` at build time (`vite.config.ts`).
   This is the installed version the update check compares and the version shown
@@ -54,7 +54,7 @@ deploy:
 ## Release checklist
 
 1. Raise `package.json` `version` only, for example
-   `npm version 2.0.1 --no-git-tag-version`.
+   `npm version 2.0.2 --no-git-tag-version`.
 2. Run `npm run sync:version` (or `npm run build:web`, which runs it) and commit
    `package.json`, `package-lock.json`, `android/app/build.gradle` and
    `ios/App/App.xcodeproj/project.pbxproj`. `npm run check:version` must pass.
@@ -67,8 +67,8 @@ deploy:
    the pop-up on their next launch.
 5. To force the update, set `APP_MIN_VERSION` to that version.
 
-For example, `2.0.0` builds are current now. When `package.json` becomes
-`2.0.1` and the server reports `2.0.1`, installed `2.0.0` builds show the
+For example, `2.0.1` builds are current now. When `package.json` becomes
+`2.0.2` and the server reports `2.0.2`, installed `2.0.1` builds show the
 pop-up.
 
 Store links:

@@ -6,7 +6,7 @@ news, radio, highlights, #MSCnarios and conference history. It is a fan-made
 app with no official affiliation; sources and disclaimers are in
 `shared/legal.ts` and `docs/store-compliance.md`.
 
-Current version: **2.0.0** beta candidate (web, server, iOS, Android), from
+Current version: **2.0.1** beta candidate (web, server, iOS, Android), from
 `package.json` `version`.
 
 ## Status at a glance
@@ -177,8 +177,8 @@ process crashes outside the WebView are not captured.
 
 The shared Capacitor config is `capacitor.config.ts` (app id
 `com.mobilemaction.app`; Android keeps application ID `com.mobilemaction.app`,
-version `2.0.0`, build `1`). The iOS Xcode project uses the existing App Store
-Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.0`, and
+version `2.0.1`, build `1`). The iOS Xcode project uses the existing App Store
+Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.1`, and
 Codemagic increments the build number for TestFlight. Both native versions come
 from `package.json` `version` (`npm run sync:version`, run by `npm run
 build:web`). App icons and splash
@@ -210,4 +210,4 @@ iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
   text.
 - `docs/stress-test-report.md` — stress harness results.
 - `docs/native-builds.md` — CI native artifacts and tool versions.
-- `CHANGELOG.md` — release notes for 1.0.0.
+- `CHANGELOG.md` — release notes for 2.0.1.
