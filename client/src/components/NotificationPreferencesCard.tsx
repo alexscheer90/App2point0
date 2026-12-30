@@ -232,7 +232,7 @@ export default function NotificationPreferencesCard() {
         {!alertReady && <p className="text-sm text-muted-foreground">Checking notification permissions…</p>}
         {alertReady && !alertState.supported && (
           <p className="text-sm text-amber-700">
-            Notifications are not available for this app build yet.
+            Notifications are not available yet. The server push service is not configured.
           </p>
         )}
         {alertReady && alertState.supported && alertState.blocked && !alertState.enabled && (

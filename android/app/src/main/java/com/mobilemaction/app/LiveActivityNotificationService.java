@@ -267,8 +267,8 @@ public final class LiveActivityNotificationService {
             .setAutoCancel(endingFinal);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // The channel is low importance with no sound, so updates stay quiet.
             builder.setSubText(endingFinal ? statusLabel : "Live tracking");
-            builder.setSilent(true);
         }
         builder.setTimeoutAfter(endingFinal ? FINAL_TIMEOUT_MS : LIVE_TIMEOUT_MS);
 

@@ -9,10 +9,13 @@
 # 1. Connect the GitHub repository and select this codemagic.yaml.
 # 2. Add an App Store Connect integration named "Mobile MACtion" with an
 #    App Manager API key that can access the existing app.
-# 3. In Code signing identities, upload or fetch an Apple Distribution
-#    certificate and an App Store provisioning profile for
-#    CSC-POD.MAC-APP-Like-ESPN. Enable Push Notifications on that App ID and
-#    use a profile that includes the aps-environment entitlement.
+# 3. In Code signing identities, add the Apple Distribution certificate and
+#    App Store provisioning profiles for BOTH bundle IDs:
+#      - CSC-POD.MAC-APP-Like-ESPN (enable Push Notifications on this App ID;
+#        the profile includes the production aps-environment entitlement)
+#      - CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget (embedded widget)
+#    Codemagic fetches the extension profile automatically when the main
+#    bundle identifier is configured and a matching profile is installed.
 # 4. Create the environment variable group "production" in Codemagic
 #    (Environment variables) and add VITE_API_BASE_URL set to the production
 #    API origin https://mobile-maction-api.onrender.com (no trailing path,
@@ -20,22 +23,32 @@
 #
 # No Apple credentials, certificates, private keys or API keys are stored in
 # this file. The workflow uploads the signed IPA to the existing App Store
-# Connect app for internal TestFlight testing only. It does NOT add a build to
-# the external group "MAC Chat". Version 2.1.0 must stay internal until the
+# Connect app for TestFlight. With no beta_groups, the upload is initially for
+# internal testing only: it is NOT marked "TestFlight Internal Only" (no
+# testFlightInternalTestingOnly export option), so the same build can be added
+# to the external MAC Chat group later. The existing MAC Chat group and its
+# invitation link are untouched. Do not add the build to MAC Chat until the
 # owner completes physical-device testing and explicitly authorizes rollout.
-# After that authorization, add back the beta_groups block with MAC Chat in
-# the publishing section below. Earlier beta builds stay available and the
-# workflow never submits the app for public App Store release.
+# Earlier beta builds stay available and the workflow never submits the app
+# for public App Store release.
+#
+# Before upload the workflow verifies the signed app and embedded widget
+# extension: bundle IDs, matching marketing version and build number, embedded
+# web build marker, the app's production aps-environment entitlement and both
+# signatures. The Release configuration uses App/App.entitlements.release
+# (production APNs); Debug keeps App/App.entitlements (development).
 #
 # Build order: the workflow calculates the final iOS build number first, then
 # compiles the web files with VITE_APP_BUILD set to that number. Before upload
-# it checks that the marker in the signed app's web files and CFBundleVersion
-# in the signed app's Info.plist are the same number.
+# it checks that the marker in the signed app's web files, CFBundleVersion in
+# the signed app's Info.plist, and the widget extension's version and build
+# number all agree.
 #
-# Builds start manually in Codemagic because no automatic trigger is defined.
-# Nothing in this workflow changes the server's APP_TESTER_* settings, so a
-# testers' update notice is only announced after the owner makes the build
-# available to the intended TestFlight or Play testing group.
+# Builds start manually from branch main in Codemagic because no automatic
+# trigger is defined. Nothing in this workflow changes the server's
+# APP_TESTER_* settings, so a testers' update notice is only announced after
+# the owner makes the build available to the intended TestFlight or Play
+# testing group.
 # Android keeps its own application ID com.mobilemaction.app.
 
 workflows:
@@ -118,6 +131,8 @@ workflows:
           npx tsx scripts/verify-native-build.ts --web-dir ios/App/App/public --expect "$NEXT_BUILD_NUMBER"
       - name: Set up code signing
         script: |
+          # Assigns the app profile to App and the extension profile to
+          # LiveActivityWidgetExtension by each target's bundle identifier.
           xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Build signed IPA for TestFlight
         script: |
@@ -130,10 +145,11 @@ workflows:
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME" \
             --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=$NEXT_BUILD_NUMBER"
-      - name: Verify signed app build number and embedded web build
+      - name: Verify signed app, widget extension, build number and entitlements
         script: |
           set -e
           NEXT_BUILD_NUMBER=$(cat "$CM_BUILD_DIR/ios_build_number.txt")
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
           IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
           test -n "$IPA_PATH"
           VERIFY_DIR="$CM_BUILD_DIR/.signed-ipa-verify"
@@ -142,11 +158,50 @@ workflows:
           unzip -q "$IPA_PATH" -d "$VERIFY_DIR"
           APP_PATH="$VERIFY_DIR/Payload/App.app"
           test -d "$APP_PATH"
+
+          SIGNED_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
           SIGNED_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
           SIGNED_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
-          echo "Signed app version: $SIGNED_VERSION; CFBundleVersion: $SIGNED_BUILD; expected build: $NEXT_BUILD_NUMBER"
+          echo "Signed app: $SIGNED_BUNDLE version $SIGNED_VERSION; CFBundleVersion: $SIGNED_BUILD; expected build: $NEXT_BUILD_NUMBER"
+          test "$SIGNED_BUNDLE" = "$BUNDLE_ID"
+          test "$SIGNED_VERSION" = "$EXPECTED_VERSION"
           test "$SIGNED_BUILD" = "$NEXT_BUILD_NUMBER"
           npx tsx scripts/verify-native-build.ts --web-dir "$APP_PATH/public" --expect "$SIGNED_BUILD"
+
+          WIDGET_PATH="$APP_PATH/PlugIns/LiveActivityWidgetExtension.appex"
+          test -d "$WIDGET_PATH"
+          WIDGET_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$WIDGET_PATH/Info.plist")
+          WIDGET_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$WIDGET_PATH/Info.plist")
+          WIDGET_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$WIDGET_PATH/Info.plist")
+          echo "Embedded widget: $WIDGET_BUNDLE version $WIDGET_VERSION; CFBundleVersion: $WIDGET_BUILD"
+          test "$WIDGET_BUNDLE" = "$BUNDLE_ID.LiveActivityWidget"
+          test "$WIDGET_VERSION" = "$SIGNED_VERSION"
+          test "$WIDGET_BUILD" = "$SIGNED_BUILD"
+          test -f "$APP_PATH/embedded.mobileprovision"
+          test -f "$WIDGET_PATH/embedded.mobileprovision"
+
+          APP_ENTITLEMENTS="$VERIFY_DIR/app-entitlements.plist"
+          WIDGET_ENTITLEMENTS="$VERIFY_DIR/widget-entitlements.plist"
+          codesign -d --entitlements :- "$APP_PATH" > "$APP_ENTITLEMENTS" 2>/dev/null
+          codesign -d --entitlements :- "$WIDGET_PATH" > "$WIDGET_ENTITLEMENTS" 2>/dev/null
+          APS_ENVIRONMENT=$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$APP_ENTITLEMENTS")
+          APP_IDENTIFIER=$(/usr/libexec/PlistBuddy -c "Print :application-identifier" "$APP_ENTITLEMENTS")
+          WIDGET_IDENTIFIER=$(/usr/libexec/PlistBuddy -c "Print :application-identifier" "$WIDGET_ENTITLEMENTS")
+          echo "Signed app aps-environment: $APS_ENVIRONMENT"
+          echo "Signed app identifier: $APP_IDENTIFIER"
+          echo "Signed widget identifier: $WIDGET_IDENTIFIER"
+          test "$APS_ENVIRONMENT" = "production"
+          case "$APP_IDENTIFIER" in
+            *".$BUNDLE_ID") ;;
+            *) echo "Signed app application-identifier does not match $BUNDLE_ID."; exit 1 ;;
+          esac
+          case "$WIDGET_IDENTIFIER" in
+            *".$BUNDLE_ID.LiveActivityWidget") ;;
+            *) echo "Signed widget application-identifier does not match $BUNDLE_ID.LiveActivityWidget."; exit 1 ;;
+          esac
+
+          codesign --verify --strict "$APP_PATH"
+          codesign --verify --strict "$WIDGET_PATH"
           rm -rf "$VERIFY_DIR"
     artifacts:
       - build/ios/ipa/*.ipa
@@ -157,11 +212,15 @@ workflows:
         # Upload to the existing App Store Connect app (bundle ID
         # CSC-POD.MAC-APP-Like-ESPN, Apple ID 6463467308, SKU 111946).
         auth: integration
-        # Upload to TestFlight for internal testing only. Do not add external
-        # group "MAC Chat" here until physical-device checks are complete and
-        # the owner authorizes the 2.1.0 rollout.
+        # Upload to the existing app for TestFlight. With no beta_groups, the
+        # build is available for internal testers to assign manually in App
+        # Store Connect without a beta review. It is NOT marked TestFlight
+        # Internal Only, so the same build can go to external MAC Chat later.
+        # Do not add MAC Chat here until physical-device checks are complete
+        # and the owner authorizes the 2.1.0 rollout; the existing group and
+        # invitation link stay untouched.
         submit_to_testflight: true
-        # Keep earlier TestFlight builds available for testers.
+        # Do not expire existing beta builds.
         expire_build_submitted_for_review: false
         # Never submit the app for public App Store release.
         submit_to_app_store: false

@@ -63,7 +63,36 @@ async function run(): Promise<void> {
     /^\s*-\s*MAC Chat\s*$/m,
     "2.1.0 is not distributed to the external MAC Chat group before owner authorization",
   );
-  assert.match(codemagic, /internal TestFlight testing only/i, "workflow documents the internal-only rollout guard");
+  assert.doesNotMatch(
+    codemagic,
+    /^\s*beta_groups:\s*$/m,
+    "the 2.1.0 upload assigns no TestFlight beta group before owner authorization",
+  );
+  const codemagicActive = codemagic
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  assert.doesNotMatch(
+    codemagicActive,
+    /testFlightInternalTestingOnly|custom-export-options/i,
+    "the build is not permanently marked TestFlight Internal Only, so MAC Chat can receive it later",
+  );
+  assert.match(codemagic, /initial(ly)?.*internal testing only|internal testing only/i, "workflow documents the internal-only rollout guard");
+  assert.match(
+    codemagic,
+    /PlugIns\/LiveActivityWidgetExtension\.appex/,
+    "Codemagic verifies the embedded Live Activity widget in the signed IPA",
+  );
+  assert.match(
+    codemagic,
+    /aps-environment/,
+    "Codemagic verifies the signed app's push entitlement",
+  );
+  assert.match(
+    codemagic,
+    /test "\$APS_ENVIRONMENT" = "production"/,
+    "Codemagic requires the production APNs environment in the signed app",
+  );
   assert.match(codemagic, /expire_build_submitted_for_review:\s*false/);
   assert.match(codemagic, /submit_to_app_store:\s*false/);
   assert.match(codemagic, /CURRENT_PROJECT_VERSION=\$NEXT_BUILD_NUMBER/, "the build number increments");
@@ -135,6 +164,21 @@ async function run(): Promise<void> {
     pbx,
     /PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN\.LiveActivityWidget";/,
     "the Lock Screen widget extension has its own bundle ID",
+  );
+  assert.equal(
+    (pbx.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g) ?? []).length,
+    1,
+    "the Debug app build keeps the development entitlements file",
+  );
+  assert.match(
+    pbx,
+    /CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements\.release;/,
+    "the Release app build uses the production entitlements file",
+  );
+  assert.match(
+    read("ios/App/App/App.entitlements.release"),
+    /<key>aps-environment<\/key>\s*<string>production<\/string>/,
+    "the Release entitlement requests the production APNs environment",
   );
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);

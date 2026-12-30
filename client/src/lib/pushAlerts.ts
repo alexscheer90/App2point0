@@ -74,7 +74,7 @@ export function currentAlertSchools(): string[] {
 
 let configPromise: Promise<PushConfig> | null = null;
 
-async function getPushConfig(): Promise<PushConfig> {
+export async function getPushConfig(): Promise<PushConfig> {
   if (!configPromise) {
     configPromise = fetchWithRetry(apiUrl("/api/push/config"), {
       attempts: 3,
@@ -475,7 +475,7 @@ export async function enableGameAlerts(
     return { ok: false, message: "Could not reach the alert service. Try again." };
   }
   if (!config.platforms[target]) {
-    return { ok: false, message: "Alerts are not available for this app build yet." };
+    return { ok: false, message: "Alerts are not available yet. The server push service is not configured." };
   }
 
   if (target === "web") {

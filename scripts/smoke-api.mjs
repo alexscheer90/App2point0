@@ -288,7 +288,12 @@ async function main() {
     (body.latestVersion === null || body.latestVersion === body.testerVersion
       ? null
       : "latestVersion does not match testerVersion");
+  // Existing 2.0.2 beta installs must stay functional after the 2.1.0 backend.
   await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.0.2", {
+    statuses: [200],
+    validate: checkBetaUpdate,
+  });
+  await check("GET", "/api/app-version?channel=beta&platform=android&version=2.1.0", {
     statuses: [200],
     validate: checkBetaUpdate,
   });
@@ -740,6 +745,40 @@ async function main() {
         expectErrorBody(body),
     });
   }
+
+  // --- Push notifications and Live Activities ------------------------------
+  // Read-only configuration shape plus invalid requests that must not write.
+  await check("GET", "/api/push/config", {
+    statuses: [200],
+    validate: (body) =>
+      expectObject(body, "body") ??
+      expectObject(body.platforms, "platforms") ??
+      (typeof body.platforms.web === "boolean" ? null : "platforms.web is not a boolean") ??
+      (typeof body.platforms.android === "boolean" ? null : "platforms.android is not a boolean") ??
+      (typeof body.platforms.ios === "boolean" ? null : "platforms.ios is not a boolean") ??
+      (body.platforms.web === true ? null : "platforms.web is not true") ??
+      (typeof body.webPushPublicKey === "string" && body.webPushPublicKey.length >= 20
+        ? null
+        : "webPushPublicKey is missing"),
+  });
+  for (const pushPath of ["/api/push/subscribe", "/api/push/unsubscribe", "/api/push/test"]) {
+    await check("POST", pushPath, {
+      statuses: [400],
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+      validate: expectErrorBody,
+    });
+  }
+  await check("POST", "/api/live-activities/start", {
+    statuses: [400],
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+    validate: expectErrorBody,
+  });
+  await check("GET", "/api/live-activities/short", {
+    statuses: [400],
+    validate: expectErrorBody,
+  });
 
   // --- Beta monitoring ------------------------------------------------------
   // Public writes validate their body; bad requests must save nothing.

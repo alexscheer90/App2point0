@@ -797,6 +797,11 @@ async function run(): Promise<void> {
   assert.match(androidService, /Last verified data may be out of date/);
   assert.match(androidService, /setOngoing\(!endingFinal\)/);
   assert.match(androidService, /setOnlyAlertOnce\(true\)/);
+  assert.doesNotMatch(
+    androidService,
+    /setSilent\(/,
+    "the platform Notification.Builder has no setSilent method; the quiet channel handles sound",
+  );
   assert.match(androidService, /"end"\.equals\(event\)/);
   assert.match(androidService, /state\.optBoolean\("overtime", false\)/);
   assert.match(androidService, /state\.optString\("clock", ""\)/);
@@ -848,6 +853,14 @@ async function run(): Promise<void> {
   assert.match(serverRoutes, /startLiveActivityService\(\)/);
   assert.match(serverRoutes, /startNotificationEngineWatcher\(\)/);
   assert.match(serverRoutes, /handleNotificationGameUpdate\(game\)/);
+  const clientLive = read("client/src/lib/liveActivities.ts");
+  const pushGuardIndex = clientLive.indexOf("getPushConfig()");
+  const nativeStartIndex = clientLive.indexOf("await LiveActivity.start(");
+  assert.ok(
+    pushGuardIndex >= 0 && nativeStartIndex >= 0 && pushGuardIndex < nativeStartIndex,
+    "Follow Live checks server push configuration before it starts a native activity",
+  );
+  assert.match(clientLive, /platforms\[platform\]/);
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");
 
   console.log("All Live Activity checks passed.");

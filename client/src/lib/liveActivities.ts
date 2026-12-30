@@ -13,7 +13,12 @@ import {
 } from "@shared/liveActivities";
 import { apiUrl } from "./apiBase";
 import { LIVE_ACTIVITIES_STORAGE_KEY } from "./storageKeys";
-import { addNativeTokenListener, getNativePushToken, syncNotificationPreferences } from "./pushAlerts";
+import {
+  addNativeTokenListener,
+  getNativePushToken,
+  getPushConfig,
+  syncNotificationPreferences,
+} from "./pushAlerts";
 import {
   getNotificationPreferences,
   toggleNotificationEvent,
@@ -602,6 +607,24 @@ export async function startFollowingGame(
     return {
       ok: false,
       message: `Stop following another game first. You can follow up to ${MAX_LIVE_ACTIVITIES_PER_DEVICE} games live at once.`,
+    };
+  }
+
+  // Native Live Activities receive their score updates through APNs/FCM. If the
+  // server push service is not configured for this platform, disable the
+  // feature instead of starting a card that can never update.
+  try {
+    const pushReady = (await getPushConfig()).platforms[platform];
+    if (!pushReady) {
+      return {
+        ok: false,
+        message: "Live tracking is not available yet. Server push notifications are not configured.",
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      message: "Could not check Live tracking availability. Check your connection and try again.",
     };
   }
 
