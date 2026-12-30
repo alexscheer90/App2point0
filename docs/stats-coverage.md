@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-29T14:48:11.259Z
-Last successful statistical update: 2026-12-29T14:29:18.710Z
+Generated: 2026-12-30T13:56:00.832Z
+Last successful statistical update: 2026-12-30T13:37:22.275Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -9,14 +9,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Measure | Count |
 | --- | ---: |
-| Players | 3755 |
-| Players with current-season stats | 2450 (65%) |
-| Players with stats in any season | 2637 (70%) |
-| Players with no reported stats | 1118 |
-| Player-season lines | 5990 |
-| Player-season lines with stats | 4685 |
-| Reported stat values | 126828 |
-| Reported zero values | 43107 |
+| Players | 3750 |
+| Players with current-season stats | 2449 (65%) |
+| Players with stats in any season | 2635 (70%) |
+| Players with no reported stats | 1115 |
+| Player-season lines | 5983 |
+| Player-season lines with stats | 4682 |
+| Reported stat values | 126824 |
+| Reported zero values | 43019 |
 
 ## Coverage by school and sport
 
@@ -110,7 +110,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Miami (OH) | Baseball | 38 | 35 | 36 | 2026, 2025, 2024, 2023 |
 | Miami (OH) | Field Hockey | 29 | 28 | 28 | 2026, 2025, 2024, 2023 |
 | Miami (OH) | Football | 108 | 57 | 60 | 2026, 2025, 2024, 2023 |
-| Miami (OH) | Men's Basketball | 16 | 14 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Miami (OH) | Men's Basketball | 16 | 16 | 16 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Miami (OH) | Softball | 23 | 22 | 22 | 2026, 2025, 2024 |
 | Miami (OH) | Women's Basketball | 14 | 14 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Miami (OH) | Women's Soccer | 30 | 24 | 26 | 2026, 2025, 2024, 2023 |
@@ -127,7 +127,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ohio | Women's Volleyball | 16 | 15 | 15 | 2026, 2025, 2024, 2023 |
 | Sacramento State | Football | 116 | 72 | 73 | 2026, 2025, 2024, 2023, 2022 |
 | Toledo | Baseball | 34 | 33 | 34 | 2026, 2025, 2024, 2023 |
-| Toledo | Football | 105 | 64 | 70 | 2026, 2025, 2024, 2023 |
+| Toledo | Football | 100 | 61 | 67 | 2026, 2025, 2024, 2023 |
 | Toledo | Men's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24 |
 | Toledo | Men's Tennis | 7 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
 | Toledo | Softball | 25 | 24 | 25 | 2026, 2025, 2024, 2023 |
@@ -151,13 +151,13 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Season | Sport | Players with stats | Stat lines | Stat values |
 | --- | --- | ---: | ---: | ---: |
-| 2026-27 | Men's Basketball | 167 | 167 | 6501 |
+| 2026-27 | Men's Basketball | 169 | 169 | 6581 |
 | 2026-27 | Women's Basketball | 153 | 153 | 5977 |
 | 2026-27 | Wrestling | 92 | 92 | 1103 |
 | 2026-27 | Women's Tennis | 8 | 8 | 80 |
 | 2026 | Baseball | 346 | 346 | 12903 |
 | 2026 | Field Hockey | 143 | 143 | 1892 |
-| 2026 | Football | 802 | 802 | 17385 |
+| 2026 | Football | 799 | 799 | 17335 |
 | 2026 | Softball | 221 | 221 | 8111 |
 | 2026 | Women's Lacrosse | 99 | 99 | 3308 |
 | 2026 | Women's Soccer | 243 | 243 | 2811 |
@@ -169,7 +169,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2025-26 | Women's Tennis | 29 | 29 | 387 |
 | 2025 | Baseball | 163 | 163 | 6102 |
 | 2025 | Field Hockey | 95 | 95 | 1189 |
-| 2025 | Football | 292 | 292 | 5742 |
+| 2025 | Football | 290 | 290 | 5708 |
 | 2025 | Softball | 143 | 143 | 5404 |
 | 2025 | Women's Lacrosse | 76 | 76 | 2686 |
 | 2025 | Women's Soccer | 160 | 160 | 1880 |
@@ -493,7 +493,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Miami (OH) | Football | 2025 | 22 | 22 | 442 |
 | Miami (OH) | Football | 2024 | 12 | 12 | 197 |
 | Miami (OH) | Football | 2023 | 5 | 5 | 91 |
-| Miami (OH) | Men's Basketball | 2026-27 | 14 | 14 | 560 |
+| Miami (OH) | Men's Basketball | 2026-27 | 16 | 16 | 640 |
 | Miami (OH) | Men's Basketball | 2025-26 | 15 | 15 | 600 |
 | Miami (OH) | Men's Basketball | 2024-25 | 9 | 9 | 360 |
 | Miami (OH) | Men's Basketball | 2023-24 | 4 | 4 | 160 |
@@ -552,8 +552,8 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Baseball | 2025 | 12 | 12 | 441 |
 | Toledo | Baseball | 2024 | 7 | 7 | 261 |
 | Toledo | Baseball | 2023 | 2 | 2 | 58 |
-| Toledo | Football | 2026 | 64 | 64 | 1377 |
-| Toledo | Football | 2025 | 24 | 24 | 392 |
+| Toledo | Football | 2026 | 61 | 61 | 1327 |
+| Toledo | Football | 2025 | 22 | 22 | 358 |
 | Toledo | Football | 2024 | 8 | 8 | 150 |
 | Toledo | Football | 2023 | 3 | 3 | 36 |
 | Toledo | Men's Basketball | 2026-27 | 13 | 13 | 520 |
