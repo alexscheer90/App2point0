@@ -13,26 +13,30 @@ Current release candidate:
 
 | Place | Version | Build number |
 | --- | --- | --- |
-| `package.json` and web app `__APP_VERSION__` | `1.0.0` | n/a |
-| Android: `android/app/build.gradle` | `versionName "1.0.0"` | `versionCode 1` |
+| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.0.0` | n/a |
+| Android: `android/app/build.gradle` | `versionName "2.0.0"` (written by `npm run sync:version`) | `versionCode 1` |
 | Android application ID | `com.mobilemaction.app` | n/a |
-| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.0` | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
+| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.0.0` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic increments it for each upload |
 | iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 
 Rules:
 
 - Marketing versions use Semantic Versioning: `MAJOR.MINOR.PATCH`. Use patch
   for fixes, minor for compatible features, major for breaking changes.
+- Change the marketing version in `package.json` `version` only. Run
+  `npm run sync:version` (or `npm run build:web`, which runs it) to write the
+  same version into the iOS `MARKETING_VERSION` and Android `versionName`. Do
+  not edit those native values by hand. `npm run check:version` and
+  `npm run test:services` fail when they differ.
 - Increase Android `versionCode` by at least one for **every** upload to Play,
   even for the same marketing version. Store uploads reject a reused build
   number. Codemagic increments the iOS build number automatically from the
   latest TestFlight build before each upload.
-- Update the version places that change together and add an entry to
-  `CHANGELOG.md`. After a new build is out, old installs show an update
-  pop-up (see `docs/app-updates.md`); set `APP_LATEST_VERSION` or
-  `APP_MIN_VERSION` on the server host to change that notice without a server
-  deploy.
-- No feature work is planned for the 1.0.0 beta; changes should be fixes,
+- Add an entry to `CHANGELOG.md` when the version changes. After a new build is
+  out, old installs show an update pop-up (see `docs/app-updates.md`); set
+  `APP_LATEST_VERSION` or `APP_MIN_VERSION` on the server host to change that
+  notice without a server deploy.
+- No feature work is planned for the 2.0.0 beta; changes should be fixes,
   deployment, compliance or validation only.
 
 ## Reproducible checks before any build
@@ -152,7 +156,7 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Apple App ID | `6463467308` |
 | SKU | `111946` |
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
-| Marketing version | `2.0.0` |
+| Marketing version | `2.0.0` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`) |
 | Build number | incremented automatically in Codemagic from the latest TestFlight build (or `BUILD_NUMBER` when no build exists) |
 | Distribution | TestFlight only (`submit_to_testflight: true`, `submit_to_app_store: false`); every new build goes to the external testing group `MAC Chat`, earlier builds stay available (`expire_build_submitted_for_review: false`) |
 
@@ -217,7 +221,8 @@ increment the build number for each upload.
 
 ## Release checklist
 
-- [ ] Version, build numbers and `CHANGELOG.md` updated together.
+- [ ] Version updated in `package.json` only, `npm run sync:version` run, and
+      `CHANGELOG.md` updated together; `npm run check:version` passed.
 - [ ] `npm run verify:data`, `npm run check`, `npm run test:services`,
       `npm run build` passed.
 - [ ] CI workflow passed on `main`; Native app builds (Android + iOS simulator)

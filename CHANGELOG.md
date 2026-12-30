@@ -18,6 +18,14 @@ even when the marketing version stays the same.
   `scripts/verify-app-update.ts`. The server reads `APP_LATEST_VERSION`,
   `APP_MIN_VERSION` and `APP_UPDATE_MESSAGE` from the environment, with the
   `package.json` version as the default newest version.
+- The app version now has one source: `package.json` `version`, set to `2.0.0`
+  for the web app, server, iOS and Android. `scripts/sync-app-version.ts`
+  (`npm run sync:version`, also run by `npm run build:web`) writes that value
+  into the iOS `MARKETING_VERSION` and the Android `versionName`, and
+  `scripts/verify-app-update.ts` fails when they differ. Before this, iOS was
+  `2.0.0` while `package.json` and Android were `1.0.0`, so a TestFlight build
+  reported `1.0.0` to the update check. With the versions aligned, a newer
+  server version and build trigger the pop-up for older installs.
 
 ### Back arrow on every page and navigation cleanup (December 29, 2026)
 

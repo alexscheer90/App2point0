@@ -539,7 +539,8 @@ iOS
 - [x] Bundle identifier, version and build numbers finalized: iOS
   `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.0`, automatic build
   number increment from TestFlight/latest Codemagic build; Android remains
-  `com.mobilemaction.app`, version `1.0.0`, build `1`.
+  `com.mobilemaction.app`, version `2.0.0`, build `1`. Both versions come from
+  `package.json` `version` (`npm run sync:version`).
 - [ ] Signed release build: not generated (needs Apple signing in Codemagic).
 - [ ] App Store Connect upload and TestFlight distribution: Codemagic workflow
   prepared (`submit_to_testflight: true`, `submit_to_app_store: false`); not
@@ -552,7 +553,7 @@ Android
   Console account. The debug APK artifact builds and is 22 MB.
 - [ ] Google Play Console app record and internal/closed testing tracks: not
   configured (no account).
-- [x] Application id, version name `1.0.0` and versionCode `1` finalized in
+- [x] Application id, version name `2.0.0` and versionCode `1` finalized in
   `android/app/build.gradle`; signing steps are in `docs/release-process.md`.
 
 ### 4. Physical device testing
@@ -615,8 +616,8 @@ Android
 - [x] Reproducible build process: CI on Node 24 and Java 21, fixed `npm ci`,
   build commands and checks documented in `docs/release-process.md`; Android
   debug APK and iOS Simulator app artifacts build on `416e675`.
-- [x] Version numbering and changelog: `1.0.0` / build `1`, bump rules and
-  `CHANGELOG.md` added.
+- [x] Version numbering and changelog: `2.0.0` / build `1`, one version source
+  in `package.json`, bump rules and `CHANGELOG.md` added.
 - [x] Rollback procedure documented: Render deploy rollback, SQLite backup
   restore, `git revert`, and store rollout halt/fix steps.
 - [x] Remaining known issues are documented in this file and

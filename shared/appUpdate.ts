@@ -67,7 +67,8 @@ export function updateDecision(
 
 /**
  * Read the update settings from environment variables.
- * APP_LATEST_VERSION sets the newest version (default: the server's version).
+ * APP_LATEST_VERSION sets the newest version (default: the server's
+ * package.json version, the same version the app reports as installed).
  * APP_MIN_VERSION makes older versions update before they can continue.
  * APP_UPDATE_MESSAGE replaces the default pop-up text.
  */
