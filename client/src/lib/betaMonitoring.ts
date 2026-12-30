@@ -20,8 +20,10 @@ import { apiUrl } from "./apiBase";
  * Beta feedback is sent only when the reader presses Submit.
  */
 
-const CONSENT_KEY = "mac-beta-diagnostics-v1";
-const INSTALL_ID_KEY = "mac-beta-install-id-v1";
+import {
+  BETA_DIAGNOSTICS_STORAGE_KEY as CONSENT_KEY,
+  BETA_INSTALL_ID_STORAGE_KEY as INSTALL_ID_KEY,
+} from "./storageKeys";
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 
 const trackedThisSession = new Set<string>();

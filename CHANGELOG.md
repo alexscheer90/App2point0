@@ -5,14 +5,63 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
-## [2.0.1] - 2026-12-30 (game-day theme, logo fix and update pop-up)
+## [2.0.1] - 2026-12-30 (beta stabilization and QA pass)
+
+### Beta stabilization and QA pass (December 30, 2026)
+
+- **TestFlight update notice:** `/api/app-version` now separates the deployed
+  server version (`serverVersion`) from the version offered to testers
+  (`testerVersion`). Beta is the default. Legacy requests and beta requests get
+  `latestVersion: null` unless `APP_TESTER_VERSION` is set, so testers are not
+  sent to an unavailable public App Store page. `minVersion` is `null`,
+  mandatory updates are disabled in beta, and store URLs are `null`. The beta
+  dialog has only **OK** and never opens a store link. Public store rules need
+  `APP_PUBLIC_STORE=true` and use `APP_LATEST_VERSION` only.
+- **Cold starts and recovery:** added `client/src/lib/http.ts` with 5 attempts
+  for safe requests, a 15-second timeout, backoff with jitter, `Retry-After`
+  support and no retry for 404 or unsafe methods. Added
+  `ServerStatusBanner` with **Try again** and automatic online/offline
+  recovery, WebSocket reconnect with backoff, retries for scores, standings,
+  calendar, news, highlights, podcasts, game data and alerts, and session
+  cache fallback for news, highlights, standings and the MAC calendar. The
+  screen error boundary now resets on route change, so a screen that failed
+  while offline loads again when the reader moves to another tab.
+- **Production API:** confirmed `https://mobile-maction-api.onrender.com` in
+  `shared/appConfig.ts`; phone builds use it when `VITE_API_BASE_URL` is empty.
+  Codemagic fails unless `VITE_API_BASE_URL` is the production address, and the
+  native GitHub workflow defaults to it.
+- **Preferences:** extracted the existing `localStorage` keys to
+  `client/src/lib/storageKeys.ts` without changing them, so favorite schools,
+  followed sports, settings and notification preferences survive an update.
+- **National Media:** searches cover all 12 full members, Sacramento State
+  football and non-revenue sports. Affiliates are recognised only in their MAC
+  sport and membership dates. Field Hockey is separate from Hockey, and
+  basketball, swimming and diving, tennis and golf use the named gender or map
+  to both sport ids.
+- **News recovery and sharing:** partial or empty national, Sidearm and RSS
+  refreshes merge with the last good stories instead of replacing or clearing
+  them. News share links use `/news/article?url=...` for MAC site stories and
+  the original outlet URL for national stories. Podcast episodes are filtered
+  strictly and never fall back to unrelated episodes. Podcast share links use
+  app routes, not audio URLs.
+- **This Year's Champions:** a phase or season is complete only when all
+  applicable championships are decided (Fall 9, Winter 11, Spring 14
+  requirements; Men's Swimming and Diving is excluded because the MAC no
+  longer sponsors it). Phase pills show decided and required counts.
+- **Duplicate athlete statistics:** re-checked all 19 duplicate-stat warnings
+  against the live school sources (football cumulative pages, tennis pages and
+  wrestling PDFs). Each pair is two different athletes with equal real numbers;
+  no misattribution was found, so data was not changed.
+- **QA and checks:** added `scripts/verify-release-readiness.ts` to
+  `npm run test:services`; expanded app-update and national-news checks; updated
+  documentation and workflows for beta rules and the production URL.
 
 ### Version 2.0.1 (December 30, 2026)
 
 - Set the app version to `2.0.1` for the web app, server, iOS and Android, from
-  `package.json` `version`. Installed `2.0.0` builds show the update pop-up
-  when the server reports `2.0.1` (deploy the server, or set
-  `APP_LATEST_VERSION=2.0.1` in the host environment).
+  `package.json` `version`. During beta, TestFlight sends its own update notice
+  and the server does not point testers to a public store page. See
+  `docs/app-updates.md` for beta and public store settings.
 - This release includes the opponent logo fix and the sport icons for event
   rows, plus the changes listed below.
 

@@ -166,14 +166,14 @@ Example admin read (never paste a real key into a ticket or build):
 
 ```bash
 curl -H "x-import-key: $IMPORT_API_KEY" \
-  https://your-service.onrender.com/api/beta/summary
+  https://mobile-maction-api.onrender.com/api/beta/summary
 ```
 
 For a readable Markdown report covering engagement, errors, feedback, feed
 reliability and API timings, run:
 
 ```bash
-IMPORT_API_KEY=... BETA_API_URL=https://your-service.onrender.com npm run beta:summary
+IMPORT_API_KEY=... BETA_API_URL=https://mobile-maction-api.onrender.com npm run beta:summary
 ```
 
 The script prints the report and never prints the key. Without a deployed

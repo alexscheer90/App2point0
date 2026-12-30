@@ -57,8 +57,8 @@ TestFlight upload.
 
 | Build type | API address | How |
 | --- | --- | --- |
-| Compilation-only CI build | `https://example.invalid` | Default on push and pull request. Proves the code compiles; the app cannot reach an API. |
-| Functional test build | A public testing or production API URL | Run the workflow by hand (`workflow_dispatch`) and set `api_base_url`. |
+| CI build (default) | `https://mobile-maction-api.onrender.com` | Default on push and pull request. Compiles with the production Render API. |
+| Custom test build | A public testing API URL | Run the workflow by hand (`workflow_dispatch`) and set `api_base_url`. |
 | Signed release build | Production API URL | Not part of this workflow. Needs a keystore for Android, an Apple distribution certificate and profile for iOS, and signing secrets in GitHub. Use the Android and iOS release flows in Android Studio and Xcode. |
 
 The API base URL is compiled into the app, so it is not a secret. Never put
@@ -99,5 +99,6 @@ in its own zip file).
   instead") but still installs and verifies the packages. The runner also
   prints a Node 20 deprecation warning for `actions/checkout@v4`,
   `actions/setup-node@v4` and `actions/setup-java@v4`; the jobs run on Node 24
-  and pass. The default build still compiles `https://example.invalid` until a
-  public API URL is set with `workflow_dispatch` input `api_base_url`.
+  and pass. Since the 2.0.1 stabilization pass the workflow defaults to the
+  production API `https://mobile-maction-api.onrender.com`; a manual run can
+  override it with the `workflow_dispatch` input `api_base_url`.

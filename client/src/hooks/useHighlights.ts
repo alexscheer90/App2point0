@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 /** One highlight video from the conference's YouTube channel. */
 export interface HighlightVideo {
@@ -26,9 +27,8 @@ export const useHighlights = () => {
   const query = useQuery<HighlightsPayload>({
     queryKey: ["/api/highlights"],
     staleTime: 1000 * 60 * 30,
-    retry: 1,
     queryFn: async ({ signal }) => {
-      const response = await fetch(apiUrl("/api/highlights"), { credentials: "include", signal });
+      const response = await fetchWithRetry(apiUrl("/api/highlights"), { credentials: "include", signal });
       if (!response.ok) {
         let detail = "";
         try {

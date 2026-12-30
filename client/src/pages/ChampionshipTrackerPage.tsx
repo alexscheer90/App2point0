@@ -8,6 +8,8 @@ import {
   TITLE_TYPE_LABELS,
   TRACKER_SEASON,
   TRACKER_UPDATED,
+  getPhaseProgress,
+  isSeasonComplete,
 } from "../data/championshipTracker";
 import type { ChampionshipEntry, TitleType } from "../data/championshipTracker";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -114,6 +116,7 @@ export default function ChampionshipTrackerPage() {
   const seasonEntries = CHAMPIONSHIP_ENTRIES.filter(
     (entry) => entry.season === TRACKER_SEASON,
   );
+  const seasonComplete = isSeasonComplete(seasonEntries, TRACKER_SEASON);
 
   const summary = {
     total: seasonEntries.length,
@@ -190,21 +193,29 @@ export default function ChampionshipTrackerPage() {
         </p>
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {(["Fall", "Winter", "Spring"] as const).map((phase) => {
-            const complete = seasonEntries.some((entry) => entry.phase === phase);
+            const progress = getPhaseProgress(seasonEntries, TRACKER_SEASON, phase);
+            const complete = progress.complete;
             return (
               <span
                 key={phase}
+                title={`${phase}: ${progress.decided} of ${progress.required} championships decided`}
+                aria-label={`${phase}: ${complete ? "complete" : `not complete, ${progress.decided} of ${progress.required} championships decided`}`}
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                   complete
                     ? "bg-emerald-50 text-emerald-700"
                     : "bg-gray-100 text-gray-500"
                 }`}
               >
-                {phase}: {complete ? "complete" : "not decided yet"}
+                {phase}: {complete ? "complete" : `${progress.decided} of ${progress.required}`}
               </span>
             );
           })}
         </div>
+        <p className="mt-2 text-center text-[10px] leading-snug text-muted-foreground">
+          {seasonComplete
+            ? "Season complete: all MAC championships are decided."
+            : "A phase is complete only when all of its MAC championships are decided."}
+        </p>
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">

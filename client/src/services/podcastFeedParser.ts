@@ -1,6 +1,6 @@
-import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
 import { apiUrl } from '../lib/apiBase';
+import { fetchWithRetry } from '../lib/http';
 
 // Define podcast episode interface
 export interface PodcastEpisode {
@@ -45,6 +45,22 @@ function cleanDescription(value: unknown): string {
 }
 
 /**
+ * Keep only episodes whose title contains the show's title filter.
+ * Matching ignores case and extra spaces. No match returns an empty list,
+ * never the full multi-show feed.
+ */
+export function filterPodcastEpisodes(
+  episodes: PodcastEpisode[],
+  episodeTitleIncludes?: string,
+): PodcastEpisode[] {
+  const needle = String(episodeTitleIncludes ?? '').trim().toLowerCase();
+  if (!needle) return episodes;
+  return episodes.filter((episode) =>
+    String(episode.title ?? '').toLowerCase().includes(needle),
+  );
+}
+
+/**
  * Fetches and parses one podcast's RSS feed through the server's allowlist.
  * @returns Promise containing podcast info and episodes
  */
@@ -56,15 +72,16 @@ export async function fetchPodcastFeed(
 }> {
   try {
     // Use the server route to avoid CORS issues and to allow only listed feeds.
-    const response = await axios.get(
+    const response = await fetchWithRetry(
       apiUrl(`/api/podcasts/${encodeURIComponent(showId)}/feed`),
+      { timeoutMs: 20_000 },
     );
 
-    if (response.status !== 200) {
+    if (!response.ok) {
       throw new Error('Failed to fetch podcast feed');
     }
 
-    return parsePodcastFeed(response.data);
+    return parsePodcastFeed(await response.text());
   } catch (error) {
     console.error('Error fetching podcast feed:', error);
     throw error;
@@ -100,10 +117,10 @@ export function parsePodcastFeed(xml: string): {
       attributeNamePrefix: "@_",
       isArray: (name) => name === 'item',
     });
-    
+
     const result = parser.parse(xml);
     const channel = result.rss.channel;
-    
+
     // Parse podcast channel info
     let imageUrl = '';
     if (channel.image) {
@@ -115,7 +132,7 @@ export function parsePodcastFeed(xml: string): {
         imageUrl = channel['itunes:image']['@_href'] || '';
       }
     }
-    
+
     const info: PodcastInfo = {
       title: channel.title || 'Podcast',
       description: cleanDescription(channel.description),
@@ -123,14 +140,14 @@ export function parsePodcastFeed(xml: string): {
       imageUrl,
       author: channel['itunes:author'] || 'Podcast',
     };
-    
+
     // Parse episodes
     let episodes: PodcastEpisode[] = [];
-    
+
     if (channel.item && Array.isArray(channel.item)) {
       episodes = channel.item.map((item: any, index: number) => {
         const duration = formatDuration(item['itunes:duration']);
-        
+
         // Parse publish date
         let date = '';
         const pubDate = new Date(item.pubDate);
@@ -143,7 +160,7 @@ export function parsePodcastFeed(xml: string): {
         } else {
           date = typeof item.pubDate === 'string' ? item.pubDate : '';
         }
-        
+
         // Get audio URL from enclosure
         let audioUrl = '';
         if (item.enclosure) {
@@ -155,7 +172,7 @@ export function parsePodcastFeed(xml: string): {
             audioUrl = item.enclosure['@_url'] || '';
           }
         }
-        
+
         // Handle guid which might be an object or a string
         let id = `episode-${index}`;
         if (item.guid) {
@@ -165,7 +182,7 @@ export function parsePodcastFeed(xml: string): {
             id = item.guid;
           }
         }
-        
+
         return {
           id: id,
           title: item.title || `Episode ${index + 1}`,
@@ -173,7 +190,7 @@ export function parsePodcastFeed(xml: string): {
           date,
           duration: duration || 'Unknown',
           // Handle itunes:image which might have different structures
-          imageUrl: typeof item['itunes:image'] === 'object' 
+          imageUrl: typeof item['itunes:image'] === 'object'
             ? (item['itunes:image']?.['@_href'] || info.imageUrl)
             : info.imageUrl,
           audioUrl,
@@ -181,7 +198,7 @@ export function parsePodcastFeed(xml: string): {
         };
       });
     }
-    
+
     return { info, episodes };
   } catch (error) {
     console.error('Error parsing podcast feed:', error);

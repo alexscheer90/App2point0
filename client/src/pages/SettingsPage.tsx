@@ -18,6 +18,7 @@ import { useBottomTabs } from "../lib/bottomTabs";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
 import { formatDataUpdateTime } from "@shared/statPresentation";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 import { buildFeedbackMailto } from "../lib/bugReport";
 import {
   getBetaConsent,
@@ -164,7 +165,7 @@ const SettingsPage = () => {
   // Feed health and player data timestamps for the Data Sources card.
   useEffect(() => {
     let active = true;
-    fetch(apiUrl("/api/status"))
+    fetchWithRetry(apiUrl("/api/status"), { timeoutMs: 15_000 })
       .then((res) => {
         if (!res.ok) throw new Error(`${res.status}`);
         return res.json() as Promise<SourceStatus>;

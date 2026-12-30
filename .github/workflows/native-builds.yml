@@ -7,19 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "API base URL compiled into the app. Keep the default for a compilation-only build; set a public https URL for a functional test build."
+        description: "API base URL compiled into the app. Default: the production Render API."
         required: false
-        default: "https://example.invalid"
+        default: "https://mobile-maction-api.onrender.com"
         type: string
 
 permissions:
   contents: read
 
 env:
-  # Default is a compilation-only build with no real API. A manual run can set
-  # a public API URL for functional testing. Never put credentials in this URL;
-  # the value is compiled into the app and is not a secret.
-  VITE_API_BASE_URL: ${{ inputs.api_base_url || 'https://example.invalid' }}
+  # The production Render API is the default, so CI builds match the release
+  # app. Never put credentials in this URL; the value is compiled into the app
+  # and is not a secret.
+  PRODUCTION_API_BASE_URL: "https://mobile-maction-api.onrender.com"
+  VITE_API_BASE_URL: ${{ inputs.api_base_url || 'https://mobile-maction-api.onrender.com' }}
 
 jobs:
   android:
@@ -44,11 +45,10 @@ jobs:
           case "$url" in
             *"@"*) echo "::error::Do not put credentials in the API base URL."; exit 1 ;;
           esac
-          if [ "$url" = "https://example.invalid" ]; then
-            echo "Build mode: compilation-only (the app cannot reach an API)."
-          else
-            echo "Build mode: functional test (API: $url)."
+          if [ "$url" != "$PRODUCTION_API_BASE_URL" ]; then
+            echo "::warning::The API base URL is not the production Render API ($PRODUCTION_API_BASE_URL)."
           fi
+          echo "Build API base URL: $url"
           echo "Build API base URL: \`$url\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4.0.4
@@ -118,11 +118,10 @@ jobs:
           case "$url" in
             *"@"*) echo "::error::Do not put credentials in the API base URL."; exit 1 ;;
           esac
-          if [ "$url" = "https://example.invalid" ]; then
-            echo "Build mode: compilation-only (the app cannot reach an API)."
-          else
-            echo "Build mode: functional test (API: $url)."
+          if [ "$url" != "$PRODUCTION_API_BASE_URL" ]; then
+            echo "::warning::The API base URL is not the production Render API ($PRODUCTION_API_BASE_URL)."
           fi
+          echo "Build API base URL: $url"
           echo "Build API base URL: \`$url\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Show the Xcode version
         run: |

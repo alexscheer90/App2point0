@@ -28,6 +28,9 @@
  * "smoke-test-device-0001" (marked as a debug build). Use it only against a
  * test server or a temporary database.
  *
+ * SMOKE_READ_ONLY=1 skips the one accepted crash report write. Use it against
+ * the production API without SMOKE_IMPORT_KEY or SMOKE_WRITE_SECURITY.
+ *
  * No dependencies: Node 20 or newer has global fetch.
  */
 
@@ -35,6 +38,7 @@ const BASE = (process.env.SMOKE_BASE_URL || "http://localhost:3000").replace(/\/
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS || 20000);
 const ADMIN_KEY = (process.env.SMOKE_IMPORT_KEY || "").trim();
 const WRITE_SECURITY = process.env.SMOKE_WRITE_SECURITY === "1";
+const READ_ONLY = process.env.SMOKE_READ_ONLY === "1";
 const SMOKE_NCAA_BOXSCORE_ID = (process.env.SMOKE_NCAA_BOXSCORE_ID || "").trim();
 const STANDINGS_IMPORT_URL = "https://getsomemaction.com/standings.aspx?path=football";
 const RSS_IMPORT_URL = "https://utrockets.com/rss?path=general";
@@ -267,6 +271,30 @@ async function main() {
       expectString(body.version, "version") ??
       expectObject(body.storage, "storage") ??
       (body.storage?.durable === true ? null : "storage.durable is not true"),
+  });
+  // Beta must never send an old install to a public store page.
+  const checkBetaUpdate = (body) =>
+    expectObject(body, "body") ??
+    (body.channel === "beta" ? null : "channel is not beta") ??
+    expectString(body.serverVersion, "serverVersion") ??
+    (body.minVersion === null ? null : "minVersion is not null in beta") ??
+    (body.mandatoryUpdatesEnabled === false ? null : "mandatoryUpdatesEnabled is not false") ??
+    (body.iosUrl === null ? null : "iosUrl is not null in beta") ??
+    (body.androidUrl === null ? null : "androidUrl is not null in beta") ??
+    (body.latestVersion === null ||
+    (typeof body.latestVersion === "string" && body.latestVersion.length > 0)
+      ? null
+      : "latestVersion is not null or a version string") ??
+    (body.latestVersion === null || body.latestVersion === body.testerVersion
+      ? null
+      : "latestVersion does not match testerVersion");
+  await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.0.1", {
+    statuses: [200],
+    validate: checkBetaUpdate,
+  });
+  await check("GET", "/api/app-version", {
+    statuses: [200],
+    validate: checkBetaUpdate,
   });
   await check("GET", "/api/status", {
     statuses: [200],
@@ -745,19 +773,23 @@ async function main() {
   });
 
   // A crash report must not keep sensitive text. The server redacts it even
-  // when the app already did.
-  await check("POST", "/api/beta/crash", {
-    statuses: [202],
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      platform: "web",
-      appVersion: "smoke",
-      screen: "settings",
-      message: "smoke-redaction-check user tester@example.com token=abc123 https://example.com/path?secret=1",
-      stack: "Error: smoke-redaction-check\n at https://example.com/app.js?token=xyz 10.0.0.1",
-    }),
-    validate: (body) => expectObject(body, "body") ?? (body.ok === true ? null : "ok is not true"),
-  });
+  // when the app already did. This accepted write is skipped in read-only runs.
+  if (READ_ONLY) {
+    skip("POST", "/api/beta/crash", "accepted crash report write skipped by SMOKE_READ_ONLY=1");
+  } else {
+    await check("POST", "/api/beta/crash", {
+      statuses: [202],
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        platform: "web",
+        appVersion: "smoke",
+        screen: "settings",
+        message: "smoke-redaction-check user tester@example.com token=abc123 https://example.com/path?secret=1",
+        stack: "Error: smoke-redaction-check\n at https://example.com/app.js?token=xyz 10.0.0.1",
+      }),
+      validate: (body) => expectObject(body, "body") ?? (body.ok === true ? null : "ok is not true"),
+    });
+  }
 
   const betaAdminHeaders = { "x-import-key": ADMIN_KEY };
   if (ADMIN_KEY) {
@@ -789,7 +821,9 @@ async function main() {
         (typeof body.crashCount === "number" ? null : "crashCount is not a number") ??
         (typeof body.feedbackCount === "number" ? null : "feedbackCount is not a number"),
     });
-    await check("GET", "/api/beta/crashes", {
+    if (READ_ONLY) {
+      skip("GET", "/api/beta/crashes", "admin crash check needs the smoke crash write; not used with SMOKE_READ_ONLY=1");
+    } else await check("GET", "/api/beta/crashes", {
       statuses: [200],
       headers: betaAdminHeaders,
       validate: (body) => {

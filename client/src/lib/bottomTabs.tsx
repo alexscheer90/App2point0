@@ -95,7 +95,8 @@ export const BOTTOM_TAB_COUNT = 4;
 // More and the bottom bar editor.
 export const DEFAULT_BOTTOM_TAB_IDS: BottomTabId[] = ["today", "scores", "gameday", "standings"];
 
-const STORAGE_KEY = "mac-bottom-tabs-v2";
+import { BOTTOM_TABS_STORAGE_KEY } from "./storageKeys";
+const STORAGE_KEY = BOTTOM_TABS_STORAGE_KEY;
 const SECTION_BY_ID = new Map<BottomTabId, BottomTabSection>(
   BOTTOM_TAB_SECTIONS.map((section) => [section.id, section]),
 );

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { FOLLOWING_STORAGE_KEY } from "../lib/storageKeys";
 
 /**
  * The schools and sports a reader follows, and whether that list narrows the
@@ -15,20 +16,32 @@ export type Following = {
   filterOn: boolean;
 };
 
-const STORAGE_KEY = "mac-following-v1";
+const STORAGE_KEY = FOLLOWING_STORAGE_KEY;
 const EMPTY: Following = { schools: [], sports: [], filterOn: false };
+
+/** Read saved following choices. Old or partial data keeps its good fields. */
+export function parseFollowing(raw: string | null): Following {
+  if (!raw) return EMPTY;
+  try {
+    const parsed = JSON.parse(raw) as Partial<Following>;
+    return {
+      schools: Array.isArray(parsed.schools)
+        ? parsed.schools.filter((item): item is string => typeof item === "string")
+        : [],
+      sports: Array.isArray(parsed.sports)
+        ? parsed.sports.filter((item): item is string => typeof item === "string")
+        : [],
+      filterOn: parsed.filterOn === true,
+    };
+  } catch {
+    return EMPTY;
+  }
+}
 
 function read(): Following {
   if (typeof window === "undefined") return EMPTY;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY;
-    const parsed = JSON.parse(raw) as Partial<Following>;
-    return {
-      schools: Array.isArray(parsed.schools) ? parsed.schools : [],
-      sports: Array.isArray(parsed.sports) ? parsed.sports : [],
-      filterOn: parsed.filterOn === true,
-    };
+    return parseFollowing(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return EMPTY;
   }

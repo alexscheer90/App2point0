@@ -39,9 +39,9 @@ that meets the 1 GB memory minimum for the beta.
    `IMPORT_API_KEY`. Render generates a strong value; it is not stored in Git.
    This key protects admin imports, the security-flag list, and the beta
    monitoring endpoints. Never put it in a URL or a phone build.
-5. Wait for `/api/health` to return HTTP 200. Render supplies the public HTTPS
-   address (usually `https://<service-name>.onrender.com`; the exact address is
-   shown in the dashboard).
+5. Wait for `/api/health` to return HTTP 200. The production service address is
+   `https://mobile-maction-api.onrender.com` (shown in the dashboard for the
+   `mobile-maction-api` service).
 6. Check these routes on the public address:
    - `/api/health` returns `{ "ok": true, ... }`;
    - `/api/status` returns feed health and `storage.durable: true`;
@@ -84,6 +84,7 @@ dashboard, never in Git, `render.yaml` values, or phone builds.
 | `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | optional | Android push; set only when a Firebase service account exists. |
 | `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | optional | iPhone push; `APNS_BUNDLE_ID` must match the iOS bundle ID `CSC-POD.MAC-APP-Like-ESPN` (the APNs topic). Set only when the Apple key exists. |
 | `PORT` | supplied by Render | Do not set manually. The server binds `0.0.0.0`. |
+| `APP_PUBLIC_STORE`, `APP_TESTER_VERSION`, `APP_LATEST_VERSION`, `APP_MIN_VERSION` | unset during beta | Update notice settings. Leave unset for TestFlight; see `docs/app-updates.md`. |
 
 Build-time phone settings (not server secrets):
 
@@ -95,20 +96,21 @@ See `.env.example` for the full local list.
 
 ## 3. Configure the phone apps with the production URL
 
-Native builds are compilation-only by default because they compile
-`https://example.invalid`. After the backend has a public HTTPS address:
+The production API address is `https://mobile-maction-api.onrender.com`.
+Native builds default to this address and phone builds use it when
+`VITE_API_BASE_URL` is empty. To verify a build with this address:
 
 1. Run the **Native app builds** workflow by hand
    (`Actions → Native app builds → Run workflow`).
-2. Set `api_base_url` to the production HTTPS origin, with no trailing path,
-   credentials or admin key.
+2. Keep `api_base_url` at `https://mobile-maction-api.onrender.com` (no
+   trailing path, credentials or admin key).
 3. Download the artifacts from the run page:
    - `android-debug-apk` (zip with `app-debug.apk`);
    - `ios-simulator-app` (zip with an unsigned `App.app`).
 4. For a local build, set the same value before syncing:
 
    ```bash
-   VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+   VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
    ```
 
 The WebSocket address is derived automatically: an `https://` API base becomes

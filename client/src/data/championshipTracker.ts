@@ -142,4 +142,112 @@ export const CHAMPIONSHIP_ENTRIES: ChampionshipEntry[] = [
 ];
 
 export const TRACKER_SEASON = "2026–27";
-export const TRACKER_UPDATED = "December 13, 2026";
+export const TRACKER_UPDATED = "December 30, 2026";
+
+/**
+ * Every MAC championship that must be decided in a phase before the phase is
+ * marked complete. Sports with a regular-season title and a separate
+ * postseason title list both. Championship meets accept the "meet" type (and
+ * "tournament" when a site labels the championship that way).
+ *
+ * Men's swimming and diving ended after 2023–24, so it is not part of the
+ * current Winter list. Football has only the championship game.
+ */
+export interface ChampionshipRequirement {
+  phase: SeasonPhase;
+  sport: string;
+  titleType: TitleType;
+  alsoAccepts?: TitleType[];
+}
+
+export const CHAMPIONSHIP_REQUIREMENTS: ChampionshipRequirement[] = [
+  // Fall
+  { phase: "Fall", sport: "Football", titleType: "championship_game" },
+  { phase: "Fall", sport: "Volleyball", titleType: "regular_season" },
+  { phase: "Fall", sport: "Volleyball", titleType: "tournament" },
+  { phase: "Fall", sport: "Women's Soccer", titleType: "regular_season" },
+  { phase: "Fall", sport: "Women's Soccer", titleType: "tournament" },
+  { phase: "Fall", sport: "Field Hockey", titleType: "regular_season" },
+  { phase: "Fall", sport: "Field Hockey", titleType: "tournament" },
+  { phase: "Fall", sport: "Men's Cross Country", titleType: "meet" },
+  { phase: "Fall", sport: "Women's Cross Country", titleType: "meet" },
+
+  // Winter
+  { phase: "Winter", sport: "Men's Basketball", titleType: "regular_season" },
+  { phase: "Winter", sport: "Men's Basketball", titleType: "tournament" },
+  { phase: "Winter", sport: "Women's Basketball", titleType: "regular_season" },
+  { phase: "Winter", sport: "Women's Basketball", titleType: "tournament" },
+  { phase: "Winter", sport: "Wrestling", titleType: "regular_season" },
+  { phase: "Winter", sport: "Wrestling", titleType: "tournament", alsoAccepts: ["meet"] },
+  { phase: "Winter", sport: "Gymnastics", titleType: "regular_season" },
+  { phase: "Winter", sport: "Gymnastics", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Winter", sport: "Women's Swimming & Diving", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Winter", sport: "Men's Indoor Track & Field", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Winter", sport: "Women's Indoor Track & Field", titleType: "meet", alsoAccepts: ["tournament"] },
+
+  // Spring
+  { phase: "Spring", sport: "Baseball", titleType: "regular_season" },
+  { phase: "Spring", sport: "Baseball", titleType: "tournament" },
+  { phase: "Spring", sport: "Softball", titleType: "regular_season" },
+  { phase: "Spring", sport: "Softball", titleType: "tournament" },
+  { phase: "Spring", sport: "Men's Tennis", titleType: "regular_season" },
+  { phase: "Spring", sport: "Men's Tennis", titleType: "tournament" },
+  { phase: "Spring", sport: "Women's Tennis", titleType: "regular_season" },
+  { phase: "Spring", sport: "Women's Tennis", titleType: "tournament" },
+  { phase: "Spring", sport: "Men's Golf", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Spring", sport: "Women's Golf", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Spring", sport: "Women's Lacrosse", titleType: "regular_season" },
+  { phase: "Spring", sport: "Women's Lacrosse", titleType: "tournament" },
+  { phase: "Spring", sport: "Men's Outdoor Track & Field", titleType: "meet", alsoAccepts: ["tournament"] },
+  { phase: "Spring", sport: "Women's Outdoor Track & Field", titleType: "meet", alsoAccepts: ["tournament"] },
+];
+
+export interface PhaseProgress {
+  phase: SeasonPhase;
+  required: number;
+  decided: number;
+  complete: boolean;
+  missing: ChampionshipRequirement[];
+}
+
+const normalizeName = (value: string) => value.trim().toLowerCase().replace(/[’]/g, "'");
+
+function entrySatisfies(
+  entry: ChampionshipEntry,
+  requirement: ChampionshipRequirement,
+  season: string,
+): boolean {
+  if (entry.season !== season || entry.phase !== requirement.phase) return false;
+  if (normalizeName(entry.sport) !== normalizeName(requirement.sport)) return false;
+  return (
+    entry.titleType === requirement.titleType ||
+    (requirement.alsoAccepts?.includes(entry.titleType) ?? false)
+  );
+}
+
+/** How many of one phase's applicable championships are decided. */
+export function getPhaseProgress(
+  entries: ChampionshipEntry[],
+  season: string,
+  phase: SeasonPhase,
+): PhaseProgress {
+  const requirements = CHAMPIONSHIP_REQUIREMENTS.filter((item) => item.phase === phase);
+  const missing = requirements.filter(
+    (requirement) =>
+      !entries.some((entry) => entrySatisfies(entry, requirement, season)),
+  );
+  return {
+    phase,
+    required: requirements.length,
+    decided: requirements.length - missing.length,
+    complete: requirements.length > 0 && missing.length === 0,
+    missing,
+  };
+}
+
+/** True only when every Fall, Winter and Spring championship is decided. */
+export function isSeasonComplete(entries: ChampionshipEntry[], season: string): boolean {
+  return (["Fall", "Winter", "Spring"] as const).every(
+    (phase) => getPhaseProgress(entries, season, phase).complete,
+  );
+}

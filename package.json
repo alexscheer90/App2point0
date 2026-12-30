@@ -17,7 +17,7 @@
     "beta:summary": "tsx scripts/beta-summary.ts",
     "stress": "node scripts/stress-test.mjs",
     "backup:data": "tsx scripts/backup-data.ts",
-    "test:services": "tsx scripts/verify-services.ts && tsx scripts/verify-scenarios.ts && tsx scripts/verify-standings.ts && tsx scripts/verify-live-scores.ts && tsx scripts/verify-fan-blogs.ts && tsx scripts/verify-national-news.ts && tsx scripts/verify-app-update.ts && tsx scripts/verify-security.ts && node scripts/verify-roster-ingestion.mjs && node scripts/verify-stats-ingestion.mjs && tsx scripts/verify-stats-presentation.ts && tsx scripts/verify-beta-session.ts && node scripts/verify-uptime-checks.mjs",
+    "test:services": "tsx scripts/verify-services.ts && tsx scripts/verify-scenarios.ts && tsx scripts/verify-standings.ts && tsx scripts/verify-live-scores.ts && tsx scripts/verify-fan-blogs.ts && tsx scripts/verify-national-news.ts && tsx scripts/verify-app-update.ts && tsx scripts/verify-release-readiness.ts && tsx scripts/verify-security.ts && node scripts/verify-roster-ingestion.mjs && node scripts/verify-stats-ingestion.mjs && tsx scripts/verify-stats-presentation.ts && tsx scripts/verify-beta-session.ts && node scripts/verify-uptime-checks.mjs",
     "verify:data": "node scripts/verify-generated-data.mjs && node scripts/stats-coverage.mjs --check",
     "stats:coverage": "node scripts/stats-coverage.mjs",
     "check": "tsc",

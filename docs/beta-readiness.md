@@ -1,7 +1,8 @@
 # Public beta readiness
 
-Status: December 25, 2026. This page tracks the Development Priorities list
-against the code. "Checked" means an automated check or a live request in this
+Status: December 30, 2026. This page tracks the Development Priorities list
+against the code. The 2.0.1 stabilization pass is recorded at the end of this
+page. "Checked" means an automated check or a live request in this
 workspace or in GitHub Actions passed. Native Android and iOS builds compile on
 GitHub Actions (see `docs/native-builds.md`); the sandbox has no Android SDK or
 Xcode, so physical device testing is still needed (see the list below).
@@ -289,10 +290,10 @@ Xcode, so physical device testing is still needed (see the list below).
   `android-37.0`, Build-Tools 37.0.0, Gradle 9.8.2, AGP 9.4.1 and Java 21;
   iOS with Xcode 26.6. Google does not publish a `platforms;android-37`
   package, so the workflow installs `platforms;android-37.0` (API 37.0) and
-  checks that both the APK and `App.app` exist before upload. Default builds
-  compile `https://example.invalid` (compilation only); a manual run can set a
-  public `api_base_url` for functional testing. Details are in
-  `docs/native-builds.md`.
+  checks that both the APK and `App.app` exist before upload. Since the 2.0.1
+  stabilization pass default builds compile the production API
+  `https://mobile-maction-api.onrender.com`; a manual run can override
+  `api_base_url`. Details are in `docs/native-builds.md`.
 - Physical device testing is still needed. Checklist:
   - Install a Release build on a physical iPhone and Android phone, and a
     debug build under a debugger, and confirm which security flags arrive.
@@ -623,8 +624,9 @@ Android
 - [x] Remaining known issues are documented in this file and
   `docs/release-process.md`.
 - [x] Installable compilation-only test artifacts exist: `android-debug-apk`
-  and `ios-simulator-app` from run 51621549365. Both compile
-  `https://example.invalid` until a production API URL is set.
+  and `ios-simulator-app` from run 51621549365. Those older artifacts compiled
+  `https://example.invalid`; the 2.0.1 native workflow now defaults to
+  `https://mobile-maction-api.onrender.com`.
 - [ ] Installable functional/signed beta builds for testers: blocked by the
   missing deployed API URL, Apple/Google accounts, signing keys and store
   records.
@@ -986,3 +988,101 @@ Documentation updated: `README.md` (pipeline and timestamps), `docs/live-scores.
 intentionally hidden features were preserved; the only UI additions are the
 Settings Data Sources card, the SchoolProfile refresh-attempt line and the
 per-season update time on player cards.
+
+## 2.0.1 stabilization and QA pass — December 30, 2026
+
+### Release blockers addressed
+
+- **Beta update notice:** `/api/app-version` now returns `serverVersion` (the
+  deployed server code) and `testerVersion` separately. Beta is the default:
+  `latestVersion` is `null` for legacy and beta requests unless
+  `APP_TESTER_VERSION` is set, `minVersion` is `null`, mandatory updates are
+  disabled, and `iosUrl`/`androidUrl` are `null`. The beta dialog has only
+  **OK** and never opens a store link. Public store behavior needs
+  `APP_PUBLIC_STORE=true` and uses `APP_LATEST_VERSION` only. See
+  `docs/app-updates.md`.
+- **Production API base URL:** confirmed as
+  `https://mobile-maction-api.onrender.com` in `shared/appConfig.ts`. Phone
+  builds use it when `VITE_API_BASE_URL` is empty. The Codemagic workflow stops
+  if `VITE_API_BASE_URL` is not this address. The GitHub native workflow now
+  defaults to this address.
+- **Cold starts and recovery:** `client/src/lib/http.ts` retries safe requests
+  (5 attempts, 15-second timeout, backoff with jitter, `Retry-After`; no retry
+  for 404 or unsafe methods). `ServerStatusBanner` shows retrying, offline or
+  failed state with **Try again**, and refetches active data when the device
+  comes online. WebSocket reconnects with backoff. Scores, standings, calendar,
+  news, highlights, podcasts and alerts use the retry helper. The session cache
+  fallback covers news, highlights, standings and the MAC calendar. The screen
+  error boundary resets on route change.
+- **Preference retention:** the existing `localStorage` keys are unchanged and
+  now live in `client/src/lib/storageKeys.ts` (favorite school, following,
+  bottom tabs, game alerts, push token, beta diagnostics, install id, security
+  outbox). `parseFollowing` is exported and tested. The iOS bundle ID
+  `CSC-POD.MAC-APP-Like-ESPN` and Android application ID
+  `com.mobilemaction.app` are unchanged.
+
+### Functional corrections addressed
+
+- **National Media:** searches cover all 12 full members, Sacramento State
+  football and non-revenue sports. Affiliates are recognised only in their MAC
+  sport and membership dates. Field Hockey is separate from Hockey. Basketball,
+  swimming and diving, tennis and golf use the named gender or map to both
+  sport ids.
+- **News preservation:** partial or empty national, Sidearm and RSS refreshes
+  merge with the last good stories; an empty answer never overwrites the cache
+  or snapshot.
+- **Sharing:** MAC site news shares `/news/article?url=...`; national news
+  shares the outlet URL. Podcast shares use app routes, not audio URLs.
+- **Podcasts:** episode filtering is strict and returns an empty list when no
+  episode matches; unrelated episodes are never a fallback.
+- **This Year's Champions:** a phase or season is complete only when all
+  applicable championships are decided (Fall 9, Winter 11, Spring 14;
+  Men's Swimming and Diving excluded because the MAC no longer sponsors it).
+- **Duplicate athlete warnings:** all 19 warnings from `npm run verify:data`
+  were checked against live school sources (Akron, Ball State, Toledo and
+  Western Michigan football cumulative pages; BGSU and Buffalo tennis pages;
+  Central Michigan and Kent State wrestling PDFs). Each pair is two different
+  athletes with equal real numbers. No misattribution was found and no data was
+  changed.
+
+### Final validation
+
+| Check | Result |
+| --- | --- |
+| `npm ci --no-audit --no-fund` | passed (exit 0) |
+| `npm run check:version` | passed; native versions match `package.json` 2.0.1 |
+| `npm run check` (`tsc`) | passed (exit 0) |
+| `npm run verify:data` | passed; 124 team stat blocks, 14 sports, 3,755 players, 2,450 with current-season stats, 2,637 with any-season stats; 19 duplicate-stat warnings re-verified live (no misattribution) |
+| `npm run test:services` | passed (exit 0); includes expanded app-update, national-news and new release-readiness checks |
+| `npm run build` | passed; web bundle and `dist/index.js` built |
+| Local API smoke (`SMOKE_BASE_URL=http://localhost:3123`, production-mode build, fresh database, `SMOKE_IMPORT_KEY`) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/app-version` beta and legacy null responses |
+| Production read-only smoke (`SMOKE_BASE_URL=https://mobile-maction-api.onrender.com`, `SMOKE_READ_ONLY=1`) | 37 passed, 7 skipped, 2 failed. Both failures are `/api/app-version` checks: the server deployed on December 30 still returns the old version shape (`channel` absent, `latestVersion: 2.0.1`, App Store URL). Deploy the new server code to Render before the TestFlight build. The other 37 public checks passed; admin and write checks were skipped by design. |
+| Browser QA (Chromium, built app) | 15 routes loaded at 390×844 and 320×568 with no horizontal overflow: Today, Scores, Standings, #MSCnarios, Schools, Toledo profile, News, Highlights, Podcasts, Champions, Settings, Rivalries, History, Media, Fan Blogs. Bottom navigation, podcast link, in-app back, browser back, shared `/news/article?url=...` route, news dialog **Read Full Article** link and podcast share route checked. Favorite-school theme switched the root to `toledo`. Offline banner appeared; cached News stayed visible offline; first two injected 503 score responses were retried and the Scores page loaded with the banner cleared. After an offline lazy-load error, changing route cleared the error boundary. |
+| Safe areas and layout | `index.html` uses `viewport-fit=cover`; `--safe-top/right/bottom/left` use `env(safe-area-inset-*)`. Device notch and home-bar padding were not checked on hardware. |
+| Native workflow and Codemagic config | `verify-release-readiness.ts` confirmed bundle ID, Apple ID, SKU, `MAC Chat` beta group, `expire_build_submitted_for_review: false`, `submit_to_app_store: false`, automatic build number, and production API URL enforcement. Signed iOS/Android builds are not available in this sandbox. |
+
+### Remaining limitations from this pass
+
+- **Server deploy is required:** the production server still runs the older
+  `/api/app-version` code. Old test builds will keep receiving the public store
+  payload until Render deploys the new server code. `render.yaml` has
+  `autoDeploy: true` on `main`; confirm the Render deploy after this push (or
+  deploy manually), then rerun the production smoke test.
+- **No physical device test here:** clean install and upgrade on iOS, and
+  Android install/upgrade, were not run. Preference retention is checked by
+  code, key names and route tests, not by a device WebView upgrade.
+- **Native signed builds:** GitHub Actions compiles the debug Android APK and
+  unsigned iOS Simulator app, and Codemagic builds the signed TestFlight app.
+  Those runs happen after the push; results are reported with the release
+  handoff.
+- **External highlights feed:** during local browser QA the MAC highlights
+  feed answered 503, so the Highlights page showed its unavailable state;
+  layout and navigation were checked, but live highlight playback was not.
+- **Offline limits:** the app has no full app-shell cache. Screens already
+  loaded keep cached data offline; a screen never opened before going offline
+  shows the error boundary with **Reload** and **Back to Today**, and loads
+  again after the connection returns and the reader changes route.
+- **Theme contrast:** contrast was sampled by script only; the low-contrast
+  hits from the sample were labels on gradient or transparent backgrounds, so
+  they were not confirmed failures. Manual visual contrast review remains
+  recommended.

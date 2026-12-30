@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 interface CalendarResponse {
   games: Game[];
@@ -47,7 +48,7 @@ export const useMacCalendar = (sportId?: string, schoolId?: string) => {
   const query = useQuery<CalendarResponse>({
     queryKey,
     queryFn: async ({ signal }) => {
-      const response = await fetch(apiUrl(url), { credentials: "include", signal });
+      const response = await fetchWithRetry(apiUrl(url), { credentials: "include", signal });
       if (!response.ok) {
         throw new Error(`${response.status}: ${response.statusText}`);
       }

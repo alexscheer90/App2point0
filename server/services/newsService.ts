@@ -1,6 +1,7 @@
 import type { NewsItem } from "@shared/schema";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { recordFeedResult } from "./feedHealth";
+import { mergePreservedNewsItems } from "../lib/newsMerge";
 import {
   clearNationalNewsCache,
   fetchNationalNews,
@@ -263,13 +264,14 @@ async function fetchSidearmSchoolNews(
   baseUrl: string,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
   outerSignal?: AbortSignal,
-): Promise<NewsItem[]> {
+): Promise<{ items: NewsItem[]; complete: boolean }> {
   const sports = await getJson<SidearmSport[]>(
     `${baseUrl}/api/v2/sports`,
     timeoutMs,
     outerSignal,
   );
   let anySucceeded = false;
+  let anyFailed = false;
 
   const lists = await mapLimit(sports, 8, async (sport) => {
     try {
@@ -281,6 +283,7 @@ async function fetchSidearmSchoolNews(
       anySucceeded = true;
       return data.items ?? [];
     } catch {
+      anyFailed = true;
       return [];
     }
   });
@@ -293,7 +296,10 @@ async function fetchSidearmSchoolNews(
     .map((story) => storyToNewsItem(schoolId, baseUrl, story))
     .filter((item): item is NewsItem => item !== null);
 
-  return dedupeAndSort(items);
+  return {
+    items: dedupeAndSort(items),
+    complete: sports.length > 0 && !anyFailed,
+  };
 }
 
 const RSS_PATH_LABELS: Record<string, string> = {
@@ -343,22 +349,27 @@ async function fetchRssSchoolNews(
   site: SchoolSite,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
   outerSignal?: AbortSignal,
-): Promise<NewsItem[]> {
+): Promise<{ items: NewsItem[]; complete: boolean }> {
   const paths = site.rssPaths ?? ["general"];
   let anySucceeded = false;
+  let anyFailed = false;
   const feeds = await mapLimit(paths, 4, async (path) => {
     try {
       const xml = await getText(`${site.baseUrl}/rss?path=${path}`, timeoutMs, outerSignal);
       anySucceeded = true;
       return parseRssItems(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path] ?? path);
     } catch {
+      anyFailed = true;
       return [];
     }
   });
   if (paths.length > 0 && !anySucceeded) {
     throw new Error(`RSS feeds did not answer for ${schoolId}.`);
   }
-  return dedupeAndSort(feeds.flat());
+  return {
+    items: dedupeAndSort(feeds.flat()),
+    complete: paths.length > 0 && !anyFailed,
+  };
 }
 
 export function clearNewsCache(): void {
@@ -381,8 +392,9 @@ function runSchoolNewsFetch(
     const deadline = setTimeout(() => controller.abort(), NEWS_OVERALL_TIMEOUT_MS);
     try {
       let items: NewsItem[];
+      let complete = false;
       try {
-        items = site.rssPaths
+        const primary = site.rssPaths
           ? await fetchRssSchoolNews(
               schoolId,
               site,
@@ -395,19 +407,42 @@ function runSchoolNewsFetch(
               NEWS_PRIMARY_TIMEOUT_MS,
               controller.signal,
             );
+        items = primary.items;
+        complete = primary.complete;
       } catch (primaryError) {
         // The stories API failed; try the school's RSS feed before giving up.
-        items = await fetchRssSchoolNews(
-          schoolId,
-          {
-            ...site,
-            rssPaths: site.rssPaths ?? ["general"],
-          },
-          NEWS_FALLBACK_TIMEOUT_MS,
-          controller.signal,
-        );
-        void primaryError;
+        try {
+          const fallback = await fetchRssSchoolNews(
+            schoolId,
+            {
+              ...site,
+              rssPaths: site.rssPaths ?? ["general"],
+            },
+            NEWS_FALLBACK_TIMEOUT_MS,
+            controller.signal,
+          );
+          items = fallback.items;
+          // The primary source failed, so this answer is degraded. Merge it
+          // with the last good list instead of dropping good stories.
+          complete = false;
+        } catch (fallbackError) {
+          const primaryMessage = primaryError instanceof Error ? primaryError.message : "";
+          const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : "";
+          throw new Error(
+            [primaryMessage, fallbackMessage].filter(Boolean).join(" / ") ||
+              `News feeds did not answer for ${schoolId}.`,
+          );
+        }
       }
+
+      // An empty or partial answer must not erase the last good stories.
+      if (items.length === 0) {
+        throw new Error(`News stories returned no items for ${schoolId}.`);
+      }
+      if (!complete && cached && cached.items.length > 0) {
+        items = mergePreservedNewsItems(cached.items, items, MAX_ITEMS_PER_SCHOOL);
+      }
+
       const fetchedAt = Date.now();
       cache.set(schoolId, { items, fetchedAt });
       failures.delete(schoolId);

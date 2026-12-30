@@ -169,7 +169,7 @@ HTTPS: Android blocks cleartext HTTP by default and iOS App Transport
 Security blocks it too. Use your test or production server:
 
 ```bash
-VITE_API_BASE_URL=https://your-server.example npm run cap:sync
+VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
 ```
 
 ### Android

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { FAVORITE_SCHOOL_STORAGE_KEY } from "./storageKeys";
 
 /**
  * The school a reader calls their favourite.
@@ -7,7 +8,7 @@ import { useSyncExternalStore } from "react";
  * only. The server used to hold it under a fixed user id, which meant every
  * reader shared one value and a restart wiped it.
  */
-const STORAGE_KEY = "mac-favorite-school-v1";
+const STORAGE_KEY = FAVORITE_SCHOOL_STORAGE_KEY;
 
 function read(): string | null {
   if (typeof window === "undefined") return null;

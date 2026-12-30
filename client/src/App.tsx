@@ -11,6 +11,7 @@ import Header from "./components/Header";
 import BottomNav from "./components/BottomNav";
 import AudioPlayerBar from "./components/AudioPlayerBar";
 import UpdateDialog from "./components/UpdateDialog";
+import ServerStatusBanner from "./components/ServerStatusBanner";
 import { AudioPlayerProvider } from "./context/AudioPlayerContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
@@ -161,8 +162,12 @@ function App() {
             <Header />
 
             <main ref={mainRef} className="app-main flex-1 overflow-y-auto overflow-x-hidden pb-6">
-              {/* One failed screen keeps the header and bottom bar usable. */}
-              <ErrorBoundary>
+              {/* Shows a retry status while Render wakes up or the phone is offline. */}
+              <ServerStatusBanner />
+              {/* One failed screen keeps the header and bottom bar usable. A new
+                  route clears the error, so a screen that failed offline loads
+                  again after the connection returns. */}
+              <ErrorBoundary key={location}>
                 <Switch>
                   <Route path="/" component={TodayPage} />
                   <Route path="/today" component={TodayPage} />

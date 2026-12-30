@@ -5,6 +5,7 @@ import { formatDistanceToNow } from "date-fns";
 import ShareButton from "./ShareButton";
 import { getOptimizedImagePath, handleImageError } from "../utils/imageOptimizer";
 import { META_SEPARATOR } from "../lib/formatDate";
+import { newsShareTarget } from "../lib/newsShare";
 import { Star } from "lucide-react";
 
 interface NewsItemProps {
@@ -53,8 +54,8 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
   
   const timeAgo = formatDistanceToNow(new Date(news.publishedAt), { addSuffix: true });
   
-  // Create a share URL for the news item
-  const shareUrl = `/news/${news.id}`;
+  // Share the real article route, or the outlet URL for a national story.
+  const shareUrl = newsShareTarget(news);
   
   const handleShareClick = (e: React.MouseEvent) => {
     // Stop propagation to prevent the parent onClick from firing

@@ -1,5 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { apiUrl } from "./apiBase";
+import { fetchWithRetry } from "./http";
+import {
+  GAME_ALERTS_STORAGE_KEY as ENABLED_KEY,
+  GAME_PUSH_TOKEN_STORAGE_KEY as NATIVE_TOKEN_KEY,
+} from "./storageKeys";
 import { openGameFromAlert } from "./appDeepLink";
 import { getFavoriteSchoolId } from "./favoriteSchool";
 import { getFollowing } from "../hooks/useFollowing";
@@ -40,8 +45,6 @@ interface PushConfig {
 
 type NativePushModule = typeof import("@capacitor/push-notifications");
 
-const ENABLED_KEY = "mac-game-alerts-v1";
-const NATIVE_TOKEN_KEY = "mac-game-push-token-v1";
 
 function isNative(): boolean {
   return Capacitor.isNativePlatform();
@@ -98,7 +101,13 @@ let configPromise: Promise<PushConfig> | null = null;
 
 async function getPushConfig(): Promise<PushConfig> {
   if (!configPromise) {
-    configPromise = fetch(apiUrl("/api/push/config"))
+    configPromise = fetchWithRetry(apiUrl("/api/push/config"), {
+      attempts: 3,
+      timeoutMs: 10_000,
+      retryDelayMs: 1_500,
+      maxDelayMs: 6_000,
+      reportStatus: false,
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not read alert settings.");
         const data = (await response.json()) as {

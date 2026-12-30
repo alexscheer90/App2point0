@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 /** One block of story text, as the site published it. */
 export type ArticleBlock =
@@ -30,10 +31,10 @@ export function useArticle(url: string | null) {
     staleTime: 1000 * 60 * 30,
     retry: 0,
     queryFn: async ({ signal }) => {
-      const response = await fetch(apiUrl(`/api/news/article?url=${encodeURIComponent(url ?? "")}`), {
-        credentials: "include",
-        signal,
-      });
+      const response = await fetchWithRetry(
+        apiUrl(`/api/news/article?url=${encodeURIComponent(url ?? "")}`),
+        { credentials: "include", signal, timeoutMs: 20_000 },
+      );
       const payload = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(

@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { dedupeGames } from "@shared/gameMatching";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 import { latestScoreSuccessAt } from "../lib/scoreFeedTime";
 
 export interface ScoreFeedState {
@@ -44,7 +45,7 @@ async function fetchEspnScores(
   signal?: AbortSignal,
 ): Promise<ScoreFeedResponse> {
   const params = new URLSearchParams({ sportId, date });
-  const response = await fetch(apiUrl(`/api/espn/scores?${params.toString()}`), { signal });
+  const response = await fetchWithRetry(apiUrl(`/api/espn/scores?${params.toString()}`), { signal });
   if (!response.ok) {
     let detail = "";
     try {

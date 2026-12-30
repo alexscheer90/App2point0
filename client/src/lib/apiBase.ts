@@ -1,19 +1,23 @@
 /**
  * Where the API lives.
  *
- * On the website the app and the API share one address, so every request can use
- * a relative path. A phone build has no such address: its files load from the
- * device, so the API must be named in full. Set VITE_API_BASE_URL at build time,
- * for example `https://api.example.com`, and every request goes there instead.
- *
- * When the value is empty the paths stay relative, so the current same-origin
- * setup keeps working with no change.
+ * On the website the app and the API share one address, so every request can
+ * use a relative path. A phone build has no such address: its files load from
+ * the device, so it uses VITE_API_BASE_URL at build time. When that variable
+ * is empty, a phone build falls back to the production Render API at
+ * https://mobile-maction-api.onrender.com. The website keeps relative paths.
  */
+
+import { Capacitor } from "@capacitor/core";
+import { PRODUCTION_API_BASE_URL } from "@shared/appConfig";
 
 const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 
+const configuredApiBase = (env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+const isNative = typeof window !== "undefined" && Capacitor.isNativePlatform();
+
 /** The API origin, without a trailing slash. Empty means "same origin". */
-export const API_BASE_URL = (env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+export const API_BASE_URL = configuredApiBase || (isNative ? PRODUCTION_API_BASE_URL : "");
 
 /** Turn an API path such as "/api/news" into a full address when one is set. */
 export function apiUrl(path: string): string {

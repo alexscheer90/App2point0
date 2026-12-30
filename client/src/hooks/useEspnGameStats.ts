@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 export interface TeamGameStats {
   homeAway: "home" | "away";
@@ -70,7 +71,7 @@ export function useEspnGameStats({
       if (awayTeamName) params.set("awayTeamName", awayTeamName);
       if (date) params.set("date", date);
 
-      const response = await fetch(apiUrl(`/api/espn/game-stats?${params.toString()}`), { signal });
+      const response = await fetchWithRetry(apiUrl(`/api/espn/game-stats?${params.toString()}`), { signal });
       if (!response.ok) throw new Error(`Game stats request failed: ${response.status}`);
       const payload = await response.json();
       return {

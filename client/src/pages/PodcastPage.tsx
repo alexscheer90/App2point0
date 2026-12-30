@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { MAC_PODCASTS } from "../data/macPodcasts";
+import { siteUrl } from "../lib/apiBase";
 import podcastLogoImg from "../assets/podcast-logo.jpeg";
 
 const DEFAULT_SHOW_ID = "mac-sports-connection";
@@ -153,10 +154,12 @@ const PodcastPage = () => {
   };
 
   const sharePodcast = (episode?: PodcastEpisode) => {
-    const shareUrl =
-      episode?.audioUrl ||
-      show?.links.find((link) => !link.internal)?.url ||
-      window.location.href;
+    // Share the public show page, never the phone shell's local address.
+    const showPath =
+      showId === DEFAULT_SHOW_ID
+        ? "/podcast"
+        : `/podcasts/${encodeURIComponent(showId)}`;
+    const shareUrl = siteUrl(showPath);
     const shareData = {
       title: episode ? `${pageTitle} - ${episode.title}` : pageTitle,
       text: episode

@@ -11,6 +11,7 @@ import {
   type NationalNewsOutlet,
 } from "@shared/nationalNews";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
+import { mergePreservedNewsItems } from "../lib/newsMerge";
 
 /**
  * National media stories about the MAC.
@@ -240,7 +241,7 @@ async function fetchGoogleQuery(query: string): Promise<NewsItem[]> {
   return parseGoogleNewsFeed(xml);
 }
 
-async function fetchAllNationalNews(): Promise<NewsItem[]> {
+async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: boolean }> {
   const tasks: Promise<NewsItem[]>[] = [
     ...NATIONAL_NEWS_OUTLETS.flatMap((outlet) =>
       outlet.feedUrls.map((url) => fetchOutletFeed(outlet, url)),
@@ -263,7 +264,10 @@ async function fetchAllNationalNews(): Promise<NewsItem[]> {
     );
   }
 
-  return dedupeAndSort(lists.flat());
+  return {
+    items: dedupeAndSort(lists.flat()),
+    complete: settled.every((result) => result.status === "fulfilled"),
+  };
 }
 
 function backoff(attempts: number): number {
@@ -274,12 +278,22 @@ function runFetch(): Promise<NewsItem[]> {
   if (inFlight) return inFlight;
   const promise = (async () => {
     try {
-      const items = await fetchAllNationalNews();
+      const { items: fresh, complete } = await fetchAllNationalNews();
+      const previous = cache?.items ?? [];
+      // An empty answer must not erase good stories. A partial failure keeps
+      // the stories from the sources that did not answer this time.
+      if (fresh.length === 0 && previous.length > 0) {
+        throw new Error("The national media feeds returned no stories.");
+      }
+      const items =
+        !complete && previous.length > 0
+          ? mergePreservedNewsItems(previous, fresh, NATIONAL_NEWS_MAX_ITEMS)
+          : fresh;
       const fetchedAt = Date.now();
       cache = { items, fetchedAt };
       hydrated = false;
       failure = null;
-      void saveFeedSnapshot(SNAPSHOT_KEY, items, fetchedAt);
+      if (items.length > 0) void saveFeedSnapshot(SNAPSHOT_KEY, items, fetchedAt);
       return items;
     } catch (error) {
       const message =
@@ -298,7 +312,7 @@ function runFetch(): Promise<NewsItem[]> {
 }
 
 /** National media stories about the MAC, newest first. Keeps the last good list. */
-export async function fetchNationalNews(): Promise<NewsItem[]> {
+export async function fetchNationalNews(options: { force?: boolean } = {}): Promise<NewsItem[]> {
   if (!cache) {
     const saved = await getFeedSnapshot<NewsItem[]>(SNAPSHOT_KEY);
     if (saved) {
@@ -306,7 +320,7 @@ export async function fetchNationalNews(): Promise<NewsItem[]> {
       hydrated = true;
     }
   }
-  if (cache && !hydrated && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
+  if (cache && !hydrated && !options.force && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
     return cache.items;
   }
 

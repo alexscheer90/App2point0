@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { FanBlogFeedResponse, FanBlogPost } from "@shared/fanBlogs";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 /** Latest posts from the fan blogs that publish public RSS feeds. */
 export function useFanBlogs() {
   return useQuery<FanBlogFeedResponse>({
     queryKey: ["/api/fan-blogs"],
     staleTime: 10 * 60 * 1000,
-    retry: 1,
     queryFn: async ({ signal }) => {
-      const response = await fetch(apiUrl("/api/fan-blogs"), { credentials: "include", signal });
+      const response = await fetchWithRetry(apiUrl("/api/fan-blogs"), { credentials: "include", signal });
       if (!response.ok) {
         throw new Error(`${response.status}: ${response.statusText}`);
       }
@@ -32,10 +32,9 @@ export function useFanBlogPost(sourceId: string | undefined, slug: string | unde
   return useQuery<FanBlogPost>({
     queryKey: ["/api/fan-blogs", sourceId, slug],
     staleTime: 10 * 60 * 1000,
-    retry: 1,
     enabled: Boolean(sourceId && slug),
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWithRetry(
         apiUrl(
           `/api/fan-blogs/${encodeURIComponent(sourceId ?? "")}/${encodeURIComponent(slug ?? "")}`,
         ),

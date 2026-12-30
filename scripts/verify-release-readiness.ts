@@ -1,0 +1,377 @@
+/**
+ * Release readiness checks for the 2.0.1 TestFlight stabilization pass:
+ * - production API address and release workflow safeguards;
+ * - news share links point at real in-app routes or the original outlet;
+ * - podcast show filters never show unrelated episodes;
+ * - This Year's Champions marks a phase complete only when every applicable
+ *   MAC championship is decided;
+ * - preference storage keys stay unchanged for app upgrades;
+ * - the fetch helper retries a sleeping server, then recovers;
+ * - affiliate national stories stay visible when a reader follows schools.
+ *
+ * Run with `npm run test:services`.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { PRODUCTION_API_BASE_URL } from "../shared/appConfig";
+import {
+  getPhaseProgress,
+  isSeasonComplete,
+  CHAMPIONSHIP_ENTRIES,
+  CHAMPIONSHIP_REQUIREMENTS,
+  TRACKER_SEASON,
+  type ChampionshipEntry,
+} from "../client/src/data/championshipTracker";
+import {
+  BETA_DIAGNOSTICS_STORAGE_KEY,
+  BETA_INSTALL_ID_STORAGE_KEY,
+  BOTTOM_TABS_STORAGE_KEY,
+  FAVORITE_SCHOOL_STORAGE_KEY,
+  FOLLOWING_STORAGE_KEY,
+  GAME_ALERTS_STORAGE_KEY,
+  GAME_PUSH_TOKEN_STORAGE_KEY,
+  SECURITY_OUTBOX_STORAGE_KEY,
+  SECURITY_SENT_STORAGE_KEY,
+} from "../client/src/lib/storageKeys";
+import { newsArticlePath, newsShareTarget } from "../client/src/lib/newsShare";
+import { parseFollowing } from "../client/src/hooks/useFollowing";
+import { newsMatchesFollowing } from "../client/src/lib/newsFilter";
+import {
+  fetchWithRetry,
+  getServerStatus,
+  resetServerStatus,
+  subscribeServerStatus,
+  type ServerStatusEvent,
+} from "../client/src/lib/http";
+
+const root = process.cwd();
+const read = (relative: string) => readFileSync(path.join(root, relative), "utf8");
+
+async function run(): Promise<void> {
+  // 1. Production API address and release workflow.
+  assert.equal(PRODUCTION_API_BASE_URL, "https://mobile-maction-api.onrender.com");
+  const codemagic = read("codemagic.yaml");
+  assert.match(codemagic, /ios-testflight:/, "the TestFlight workflow is retained");
+  assert.match(codemagic, /bundle_identifier:\s*"CSC-POD\.MAC-APP-Like-ESPN"/);
+  assert.match(codemagic, /APP_STORE_APPLE_ID:\s*"6463467308"/);
+  assert.match(codemagic, /beta_groups:\s*\n\s*-\s*MAC Chat/, "distributes to MAC Chat");
+  assert.match(codemagic, /expire_build_submitted_for_review:\s*false/);
+  assert.match(codemagic, /submit_to_app_store:\s*false/);
+  assert.match(codemagic, /CURRENT_PROJECT_VERSION=\$NEXT_BUILD_NUMBER/, "the build number increments");
+  assert.match(
+    codemagic,
+    /mobile-maction-api\.onrender\.com/,
+    "Codemagic checks the production API address",
+  );
+  const nativeWorkflow = read(".github/workflows/native-builds.yml");
+  assert.match(
+    nativeWorkflow,
+    /default:\s*"https:\/\/mobile-maction-api\.onrender\.com"/,
+    "native CI builds default to the production API",
+  );
+  const envExample = read(".env.example");
+  assert.match(envExample, /VITE_API_BASE_URL=https:\/\/mobile-maction-api\.onrender\.com/);
+  const pbx = read("ios/App/App.xcodeproj/project.pbxproj");
+  assert.match(pbx, /PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN";/);
+  assert.equal((pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN";/g) ?? []).length, 2);
+  const gradle = read("android/app/build.gradle");
+  assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
+  assert.match(gradle, /versionName "2\.0\.1"/);
+  console.log("ok - production API, bundle ID, workflow and production URL safeguards");
+
+  // 2. News share links.
+  const internalUrl = "https://utrockets.com/news/2026/12/1/toledo-wins.aspx?a=1&b=2";
+  assert.equal(
+    newsArticlePath(internalUrl),
+    `/news/article?url=${encodeURIComponent(internalUrl)}`,
+  );
+  assert.equal(newsArticlePath(""), "/news");
+  assert.equal(
+    newsShareTarget({ url: internalUrl, external: false }),
+    `/news/article?url=${encodeURIComponent(internalUrl)}`,
+  );
+  assert.equal(
+    newsShareTarget({ url: "https://www.espn.com/college-football/story/_/id/1", external: true }),
+    "https://www.espn.com/college-football/story/_/id/1",
+    "a national story shares the original outlet URL",
+  );
+  assert.equal(newsShareTarget({ url: "", external: false }), "/news");
+  const newsItemSource = read("client/src/components/NewsItem.tsx");
+  const featuredSource = read("client/src/components/FeaturedNewsItem.tsx");
+  assert.doesNotMatch(newsItemSource, /\/news\/\$\{news\.id\}/);
+  assert.doesNotMatch(featuredSource, /\/news\/\$\{news\.id\}/);
+  console.log("ok - news sharing uses the real article route or the outlet URL");
+
+  // 3. Podcast filtering never falls back to unrelated episodes.
+  const { filterPodcastEpisodes } = await import("../client/src/services/podcastFeedParser");
+  const episodes = [
+    { id: "1", title: "This Week in Ball State Sports: Football recap", description: "", date: "", duration: "", audioUrl: "" },
+    { id: "2", title: "Cardinal Sports Update: Basketball preview", description: "", date: "", duration: "", audioUrl: "" },
+    { id: "3", title: "  this week in ball state sports: Baseball  ", description: "", date: "", duration: "", audioUrl: "" },
+  ];
+  const filtered = filterPodcastEpisodes(episodes, "This Week in Ball State Sports");
+  assert.deepEqual(filtered.map((episode) => episode.id), ["1", "3"]);
+  assert.deepEqual(
+    filterPodcastEpisodes(episodes, "A Show That Is Not In This Feed"),
+    [],
+    "no match returns an empty list, not the full feed",
+  );
+  assert.equal(filterPodcastEpisodes(episodes, undefined).length, 3);
+  assert.equal(filterPodcastEpisodes(episodes, "   ").length, 3);
+  const podcastHook = read("client/src/hooks/usePodcast.ts");
+  assert.doesNotMatch(
+    podcastHook,
+    /filteredEpisodes\.length > 0 \? filteredEpisodes : allEpisodes/,
+    "the fallback to all episodes is removed",
+  );
+  console.log("ok - podcast filters return an empty list when no episode matches");
+
+  // 4. This Year's Champions completion rules.
+  const seasonEntries = CHAMPIONSHIP_ENTRIES.filter((entry) => entry.season === TRACKER_SEASON);
+  const fall = getPhaseProgress(seasonEntries, TRACKER_SEASON, "Fall");
+  const winter = getPhaseProgress(seasonEntries, TRACKER_SEASON, "Winter");
+  const spring = getPhaseProgress(seasonEntries, TRACKER_SEASON, "Spring");
+  assert.equal(fall.complete, true, "all Fall 2026–27 championships are decided");
+  assert.equal(fall.decided, fall.required);
+  assert.equal(fall.required, 9);
+  assert.equal(winter.complete, false, "Winter is not complete");
+  assert.equal(winter.decided, 0);
+  assert.ok(winter.required > 0, "Winter has applicable championships");
+  assert.equal(spring.complete, false, "Spring is not complete");
+  assert.equal(spring.decided, 0);
+  assert.ok(spring.required > 0, "Spring has applicable championships");
+  assert.equal(isSeasonComplete(seasonEntries, TRACKER_SEASON), false);
+
+  // One missing Fall title makes Fall incomplete, even with eight entries.
+  const fallWithoutVolleyballTournament = seasonEntries.filter(
+    (entry) => !(entry.sport === "Volleyball" && entry.titleType === "regular_season"),
+  );
+  const partialFall = getPhaseProgress(fallWithoutVolleyballTournament, TRACKER_SEASON, "Fall");
+  assert.equal(partialFall.complete, false, "one missing Fall title keeps Fall incomplete");
+  assert.equal(partialFall.decided, 8);
+  assert.equal(partialFall.missing.length, 1);
+
+  // Synthetic complete season: every requirement in every phase is decided.
+  const synthetic: ChampionshipEntry[] = [...seasonEntries];
+  let index = 0;
+  for (const requirement of CHAMPIONSHIP_REQUIREMENTS) {
+    if (requirement.phase === "Fall") continue;
+    index += 1;
+    synthetic.push({
+      season: TRACKER_SEASON,
+      phase: requirement.phase,
+      sport: requirement.sport,
+      school: "Test School",
+      titleType: requirement.titleType,
+      date: `2027-01-${String(index).padStart(2, "0")}`,
+      sourceUrl: "https://example.com/source",
+    });
+  }
+  assert.equal(isSeasonComplete(synthetic, TRACKER_SEASON), true, "all phases complete = season complete");
+  assert.equal(
+    isSeasonComplete(synthetic.slice(0, -1), TRACKER_SEASON),
+    false,
+    "one missing championship keeps the season incomplete",
+  );
+  assert.equal(
+    getPhaseProgress(seasonEntries, "2025–26", "Fall").complete,
+    false,
+    "entries from another season are not counted",
+  );
+  const trackerPage = read("client/src/pages/ChampionshipTrackerPage.tsx");
+  assert.doesNotMatch(
+    trackerPage,
+    /seasonEntries\.some\(\(entry\) => entry\.phase === phase\)/,
+    "the page no longer marks a phase complete from any single entry",
+  );
+  console.log("ok - a phase is complete only when all applicable championships are decided");
+
+  // 5. Preference storage keys stay stable across app updates.
+  assert.equal(FAVORITE_SCHOOL_STORAGE_KEY, "mac-favorite-school-v1");
+  assert.equal(FOLLOWING_STORAGE_KEY, "mac-following-v1");
+  assert.equal(BOTTOM_TABS_STORAGE_KEY, "mac-bottom-tabs-v2");
+  assert.equal(GAME_ALERTS_STORAGE_KEY, "mac-game-alerts-v1");
+  assert.equal(GAME_PUSH_TOKEN_STORAGE_KEY, "mac-game-push-token-v1");
+  assert.equal(BETA_DIAGNOSTICS_STORAGE_KEY, "mac-beta-diagnostics-v1");
+  assert.equal(BETA_INSTALL_ID_STORAGE_KEY, "mac-beta-install-id-v1");
+  assert.equal(SECURITY_SENT_STORAGE_KEY, "mac-security-sent-v1");
+  assert.equal(SECURITY_OUTBOX_STORAGE_KEY, "mac-security-outbox-v1");
+  assert.deepEqual(
+    parseFollowing(JSON.stringify({ schools: ["toledo", "buffalo"], sports: ["football"], filterOn: true })),
+    { schools: ["toledo", "buffalo"], sports: ["football"], filterOn: true },
+  );
+  assert.deepEqual(parseFollowing(JSON.stringify({ schools: ["toledo"] })), {
+    schools: ["toledo"],
+    sports: [],
+    filterOn: false,
+  });
+  assert.deepEqual(parseFollowing("not json"), { schools: [], sports: [], filterOn: false });
+  assert.deepEqual(parseFollowing(null), { schools: [], sports: [], filterOn: false });
+  assert.deepEqual(parseFollowing(JSON.stringify({ schools: ["toledo", 7], sports: ["football", null] })), {
+    schools: ["toledo"],
+    sports: ["football"],
+    filterOn: false,
+  });
+  for (const file of [
+    "client/src/lib/favoriteSchool.ts",
+    "client/src/hooks/useFollowing.ts",
+    "client/src/lib/bottomTabs.tsx",
+    "client/src/lib/pushAlerts.ts",
+    "client/src/lib/betaMonitoring.ts",
+  ]) {
+    const source = read(file);
+    assert.doesNotMatch(
+      source,
+      /localStorage\.clear\(/,
+      `${file} does not clear saved preferences`,
+    );
+  }
+  console.log("ok - preference storage keys and parsers keep existing data");
+
+  // 6. Affiliate national stories remain visible with a school filter on.
+  const affiliateItem = {
+    id: "national-jmu",
+    schoolId: "jmu",
+    source: "ESPN",
+    external: true,
+    title: "James Madison field hockey wins",
+    summary: "",
+    publishedAt: new Date().toISOString(),
+    url: "https://www.espn.com/story",
+    sport: "Field Hockey",
+  };
+  assert.equal(
+    newsMatchesFollowing(affiliateItem, ["toledo"], ["football"]),
+    false,
+    "a followed sport filter still applies",
+  );
+  assert.equal(
+    newsMatchesFollowing(affiliateItem, ["toledo"], []),
+    true,
+    "affiliate stories stay visible when schools are followed",
+  );
+  assert.equal(
+    newsMatchesFollowing({ ...affiliateItem, schoolId: "buffalo" }, ["toledo"], []),
+    false,
+    "another school's story is still filtered out",
+  );
+  assert.equal(
+    newsMatchesFollowing({ ...affiliateItem, schoolId: "national" }, ["toledo"], []),
+    true,
+  );
+  console.log("ok - affiliate national stories stay visible with a school filter");
+
+  // 7. Fetch helper: cold-start retries, recovery and no unsafe retries.
+  const originalFetch = globalThis.fetch;
+  const events: ServerStatusEvent[] = [];
+  const unsubscribe = subscribeServerStatus((event) => events.push(event));
+  try {
+    resetServerStatus();
+
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls < 3) {
+        return new Response("starting", { status: 503, headers: { "retry-after": "1" } });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+    events.length = 0;
+    const ok = await fetchWithRetry("https://example.test/api/health", {
+      sleep: async () => {},
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(calls, 3, "two 503 answers are retried");
+    assert.ok(events.some((event) => event.state === "retrying"), "retrying status is reported");
+    assert.equal(getServerStatus().state, "online", "status returns to online after success");
+    assert.deepEqual(await ok.json(), { ok: true });
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response("missing", { status: 404 });
+    }) as typeof fetch;
+    const missing = await fetchWithRetry("https://example.test/api/missing", {
+      sleep: async () => {},
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(calls, 1, "a 404 is not retried");
+    assert.equal(getServerStatus().state, "online", "a 404 means the server is awake");
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response("down", { status: 503 });
+    }) as typeof fetch;
+    events.length = 0;
+    const stillDown = await fetchWithRetry("https://example.test/api/news", {
+      attempts: 3,
+      sleep: async () => {},
+    });
+    assert.equal(stillDown.status, 503);
+    assert.equal(calls, 3);
+    assert.equal(getServerStatus().state, "failed");
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await assert.rejects(
+      () =>
+        fetchWithRetry("https://example.test/api/news", {
+          attempts: 2,
+          sleep: async () => {},
+        }),
+      /Failed to fetch/,
+    );
+    assert.equal(calls, 2, "network failures are retried");
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response("busy", { status: 503 });
+    }) as typeof fetch;
+    const post = await fetchWithRetry("https://example.test/api/push/subscribe", {
+      method: "POST",
+      body: "{}",
+      sleep: async () => {},
+    });
+    assert.equal(post.status, 503);
+    assert.equal(calls, 1, "a POST is not retried automatically");
+
+    calls = 0;
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    }) as typeof fetch;
+    await assert.rejects(
+      () =>
+        fetchWithRetry("https://example.test/api/slow", {
+          attempts: 2,
+          timeoutMs: 15,
+          sleep: async () => {},
+        }),
+      (error: unknown) => (error as { name?: string })?.name === "TimeoutError",
+      "a hung request times out and retries",
+    );
+    assert.equal(calls, 2);
+    console.log("ok - fetch helper retries cold starts, recovers and skips unsafe retries");
+  } finally {
+    globalThis.fetch = originalFetch;
+    unsubscribe();
+    resetServerStatus();
+  }
+
+  console.log("All release readiness checks passed.");
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

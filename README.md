@@ -38,7 +38,7 @@ keys or provider settings. Useful variables:
 - `DATA_DB_PATH`, `DATA_BACKUP_DIR` — SQLite file and backup folder;
 - `IMPORT_API_KEY` — admin key for imports, security flags and beta
   monitoring (in production, admin reads are closed without it);
-- `VITE_API_BASE_URL` — public API origin compiled into phone builds;
+- `VITE_API_BASE_URL` — public API origin compiled into phone builds; production is `https://mobile-maction-api.onrender.com` (also the fallback for phone builds);
 - `PRODUCTION_API_URL` — repository variable for the scheduled uptime check.
 
 ## Checks
@@ -185,14 +185,15 @@ build:web`). App icons and splash
 screens use the existing MAC shield on MAC navy.
 
 ```bash
-VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
 npm run cap:android   # Android Studio
 npm run cap:ios       # Xcode on a Mac
 ```
 
 CI builds the Android debug APK and unsigned iOS Simulator app on every push
-to `main` (`docs/native-builds.md`). Those default builds compile against
-`https://example.invalid`; functional builds need a deployed API URL. Signed
+to `main` (`docs/native-builds.md`). Those builds default to the production
+API at `https://mobile-maction-api.onrender.com` (a manual run can override
+`api_base_url`). Signed
 iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
 `docs/release-process.md`.
 

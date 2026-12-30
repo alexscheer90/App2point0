@@ -1,5 +1,6 @@
 import type { NewsItem, Sport } from "@shared/schema";
 import { macSports } from "../data/macSports";
+import { MAC_AFFILIATE_MEMBERSHIPS } from "@shared/conferenceMembership";
 
 /**
  * Which sports the reader follows, matched against the sport label an article
@@ -77,9 +78,13 @@ export function newsMatchesFollowing(
   sports: string[],
 ): boolean {
   if (schools.length === 0 && sports.length === 0) return true;
-  // "national" is a conference-wide story (no single school), so it stays
-  // visible when the reader follows any school.
-  if (schools.length > 0 && item.schoolId !== "national" && !schools.includes(item.schoolId)) return false;
+  // "national" is a conference-wide story (no single school), and affiliate
+  // schools cannot be followed in the app. Keep both visible when the reader
+  // follows any school.
+  const isConferenceWide =
+    item.schoolId === "national" ||
+    MAC_AFFILIATE_MEMBERSHIPS.some((membership) => membership.schoolId === item.schoolId);
+  if (schools.length > 0 && !isConferenceWide && !schools.includes(item.schoolId)) return false;
   if (sports.length > 0) {
     const ids = sportIdsForNews(item.sport);
     if (!ids.some((id) => sports.includes(id))) return false;

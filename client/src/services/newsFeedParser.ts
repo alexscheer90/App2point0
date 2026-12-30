@@ -1,5 +1,6 @@
 import { NewsItem } from '@shared/schema';
 import { apiUrl } from '../lib/apiBase';
+import { fetchWithRetry } from '../lib/http';
 
 /**
  * News for one school, or for every MAC school.
@@ -14,7 +15,7 @@ async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
     ? `/api/news?schoolId=${encodeURIComponent(schoolId)}`
     : '/api/news';
 
-  const response = await fetch(apiUrl(url));
+  const response = await fetchWithRetry(apiUrl(url), { timeoutMs: 20_000 });
   if (!response.ok) {
     // A failed feed must reach the screen as an error, not look like "no news".
     let detail = '';

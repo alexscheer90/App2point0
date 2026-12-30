@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   fetchPodcastFeed,
+  filterPodcastEpisodes,
   DEFAULT_PODCAST_ID,
   PodcastEpisode,
   PodcastInfo,
@@ -16,7 +17,7 @@ export function usePodcast(
   episodeTitleIncludes?: string,
 ) {
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ['/api/podcast', showId],
+    queryKey: ['/api/podcast', showId, episodeTitleIncludes ?? ''],
     queryFn: async () => {
       try {
         return await fetchPodcastFeed(showId);
@@ -31,10 +32,8 @@ export function usePodcast(
 
   const info: PodcastInfo | undefined = data?.info;
   const allEpisodes: PodcastEpisode[] = data?.episodes || [];
-  const filteredEpisodes = episodeTitleIncludes
-    ? allEpisodes.filter((episode) => episode.title.includes(episodeTitleIncludes))
-    : allEpisodes;
-  const episodes = filteredEpisodes.length > 0 ? filteredEpisodes : allEpisodes;
+  // A show filter must never fall back to unrelated episodes from a shared feed.
+  const episodes = filterPodcastEpisodes(allEpisodes, episodeTitleIncludes);
   const featuredEpisode = episodes.find((episode) => episode.featured) ?? episodes[0];
   const regularEpisodes = episodes.filter((episode) => episode !== featuredEpisode);
 

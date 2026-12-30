@@ -5,6 +5,9 @@
  * - only the listed outlets stay in the feed;
  * - direct outlet feeds and Google News feeds parse and filter correctly;
  * - old stories are dropped;
+ * - non-revenue sports are classified, including field hockey vs hockey;
+ * - active MAC affiliates are recognised in their MAC sports and dates;
+ * - a partial or empty refresh preserves the last good national stories;
  * - one failing outlet does not stop the feed;
  * - national stories stay out of school news and are marked external.
  *
@@ -189,6 +192,132 @@ async function run(): Promise<void> {
   assert.equal(google[0].sport, "Basketball");
   console.log("ok - Google News items keep listed outlets only and drop the outlet suffix");
 
+  // 5b. School coverage in the fixed Google News searches.
+  const allQueries = shared.NATIONAL_NEWS_GOOGLE_QUERIES.join(" ");
+  for (const school of [
+    "Akron",
+    "Ball State",
+    "Bowling Green",
+    "Buffalo",
+    "Central Michigan",
+    "Eastern Michigan",
+    "Kent State",
+    "UMass",
+    "Miami (OH)",
+    "Ohio",
+    "Toledo",
+    "Western Michigan",
+    "Sacramento State",
+  ]) {
+    assert.ok(allQueries.includes(school), `Google News searches cover ${school}`);
+  }
+  assert.ok(allQueries.includes("Buffalo Bulls"), "Buffalo is searched as Buffalo Bulls");
+  assert.ok(allQueries.includes("Ohio Bobcats"), "Ohio is searched as Ohio Bobcats");
+  assert.ok(
+    shared.NATIONAL_NEWS_GOOGLE_QUERIES.some((query) => query.includes("site:on3.com") && query.includes("Buffalo")),
+    "the recruiting search covers Buffalo and Ohio",
+  );
+  assert.ok(
+    shared.NATIONAL_NEWS_GOOGLE_QUERIES.some(
+      (query) => query.includes("field hockey") && query.includes("rowing") && query.includes("golf"),
+    ),
+    "a Google News search covers non-revenue sports",
+  );
+  console.log("ok - Google News searches cover every full member, Sacramento State and non-revenue sports");
+
+  // 5c. Non-revenue and gender-specific sport classification.
+  const sportCases: [string, string, string][] = [
+    ["Miami (OH) wins MAC field hockey title", "miamioh", "Field Hockey"],
+    ["Bowling Green volleyball sweeps Toledo", "bowlinggreen", "Volleyball"],
+    ["Toledo women's basketball beats Buffalo", "toledo", "Women's Basketball"],
+    ["Toledo men's basketball beats Buffalo", "toledo", "Men's Basketball"],
+    ["Western Michigan women's tennis wins MAC", "westernmichigan", "Women's Tennis"],
+    ["Western Michigan men's golf wins MAC", "westernmichigan", "Men's Golf"],
+    ["Central Michigan gymnastics wins MAC", "centralmichigan", "Gymnastics"],
+    ["Ohio swimming and diving wins MAC", "ohio", "Swimming & Diving"],
+    ["Eastern Michigan cross country wins MAC", "easternmichigan", "Cross Country"],
+    ["Akron track and field wins MAC", "akron", "Track & Field"],
+    ["Kent State lacrosse beats Central Michigan", "kentstate", "Lacrosse"],
+    ["Buffalo rowing wins MAC", "buffalo", "Rowing"],
+    ["Toledo soccer beats Miami (OH)", "toledo", "Soccer"],
+    ["Ball State baseball beats Ohio", "ballstate", "Baseball"],
+    ["Central Michigan softball beats Kent State", "centralmichigan", "Softball"],
+  ];
+  for (const [title, schoolId, sport] of sportCases) {
+    const result = shared.matchMacStory(title);
+    assert.equal(result.matched, true, `should keep: ${title}`);
+    assert.equal(result.schoolId, schoolId, `school id for: ${title}`);
+    assert.equal(result.sport, sport, `sport for: ${title}`);
+  }
+  assert.notEqual(
+    shared.matchMacStory("Miami (OH) wins MAC field hockey title").sport,
+    "Hockey",
+    "field hockey is not classified as unsupported hockey",
+  );
+  console.log("ok - non-revenue and gender-specific sports are classified");
+
+  // 5d. Active MAC affiliates are recognised only in their MAC sports and dates.
+  const storyDate = new Date("2026-12-30T12:00:00Z");
+  const affiliateCases: [string, string, string][] = [
+    ["James Madison field hockey wins MAC title", "jmu", "Field Hockey"],
+    ["App State field hockey beats Miami (OH)", "appstate", "Field Hockey"],
+    ["Sacramento State football joins MAC", "sacramentostate", "Football"],
+    ["Bloomsburg wrestling wins MAC title", "bloomsburg", "Wrestling"],
+    ["SIUE wrestling wins MAC title", "siuedwardsville", "Wrestling"],
+    ["Detroit Mercy lacrosse wins MAC title", "detroitmercy", "Lacrosse"],
+    ["Drake men's tennis wins MAC title", "drake", "Men's Tennis"],
+    ["Omaha men's tennis wins MAC title", "omaha", "Men's Tennis"],
+    ["UIC men's tennis wins MAC title", "uic", "Men's Tennis"],
+    ["High Point rowing wins MAC title", "highpoint", "Rowing"],
+    ["Delaware rowing wins MAC title", "delaware", "Rowing"],
+    ["Temple rowing wins MAC title", "temple", "Rowing"],
+    ["Longwood field hockey wins MAC title", "longwood", "Field Hockey"],
+    ["Bellarmine field hockey wins MAC title", "bellarmine", "Field Hockey"],
+    ["Youngstown State lacrosse wins MAC title", "youngstownstate", "Lacrosse"],
+    ["Robert Morris lacrosse wins MAC title", "robertmorris", "Lacrosse"],
+    ["George Mason wrestling wins MAC title", "georgemason", "Wrestling"],
+    ["Lock Haven wrestling wins MAC title", "lockhaven", "Wrestling"],
+    ["Rider wrestling wins MAC title", "rider", "Wrestling"],
+    ["Clarion wrestling wins MAC title", "clarion", "Wrestling"],
+    ["Edinboro wrestling wins MAC title", "edinboro", "Wrestling"],
+  ];
+  for (const [title, schoolId, sport] of affiliateCases) {
+    const result = shared.matchMacStory(title, "", storyDate);
+    assert.equal(result.matched, true, `should keep affiliate story: ${title}`);
+    assert.equal(result.schoolId, schoolId, `affiliate school id for: ${title}`);
+    assert.equal(result.sport, sport, `affiliate sport for: ${title}`);
+  }
+  for (const title of [
+    "James Madison football hires a coach",
+    "Temple football hires a coach",
+    "Drake basketball wins a tournament",
+    "Delaware State field hockey wins a title",
+    "High point of the rowing season comes early",
+  ]) {
+    const result = shared.matchMacStory(title, "", storyDate);
+    assert.equal(result.matched, false, `should drop non-MAC affiliate sport: ${title}`);
+  }
+  assert.equal(
+    shared.matchMacStory("Drake tennis wins MAC title", "", storyDate).schoolId,
+    undefined,
+    "a tennis affiliate needs the story to name the gender",
+  );
+  assert.equal(
+    shared.matchMacStory("Delaware field hockey wins MAC title", "", storyDate).schoolId,
+    undefined,
+    "Delaware field hockey is not active before July 2027",
+  );
+  assert.equal(
+    shared.matchMacStory(
+      "Delaware field hockey wins MAC title",
+      "",
+      new Date("2027-08-01T12:00:00Z"),
+    ).schoolId,
+    "delaware",
+    "Delaware field hockey is active for 2027–28",
+  );
+  console.log("ok - active MAC affiliates are recognised in their sports and dates");
+
   // 6. All feeds down with no saved copy: a clear error, no invented stories.
   service.setNationalNewsFetcher(async () => {
     throw new Error("503 down");
@@ -269,6 +398,61 @@ async function run(): Promise<void> {
   assert.equal(newsService.isNewsStale("national"), false, "fresh national news is not stale");
   assert.equal(newsService.isNewsStale(), false, "school news stale state ignores national news");
   console.log("ok - /api/news?schoolId=national serves the national feed");
+
+  // 9. Merge helper: fresh items win, older good stories fill the gaps.
+  const { mergePreservedNewsItems } = await import("../server/lib/newsMerge");
+  type NewsItem = import("../shared/schema").NewsItem;
+  const story = (overrides: Partial<NewsItem>): NewsItem =>
+    ({
+      id: "test",
+      schoolId: "toledo",
+      title: "Story",
+      summary: "Summary",
+      publishedAt: new Date().toISOString(),
+      url: "https://example.com/story",
+      ...overrides,
+    }) as NewsItem;
+  const oldA = story({ id: "old-a", title: "Old A", url: "https://example.com/a", publishedAt: new Date(Date.now() - 3600_000).toISOString() });
+  const oldB = story({ id: "old-b", title: "Old B", url: "https://example.com/b", publishedAt: new Date(Date.now() - 7200_000).toISOString() });
+  const freshA = story({ id: "fresh-a", title: "Fresh A", url: "https://example.com/a", publishedAt: new Date().toISOString() });
+  const freshC = story({ id: "fresh-c", title: "Fresh C", url: "https://example.com/c", publishedAt: new Date(Date.now() - 60_000).toISOString() });
+  const merged = mergePreservedNewsItems([oldA, oldB], [freshA, freshC], 100);
+  assert.deepEqual(merged.map((item) => item.title), ["Fresh A", "Fresh C", "Old B"]);
+  assert.equal(merged.length, 3, "new stories replace the same URL and old stories stay");
+  console.log("ok - degraded refreshes merge with the last good stories");
+
+  // 10. A partial national refresh keeps stories from the failed sources.
+  const partialXml = `<?xml version="1.0"?><rss version="2.0"><channel><title>CBS</title>
+<item><title>Toledo football adds a transfer</title><link>https://www.cbssports.com/college-football/news/toledo-transfer/</link><pubDate>${rfcDaysAgo(0)}</pubDate><description>Toledo added a transfer on Tuesday.</description></item>
+</channel></rss>`;
+  service.setNationalNewsFetcher(async (url) => {
+    if (url === cbsFeed) return partialXml;
+    throw new Error("503 for " + url);
+  });
+  const preserved = await service.fetchNationalNews({ force: true });
+  assert.ok(
+    preserved.some((item) => item.title === "Toledo football adds a transfer"),
+    "the fresh story from the working source is added",
+  );
+  assert.ok(
+    preserved.some((item) => item.title === "Ball State hires a new football coach"),
+    "good stories from the failed sources stay in the feed",
+  );
+  assert.ok(preserved.length >= items.length, "a partial refresh does not shrink the feed");
+  console.log("ok - a partial national refresh keeps earlier good stories");
+
+  // 11. An empty national refresh must not erase the last good feed.
+  service.setNationalNewsFetcher(async () =>
+    `<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>`,
+  );
+  const afterEmpty = await service.fetchNationalNews({ force: true });
+  assert.ok(afterEmpty.length >= preserved.length, "an empty answer keeps the saved stories");
+  assert.ok(
+    afterEmpty.some((item) => item.title === "Toledo football adds a transfer"),
+    "the last good list is still served after an empty answer",
+  );
+  assert.equal(newsService.isNewsStale("national"), true, "the failure is marked stale");
+  console.log("ok - an empty national answer does not overwrite good stories");
 
   console.log("All national media checks passed.");
 }

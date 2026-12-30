@@ -14,8 +14,9 @@
 #    CSC-POD.MAC-APP-Like-ESPN. Enable Push Notifications on that App ID and
 #    use a profile that includes the aps-environment entitlement.
 # 4. Create the environment variable group "production" in Codemagic
-#    (Environment variables) and add VITE_API_BASE_URL with the production HTTPS
-#    API origin (no trailing path, credentials or admin key).
+#    (Environment variables) and add VITE_API_BASE_URL set to the production
+#    API origin https://mobile-maction-api.onrender.com (no trailing path,
+#    credentials or admin key). The workflow fails if another address is set.
 #
 # No Apple credentials, certificates, private keys or API keys are stored in
 # this file. The workflow uploads the signed IPA to the existing App Store
@@ -51,8 +52,9 @@ workflows:
       - name: Check production VITE_API_BASE_URL
         script: |
           set -e
+          PRODUCTION_API_BASE_URL="https://mobile-maction-api.onrender.com"
           if [ -z "${VITE_API_BASE_URL:-}" ]; then
-            echo "VITE_API_BASE_URL is not set. Add the production HTTPS API origin to the Codemagic production variable group."
+            echo "VITE_API_BASE_URL is not set. Add $PRODUCTION_API_BASE_URL to the Codemagic production variable group."
             exit 1
           fi
           case "$VITE_API_BASE_URL" in
@@ -62,8 +64,8 @@ workflows:
           case "$VITE_API_BASE_URL" in
             *"@"*) echo "Do not put credentials in VITE_API_BASE_URL."; exit 1 ;;
           esac
-          if [ "$VITE_API_BASE_URL" = "https://example.invalid" ]; then
-            echo "VITE_API_BASE_URL must be the production API origin, not the placeholder."
+          if [ "$VITE_API_BASE_URL" != "$PRODUCTION_API_BASE_URL" ]; then
+            echo "VITE_API_BASE_URL must be the production API origin $PRODUCTION_API_BASE_URL."
             exit 1
           fi
           echo "Build API base URL: $VITE_API_BASE_URL"
@@ -76,12 +78,17 @@ workflows:
       - name: Increment build number
         script: |
           set -e
-          # APP_STORE_APPLE_ID is the existing App Store Connect app.
-          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID")
+          # APP_STORE_APPLE_ID is the existing App Store Connect app. If the
+          # lookup fails (for example before the first TestFlight build), use
+          # the Codemagic build number as the fallback.
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo "")
           case "$LATEST_BUILD_NUMBER" in
             ''|*[!0-9]*) LATEST_BUILD_NUMBER=0 ;;
           esac
           FALLBACK_BUILD_NUMBER="${BUILD_NUMBER:-1}"
+          case "$FALLBACK_BUILD_NUMBER" in
+            ''|*[!0-9]*) FALLBACK_BUILD_NUMBER=1 ;;
+          esac
           if [ "$LATEST_BUILD_NUMBER" -ge "$FALLBACK_BUILD_NUMBER" ]; then
             NEXT_BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
           else

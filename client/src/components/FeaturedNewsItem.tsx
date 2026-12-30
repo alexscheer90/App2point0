@@ -8,6 +8,7 @@ import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ShareButton from "./ShareButton";
 import { META_SEPARATOR } from "../lib/formatDate";
+import { newsShareTarget } from "../lib/newsShare";
 
 interface FeaturedNewsItemProps {
   news: NewsItem;
@@ -42,8 +43,8 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
   
   const timeAgo = formatDistanceToNow(new Date(news.publishedAt), { addSuffix: true });
   
-  // Create a share URL for the news item
-  const shareUrl = `/news/${news.id}`;
+  // Share the real article route, or the outlet URL for a national story.
+  const shareUrl = newsShareTarget(news);
   
   const handleShareClick = (e: React.MouseEvent) => {
     // Stop propagation to prevent any parent onClick from firing

@@ -87,12 +87,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
-  // The app checks this to show an update pop-up when a newer build is out.
-  // Change APP_LATEST_VERSION or APP_MIN_VERSION in the host environment to
-  // tell older installs to update, without a new server deploy.
-  app.get("/api/app-version", (_req, res) => {
+  // The app checks this to show an update notice. During beta, only the new
+  // client that sends ?channel=beta can receive APP_TESTER_VERSION. Legacy
+  // builds get latestVersion: null so they never open an unavailable public
+  // App Store page. minVersion is always null in beta. See docs/app-updates.md.
+  app.get("/api/app-version", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json(buildAppUpdateNotice(process.env, APP_VERSION));
+    const testerRequest = req.query.channel === "beta";
+    res.json(buildAppUpdateNotice(process.env, APP_VERSION, { testerRequest }));
   });
 
   // Health and last update time for every outside data feed. The Settings

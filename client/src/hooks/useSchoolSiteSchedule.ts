@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 /** One game from a school's own athletics site. */
 export interface SchoolSiteGame {
@@ -31,9 +32,8 @@ export const useSchoolSiteSchedule = (schoolId?: string, sportId?: string) => {
     queryKey: [`/api/schools/${schoolId}/site-schedule`, sportId],
     enabled: Boolean(schoolId && sportId && sportId !== "all"),
     staleTime: 1000 * 60 * 30,
-    retry: 1,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWithRetry(
         apiUrl(`/api/schools/${schoolId}/site-schedule?sportId=${encodeURIComponent(sportId ?? "")}`),
         { credentials: "include", signal },
       );

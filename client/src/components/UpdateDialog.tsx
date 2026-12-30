@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 import {
   updateDecision,
   type AppUpdateNotice,
@@ -22,9 +23,10 @@ const isNative = Capacitor.isNativePlatform();
 const isAndroid = Capacitor.getPlatform() === "android";
 
 /**
- * Show an update pop-up when a newer app version is out. The server returns
- * the newest version at /api/app-version. When the server asks for a required
- * update, the pop-up has no "Not now" button.
+ * Show an update pop-up when the server says a newer version is available.
+ * The app sends ?channel=beta. During beta the notice has no store links and
+ * no mandatory update, so a TestFlight tester is never sent to an unavailable
+ * public App Store page. A failed check never blocks the app.
  */
 export default function UpdateDialog() {
   const [notice, setNotice] = useState<AppUpdateNotice | null>(null);
@@ -34,8 +36,19 @@ export default function UpdateDialog() {
   useEffect(() => {
     if (APP_VERSION === "dev" || APP_VERSION === "0.0.0") return;
     let cancelled = false;
+    const platform = isAndroid ? "android" : isNative ? "ios" : "web";
+    const url = apiUrl(
+      `/api/app-version?channel=beta&platform=${platform}&version=${encodeURIComponent(APP_VERSION)}`,
+    );
 
-    fetch(apiUrl("/api/app-version"), { cache: "no-store" })
+    fetchWithRetry(url, {
+      cache: "no-store",
+      attempts: 3,
+      timeoutMs: 8_000,
+      retryDelayMs: 1_500,
+      maxDelayMs: 6_000,
+      reportStatus: false,
+    })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: AppUpdateNotice | null) => {
         if (cancelled || !data?.latestVersion) return;
@@ -56,15 +69,24 @@ export default function UpdateDialog() {
 
   if (!notice || decision === "none") return null;
 
-  const required = decision === "required";
+  // Beta downloads only come from TestFlight or a beta invite. Never open a
+  // public store page during beta, even if an old response had a link.
+  const beta = notice.channel !== "public";
+  const required = decision === "required" && !beta;
+  const storeUrl = isAndroid ? notice.androidUrl : notice.iosUrl;
+  const canOpenStore = !beta && isNative && Boolean(storeUrl);
+  const canRefreshWeb = !beta && !isNative;
 
-  const openStore = () => {
-    if (!isNative) {
+  const handleAction = () => {
+    if (canOpenStore && storeUrl) {
+      window.open(storeUrl, "_system");
+      return;
+    }
+    if (canRefreshWeb) {
       window.location.reload();
       return;
     }
-    const url = isAndroid ? notice.androidUrl : notice.iosUrl;
-    window.open(url, "_system");
+    setOpen(false);
   };
 
   return (
@@ -82,20 +104,34 @@ export default function UpdateDialog() {
           <AlertDialogDescription className="space-y-2">
             <span className="block">{notice.message}</span>
             <span className="block text-xs">
-              Installed version {APP_VERSION}. Newest version {notice.latestVersion}.
+              {beta
+                ? `Installed version ${APP_VERSION}. TestFlight beta version ${notice.latestVersion}.`
+                : `Installed version ${APP_VERSION}. Newest version ${notice.latestVersion}.`}
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          {!required && (
+          {!required && !beta && (
             <AlertDialogCancel onClick={() => setOpen(false)}>Not now</AlertDialogCancel>
           )}
-          <AlertDialogAction
-            onClick={openStore}
-            className="bg-macgreenDark text-white hover:bg-macgreen"
-          >
-            {isNative ? "Update now" : "Refresh"}
-          </AlertDialogAction>
+          {canOpenStore || canRefreshWeb ? (
+            <AlertDialogAction
+              onClick={handleAction}
+              className="bg-macgreenDark text-white hover:bg-macgreen"
+            >
+              {canRefreshWeb ? "Refresh" : "Update now"}
+            </AlertDialogAction>
+          ) : (
+            <AlertDialogAction
+              onClick={() => setOpen(false)}
+              className="bg-macgreenDark text-white hover:bg-macgreen"
+            >
+              OK
+            </AlertDialogAction>
+          )}
+          {!required && beta && canOpenStore && (
+            <AlertDialogCancel onClick={() => setOpen(false)}>Not now</AlertDialogCancel>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

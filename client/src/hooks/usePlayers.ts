@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Player } from "@shared/schema";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 
 export interface SchoolPlayersResult {
   players: Player[];
@@ -22,8 +23,9 @@ export function usePlayers(schoolId: string, sportId: string = "all") {
   return useQuery<SchoolPlayersResult>({
     queryKey: ["/api/schools", schoolId, "players", sportId],
     queryFn: async () => {
-      const res = await fetch(
+      const res = await fetchWithRetry(
         apiUrl(`/api/schools/${encodeURIComponent(schoolId)}/players?sportId=${encodeURIComponent(sportId)}`),
+        { timeoutMs: 20_000 },
       );
       if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
       const players = (await res.json()) as Player[];

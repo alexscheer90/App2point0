@@ -32,10 +32,11 @@ Rules:
   even for the same marketing version. Store uploads reject a reused build
   number. Codemagic increments the iOS build number automatically from the
   latest TestFlight build before each upload.
-- Add an entry to `CHANGELOG.md` when the version changes. After a new build is
-  out, old installs show an update pop-up (see `docs/app-updates.md`); set
-  `APP_LATEST_VERSION` or `APP_MIN_VERSION` on the server host to change that
-  notice without a server deploy.
+- Add an entry to `CHANGELOG.md` when the version changes. During beta,
+  TestFlight sends its own update notice; the server does not start a public
+  App Store redirect and mandatory updates are disabled (see
+  `docs/app-updates.md`). Leave `APP_PUBLIC_STORE`, `APP_TESTER_VERSION`,
+  `APP_LATEST_VERSION` and `APP_MIN_VERSION` unset during beta.
 - No feature work is planned for the 2.0.1 beta; changes should be fixes,
   deployment, compliance or validation only.
 
@@ -91,14 +92,14 @@ Gradle 9.8.2, AGP 9.4.1 and Capacitor 9.2.0. It uploads
 Local equivalent:
 
 ```bash
-VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
 cd android
 ./gradlew assembleDebug --no-daemon
 ```
 
-The default CI build compiles `https://example.invalid`, so it proves the code
-compiles but cannot load data. Use a manual workflow run with `api_base_url` set
-to the production URL for functional test builds.
+The default CI build compiles the production API
+`https://mobile-maction-api.onrender.com`. A manual workflow run can override
+`api_base_url` with another public HTTPS test address.
 
 ### Signed Android App Bundle (needs keystore)
 
@@ -114,7 +115,7 @@ reset is used).
 3. Build with the production API URL:
 
    ```bash
-   VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+   VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
    cd android
    ./gradlew bundleRelease --no-daemon
    ```
@@ -140,7 +141,7 @@ runs `npm run build:web` and `npx cap sync ios`, builds the `App` scheme for
 Local equivalent on a Mac with Xcode 26:
 
 ```bash
-VITE_API_BASE_URL=https://your-service.onrender.com npm run cap:sync
+VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
   CODE_SIGNING_ALLOWED=NO build
