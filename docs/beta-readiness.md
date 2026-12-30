@@ -1056,25 +1056,26 @@ per-season update time on player cards.
 | `npm run test:services` | passed (exit 0); includes expanded app-update, national-news and new release-readiness checks |
 | `npm run build` | passed; web bundle and `dist/index.js` built |
 | Local API smoke (`SMOKE_BASE_URL=http://localhost:3123`, production-mode build, fresh database, `SMOKE_IMPORT_KEY`) | passed: 57 passed, 0 failed, 0 skipped; includes `/api/app-version` beta and legacy null responses |
-| Production read-only smoke (`SMOKE_BASE_URL=https://mobile-maction-api.onrender.com`, `SMOKE_READ_ONLY=1`) | 37 passed, 7 skipped, 2 failed. Both failures are `/api/app-version` checks: the server deployed on December 30 still returns the old version shape (`channel` absent, `latestVersion: 2.0.1`, App Store URL). Deploy the new server code to Render before the TestFlight build. The other 37 public checks passed; admin and write checks were skipped by design. |
+| Production read-only smoke, first run (`SMOKE_BASE_URL=https://mobile-maction-api.onrender.com`, `SMOKE_READ_ONLY=1`) | 37 passed, 7 skipped, 2 failed. Both failures were `/api/app-version` checks because Render still served the old server code before the auto-deploy finished. |
+| Production read-only smoke, after Render auto-deploy (`https://mobile-maction-api.onrender.com`, `SMOKE_READ_ONLY=1`) | passed: 39 passed, 0 failed, 7 skipped. `/api/app-version?channel=beta&platform=ios&version=2.0.1` and `/api/app-version` both return `channel: "beta"`, `latestVersion: null`, `minVersion: null`, `serverVersion: "2.0.1"`, `testerVersion: null`, `mandatoryUpdatesEnabled: false`, `iosUrl: null`, `androidUrl: null`. Admin and write checks were skipped by design. |
 | Browser QA (Chromium, built app) | 15 routes loaded at 390×844 and 320×568 with no horizontal overflow: Today, Scores, Standings, #MSCnarios, Schools, Toledo profile, News, Highlights, Podcasts, Champions, Settings, Rivalries, History, Media, Fan Blogs. Bottom navigation, podcast link, in-app back, browser back, shared `/news/article?url=...` route, news dialog **Read Full Article** link and podcast share route checked. Favorite-school theme switched the root to `toledo`. Offline banner appeared; cached News stayed visible offline; first two injected 503 score responses were retried and the Scores page loaded with the banner cleared. After an offline lazy-load error, changing route cleared the error boundary. |
 | Safe areas and layout | `index.html` uses `viewport-fit=cover`; `--safe-top/right/bottom/left` use `env(safe-area-inset-*)`. Device notch and home-bar padding were not checked on hardware. |
-| Native workflow and Codemagic config | `verify-release-readiness.ts` confirmed bundle ID, Apple ID, SKU, `MAC Chat` beta group, `expire_build_submitted_for_review: false`, `submit_to_app_store: false`, automatic build number, and production API URL enforcement. Signed iOS/Android builds are not available in this sandbox. |
+| Native workflow and Codemagic config | `verify-release-readiness.ts` confirmed bundle ID, Apple ID, SKU, `MAC Chat` beta group, `expire_build_submitted_for_review: false`, `submit_to_app_store: false`, automatic build number, and production API URL enforcement. Native app builds run `52676316490` on commit `71eeaa6`: both the Android debug APK job and the iOS Simulator app job passed. Signed iOS/Android builds are not available in this sandbox. |
 
 ### Remaining limitations from this pass
 
-- **Server deploy is required:** the production server still runs the older
-  `/api/app-version` code. Old test builds will keep receiving the public store
-  payload until Render deploys the new server code. `render.yaml` has
-  `autoDeploy: true` on `main`; confirm the Render deploy after this push (or
-  deploy manually), then rerun the production smoke test.
+- **Server deploy completed:** Render auto-deployed the `main` branch after
+  commit `71eeaa6` was pushed on December 30, 2026. Production
+  `/api/app-version` now returns the beta-safe response for beta and legacy
+  requests, verified by read-only smoke. If Render rolls back or a future
+  deploy fails, deploy the new server code before the TestFlight build.
 - **No physical device test here:** clean install and upgrade on iOS, and
   Android install/upgrade, were not run. Preference retention is checked by
   code, key names and route tests, not by a device WebView upgrade.
-- **Native signed builds:** GitHub Actions compiles the debug Android APK and
-  unsigned iOS Simulator app, and Codemagic builds the signed TestFlight app.
-  Those runs happen after the push; results are reported with the release
-  handoff.
+- **Native signed builds:** GitHub Actions run `52676316490` compiled the
+  debug Android APK and unsigned iOS Simulator app successfully. The signed
+  TestFlight build is made by Codemagic when the user starts the workflow; it
+  was not run in this sandbox.
 - **External highlights feed:** during local browser QA the MAC highlights
   feed answered 503, so the Highlights page showed its unavailable state;
   layout and navigation were checked, but live highlight playback was not.
