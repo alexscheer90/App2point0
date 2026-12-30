@@ -6,6 +6,8 @@ type PlateSize = "xs" | "sm" | "md" | "lg";
 interface LogoPlateProps {
   src?: string | null;
   teamName?: string | null;
+  /** Sport icon for an event with no school logo, for example a tournament. */
+  icon?: string | null;
   alt?: string;
   /** xs 22px · sm 30px · md 40px · lg 58px. Omit for a custom fluid size. */
   size?: PlateSize;
@@ -25,6 +27,7 @@ interface LogoPlateProps {
 export default function LogoPlate({
   src,
   teamName,
+  icon,
   alt = "",
   size,
   className,
@@ -33,13 +36,19 @@ export default function LogoPlate({
 }: LogoPlateProps) {
   return (
     <span className={cn("logo-plate", size && `logo-plate--${size}`, className)}>
-      <SafeImage
-        src={src}
-        teamName={teamName}
-        alt={alt}
-        loading={loading}
-        className={cn("logo-plate-img", imgClassName)}
-      />
+      {icon ? (
+        <span className="logo-plate-icon" aria-hidden="true">
+          {icon}
+        </span>
+      ) : (
+        <SafeImage
+          src={src}
+          teamName={teamName}
+          alt={alt}
+          loading={loading}
+          className={cn("logo-plate-img", imgClassName)}
+        />
+      )}
     </span>
   );
 }

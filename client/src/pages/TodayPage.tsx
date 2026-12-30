@@ -148,12 +148,12 @@ function UpcomingRow({ game, favoriteSchoolId }: { game: Game; favoriteSchoolId:
       <span className="gd-up-teams">
         <span className="gd-up-team">
           <span className="gd-up-at" aria-hidden="true">vs</span>
-          <LogoPlate size="xs" src={away.logo} teamName={away.name} />
+          <LogoPlate size="xs" src={away.logo} icon={away.icon} teamName={away.name} />
           <span>{away.name}</span>
         </span>
         <span className="gd-up-team">
           <span className="gd-up-at" aria-hidden="true">at</span>
-          <LogoPlate size="xs" src={home.logo} teamName={home.name} />
+          <LogoPlate size="xs" src={home.logo} icon={home.icon} teamName={home.name} />
           <span>{home.name}</span>
         </span>
       </span>
@@ -202,12 +202,12 @@ function ResultRow({ game, favoriteSchoolId }: { game: Game; favoriteSchoolId: s
           )}
         </span>
         <span className={cn("gd-res-team", homeWon && "is-loser")}>
-          <LogoPlate size="xs" src={away.logo} teamName={away.name} />
+          <LogoPlate size="xs" src={away.logo} icon={away.icon} teamName={away.name} />
           <span className="gd-res-name">{away.name}</span>
           <b>{awayScore ?? "–"}</b>
         </span>
         <span className={cn("gd-res-team", awayWon && "is-loser")}>
-          <LogoPlate size="xs" src={home.logo} teamName={home.name} />
+          <LogoPlate size="xs" src={home.logo} icon={home.icon} teamName={home.name} />
           <span className="gd-res-name">{home.name}</span>
           <b>{homeScore ?? "–"}</b>
         </span>
@@ -554,7 +554,7 @@ const TodayPage = () => {
           className="gd-hero-next"
           aria-label={`Next up for ${favoriteSchool.name}: ${primaryIsHome ? "vs" : "at"} ${opponent.name}, ${sportLabel}. Game details`}
         >
-          <LogoPlate size="sm" src={opponent.logo} teamName={opponent.name} />
+          <LogoPlate size="sm" src={opponent.logo} icon={opponent.icon} teamName={opponent.name} />
           <span className="gd-next-copy">
             <span className="gd-next-kicker">
               Next up · {sportLabel}

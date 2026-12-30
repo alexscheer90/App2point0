@@ -3,7 +3,8 @@ import LogoPlate from "@/components/LogoPlate";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { ChevronRight, Star } from "lucide-react";
-import { macSchools, nonMacSchools } from "../data/macSchools";
+import { macSchools, nonMacSchools, ncaaLogoUrl } from "../data/macSchools";
+import { sportIcon } from "../data/sportIcons";
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from "../utils/teamLogo";
 import { handleImageError } from "../utils/imageOptimizer";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -111,6 +112,8 @@ const allSchools = [...macSchools, ...nonMacSchools];
 interface TeamInfo {
   name: string;
   logo: string;
+  /** Set instead of a logo when the entry is an event, not a school. */
+  icon?: string;
 }
 
 export function resolveGameTeam(game: Game, side: "away" | "home"): TeamInfo {
@@ -126,14 +129,29 @@ export function resolveGameTeam(game: Game, side: "away" | "home"): TeamInfo {
   const knownSchool = allSchools.find(
     (school) => school.name.toLowerCase() === name.toLowerCase(),
   );
+  // A school record can hold the generic NCAA image as a placeholder. Do not
+  // stop there: try the local logo library and the ESPN list for a real logo.
+  const knownLogo =
+    knownSchool?.logoUrl && knownSchool.logoUrl !== ncaaLogoUrl
+      ? knownSchool.logoUrl
+      : undefined;
   const logo =
     providerLogo ||
-    knownSchool?.logoUrl ||
+    knownLogo ||
     resolveExactTeamLogo(name) ||
     resolveExactTeamLogo(rawName) ||
     resolveEspnTeamLogo(name) ||
-    resolveEspnTeamLogo(rawName) ||
-    "/ncaa-logo.png";
+    resolveEspnTeamLogo(rawName);
+
+  // A tournament or meet name has no school logo. Show the sport icon instead
+  // of the generic NCAA image, so an event does not look like a missing logo.
+  if (!logo) {
+    return {
+      name,
+      logo: "",
+      icon: sportIcon((game.sportId || game.sport || "").toLowerCase()),
+    };
+  }
 
   return { name, logo };
 }
@@ -267,6 +285,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
               <LogoPlate
                 size="xs"
                 src={away.logo}
+                icon={away.icon}
                 teamName={away.name}
                 loading="lazy"
               />
@@ -293,6 +312,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
               <LogoPlate
                 size="xs"
                 src={home.logo}
+                icon={home.icon}
                 teamName={home.name}
                 loading="lazy"
               />

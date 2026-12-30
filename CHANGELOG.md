@@ -7,6 +7,18 @@ even when the marketing version stays the same.
 
 ## [Unreleased] - 2026-12-29 (game-day theme and logo pass)
 
+### Opponent logo fix (December 30, 2026)
+
+- Michigan and Notre Dame now use their real logos instead of the generic NCAA
+  image. Their school records held the NCAA image as a placeholder, and the
+  game row showed that placeholder before it looked for the local or ESPN logo.
+  The game row now skips the NCAA placeholder and uses the real logo.
+- Tournament and meet entries have no school logo (for example the Midlands
+  Championships and the Soldier Salute). Game rows, Live cards, Game Details
+  and school site schedules now show the sport icon (for example wrestling) in
+  the logo plate instead of the generic NCAA image, so an event no longer looks
+  like a missing logo.
+
 ### App update pop-up (December 29, 2026)
 
 - Added an update pop-up that shows when a newer app version is out. On a

@@ -33,6 +33,7 @@ import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
 import PageHero from "../components/PageHero";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
+import { sportIcon } from "../data/sportIcons";
 import StandingsTable from "../components/StandingsTable";
 import { macSports } from "../data/macSports";
 import RivalryCard from "../components/RivalryCard";
@@ -90,9 +91,9 @@ function sportLabel(sportId: string): string {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-/** Logo for an opponent named by a school athletics site schedule. */
-function opponentLogo(name: string): string {
-  return resolveExactTeamLogo(name) || resolveEspnTeamLogo(name) || "/ncaa-logo.png";
+/** Logo for an opponent named by a school athletics site schedule, or none for an event. */
+function opponentLogo(name: string): string | undefined {
+  return resolveExactTeamLogo(name) || resolveEspnTeamLogo(name) || undefined;
 }
 
 const SchoolProfile = () => {
@@ -443,12 +444,14 @@ const SchoolProfile = () => {
                       const start = new Date(game.date);
                       const won = game.result?.startsWith("W");
                       const lost = game.result?.startsWith("L");
+                      const logo = opponentLogo(game.opponent);
                       return (
                         <div key={`${game.date}-${index}`} className="gd-plain-row">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <LogoPlate
                               size="xs"
-                              src={opponentLogo(game.opponent)}
+                              src={logo}
+                              icon={logo ? undefined : sportIcon(game.sportId)}
                               teamName={game.opponent}
                             />
                             <div className="min-w-0">

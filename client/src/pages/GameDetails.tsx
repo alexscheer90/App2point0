@@ -23,6 +23,7 @@ import UpdatedAt from '../components/UpdatedAt';
 import PageHero from '../components/PageHero';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
+import { sportIcon } from '../data/sportIcons';
 import { gameStatusLabel, isAbnormalStatus } from '../lib/liveMoments';
 
 const SPORT_LABELS: Record<string, string> = {
@@ -373,23 +374,25 @@ const GameDetails: React.FC = () => {
   const homeName = homeSchool?.name || game.homeTeamName || 'Home Team';
   const awayName = awaySchool?.name || game.awayTeamName || 'Away Team';
   // Same fallback order as the score list, so a team has the same logo on
-  // both pages. Teams with no known logo use the generic NCAA logo.
+  // both pages. An event with no school logo shows its sport icon instead of
+  // the generic NCAA image.
   const homeLogo =
     game.homeTeamLogo ||
     homeSchool?.logoUrl ||
     resolveExactTeamLogo(game.homeTeamName ?? game.homeTeam) ||
     resolveExactTeamLogo(homeName) ||
     resolveEspnTeamLogo(game.homeTeamName ?? game.homeTeam) ||
-    resolveEspnTeamLogo(homeName) ||
-    "/ncaa-logo.png";
+    resolveEspnTeamLogo(homeName);
   const awayLogo =
     game.awayTeamLogo ||
     awaySchool?.logoUrl ||
     resolveExactTeamLogo(game.awayTeamName ?? game.awayTeam) ||
     resolveExactTeamLogo(awayName) ||
     resolveEspnTeamLogo(game.awayTeamName ?? game.awayTeam) ||
-    resolveEspnTeamLogo(awayName) ||
-    "/ncaa-logo.png";
+    resolveEspnTeamLogo(awayName);
+  const eventIcon = sportIcon((game.sportId || game.sport || '').toLowerCase());
+  const homeIcon = homeLogo ? undefined : eventIcon;
+  const awayIcon = awayLogo ? undefined : eventIcon;
   
   // Format game date
   const gameDate = new Date(game.startTime);
@@ -493,6 +496,7 @@ const GameDetails: React.FC = () => {
                 <div className="flex justify-center">
                   <LogoPlate
                     src={awayLogo}
+                    icon={awayIcon}
                     teamName={awayName}
                     alt={`${awayName} logo`}
                     className="gd-match-plate"
@@ -560,6 +564,7 @@ const GameDetails: React.FC = () => {
                 <div className="flex justify-center">
                   <LogoPlate
                     src={homeLogo}
+                    icon={homeIcon}
                     teamName={homeName}
                     alt={`${homeName} logo`}
                     className="gd-match-plate"

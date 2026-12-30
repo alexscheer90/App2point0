@@ -179,7 +179,7 @@ export default function LiveGameCard({
         ).map(({ side, team, score, lost }) => (
           <div key={side} className="gd-live-team">
             <div className="gd-live-team-left">
-              <LogoPlate size="sm" src={team.logo} teamName={team.name} loading="lazy" />
+              <LogoPlate size="sm" src={team.logo} icon={team.icon} teamName={team.name} loading="lazy" />
               <span className={cn("gd-live-team-name", lost && "is-loser")}>{team.name}</span>
             </div>
             {hasScores && (

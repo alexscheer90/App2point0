@@ -57,7 +57,7 @@ export const nonMacSchools: School[] = [
     mascot: "Fighting Irish",
     primaryColor: "#0C2340", // Navy
     secondaryColor: "#C99700", // Gold
-    logoUrl: ncaaLogo, // Using NCAA logo as fallback
+    logoUrl: "/school-logos/non-mac/notredame.png",
     city: "South Bend",
     state: "IN",
     affiliate: false
@@ -69,7 +69,7 @@ export const nonMacSchools: School[] = [
     mascot: "Wolverines",
     primaryColor: "#00274C", // Navy
     secondaryColor: "#FFCB05", // Maize
-    logoUrl: ncaaLogo, // Using NCAA logo as fallback
+    logoUrl: "/school-logos/non-mac/michigan.png",
     city: "Ann Arbor",
     state: "MI",
     affiliate: false
