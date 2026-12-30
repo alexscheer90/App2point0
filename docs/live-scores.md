@@ -238,93 +238,101 @@ supplies both, so the app never builds a stat value itself.
 
 A phone widget needs only this reply. It does not need the full game object.
 
-## 3. Native lock-screen score (not built yet)
+## 3. Native Live Activities and lock-screen scores (2.1.0)
 
-The current app does **not** include a native iOS Live Activity or an Android
-ongoing score notification. The iOS and Android projects are Capacitor shells
-around the web app. There is no in-app pinned score card or native widget today.
+Version 2.1.0 adds **Follow Live** on the Scores list and Game Details. On a
+native iPhone or Android build it starts a live score card outside the app:
 
-The notes below are a plan for the native work, not a description of shipped
-code.
+- **iOS:** an ActivityKit Live Activity shown on the Lock Screen and in the
+  Dynamic Island, rendered by the embedded WidgetKit/SwiftUI extension
+  (`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`).
+- **Android:** an ongoing notification in the silent live-score channel,
+  promoted to an Android 16 Live Update where the system supports it and
+  otherwise shown as an ongoing notification.
+- **Website:** a browser cannot show a native activity. Follow Live on the
+  website adds the game to the reader's specific-game notification list
+  instead, so the card is honest about what it can do.
 
-### Planned iOS: Live Activity (ActivityKit)
+Automated checks pass. Native compilation, credentials and physical-device
+rendering/delivery are **NOT VERIFIED** until the steps in
+`docs/push-notifications-live-activities-setup.md` and the checklist in
+`docs/v2.1.0-verification-report.md` are completed.
 
-Live Activities are the only way to keep a score on the iPhone lock screen.
+### Supported sports
 
-1. Add the Capacitor iOS project: `npx cap add ios`.
-2. In Xcode add a **Widget Extension** target and turn on **Supports Live
-   Activities** in the app target's `Info.plist`.
-3. Share this attributes struct with both targets:
+Live Activities cover the nine MAC sports with reliable score feeds:
+`football`, `mbball`, `wbball`, `baseball`, `softball`, `wsoc`, `wvball`,
+`fhockey` and `wlax`. The other ten MAC sports have no reliable free score
+feed, so Follow Live is not offered for them and no score is invented. A
+finished or unsupported game returns a clear error from the server.
 
-```swift
-import ActivityKit
+### What the card shows
 
-struct GameScoreAttributes: ActivityAttributes {
-    public struct ContentState: Codable, Hashable {
-        var awayTeam: String
-        var homeTeam: String
-        var awayScore: Int?
-        var homeScore: Int?
-        var periodLabel: String
-        var clock: String?
-        var status: String   // scheduled, live, final
-    }
-    var gameId: String
-}
-```
+The shared state (`shared/liveActivities.ts`) is built only from a verified
+game record. The Lock Screen and Dynamic Island show the full layout including
+school names and team logos when the provider supplies a logo (otherwise a
+monogram fallback). The Android ongoing notification uses the standard
+notification layout and shows school names, scores and game details as text;
+it does **not** display team logo images. Both platforms show:
 
-4. Start the activity when the user chooses a game to follow, and call `update`
-   when a new score arrives:
+- school names; iOS also shows both team logos when available;
+- scores only when the game is `live` or `final`; before play a missing score
+  stays null and renders as a dash;
+- game status and a status label (`Live`, `Final`, `Postponed`, `Canceled`,
+  `Delayed`, `Suspended`);
+- sport-aware period text: quarters, halves, innings with Top/Bottom, sets,
+  `OT`/`2OT`/`Extra innings` where applicable;
+- the clock when the sport has one and it is not `0:00`;
+- overtime indicator, final result, optional situation text (for example
+  possession/down) and the last update time.
 
-```swift
-let attributes = GameScoreAttributes(gameId: gameId)
-let state = GameScoreAttributes.ContentState(
-    awayTeam: score.awayTeam, homeTeam: score.homeTeam,
-    awayScore: score.awayScore, homeScore: score.homeScore,
-    periodLabel: score.periodLabel, clock: score.clock, status: score.status)
+Staleness is shown in two ways. The server carries a `stale` flag from the
+feed, and each state has `staleAfterMs` (2 minutes while live, 1 hour for a
+non-live game). The iOS widget also compares its clock with `updatedAt`, so an
+interrupted feed shows "Score feed interrupted" instead of looking current.
+APNs updates carry a matching `stale-date`.
 
-let activity = try Activity<GameScoreAttributes>.request(
-    attributes: attributes,
-    content: .init(state: state, staleDate: nil),
-    pushType: .token)   // .token is needed for updates while the app is closed
+### Start, update and end flow
 
-await activity.update(.init(state: state, staleDate: nil))
-```
+1. The app generates an activity id and calls `POST /api/live-activities/start`
+   with `platform`, `gameId` and `activityId`. The server validates the sport
+   and game, creates a row in `live_activities` (separate from alert
+   subscriptions), returns the current verified state and whether push is
+   configured. Repeated starts for the same activity are idempotent; per-device
+   and per-game limits apply.
+2. iOS requests an ActivityKit activity with `pushType: .token` and sends its
+   Live Activity push token to `POST /api/live-activities/:activityId/token`.
+   Android uses the device FCM token. Tokens are stored only on the activity
+   row and are distinct from alert tokens. Token rotation replaces the stored
+   token; gone tokens are cleared.
+3. The server watches the scoreboard of each sport with an active activity.
+   Only meaningful state changes (score, period, clock, status, stale flag) are
+   pushed. Unchanged polls do not send and do not reset the inactivity timer.
+   iOS pushes use `apns-topic:
+   CSC-POD.MAC-APP-Like-ESPN.push-type.liveactivity`, `apns-push-type:
+   liveactivity` and the content state; Android receives a high-priority FCM
+   data message with the state JSON.
+4. The reader can stop at any time with the same Follow Live control, which
+   calls `DELETE /api/live-activities/:activityId` (or `POST .../stop` from a
+   background task) and ends the local activity/notification. No later updates
+   are sent after a stop.
+5. The server ends an activity automatically when the game is final, cancelled
+   or postponed, and closes activities that stay unchanged for 12 hours. End
+   pushes include a final state and are retried a limited number of times;
+   ended rows are retained briefly and pruned later.
 
-5. The widget view is a normal SwiftUI view with `.activityBackgroundTint` and a
-   `Text(score.awayScore)`. Keep it to two rows: away team and home team.
+### Endpoints and checks
 
-While the app is in the foreground, the game details refresh and the WebSocket
-are enough. While the app is closed, iOS needs remote updates: send the Live Activity
-push token to the server and send an `apns-push-type: liveactivity` update to
-Apple. That step needs an APNs key from your Apple Developer account.
+- `POST /api/live-activities/start`
+- `POST /api/live-activities/:activityId/token`
+- `DELETE /api/live-activities/:activityId` and
+  `POST /api/live-activities/:activityId/stop`
+- `GET /api/live-activities/:activityId`
 
-### Planned Android: ongoing notification
-
-1. Add the Capacitor Android project: `npx cap add android`.
-2. Request `POST_NOTIFICATIONS` (Android 13 and later).
-3. Build one notification with `setOngoing(true)` and
-   `setOnlyAlertOnce(true)`, then call `notify()` again with the same id to
-   replace the score in place:
-
-```kotlin
-val notification = NotificationCompat.Builder(context, "live_scores")
-    .setSmallIcon(R.drawable.ic_stat_score)
-    .setContentTitle("$awayTeam ${awayScore ?: "-"}  •  $homeTeam ${homeScore ?: "-"}")
-    .setContentText("$periodLabel ${clock ?: ""}")
-    .setOngoing(status == "live")
-    .setOnlyAlertOnce(true)
-    .setPriority(NotificationCompat.PRIORITY_LOW)
-    .build()
-NotificationManagerCompat.from(context).notify(gameId.hashCode(), notification)
-```
-
-Android shows this notification on the lock screen. No push service is needed
-while the app runs. For updates in the background, use FCM data messages.
-
-### What the phone sends the server
-
-- Push device tokens are stored by `POST /api/push/subscribe` (see
-  `docs/push-alerts.md`).
-- There is no follow, unfollow or unpin request. Native live-score sync is not
-  built yet.
+The routes share a 120-requests-per-minute limiter and never reveal whether a
+push token belongs to another activity. `scripts/verify-live-activities.ts`
+covers supported sports, period/clock/overtime labels, no-fabrication rules,
+APNs/FCM payload shapes, start/update/stop/final/cancel/inactivity lifecycle,
+separate token storage, token rotation/gone handling, dedupe and pruning. See
+`docs/push-notifications-live-activities-setup.md` for APNs/FCM credentials and
+iOS/Android build requirements.

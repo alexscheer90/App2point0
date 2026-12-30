@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import {
+  normalizeNotificationPreferences,
+  type NotificationCategory,
+  type NotificationPreferences,
+} from "@shared/notifications";
+import {
   dbAll,
   dbExec,
   dbGet,
@@ -33,11 +38,19 @@ export interface PushSubscriptionRecord {
   web?: WebPushSubscription;
   token?: string;
   schools: string[];
+  /** Complete 2.1.0 notification preferences when the device sent them. */
+  preferences?: NotificationPreferences;
   createdAt: string;
   updatedAt: string;
 }
 
 export type AlertDeliveryStatus = "sent" | "gone" | "failed" | "skipped";
+export type NotificationDeliveryStatus = AlertDeliveryStatus | "suppressed";
+
+export interface NotificationDeliveryHistoryEntry {
+  sentAt: number;
+  category?: NotificationCategory;
+}
 
 export interface AlertDeliveryTarget {
   status: AlertDeliveryStatus;
@@ -60,6 +73,8 @@ interface LegacyPushStoreData {
 const MAX_SUBSCRIPTIONS = 10_000;
 const MAX_SCHOOLS = 60;
 const SENT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+const NOTIFICATION_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+let lastNotificationPruneAt = 0;
 
 let schemaPromise: Promise<boolean> | null = null;
 let schemaGeneration = -1;
@@ -174,6 +189,28 @@ async function initializeStore(): Promise<boolean> {
         updated_at TEXT NOT NULL,
         PRIMARY KEY (game_id, subscription_id)
       );
+      CREATE TABLE IF NOT EXISTS notification_events (
+        event_key TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        occurred_at TEXT,
+        processed_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS notification_deliveries (
+        event_key TEXT NOT NULL,
+        subscription_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL,
+        last_attempt_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (event_key, subscription_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_sub_time
+        ON notification_deliveries (subscription_id, last_attempt_at);
+      CREATE INDEX IF NOT EXISTS idx_notification_deliveries_status_time
+        ON notification_deliveries (status, last_attempt_at);
+      CREATE INDEX IF NOT EXISTS idx_notification_events_processed
+        ON notification_events (processed_at);
     `);
     await migrateLegacyJson();
     return true;
@@ -262,7 +299,8 @@ export async function upsertSubscription(input: {
   platform: PushPlatform;
   web?: WebPushSubscription;
   token?: string;
-  schools: string[];
+  schools?: string[];
+  preferences?: unknown;
 }): Promise<PushSubscriptionRecord | null> {
   if (!(await openStore())) return null;
   const key = input.platform === "web" ? input.web?.endpoint : input.token;
@@ -276,9 +314,17 @@ export async function upsertSubscription(input: {
     if (Number(countRow?.count ?? 0) >= MAX_SUBSCRIPTIONS) return null;
   }
 
+  const preferences =
+    input.preferences && typeof input.preferences === "object"
+      ? normalizeNotificationPreferences(input.preferences)
+      : undefined;
+
+  const rawSchools = Array.isArray(input.schools)
+    ? input.schools
+    : preferences?.scope.schools ?? [];
   const schools = Array.from(
     new Set(
-      (Array.isArray(input.schools) ? input.schools : [])
+      (rawSchools as unknown[])
         .filter((value): value is string => typeof value === "string")
         .map((value) => value.trim().slice(0, 64))
         .filter(Boolean),
@@ -292,6 +338,7 @@ export async function upsertSubscription(input: {
     web: input.platform === "web" ? input.web : undefined,
     token: input.platform === "web" ? undefined : input.token,
     schools,
+    ...(preferences ? { preferences } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -428,4 +475,142 @@ export async function wasAlertDeliveredTo(
     [gameId, subscriptionIdValue],
   );
   return row?.status === "sent" || row?.status === "gone";
+}
+
+// ---------------------------------------------------------------------------
+// Notification engine records (games, news, media and quiet-hour suppressions)
+// ---------------------------------------------------------------------------
+
+/** True when any device has already processed this exact event key. */
+export async function hasNotificationEvent(eventKey: string): Promise<boolean> {
+  if (!(await openStore())) return false;
+  const row = await dbGet<{ found: number }>(
+    "SELECT 1 AS found FROM notification_events WHERE event_key = ?",
+    [eventKey],
+  );
+  return Boolean(row);
+}
+
+/** Remember an event globally so a restart or new subscriber cannot replay it. */
+export async function markNotificationEventProcessed(
+  eventKey: string,
+  category: NotificationCategory | "test",
+  occurredAt?: string,
+): Promise<void> {
+  if (!(await openStore())) return;
+  await dbRun(
+    `INSERT INTO notification_events (event_key, category, occurred_at, processed_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(event_key) DO UPDATE SET
+       category = excluded.category,
+       occurred_at = excluded.occurred_at,
+       processed_at = excluded.processed_at`,
+    [eventKey, category, occurredAt ?? null, new Date().toISOString()],
+    { retries: 4 },
+  );
+  await maybePruneNotificationData();
+}
+
+export async function getNotificationDelivery(
+  eventKey: string,
+  subscriptionIdValue: string,
+): Promise<{ status: NotificationDeliveryStatus; attempts: number; category: string } | null> {
+  if (!(await openStore())) return null;
+  const row = await dbGet<{ status: string; attempts: number; category: string }>(
+    "SELECT status, attempts, category FROM notification_deliveries WHERE event_key = ? AND subscription_id = ?",
+    [eventKey, subscriptionIdValue],
+  );
+  if (!row) return null;
+  return {
+    status: String(row.status) as NotificationDeliveryStatus,
+    attempts: Number(row.attempts ?? 0),
+    category: String(row.category ?? ""),
+  };
+}
+
+/** Save one device's result for one notification event. */
+export async function recordNotificationDelivery(
+  eventKey: string,
+  subscriptionIdValue: string,
+  category: NotificationCategory,
+  status: NotificationDeliveryStatus,
+): Promise<void> {
+  if (!(await openStore())) return;
+  const now = new Date().toISOString();
+  await dbRun(
+    `INSERT INTO notification_deliveries
+     (event_key, subscription_id, category, status, attempts, last_attempt_at, updated_at)
+     VALUES (?, ?, ?, ?, 1, ?, ?)
+     ON CONFLICT(event_key, subscription_id) DO UPDATE SET
+       category = excluded.category,
+       status = excluded.status,
+       attempts = notification_deliveries.attempts + 1,
+       last_attempt_at = excluded.last_attempt_at,
+       updated_at = excluded.updated_at`,
+    [eventKey, subscriptionIdValue, category, status, now, now],
+    { retries: 4 },
+  );
+  await maybePruneNotificationData();
+}
+
+/** True when this device already got or permanently suppressed the event. */
+export async function wasNotificationHandledFor(
+  eventKey: string,
+  subscriptionIdValue: string,
+): Promise<boolean> {
+  const delivery = await getNotificationDelivery(eventKey, subscriptionIdValue);
+  return delivery?.status === "sent" || delivery?.status === "gone" || delivery?.status === "suppressed";
+}
+
+/** Successful sends to one device in the recent window, for frequency limits. */
+export async function getRecentDeliveryHistory(
+  subscriptionIdValue: string,
+  sinceMs: number,
+): Promise<NotificationDeliveryHistoryEntry[]> {
+  if (!(await openStore())) return [];
+  const cutoff = new Date(sinceMs).toISOString();
+  const rows = await dbAll<{ category: string; last_attempt_at: string }>(
+    `SELECT category, last_attempt_at FROM notification_deliveries
+     WHERE subscription_id = ? AND status = 'sent' AND last_attempt_at >= ?
+     ORDER BY last_attempt_at DESC`,
+    [subscriptionIdValue, cutoff],
+  );
+  const entries: NotificationDeliveryHistoryEntry[] = [];
+  for (const row of rows) {
+    const sentAt = Date.parse(String(row.last_attempt_at));
+    if (!Number.isFinite(sentAt)) continue;
+    entries.push({ sentAt, category: String(row.category) as NotificationCategory });
+  }
+  entries.sort((a, b) => a.sentAt - b.sentAt);
+  return entries;
+}
+
+/** Remove old notification dedupe and delivery rows. Safe to call often. */
+export async function pruneNotificationData(now: number = Date.now()): Promise<void> {
+  if (!(await openStore())) return;
+  const cutoff = new Date(now - NOTIFICATION_RETENTION_MS).toISOString();
+  await dbTransaction(
+    [
+      { sql: "DELETE FROM notification_events WHERE processed_at < ?", params: [cutoff] },
+      { sql: "DELETE FROM notification_deliveries WHERE updated_at < ?", params: [cutoff] },
+    ],
+    { retries: 2 },
+  );
+  lastNotificationPruneAt = now;
+}
+
+async function maybePruneNotificationData(): Promise<void> {
+  const now = Date.now();
+  if (now - lastNotificationPruneAt < 60 * 60 * 1000) return;
+  lastNotificationPruneAt = now;
+  try {
+    await pruneNotificationData(now);
+  } catch {
+    // Pruning is housekeeping and must not fail a delivery record.
+  }
+}
+
+/** For checks: allow a new schema and clear the in-memory prune timer. */
+export function resetPushStoreForTests(): void {
+  lastNotificationPruneAt = 0;
 }

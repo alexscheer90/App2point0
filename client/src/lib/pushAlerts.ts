@@ -1,26 +1,29 @@
 import { Capacitor } from "@capacitor/core";
 import { apiUrl } from "./apiBase";
 import { fetchWithRetry } from "./http";
-import {
-  GAME_ALERTS_STORAGE_KEY as ENABLED_KEY,
-  GAME_PUSH_TOKEN_STORAGE_KEY as NATIVE_TOKEN_KEY,
-} from "./storageKeys";
+import { GAME_PUSH_TOKEN_STORAGE_KEY as NATIVE_TOKEN_KEY } from "./storageKeys";
 import { openGameFromAlert } from "./appDeepLink";
-import { getFavoriteSchoolId } from "./favoriteSchool";
-import { getFollowing } from "../hooks/useFollowing";
+import {
+  getFollowedSchoolIds,
+  getNotificationPreferences,
+  getServerNotificationPreferences,
+  saveNotificationPreferences,
+  type NotificationPreferences,
+} from "./notificationPreferences";
+import { normalizeNotificationPreferences } from "@shared/notifications";
 
 /**
- * Game-start alerts on the reader's device.
+ * Notifications on the reader's device.
  *
- * On the website this uses Web Push through the service worker at /sw.js. In
- * the iPhone and Android apps it uses the native push service. Either way the
- * server keeps only a push address and the schools the reader follows.
+ * The website uses Web Push through the service worker at /sw.js. The iPhone
+ * and Android apps use the native push service. The server keeps only a push
+ * address/token and the reader's notification preferences, with no account.
  */
 
 export type AlertPlatform = "web" | "android" | "ios";
 
 export interface GameAlertState {
-  /** Alerts are on and the device has a live subscription. */
+  /** Notifications are on and the device has a live subscription. */
   enabled: boolean;
   /** This browser or app build can use alerts. */
   supported: boolean;
@@ -45,7 +48,6 @@ interface PushConfig {
 
 type NativePushModule = typeof import("@capacitor/push-notifications");
 
-
 function isNative(): boolean {
   return Capacitor.isNativePlatform();
 }
@@ -65,36 +67,9 @@ function webPushSupported(): boolean {
   );
 }
 
-function readEnabled(target: AlertPlatform): boolean {
-  try {
-    const raw = window.localStorage.getItem(ENABLED_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { enabled?: boolean; platform?: string };
-    return parsed.enabled === true && parsed.platform === target;
-  } catch {
-    return false;
-  }
-}
-
-function writeEnabled(target: AlertPlatform, enabled: boolean): void {
-  try {
-    if (enabled) {
-      window.localStorage.setItem(ENABLED_KEY, JSON.stringify({ enabled: true, platform: target }));
-    } else {
-      window.localStorage.removeItem(ENABLED_KEY);
-    }
-  } catch {
-    // Blocked storage must not break Settings.
-  }
-}
-
 /** The schools a reader follows, including a favorite school picked before the lists merged. */
 export function currentAlertSchools(): string[] {
-  const following = getFollowing();
-  const schools = [...following.schools];
-  const favorite = getFavoriteSchoolId();
-  if (favorite && !schools.includes(favorite)) schools.push(favorite);
-  return Array.from(new Set(schools.filter(Boolean)));
+  return getFollowedSchoolIds();
 }
 
 let configPromise: Promise<PushConfig> | null = null;
@@ -210,12 +185,29 @@ function webSubscriptionBody(subscription: PushSubscription) {
   };
 }
 
+function serverPreferences(enabled = true): NotificationPreferences {
+  const base = getNotificationPreferences();
+  const server = getServerNotificationPreferences({ ...base, enabled });
+  return { ...server, enabled };
+}
+
 // ---------------------------------------------------------------------------
 // Phone apps (native push)
 // ---------------------------------------------------------------------------
 
 let nativeToken: string | null = null;
 let nativeListenersReady = false;
+
+/** Other features (Live Activities) can follow native push token rotation. */
+export type NativeTokenListener = (token: string, platform: "ios" | "android") => void;
+const nativeTokenListeners = new Set<NativeTokenListener>();
+
+export function addNativeTokenListener(listener: NativeTokenListener): () => void {
+  nativeTokenListeners.add(listener);
+  return () => {
+    nativeTokenListeners.delete(listener);
+  };
+}
 let pendingRegistration: {
   resolve: (token: string) => void;
   reject: (error: Error) => void;
@@ -245,6 +237,16 @@ function cacheNativeToken(token: string): void {
   }
 }
 
+async function postNativeSubscription(token: string, preferences?: NotificationPreferences): Promise<void> {
+  const prefs = preferences ?? serverPreferences(true);
+  await postJson("/api/push/subscribe", {
+    platform: currentPlatform(),
+    token,
+    schools: prefs.scope.schools,
+    preferences: prefs,
+  });
+}
+
 async function loadNativePush(): Promise<NativePushModule> {
   const module = await import("@capacitor/push-notifications");
   const PushNotifications = module.PushNotifications;
@@ -254,11 +256,25 @@ async function loadNativePush(): Promise<NativePushModule> {
     void PushNotifications.addListener("registration", (token) => {
       if (!token?.value) return;
       cacheNativeToken(token.value);
+      const platform = currentPlatform() === "ios" ? "ios" : "android";
+      for (const listener of Array.from(nativeTokenListeners)) {
+        try {
+          listener(token.value, platform);
+        } catch {
+          // A listener must not break the push registration path.
+        }
+      }
       if (pendingRegistration) {
         window.clearTimeout(pendingRegistration.timer);
         const pending = pendingRegistration;
         pendingRegistration = null;
         pending.resolve(token.value);
+        return;
+      }
+      // A token can rotate while the app is open or in the background. Send
+      // the new token with the current preferences so delivery keeps working.
+      if (getNotificationPreferences().enabled) {
+        void postNativeSubscription(token.value).catch(() => {});
       }
     }).catch(() => {});
 
@@ -271,7 +287,8 @@ async function loadNativePush(): Promise<NativePushModule> {
     }).catch(() => {});
 
     void PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
-      // One tap on the alert opens the game screen with ?listen=1.
+      // A tap opens the matching game, school, article or screen. Game-start
+      // payloads keep their ?listen=1 path; newer payloads carry their own url.
       openGameFromAlert(action?.notification?.data);
     }).catch(() => {});
   }
@@ -304,24 +321,82 @@ async function registerNativeToken(force: boolean): Promise<string> {
   });
 }
 
+/** The native FCM/APNs device token for ordinary push notifications, if available. */
+export async function getNativePushToken(): Promise<string | null> {
+  if (!isNative()) return null;
+  try {
+    await loadNativePush();
+    return await registerNativeToken(false);
+  } catch {
+    return null;
+  }
+}
+
+// Serialize preference syncs so a quick burst of changes cannot race and leave
+// the server with an older copy.
+let syncInFlight: Promise<void> | null = null;
+let syncQueued = false;
+
+async function performSync(): Promise<void> {
+  const target = currentPlatform();
+  const prefs = getNotificationPreferences();
+  if (!prefs.enabled) return;
+
+  if (target === "web") {
+    if (!webPushSupported() || Notification.permission !== "granted") return;
+    const subscription = await currentWebSubscription();
+    if (!subscription) return;
+    const server = serverPreferences(true);
+    await postJson("/api/push/subscribe", {
+      ...webSubscriptionBody(subscription),
+      schools: server.scope.schools,
+      preferences: server,
+    });
+    return;
+  }
+
+  const token = await registerNativeToken(false);
+  await postNativeSubscription(token);
+}
+
+/** Send the current preference object to the server for an enabled device. */
+export async function syncNotificationPreferences(): Promise<void> {
+  if (syncInFlight) {
+    syncQueued = true;
+    return syncInFlight;
+  }
+  syncInFlight = (async () => {
+    try {
+      do {
+        syncQueued = false;
+        await performSync();
+      } while (syncQueued);
+    } catch (error) {
+      console.warn(
+        "Could not update notification preferences:",
+        error instanceof Error ? error.message : error,
+      );
+    } finally {
+      syncInFlight = null;
+    }
+  })();
+  return syncInFlight;
+}
+
 /**
- * Called once when the app starts. It attaches the alert-tap listener and
- * refreshes the device token when alerts are on, because a push token can
- * change between launches.
+ * Called once when the app starts. It attaches the alert-tap listener, moves
+ * old beta game-alert settings to the new preference model, and refreshes the
+ * device token and preferences when notifications are on.
  */
 export async function initGameAlertsOnLaunch(): Promise<void> {
   if (!isNative()) return;
   try {
+    // Reading preferences also runs the one-time migration from 2.0.x.
+    getNotificationPreferences();
     await loadNativePush();
-    if (!readEnabled(currentPlatform())) return;
+    if (!getNotificationPreferences().enabled) return;
     const token = await registerNativeToken(true);
-    if (token) {
-      await postJson("/api/push/subscribe", {
-        platform: currentPlatform(),
-        token,
-        schools: currentAlertSchools(),
-      });
-    }
+    if (token) await postNativeSubscription(token);
   } catch {
     // Alerts stay as they are when the network or push service is down.
   }
@@ -333,13 +408,13 @@ export async function initGameAlertsOnLaunch(): Promise<void> {
 
 export async function getGameAlertState(): Promise<GameAlertState> {
   const target = currentPlatform();
+  const masterOn = getNotificationPreferences().enabled;
 
   if (target === "web") {
     if (!webPushSupported()) return { enabled: false, supported: false, blocked: false };
     const blocked = Notification.permission === "denied";
     const subscription = await currentWebSubscription();
-    const enabled =
-      readEnabled(target) && Notification.permission === "granted" && Boolean(subscription);
+    const enabled = masterOn && Notification.permission === "granted" && Boolean(subscription);
     return { enabled, supported: true, blocked };
   }
 
@@ -360,13 +435,38 @@ export async function getGameAlertState(): Promise<GameAlertState> {
     // No permission answer; the enable step asks again.
   }
 
-  return { enabled: readEnabled(target) && !blocked, supported, blocked };
+  return { enabled: masterOn && !blocked, supported, blocked };
 }
 
-export async function enableGameAlerts(schools: string[]): Promise<EnableAlertResult> {
+export async function enableGameAlerts(
+  schools: string[],
+  preferencesOverride?: NotificationPreferences,
+): Promise<EnableAlertResult> {
   const target = currentPlatform();
-  const list = Array.from(new Set(schools.filter(Boolean)));
-  if (list.length === 0) return { ok: false, message: "Follow a school first." };
+  const base = normalizeNotificationPreferences(
+    preferencesOverride ? { ...preferencesOverride, enabled: true } : { ...getNotificationPreferences(), enabled: true },
+  );
+  const server = getServerNotificationPreferences(base);
+  const list = Array.from(new Set((schools ?? []).filter(Boolean)));
+  // Keep the legacy call working when it passes an explicit school list.
+  if (server.scope.schools.length === 0 && list.length > 0) {
+    server.scope.schools = list;
+  }
+  if (!Object.values(server.categories).some(Boolean)) {
+    return { ok: false, message: "Choose at least one notification type first." };
+  }
+  if (
+    server.scope.schools.length === 0 &&
+    !server.scope.conferenceWide &&
+    server.scope.events.length === 0 &&
+    !server.categories.conference_news
+  ) {
+    return {
+      ok: false,
+      message:
+        "Follow or pick a school, turn on conference-wide coverage, follow a game, or choose conference news first.",
+    };
+  }
 
   let config: PushConfig;
   try {
@@ -427,7 +527,8 @@ export async function enableGameAlerts(schools: string[]): Promise<EnableAlertRe
       }
       await postJson("/api/push/subscribe", {
         ...webSubscriptionBody(subscription),
-        schools: list,
+        schools: server.scope.schools,
+        preferences: server,
       });
     } catch (error) {
       if (created && subscription) {
@@ -438,13 +539,13 @@ export async function enableGameAlerts(schools: string[]): Promise<EnableAlertRe
         }
       }
       console.warn(
-        "Could not turn on game alerts:",
+        "Could not turn on alerts:",
         error instanceof Error ? error.message : error,
       );
       return { ok: false, message: "Could not turn on alerts. Try again." };
     }
 
-    writeEnabled(target, true);
+    saveNotificationPreferences({ ...base, enabled: true });
     return { ok: true };
   }
 
@@ -461,12 +562,17 @@ export async function enableGameAlerts(schools: string[]): Promise<EnableAlertRe
       };
     }
     const token = await registerNativeToken(false);
-    await postJson("/api/push/subscribe", { platform: target, token, schools: list });
-    writeEnabled(target, true);
+    await postJson("/api/push/subscribe", {
+      platform: target,
+      token,
+      schools: server.scope.schools,
+      preferences: server,
+    });
+    saveNotificationPreferences({ ...base, enabled: true });
     return { ok: true };
   } catch (error) {
     console.warn(
-      "Could not turn on game alerts:",
+      "Could not turn on alerts:",
       error instanceof Error ? error.message : error,
     );
     return { ok: false, message: "Could not turn on alerts. Try again." };
@@ -475,7 +581,7 @@ export async function enableGameAlerts(schools: string[]): Promise<EnableAlertRe
 
 export async function disableGameAlerts(): Promise<void> {
   const target = currentPlatform();
-  writeEnabled(target, false);
+  saveNotificationPreferences({ ...getNotificationPreferences(), enabled: false });
 
   if (target === "web") {
     const subscription = await currentWebSubscription();
@@ -519,31 +625,9 @@ export async function disableGameAlerts(): Promise<void> {
 }
 
 /** Send the current school list for an alert subscription that is already on. */
-export async function syncGameAlertFollows(schools: string[]): Promise<void> {
-  const target = currentPlatform();
-  if (!readEnabled(target)) return;
-  const list = Array.from(new Set(schools.filter(Boolean)));
-
-  try {
-    if (target === "web") {
-      if (!webPushSupported() || Notification.permission !== "granted") return;
-      const subscription = await currentWebSubscription();
-      if (!subscription) return;
-      await postJson("/api/push/subscribe", {
-        ...webSubscriptionBody(subscription),
-        schools: list,
-      });
-      return;
-    }
-
-    const token = await registerNativeToken(false);
-    await postJson("/api/push/subscribe", { platform: target, token, schools: list });
-  } catch (error) {
-    console.warn(
-      "Could not update alert teams:",
-      error instanceof Error ? error.message : error,
-    );
-  }
+export async function syncGameAlertFollows(_schools: string[]): Promise<void> {
+  if (!getNotificationPreferences().enabled) return;
+  await syncNotificationPreferences();
 }
 
 /** Send one test alert to this device. The server picks a real game with radio. */

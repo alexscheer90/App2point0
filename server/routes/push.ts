@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { buildTestAlert } from "../services/gameStartAlerts";
+import { preferencesForSubscription } from "@shared/notifications";
 import { isAllowedWebPushEndpoint } from "../lib/pushEndpoint";
 import {
   getPushPlatformStatus,
@@ -17,10 +18,10 @@ import {
 /**
  * Push alert subscriptions and test alerts.
  *
- * A reader turns game alerts on in Settings. The app sends the push endpoint
- * (browser) or device token (phone app) and the schools the reader follows.
- * Turning alerts off removes the record again. A test alert goes to one saved
- * device and opens a real game with a radio stream.
+ * A reader turns notifications on in Settings. The app sends the push endpoint
+ * (browser) or device token (phone app), its notification preferences and the
+ * schools in scope. Turning notifications off removes the record again. A test
+ * alert goes to one saved device and opens a real game with a radio stream.
  */
 
 const router = Router();
@@ -43,9 +44,24 @@ const webSubscriptionSchema = z.object({
 });
 
 const subscribeSchema = z.discriminatedUnion("platform", [
-  z.object({ platform: z.literal("web"), subscription: webSubscriptionSchema, schools: schoolsSchema }),
-  z.object({ platform: z.literal("android"), token: z.string().min(20).max(4096), schools: schoolsSchema }),
-  z.object({ platform: z.literal("ios"), token: z.string().min(20).max(4096), schools: schoolsSchema }),
+  z.object({
+    platform: z.literal("web"),
+    subscription: webSubscriptionSchema,
+    schools: schoolsSchema.optional(),
+    preferences: z.unknown().optional(),
+  }),
+  z.object({
+    platform: z.literal("android"),
+    token: z.string().min(20).max(4096),
+    schools: schoolsSchema.optional(),
+    preferences: z.unknown().optional(),
+  }),
+  z.object({
+    platform: z.literal("ios"),
+    token: z.string().min(20).max(4096),
+    schools: schoolsSchema.optional(),
+    preferences: z.unknown().optional(),
+  }),
 ]);
 
 const deviceSchema = z.discriminatedUnion("platform", [
@@ -93,8 +109,18 @@ router.post("/subscribe", async (req, res) => {
 
     const record =
       input.platform === "web"
-        ? await upsertSubscription({ platform: "web", web: input.subscription, schools: input.schools })
-        : await upsertSubscription({ platform: input.platform, token: input.token, schools: input.schools });
+        ? await upsertSubscription({
+            platform: "web",
+            web: input.subscription,
+            schools: input.schools,
+            preferences: input.preferences,
+          })
+        : await upsertSubscription({
+            platform: input.platform,
+            token: input.token,
+            schools: input.schools,
+            preferences: input.preferences,
+          });
 
     if (!record) {
       res.status(503).json({ error: "Alerts cannot be saved right now." });
@@ -157,7 +183,11 @@ router.post("/test", async (req, res) => {
     return;
   }
   if (!record) {
-    res.status(404).json({ error: "Turn on game alerts before you send a test." });
+    res.status(404).json({ error: "Turn on notifications before you send a test." });
+    return;
+  }
+  if (record.preferences && record.preferences.enabled !== true) {
+    res.status(409).json({ error: "Turn on notifications before you send a test." });
     return;
   }
 
@@ -168,7 +198,10 @@ router.post("/test", async (req, res) => {
   lastTestAt.set(record.id, Date.now());
 
   try {
-    const test = await buildTestAlert(record.schools);
+    const prefs = preferencesForSubscription(record.preferences, record.schools);
+    const test = await buildTestAlert(
+      prefs.scope.schools.length > 0 ? prefs.scope.schools : record.schools,
+    );
     if (!test) {
       res.status(503).json({
         error: "No game with a radio stream is ready right now. Try again later.",

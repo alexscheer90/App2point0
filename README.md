@@ -6,11 +6,24 @@ news, radio, highlights, #MSCnarios and conference history. It is a fan-made
 app with no official affiliation; sources and disclaimers are in
 `shared/legal.ts` and `docs/store-compliance.md`.
 
-Current version: **2.0.2** beta release (web, server, iOS, Android), from
-`package.json` `version`.
+Current version: **2.1.0** notification and Live Activities candidate (web,
+server, iOS, Android), from `package.json` `version`. The production service
+at `https://mobile-maction-api.onrender.com` remains on **2.0.2** until 2.1.0
+is deployed. No 2.1.0 build has been distributed to testers; it is internal
+TestFlight testing only until the owner authorizes `MAC Chat`.
 
 ## Status at a glance
 
+- **2.1.0 headlines:** personalized push notifications with 11 opt-in
+  categories, school/sport/favorite/conference/specific-game filters, quiet
+  hours, frequency limits and duplicate/stale-alert protection; **Follow Live**
+  native Live Activities on iOS (Lock Screen and Dynamic Island) and Android
+  ongoing notifications / Live Updates for the nine MAC sports with reliable
+  score feeds. Automated checks pass (`npm run check`, `npm run test:services`,
+  `npm run verify:deps`, `npm run build:web`). Native compilation, credentials
+  and physical-device delivery are **NOT VERIFIED**; see
+  `docs/v2.1.0-verification-report.md` and
+  `docs/push-notifications-live-activities-setup.md`.
 - Web app, API and WebSocket server run from one Node 24 process with SQLite
   durable storage.
 - Automated data, dependency, type, service, build and API smoke checks pass on
@@ -20,9 +33,10 @@ Current version: **2.0.2** beta release (web, server, iOS, Android), from
   Actions (run 52799885417 on `c10b4e2`), including build-number and embedded
   web-build marker checks.
 - The production backend is live on Render at
-  `https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
-  storage). Read-only production smoke passed 39 checks; 7 admin/write checks
-  are skipped by design. See `docs/deployment.md`.
+  `https://mobile-maction-api.onrender.com` (currently version `2.0.2`,
+  durable SQLite storage). Read-only production smoke passed 39 checks on the
+  2.0.2 release; 7 admin/write checks are skipped by design. The 2.1.0 server
+  changes are not deployed yet. See `docs/deployment.md`.
 - Signed iOS TestFlight builds use `codemagic.yaml`; the owner starts the
   workflow after adding Apple signing assets and the `production` environment
   group. Android Play signing needs an upload keystore and Play Console account.
@@ -45,7 +59,10 @@ keys or provider settings. Useful variables:
 - `IMPORT_API_KEY` — admin key for imports, security flags and beta
   monitoring (in production, admin reads are closed without it);
 - `VITE_API_BASE_URL` — public API origin compiled into phone builds; production is `https://mobile-maction-api.onrender.com` (also the fallback for phone builds);
-- `PRODUCTION_API_URL` — repository variable for the scheduled uptime check.
+- `PRODUCTION_API_URL` — repository variable for the scheduled uptime check;
+- push and Live Activities: `APNS_*` (iPhone) and `FCM_SERVICE_ACCOUNT_*`
+  (Android) server credentials, plus `google-services.json` on the Android
+  build machine. See `docs/push-notifications-live-activities-setup.md`.
 
 ## Checks
 
@@ -54,8 +71,9 @@ npm run verify:deps        # dependency audit gate (accepted findings in docs/se
 npm run check:version      # package.json and native project versions match
 npm run verify:data        # generated team stats, player/roster data and coverage report
 npm run check              # TypeScript, client and server
-npm run test:services      # data, roster, stats, scores, scenarios, security,
-                           # storage, standby, beta monitoring, uptime checks and API metrics
+npm run test:services      # services, notifications, Live Activities, scenarios,
+                           # scores, news, security, storage, beta monitoring,
+                           # uptime checks and API metrics
 npm run build              # web bundle and server bundle
 npm run smoke              # API smoke test (see docs/release-process.md)
 npm run stress             # HTTP, WebSocket, database-lock and outage checks
@@ -185,14 +203,19 @@ process crashes outside the WebView are not captured.
 
 The shared Capacitor config is `capacitor.config.ts` (app id
 `com.mobilemaction.app`; Android keeps application ID `com.mobilemaction.app`,
-version `2.0.2`, build `2`). The iOS Xcode project uses the existing App Store
-Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.0.2`, and
-its project build fallback is `1`. Codemagic calculates the final TestFlight
+version `2.1.0`, build `3`). The iOS Xcode project uses the existing App Store
+Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.1.0`, and
+its project build fallback is `1`. The 2.1.0 iOS app embeds the Live Activity
+widget extension with bundle ID
+`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` (signing needs an App Store
+profile for that bundle ID too). Codemagic calculates the final TestFlight
 build number before the web build, embeds it in the web bundle, and checks the
 signed app's `CFBundleVersion` and embedded build marker before upload. Both
-native marketing versions come from `package.json` `version`
-(`npm run sync:version`, run by `npm run build:web`). App icons and splash
-screens use the existing MAC shield on MAC navy.
+native marketing versions and the widget version come from `package.json`
+`version` (`npm run sync:version`, run by `npm run build:web`). App icons and
+splash screens use the existing MAC shield on MAC navy. Push credentials,
+external TestFlight restrictions and device checks are in
+`docs/push-notifications-live-activities-setup.md`.
 
 ```bash
 VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
@@ -205,7 +228,8 @@ to `main` (`docs/native-builds.md`). Those builds default to the production
 API at `https://mobile-maction-api.onrender.com` (a manual run can override
 `api_base_url`). Signed
 iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
-`docs/release-process.md`.
+`docs/release-process.md`. For 2.1.0 the workflow uploads to TestFlight internal
+only and does not add the build to the external `MAC Chat` group.
 
 ## Documentation
 
@@ -221,4 +245,9 @@ iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
   text.
 - `docs/stress-test-report.md` — stress harness results.
 - `docs/native-builds.md` — CI native artifacts and tool versions.
-- `CHANGELOG.md` — release notes for 2.0.2.
+- `docs/push-notifications-live-activities-setup.md` — Apple APNs, Firebase,
+  Render and Codemagic setup for 2.1.0 notifications and Live Activities.
+- `docs/v2.1.0-verification-report.md` — PASS / FAIL / NOT VERIFIED results for
+  the 2.1.0 notification foundation and Live Activities.
+- `docs/push-alerts.md` — game-start alert details and notification engine.
+- `CHANGELOG.md` — release notes for 2.1.0 and 2.0.2.

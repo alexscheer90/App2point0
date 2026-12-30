@@ -4,14 +4,24 @@
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).
 
-Both apps use version `2.0.2` from `package.json` `version`. `npm run build:web`
+Both apps use version `2.1.0` from `package.json` `version`. `npm run build:web`
 runs `scripts/sync-app-version.ts`, which writes that version into the Android
-and iOS projects before `cap sync` and the native build.
+and iOS projects (including the Live Activity widget `Info.plist`) before
+`cap sync` and the native build.
 
-Android app: version `2.0.2`, build number `2` (`com.mobilemaction.app`).
-iOS app: version `2.0.2`, build number `1` in the Xcode project
-(`CSC-POD.MAC-APP-Like-ESPN`); Codemagic increments the build number for each
-TestFlight upload.
+Android app: version `2.1.0`, build number `3` (`com.mobilemaction.app`).
+iOS app: version `2.1.0`, build number `1` in the Xcode project
+(`CSC-POD.MAC-APP-Like-ESPN`) plus the embedded Live Activity widget extension
+(`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`); Codemagic increments the
+build number for each TestFlight upload.
+
+**2.1.0 native build status: NOT VERIFIED.** The last successful GitHub
+Actions native runs were for 2.0.2 (see below). No 2.1.0 workflow run or
+Codemagic build has happened yet. The new Swift widget/plugin code, Xcode
+project wiring and Java/Firebase code must compile in CI/Codemagic and on the
+Android build before release. iOS signing also needs an App Store provisioning
+profile for the widget bundle ID; see
+`docs/push-notifications-live-activities-setup.md`.
 
 | Job | Runner | Result | Artifact |
 | --- | --- | --- | --- |
@@ -76,10 +86,12 @@ in its own zip file).
 The signed iOS TestFlight build is made in Codemagic (`ios-testflight` in
 `codemagic.yaml`). It resolves the next build number before the web build,
 embeds and verifies the build marker, checks the signed IPA's `CFBundleVersion`
-and uploads to TestFlight group `MAC Chat`. See `docs/release-process.md` and
-`docs/app-updates.md`.
+and uploads to TestFlight. For 2.1.0 it targets internal TestFlight only and
+does not add the build to the external `MAC Chat` group. See
+`docs/release-process.md`, `docs/app-updates.md` and
+`docs/push-notifications-live-activities-setup.md`.
 
-## Last verified run
+## Last verified run (2.0.2)
 
 - Run: https://github.com/alexscheer90/App2point0/actions/runs/52799885417
   (commit `c10b4e2`, version `2.0.2`, December 30, 2026). Both jobs passed.

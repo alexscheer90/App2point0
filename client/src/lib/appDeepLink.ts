@@ -17,9 +17,17 @@ const ALLOWED_PATH_PATTERNS: RegExp[] = [
   /^\/schools\/[^/?#]+(?:\?[^#]*)?$/,
   /^\/podcasts\/[^/?#]+(?:\?[^#]*)?$/,
   /^\/podcast(?:\?[^#]*)?$/,
+  /^\/podcasts(?:\?[^#]*)?$/,
   /^\/highlights\/[^/?#]+(?:\?[^#]*)?$/,
+  /^\/highlights(?:\?[^#]*)?$/,
   /^\/blogs\/[^/?#]+\/[^/?#]+(?:\?[^#]*)?$/,
   /^\/scenarios(?:\?[^#]*)?$/,
+  /^\/championships(?:\?[^#]*)?$/,
+  /^\/news(?:\?[^#]*)?$/,
+  /^\/scores(?:\?[^#]*)?$/,
+  /^\/standings(?:\?[^#]*)?$/,
+  /^\/settings(?:\?[^#]*)?$/,
+  /^\/today(?:\?[^#]*)?$/,
 ];
 
 /** True for an in-app route that a link or alert may open. */
@@ -62,9 +70,13 @@ export function appPathFromLink(data: unknown): string | null {
     const path = appPathFromLink(record.url);
     if (path) return path;
   }
-  // Push alerts carry gameId for a game that just started.
+  // Legacy game-start pushes carry only gameId. New payloads include their url
+  // above, so a live-score or final alert opens the game without auto-play.
   if (typeof record.gameId === "string" && /^[A-Za-z0-9._:-]+$/.test(record.gameId)) {
     return `/games/${encodeURIComponent(record.gameId)}?listen=1`;
+  }
+  if (typeof record.schoolId === "string" && /^[a-z0-9-]+$/i.test(record.schoolId)) {
+    return `/schools/${encodeURIComponent(record.schoolId)}`;
   }
   return null;
 }

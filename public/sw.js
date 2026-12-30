@@ -1,8 +1,9 @@
 /*
- * Service worker for Mobile MACtion push alerts.
+ * Service worker for Mobile MACtion push notifications.
  *
- * It shows game-start alerts and opens the game with ?listen=1 when a reader
- * taps one, so the game page can start the radio stream.
+ * It shows all alert categories (game start, scores, news, schedules and
+ * media) and opens the matching in-app screen when a reader taps one. Game-start
+ * payloads keep ?listen=1, so the game page can start the radio stream.
  */
 
 self.addEventListener("push", (event) => {
@@ -23,6 +24,9 @@ self.addEventListener("push", (event) => {
     data: {
       url: typeof payload.url === "string" ? payload.url : "/today",
       gameId: typeof payload.gameId === "string" ? payload.gameId : "",
+      schoolId: typeof payload.schoolId === "string" ? payload.schoolId : "",
+      category: typeof payload.category === "string" ? payload.category : "",
+      eventKey: typeof payload.eventKey === "string" ? payload.eventKey : "",
     },
   };
 
@@ -37,11 +41,14 @@ self.addEventListener("notificationclick", (event) => {
   if (
     typeof data.url === "string" &&
     data.url.startsWith("/") &&
-    !data.url.startsWith("//")
+    !data.url.startsWith("//") &&
+    !data.url.includes("#")
   ) {
     target = data.url;
   } else if (typeof data.gameId === "string" && data.gameId) {
     target = `/games/${encodeURIComponent(data.gameId)}?listen=1`;
+  } else if (typeof data.schoolId === "string" && data.schoolId) {
+    target = `/schools/${encodeURIComponent(data.schoolId)}`;
   }
   const targetUrl = new URL(target, self.location.origin).href;
 

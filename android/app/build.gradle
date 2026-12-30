@@ -2,7 +2,11 @@ apply plugin: 'com.android.application'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def androidxCoreVersion = rootProject.ext.androidxCoreVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+// Keep this aligned with the firebaseMessagingVersion used by
+// @capacitor/push-notifications so the app and plugin share one Firebase classpath.
+def firebaseMessagingVersion = rootProject.ext.firebaseMessagingVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
@@ -13,8 +17,8 @@ android {
     defaultConfig {
         applicationId "com.mobilemaction.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 2
-        versionName "2.0.2"
+        versionCode 3
+        versionName "2.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -35,6 +39,10 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    // LiveScoreMessagingService extends the push plugin's Firebase service and
+    // dispatches Live Activity data messages while the app is in the background.
+    implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -13,8 +13,11 @@ import liveStatsRoutes from "./routes/livestats";
 import audioProxyRoutes from "./routes/audio";
 import { registerPublicPages } from "./routes/publicPages";
 import pushRoutes from "./routes/push";
+import liveActivitiesRoutes from "./routes/liveActivities";
 import securityRoutes from "./routes/security";
 import { startGameStartAlertsWatcher } from "./services/gameStartAlerts";
+import { startNotificationEngineWatcher, handleNotificationGameUpdate } from "./services/notificationEngine";
+import { startLiveActivityService } from "./services/liveActivityService";
 import { resolveGameMedia } from "./services/gameMediaService";
 import express from "express";
 import path from "path";
@@ -144,6 +147,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const importLimiter = createRateLimiter({ scope: "import", max: 60 });
   const audioLimiter = createRateLimiter({ scope: "audio", max: 60 });
   const pushLimiter = createRateLimiter({ scope: "push", max: 60 });
+  const liveActivityLimiter = createRateLimiter({ scope: "live-activities", max: 120 });
   const securityLimiter = createRateLimiter({ scope: "security-flags", max: 30 });
   const betaLimiter = createRateLimiter({ scope: "beta-monitoring", max: 180 });
   const scenarioLimiter = createRateLimiter({ scope: "scenarios", max: 60 });
@@ -192,8 +196,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const warmCalendarTimer = setInterval(warmCalendar, 10 * 60 * 1000);
   warmCalendarTimer.unref?.();
 
-  // Check the calendar once a minute for games that are starting.
+  // Check the calendar once a minute for games that are starting, for all
+  // personalized notification categories, and for active Live Activities.
   startGameStartAlertsWatcher();
+  startNotificationEngineWatcher();
+  startLiveActivityService();
   
   // Register Google Sheets routes
   app.use('/api/sheets', googleSheetsRoutes);
@@ -250,8 +257,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // and hosts that block media requests). Only allowlisted hosts are accepted.
   app.use('/api/audio', audioLimiter, audioProxyRoutes);
 
-  // Game-start alert subscriptions (Web Push, FCM and APNs).
+  // Notification subscriptions and preferences (Web Push, FCM and APNs).
   app.use('/api/push', pushLimiter, pushRoutes);
+
+  // Follow Live activities. Tokens live in their own table and never mix
+  // with notification subscriptions.
+  app.use('/api/live-activities', liveActivityLimiter, liveActivitiesRoutes);
 
   // Flags from the phone apps' jailbreak, root and debugger checks.
   app.use('/api/security', securityLimiter, securityRoutes);
@@ -1005,6 +1016,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Scores list shows the new score without a request to a provider.
   onBoardUpdate((game) => {
     broadcast({ type: 'scoresUpdate', game, timestamp: new Date().toISOString() });
+    void handleNotificationGameUpdate(game).catch((error) => {
+      console.error(
+        "Notification score update failed:",
+        error instanceof Error ? error.message : error,
+      );
+    });
   });
 
 

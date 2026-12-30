@@ -94,7 +94,7 @@ function Probe({ cacheKey, queryFn, persist = true, forCache }: ProbeProps) {
   return null;
 }
 
-async function flush(ms = 0) {
+async function flush(ms = 25) {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
@@ -341,4 +341,7 @@ if (root) {
     root?.unmount();
   });
 }
+client?.clear();
+dom.window.close();
 console.log("All cache checks passed.");
+process.exit(0);

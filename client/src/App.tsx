@@ -18,6 +18,7 @@ import { lazyLoad } from "./utils/lazyLoad";
 import { listenForAppLinks } from "./lib/appDeepLink";
 import { syncAppHistoryDepth } from "./hooks/useGoBack";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
+import { initLiveActivitiesOnLaunch } from "./lib/liveActivities";
 import { runSecurityChecksOnLaunch } from "./lib/securityChecks";
 import {
   installBetaErrorReporting,
@@ -120,6 +121,13 @@ function App() {
   // Watch for alert taps in the phone app and keep its push token fresh.
   useEffect(() => {
     void initGameAlertsOnLaunch();
+  }, []);
+
+  // Restore any Live Activity that survived a restart, attach its push-token
+  // listener and open a game when the reader taps the live notification. It
+  // never starts a Live Activity without a tap on Follow Live.
+  useEffect(() => {
+    void initLiveActivitiesOnLaunch();
   }, []);
 
   // Check the phone for signs of a jailbreak, root or an attached debugger.

@@ -9,6 +9,11 @@ node_modules
 *.mobileprovision
 *.keystore
 *.jks
+# Firebase client config and service account keys (push credentials)
+android/app/google-services.json
+*firebase-adminsdk*.json
+*-service-account*.json
+serviceAccountKey.json
 dist
 .DS_Store
 server/public

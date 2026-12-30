@@ -1,13 +1,22 @@
 import type { Game } from "@shared/schema";
 import { gamesDescribeSameEvent } from "@shared/gameMatching";
+import {
+  checkNotificationFrequency,
+  isWithinQuietHours,
+  notificationEventMatches,
+  preferencesForSubscription,
+  type NotificationEvent,
+} from "@shared/notifications";
 import { gameScheduleService } from "./gameScheduleService";
 import { resolveGameMedia } from "./gameMediaService";
 import { getScoreboard } from "./scoreboardService";
 import type { ScoreGame } from "./espnScoreboardService";
 import {
+  getRecentDeliveryHistory,
   listSubscriptions,
   markGameAlertSent,
   recordAlertDelivery,
+  recordNotificationDelivery,
   removeSubscriptionById,
   wasAlertDeliveredTo,
   wasGameAlertSent,
@@ -173,6 +182,17 @@ function buildMessage(
     url: gamePath(game.id),
     gameId: game.id,
     tag: options.test ? `test-${game.id}` : `game-${game.id}`,
+    category: options.test ? "test" : "game_start",
+    eventKey: options.test ? undefined : `game:${game.id}:start`,
+  };
+}
+
+function gameStartEvent(game: Game): Pick<NotificationEvent, "category" | "schoolIds" | "sportId" | "gameId"> {
+  return {
+    category: "game_start",
+    schoolIds: Array.from(new Set([game.homeTeamId, game.awayTeamId].filter(Boolean))),
+    sportId: game.sportId,
+    gameId: game.id,
   };
 }
 
@@ -217,8 +237,9 @@ export async function runGameStartAlertCheck(
     let liveGames = 0;
 
     for (const game of games) {
-      const targets = subscriptions.filter(
-        (sub) => sub.schools.includes(game.homeTeamId) || sub.schools.includes(game.awayTeamId),
+      const event = gameStartEvent(game);
+      const targets = subscriptions.filter((sub) =>
+        notificationEventMatches(preferencesForSubscription(sub.preferences, sub.schools), event),
       );
 
       if (targets.length === 0) {
@@ -251,20 +272,42 @@ export async function runGameStartAlertCheck(
         // skipped. A failed device is retried on its own on the next tick.
         if (await wasAlertDeliveredTo(game.id, target.id)) continue;
 
+        const prefs = preferencesForSubscription(target.preferences, target.schools);
+        // Quiet hours suppress non-urgent alerts. A suppressed game start is
+        // closed for this device so a later tick cannot flood it after quiet hours.
+        if (isWithinQuietHours(prefs, new Date(now))) {
+          await recordNotificationDelivery(game.id, target.id, "game_start", "suppressed");
+          continue;
+        }
+        // Frequency limits apply to the new preference object. Legacy 2.0.x
+        // subscriptions kept their existing one-alert-per-game behavior.
+        if (target.preferences) {
+          const history = await getRecentDeliveryHistory(target.id, now - 60 * 60 * 1000);
+          const limit = checkNotificationFrequency(prefs, history, "game_start", now);
+          if (!limit.allowed) {
+            await recordNotificationDelivery(game.id, target.id, "game_start", "suppressed");
+            continue;
+          }
+        }
+
         const result = await sendAlert(target, message);
         if (result === "sent") {
           await recordAlertDelivery(game.id, target.id, "sent");
+          await recordNotificationDelivery(game.id, target.id, "game_start", "sent");
           sent += 1;
         } else if (result === "gone") {
           await recordAlertDelivery(game.id, target.id, "gone");
+          await recordNotificationDelivery(game.id, target.id, "game_start", "gone");
           await removeSubscriptionById(target.id);
         } else if (result === "failed") {
           await recordAlertDelivery(game.id, target.id, "failed");
+          await recordNotificationDelivery(game.id, target.id, "game_start", "failed");
           pending += 1;
         } else {
           // Skipped because this server has no key for that platform yet. It
           // stays open so a later tick can try that device again.
           await recordAlertDelivery(game.id, target.id, "skipped");
+          await recordNotificationDelivery(game.id, target.id, "game_start", "skipped");
           pending += 1;
         }
       }

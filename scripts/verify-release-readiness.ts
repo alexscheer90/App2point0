@@ -1,5 +1,5 @@
 /**
- * Release readiness checks for the 2.0.2 TestFlight release:
+ * Release readiness checks for the 2.1.0 TestFlight release:
  * - production API address and release workflow safeguards;
  * - news share links point at real in-app routes or the original outlet;
  * - podcast show filters never show unrelated episodes;
@@ -31,6 +31,8 @@ import {
   FOLLOWING_STORAGE_KEY,
   GAME_ALERTS_STORAGE_KEY,
   GAME_PUSH_TOKEN_STORAGE_KEY,
+  LIVE_ACTIVITIES_STORAGE_KEY,
+  NOTIFICATION_PREFERENCES_STORAGE_KEY,
   SECURITY_OUTBOX_STORAGE_KEY,
   SECURITY_SENT_STORAGE_KEY,
 } from "../client/src/lib/storageKeys";
@@ -55,7 +57,13 @@ async function run(): Promise<void> {
   assert.match(codemagic, /ios-testflight:/, "the TestFlight workflow is retained");
   assert.match(codemagic, /bundle_identifier:\s*"CSC-POD\.MAC-APP-Like-ESPN"/);
   assert.match(codemagic, /APP_STORE_APPLE_ID:\s*"6463467308"/);
-  assert.match(codemagic, /beta_groups:\s*\n\s*-\s*MAC Chat/, "distributes to MAC Chat");
+  assert.match(codemagic, /submit_to_testflight:\s*true/, "uploads builds to TestFlight");
+  assert.doesNotMatch(
+    codemagic,
+    /^\s*-\s*MAC Chat\s*$/m,
+    "2.1.0 is not distributed to the external MAC Chat group before owner authorization",
+  );
+  assert.match(codemagic, /internal TestFlight testing only/i, "workflow documents the internal-only rollout guard");
   assert.match(codemagic, /expire_build_submitted_for_review:\s*false/);
   assert.match(codemagic, /submit_to_app_store:\s*false/);
   assert.match(codemagic, /CURRENT_PROJECT_VERSION=\$NEXT_BUILD_NUMBER/, "the build number increments");
@@ -123,10 +131,15 @@ async function run(): Promise<void> {
   const pbx = read("ios/App/App.xcodeproj/project.pbxproj");
   assert.match(pbx, /PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN";/);
   assert.equal((pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN";/g) ?? []).length, 2);
+  assert.match(
+    pbx,
+    /PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN\.LiveActivityWidget";/,
+    "the Lock Screen widget extension has its own bundle ID",
+  );
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
-  assert.match(gradle, /versionName "2\.0\.2"/);
-  assert.match(gradle, /versionCode 2/, "the Android build number is bumped for 2.0.2");
+  assert.match(gradle, /versionName "2\.1\.0"/);
+  assert.match(gradle, /versionCode 3/, "the Android build number is bumped for 2.1.0");
   console.log("ok - production API, bundle ID, workflow and production URL safeguards");
 
   // 2. News share links.
@@ -250,6 +263,8 @@ async function run(): Promise<void> {
   assert.equal(BOTTOM_TABS_STORAGE_KEY, "mac-bottom-tabs-v2");
   assert.equal(GAME_ALERTS_STORAGE_KEY, "mac-game-alerts-v1");
   assert.equal(GAME_PUSH_TOKEN_STORAGE_KEY, "mac-game-push-token-v1");
+  assert.equal(NOTIFICATION_PREFERENCES_STORAGE_KEY, "mac-notification-preferences-v1");
+  assert.equal(LIVE_ACTIVITIES_STORAGE_KEY, "mac-live-activities-v1");
   assert.equal(BETA_DIAGNOSTICS_STORAGE_KEY, "mac-beta-diagnostics-v1");
   assert.equal(BETA_INSTALL_ID_STORAGE_KEY, "mac-beta-install-id-v1");
   assert.equal(SECURITY_SENT_STORAGE_KEY, "mac-security-sent-v1");

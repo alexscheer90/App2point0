@@ -3,6 +3,7 @@ import fs from "node:fs";
 import http2 from "node:http2";
 import { generateVAPIDKeys, sendNotification, setVapidDetails } from "web-push";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
+import type { NotificationCategory } from "@shared/notifications";
 import { isAllowedWebPushEndpoint } from "../lib/pushEndpoint";
 import {
   getStoredVapidKeys,
@@ -26,8 +27,11 @@ export interface PushMessage {
   title: string;
   body: string;
   url: string;
-  gameId: string;
+  gameId?: string;
   tag: string;
+  category?: NotificationCategory | "test";
+  eventKey?: string;
+  schoolId?: string;
 }
 
 export type PushSendResult = "sent" | "gone" | "failed" | "skipped";
@@ -106,6 +110,9 @@ async function sendWebPush(
         url: message.url,
         gameId: message.gameId,
         tag: message.tag,
+        category: message.category,
+        eventKey: message.eventKey,
+        schoolId: message.schoolId,
       }),
       { TTL: 600, urgency: "high", timeout: 8000 },
     );
@@ -215,7 +222,10 @@ async function getFcmAccessToken(account: ServiceAccount, force = false): Promis
   return fcmAccessToken.value;
 }
 
-async function sendFcm(token: string, message: PushMessage): Promise<PushSendResult> {
+async function sendFcmMessage(
+  token: string,
+  messageBody: Record<string, unknown>,
+): Promise<PushSendResult> {
   const account = fcmServiceAccount();
   if (!account) return "skipped";
 
@@ -228,14 +238,7 @@ async function sendFcm(token: string, message: PushMessage): Promise<PushSendRes
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: { title: message.title, body: message.body },
-            data: { url: message.url, gameId: message.gameId },
-            android: { priority: "high", notification: { sound: "default" } },
-          },
-        }),
+        body: JSON.stringify({ message: { token, ...messageBody } }),
         signal: AbortSignal.timeout(8000),
       },
     );
@@ -266,6 +269,36 @@ async function sendFcm(token: string, message: PushMessage): Promise<PushSendRes
     console.warn("FCM send failed:", error instanceof Error ? error.message : error);
     return "failed";
   }
+}
+
+async function sendFcm(token: string, message: PushMessage): Promise<PushSendResult> {
+  return sendFcmMessage(token, {
+    notification: { title: message.title, body: message.body },
+    data: {
+      url: message.url,
+      gameId: message.gameId ?? "",
+      tag: message.tag,
+      category: message.category ?? "",
+      eventKey: message.eventKey ?? "",
+      schoolId: message.schoolId ?? "",
+    },
+    android: {
+      priority: "high",
+      ttl: "600s",
+      notification: { sound: "default", tag: message.tag },
+    },
+  });
+}
+
+/** Data-only FCM message for an Android ongoing Live Activity notification. */
+export async function sendLiveActivityFcmData(
+  token: string,
+  data: Record<string, string>,
+): Promise<PushSendResult> {
+  return sendFcmMessage(token, {
+    data,
+    android: { priority: "high", ttl: "3600s" },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -324,15 +357,20 @@ function getApnsJwt(config: ApnsConfig): string {
   return value;
 }
 
-async function sendApns(token: string, message: PushMessage): Promise<PushSendResult> {
+interface ApnsRequestOptions {
+  topic: string;
+  pushType: "alert" | "liveactivity";
+  priority: "5" | "10";
+  expirationSeconds: number;
+  payload: Record<string, unknown>;
+}
+
+async function sendApnsRequest(
+  token: string,
+  options: ApnsRequestOptions,
+): Promise<PushSendResult> {
   const config = apnsConfig();
   if (!config) return "skipped";
-
-  const payload = JSON.stringify({
-    aps: { alert: { title: message.title, body: message.body }, sound: "default" },
-    url: message.url,
-    gameId: message.gameId,
-  });
 
   let jwt: string;
   try {
@@ -344,6 +382,7 @@ async function sendApns(token: string, message: PushMessage): Promise<PushSendRe
     );
     return "failed";
   }
+  const payload = JSON.stringify(options.payload);
 
   return await new Promise<PushSendResult>((resolve) => {
     let settled = false;
@@ -372,10 +411,10 @@ async function sendApns(token: string, message: PushMessage): Promise<PushSendRe
       ":method": "POST",
       ":path": `/3/device/${token}`,
       authorization: `bearer ${jwt}`,
-      "apns-topic": config.bundleId,
-      "apns-push-type": "alert",
-      "apns-priority": "10",
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 600),
+      "apns-topic": options.topic,
+      "apns-push-type": options.pushType,
+      "apns-priority": options.priority,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + options.expirationSeconds),
       "content-type": "application/json",
     });
     let status = 0;
@@ -404,7 +443,13 @@ async function sendApns(token: string, message: PushMessage): Promise<PushSendRe
       }
       if (
         status === 410 ||
-        ["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken"].includes(reason)
+        [
+          "Unregistered",
+          "BadDeviceToken",
+          "DeviceTokenNotForTopic",
+          "ExpiredToken",
+          "BadTopic",
+        ].includes(reason)
       ) {
         finish("gone");
         return;
@@ -416,9 +461,60 @@ async function sendApns(token: string, message: PushMessage): Promise<PushSendRe
   });
 }
 
+async function sendApns(token: string, message: PushMessage): Promise<PushSendResult> {
+  const config = apnsConfig();
+  if (!config) return "skipped";
+  return sendApnsRequest(token, {
+    topic: config.bundleId,
+    pushType: "alert",
+    priority: "10",
+    expirationSeconds: 600,
+    payload: {
+      aps: {
+        alert: { title: message.title, body: message.body },
+        sound: "default",
+        "thread-id": message.tag,
+      },
+      url: message.url,
+      gameId: message.gameId,
+      tag: message.tag,
+      category: message.category,
+      eventKey: message.eventKey,
+      schoolId: message.schoolId,
+    },
+  });
+}
+
+/**
+ * Send a Live Activity update or end payload to the activity's own APNs token.
+ * The topic adds `.push-type.liveactivity` to the app bundle identifier.
+ */
+export async function sendLiveActivityApns(
+  token: string,
+  payload: Record<string, unknown>,
+): Promise<PushSendResult> {
+  const config = apnsConfig();
+  if (!config) return "skipped";
+  return sendApnsRequest(token, {
+    topic: `${config.bundleId}.push-type.liveactivity`,
+    pushType: "liveactivity",
+    priority: "10",
+    expirationSeconds: 600,
+    payload,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Shared entry points
 // ---------------------------------------------------------------------------
+
+/** Reset cached platform credentials after environment changes in checks. */
+export function resetPushServiceForTests(): void {
+  cachedServiceAccount = undefined;
+  fcmAccessToken = null;
+  cachedApnsConfig = undefined;
+  apnsJwt = null;
+}
 
 /** Which platforms this server can send to right now. */
 export async function getPushPlatformStatus(): Promise<Record<PushPlatform, boolean>> {

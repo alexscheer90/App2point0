@@ -1,4 +1,49 @@
-# Game-start alerts
+# Push alerts and the notification engine
+
+## 2.1.0 personalized notifications
+
+Version 2.1.0 keeps the original game-start alert and adds 11 opt-in
+categories on top of it: team and school news, conference news, national media
+coverage, upcoming game reminders, game start, live score changes,
+period/quarter/half/set updates, final scores, schedule changes and
+cancellations, championship updates and podcast/media releases. All categories
+added in 2.1.0 start off; existing beta testers keep their game-start
+behavior.
+
+Settings now includes a notification preferences card with a master switch,
+per-category toggles, school and sport filters, followed/favorite team scope,
+conference-wide coverage, specific followed games, quiet hours (with time
+zone), and low/balanced/high frequency limits. Specific-game follows created
+by **Follow Live** on the website override school and sport filters while the
+category still has to be on.
+
+The notification engine (`server/services/notificationEngine.ts`) checks once
+a minute, watches scoreboards for games in scope, runs the reminder window
+before scheduled games, and polls news, national and media feeds on a
+15-minute cadence. The first successful provider read is a baseline, so old
+stories or media are never replayed as new alerts after a deploy. Each event
+has a stable key, is checked for freshness against category age limits and the
+server deploy time, and is recorded per device so periodic scans and race
+duplicates do not send twice. A skipped or failed send is recorded but not
+retried; later score changes replace earlier ones. Existing game-start retries
+keep their behavior.
+
+### Subscription and test routes
+
+- `GET /api/push/config` reports which platforms (web, iOS, Android) the
+  server can send to and the Web Push public key.
+- `POST /api/push/subscribe` saves a device token or browser subscription with
+  followed schools and preferences. An unconfigured platform returns 503.
+- `POST /api/push/unsubscribe` removes the device subscription (used when the
+  reader turns all alerts off or permission is revoked).
+- `POST /api/push/test` sends the existing test alert (limited to one per 10
+  seconds per device).
+
+Native Live Activities use separate routes under `/api/live-activities` and a
+separate token store; see `docs/live-scores.md` and
+`docs/push-notifications-live-activities-setup.md`.
+
+## Game-start alerts
 
 A reader can turn on **Game-start alerts** in Settings. When a school they
 follow starts a game in football, men's basketball, women's basketball,
@@ -97,28 +142,36 @@ FCM_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
 
 ### iPhone (APNs)
 
-1. The iOS project includes the **Push Notifications** entitlement
-   (`ios/App/App/App.entitlements`, `aps-environment`) and **Background Modes**
-   with **Remote notifications** in `Info.plist`. In the Apple Developer portal,
-   enable **Push Notifications** for the App ID `CSC-POD.MAC-APP-Like-ESPN` and
-   use an App Store provisioning profile for that App ID that includes the
-   `aps-environment` entitlement.
+The iOS project includes the **Push Notifications** entitlement
+(`ios/App/App/App.entitlements`, `aps-environment`), **Background Modes** with
+**Remote notifications** in `Info.plist`, and `NSSupportsLiveActivities` /
+`NSSupportsLiveActivitiesFrequentUpdates`. The full Apple Developer steps,
+including the widget extension bundle ID and provisioning profile, are in
+`docs/push-notifications-live-activities-setup.md`.
+
+1. In the Apple Developer portal, enable **Push Notifications** for the App ID
+   `CSC-POD.MAC-APP-Like-ESPN` and use an App Store provisioning profile for
+   that App ID that includes the `aps-environment` entitlement. Register
+   `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` and create its App Store
+   profile too.
 2. Make an APNs key (`.p8`) for the Apple Developer team and note its Key ID
    and Team ID.
-3. Give the server:
+3. Give the server either the key text or a path:
 
 ```
-APNS_KEY_FILE=/path/to/AuthKey_XXXXXXXXXX.p8
+APNS_KEY=<contents of AuthKey_XXXXXXXXXX.p8, or use APNS_KEY_FILE>
 APNS_KEY_ID=XXXXXXXXXX
 APNS_TEAM_ID=YYYYYYYYYY
 APNS_BUNDLE_ID=CSC-POD.MAC-APP-Like-ESPN
 APNS_PRODUCTION=true
 ```
 
-`APNS_BUNDLE_ID` is the APNs topic and must match the iOS bundle identifier
-`CSC-POD.MAC-APP-Like-ESPN`. Do not use the Android package name
+`APNS_BUNDLE_ID` is the APNs topic for alerts and the base for Live Activity
+pushes (`CSC-POD.MAC-APP-Like-ESPN.push-type.liveactivity`). It must match the
+iOS bundle identifier. Do not use the Android package name
 `com.mobilemaction.app` here. Use `APNS_PRODUCTION=false` for builds installed
-from Xcode; use `true` for TestFlight and the App Store.
+from Xcode; use `true` for TestFlight and the App Store. `APNS_KEY` accepts the
+key text with real newlines or literal `\n` escapes; never commit the key.
 
 The AppDelegate already forwards the APNs registration callbacks to Capacitor.
 
@@ -139,3 +192,7 @@ The AppDelegate already forwards the APNs registration callbacks to Capacitor.
   server is asleep at kickoff, the six-hour window gives it a chance to send
   the alert after it wakes, and a delayed game still gets its alert when the
   live feed confirms play has started.
+- 2.1.0 automated results and the physical-device checklist are in
+  `docs/v2.1.0-verification-report.md` and
+  `docs/push-notifications-live-activities-setup.md`. Do not claim push
+  delivery on a device until that device test passes.

@@ -8,6 +8,12 @@ by design). This page is the setup and recovery runbook for the Render
 Blueprint (`render.yaml`), which creates one Node 24 web service with HTTPS,
 WebSockets, a persistent SQLite disk and a generated admin key.
 
+**2.1.0 status:** the 2.1.0 server changes (personalized notification engine and
+Live Activity service) are not deployed yet. Production still runs 2.0.2. The
+new APNs/FCM settings and the step-by-step setup are in
+`docs/push-notifications-live-activities-setup.md`; keep one instance because
+notification dedupe, Live Activity state and subscriptions live in SQLite.
+
 ## What runs in production
 
 One Node 24 process serves:
@@ -83,8 +89,12 @@ dashboard, never in Git, `render.yaml` values, or phone builds.
 | `NCAA_API_BASE` | optional | Defaults to `https://ncaa-api.henrygd.me`. |
 | `NCAA_OFFICIAL_BASE` | optional | Defaults to `https://sdataprod.ncaa.com` (box score fallback). |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional | If empty, the server creates a Web Push key pair on first start and stores it in SQLite. |
-| `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | optional | Android push; set only when a Firebase service account exists. |
-| `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | optional | iPhone push; `APNS_BUNDLE_ID` must match the iOS bundle ID `CSC-POD.MAC-APP-Like-ESPN` (the APNs topic). Set only when the Apple key exists. |
+| `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | optional | Android alerts and Live Activity data messages; full service account JSON on one line, or a path on `/var/data`. Set only when a Firebase service account exists. |
+| `APNS_KEY` or `APNS_KEY_FILE` | optional | iPhone alerts and Live Activity updates; `.p8` key text (real newlines or literal `\n`) or a path on `/var/data`. Secret; never commit. |
+| `APNS_KEY_ID`, `APNS_TEAM_ID` | optional | Key ID and Team ID for the APNs key. |
+| `APNS_BUNDLE_ID` | `CSC-POD.MAC-APP-Like-ESPN` | APNs topic for alerts and base topic for Live Activities (`.push-type.liveactivity`). Must match the iOS bundle ID, not the Android package. |
+| `APNS_PRODUCTION` | `true` | `true` for TestFlight/App Store; `false` only for Xcode sandbox builds. |
+| `APNS_HOST` | optional | Leave unset: defaults to `api.push.apple.com` (production) or `api.sandbox.push.apple.com` (`APNS_PRODUCTION=false`). |
 | `PORT` | supplied by Render | Do not set manually. The server binds `0.0.0.0`. |
 | `APP_PUBLIC_STORE`, `APP_TESTER_VERSION`, `APP_LATEST_VERSION`, `APP_MIN_VERSION` | unset during beta | Update notice settings. Leave unset for TestFlight; see `docs/app-updates.md`. |
 
@@ -121,9 +131,11 @@ release steps in `docs/release-process.md`.
 
 ## 4. Persistent storage and backups
 
-- The SQLite file holds push subscriptions, game alerts, feed health, recent
-  server errors, saved feed snapshots, cached games, security flags, beta
-  monitoring rows, beta crash reports and beta feedback.
+- The SQLite file holds push subscriptions and preferences, notification
+  event/dedupe and delivery records, Live Activity rows and their separate
+  push tokens, game alerts, feed health, recent server errors, saved feed
+  snapshots, cached games, security flags, beta monitoring rows, beta crash
+  reports and beta feedback. The daily backup includes the 2.1.0 tables.
 - The backup scheduler writes a consistent copy about one minute after startup,
   then once every 24 hours. It keeps the last seven copies and removes expired
   security flags first.
@@ -274,7 +286,12 @@ After each production deploy or host restart:
 
 - The production service `mobile-maction-api` is live on Render at
   `https://mobile-maction-api.onrender.com` (version `2.0.2`, durable SQLite
-  storage) and auto-deploys from `main`.
+  storage) and auto-deploys from `main`. Version 2.1.0 is not deployed yet; a
+  deploy from `main` waits for the owner's review and commit.
+- Set the push credentials in Render (`APNS_*`, `FCM_SERVICE_ACCOUNT_JSON` or
+  `FCM_SERVICE_ACCOUNT_FILE`) as described in
+  `docs/push-notifications-live-activities-setup.md`, then confirm
+  `/api/push/config` shows `ios`, `android` and `web` as true.
 - Set `PRODUCTION_API_URL` to activate the scheduled uptime workflow and
   configure any external alert recipients.
 - Off-site backup storage and any external log drain need owner accounts.

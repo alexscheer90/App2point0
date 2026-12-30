@@ -3,12 +3,13 @@ import LogoPlate from "@/components/LogoPlate";
 import PageHero from "../components/PageHero";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
-import { Bell, Database, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
+import { Database, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
 import BottomTabsDialog from "@/components/BottomTabsDialog";
+import NotificationPreferencesCard from "@/components/NotificationPreferencesCard";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
@@ -25,15 +26,6 @@ import {
   setBetaConsent,
   submitBetaFeedback,
 } from "../lib/betaMonitoring";
-import {
-  currentAlertSchools,
-  disableGameAlerts,
-  enableGameAlerts,
-  getGameAlertState,
-  sendTestAlert,
-  syncGameAlertFollows,
-  type GameAlertState,
-} from "../lib/pushAlerts";
 
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 const SUPPORT_EMAIL =
@@ -84,16 +76,6 @@ function feedStatusInfo(status: string) {
 const SettingsPage = () => {
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [showBottomTabs, setShowBottomTabs] = useState(false);
-  const [alertState, setAlertState] = useState<GameAlertState>({
-    enabled: false,
-    supported: true,
-    blocked: false,
-  });
-  const [alertReady, setAlertReady] = useState(false);
-  const [alertBusy, setAlertBusy] = useState(false);
-  const [alertMessage, setAlertMessage] = useState<string | null>(null);
-  const [testBusy, setTestBusy] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [betaConsent, setBetaConsentState] = useState(() => getBetaConsent());
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackBusy, setFeedbackBusy] = useState(false);
@@ -145,23 +127,6 @@ const SettingsPage = () => {
     new Set([...followedSchools, ...(favoriteSchoolId ? [favoriteSchoolId] : [])]).size +
     followedSports.length;
 
-  // Read the real alert state from the browser or phone (permission and live
-  // subscription) when Settings opens.
-  useEffect(() => {
-    let active = true;
-    getGameAlertState()
-      .then((state) => {
-        if (active) setAlertState(state);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setAlertReady(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Feed health and player data timestamps for the Data Sources card.
   useEffect(() => {
     let active = true;
@@ -182,67 +147,6 @@ const SettingsPage = () => {
       active = false;
     };
   }, []);
-
-  const alertSchoolKey = [...followedSchools, favoriteSchoolId ?? ""].sort().join(",");
-
-  // A change to the followed schools must reach the server for readers who
-  // already have alerts on.
-  useEffect(() => {
-    if (!alertState.enabled) return;
-    void syncGameAlertFollows(currentAlertSchools());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alertSchoolKey, alertState.enabled]);
-
-  const handleAlertToggle = async () => {
-    if (alertBusy) return;
-    setAlertMessage(null);
-    setTestResult(null);
-
-    if (alertState.enabled) {
-      setAlertBusy(true);
-      await disableGameAlerts();
-      setAlertState((prev) => ({ ...prev, enabled: false }));
-      setAlertBusy(false);
-      return;
-    }
-
-    const schoolsToAlert = currentAlertSchools();
-    if (schoolsToAlert.length === 0) {
-      setAlertMessage("Follow a school first.");
-      return;
-    }
-
-    setAlertBusy(true);
-    const result = await enableGameAlerts(schoolsToAlert);
-    setAlertBusy(false);
-    if (result.ok) {
-      setAlertState((prev) => ({ ...prev, enabled: true, blocked: false }));
-    } else {
-      setAlertMessage(result.message ?? "Could not turn on alerts. Try again.");
-    }
-
-    try {
-      setAlertState(await getGameAlertState());
-    } catch {
-      // Keep the state from the action above.
-    }
-  };
-
-  const handleSendTest = async () => {
-    if (testBusy) return;
-    setTestResult(null);
-    setTestBusy(true);
-    const result = await sendTestAlert();
-    setTestBusy(false);
-    setTestResult(
-      result.ok
-        ? {
-            ok: true,
-            text: "Test alert sent. Tap it to open the game and start the radio call.",
-          }
-        : { ok: false, text: result.message ?? "Could not send the test alert. Try again." },
-    );
-  };
 
   const removeSchool = (schoolId: string) => {
     if (favoriteSchoolId === schoolId) setFavoriteSchool(null);
@@ -382,102 +286,7 @@ const SettingsPage = () => {
         </CardContent>
       </Card>
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Game Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-medium">Game-start alerts</p>
-              <p className="text-sm text-muted-foreground">
-                Get an alert when a school you follow starts a football, men's or women's
-                basketball, baseball or softball game. Tap the alert to open the game and start
-                the radio call.
-              </p>
-            </div>
-            <Switch
-              checked={alertState.enabled}
-              onCheckedChange={() => void handleAlertToggle()}
-              disabled={
-                alertBusy ||
-                !alertReady ||
-                !alertState.supported ||
-                (!alertState.enabled && schoolChips.length === 0)
-              }
-              aria-label="Game-start alerts"
-            />
-          </div>
-
-          {alertReady && !alertState.supported && (
-            <p className="text-sm text-amber-700">
-              Alerts are not available for this app build yet.
-            </p>
-          )}
-          {alertReady && alertState.supported && alertState.blocked && !alertState.enabled && (
-            <p className="text-sm text-amber-700">
-              Notifications are blocked. Turn them on in your phone or browser settings, then
-              try again.
-            </p>
-          )}
-          {alertReady &&
-            alertState.supported &&
-            schoolChips.length === 0 &&
-            !alertState.enabled && (
-              <p className="text-sm text-muted-foreground">
-                Follow a school first. Alerts use the schools in My Teams.
-              </p>
-            )}
-          {alertMessage && (
-            <p className="text-sm text-amber-700" role="status">
-              {alertMessage}
-            </p>
-          )}
-          {alertState.enabled && schoolChips.length === 0 && (
-            <p className="text-sm text-amber-700">
-              Follow a school to start getting alerts.
-            </p>
-          )}
-          {alertState.enabled && schoolChips.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              On for the schools you follow. Radio plays in the app when a stream is ready.
-            </p>
-          )}
-
-          <div className="border-t pt-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-medium">Send test alert</p>
-                <p className="text-sm text-muted-foreground">
-                  {alertState.enabled
-                    ? "Sends an alert to this device now. It opens a game with a radio stream."
-                    : "Turn on game-start alerts to send a test."}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                onClick={() => void handleSendTest()}
-                disabled={!alertReady || !alertState.enabled || alertBusy || testBusy}
-              >
-                {testBusy ? "Sending…" : "Send test alert"}
-              </Button>
-            </div>
-            {testResult && (
-              <p
-                className={`mt-2 text-sm ${testResult.ok ? "text-green-700" : "text-amber-700"}`}
-                role="status"
-              >
-                {testResult.text}
-              </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <NotificationPreferencesCard />
 
       <Card className="mb-4">
         <CardHeader className="pb-2">

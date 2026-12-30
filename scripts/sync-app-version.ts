@@ -43,6 +43,14 @@ const TARGETS: NativeVersionTarget[] = [
     replace: (version) => `versionName "${version}"`,
     count: 1,
   },
+  {
+    file: "ios/App/LiveActivityWidget/Info.plist",
+    label: "iOS Live Activity widget CFBundleShortVersionString",
+    pattern: /<key>CFBundleShortVersionString<\/key>\s*<string>[^<]*<\/string>/g,
+    replace: (version) =>
+      `<key>CFBundleShortVersionString</key>\n\t<string>${version}</string>`,
+    count: 1,
+  },
 ];
 
 export interface VersionSyncResult {

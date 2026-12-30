@@ -25,6 +25,9 @@ import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
 import { sportIcon } from '../data/sportIcons';
 import { gameStatusLabel, isAbnormalStatus } from '../lib/liveMoments';
+import { isLiveActivityFinished } from '@shared/liveActivities';
+import { FollowLiveButton, GameAlertButton } from '../components/FollowLiveButton';
+import { isNativeLiveActivityPlatform } from '../lib/liveActivities';
 
 const SPORT_LABELS: Record<string, string> = {
   mbball: "Men's Basketball",
@@ -479,6 +482,22 @@ const GameDetails: React.FC = () => {
           <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
           <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="block" />
         </div>
+
+      {!isLiveActivityFinished(game.status) && (
+        <div className="gd-plain-card mb-3 p-3">
+          <p className="gd-kicker-text mb-1">Follow Live</p>
+          <p className="mb-2 text-xs font-semibold text-gray-600">
+            Get live scores, period and clock updates while the app is closed, on the Lock Screen and
+            Dynamic Island on iPhone and as an ongoing notification on Android.
+          </p>
+          <div className="space-y-2">
+            <FollowLiveButton game={game} variant="primary" showMessage />
+            {isNativeLiveActivityPlatform() && (
+              <GameAlertButton game={game} className="w-full" />
+            )}
+          </div>
+        </div>
+      )}
 
       {wantsListen && hasListenOption && audioHasError && (
         <div className="gd-plain-card mb-3 flex items-center justify-between gap-3 p-3">

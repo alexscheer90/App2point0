@@ -474,8 +474,12 @@ assert.equal(calculateNextIosBuildNumber("41", "1"), 42);
 assert.equal(calculateNextIosBuildNumber(10, 10), 11);
 assert.equal(calculateNextIosBuildNumber("abc", "xyz"), 1);
 assert.throws(() => calculateNextIosBuildNumber(Number.MAX_SAFE_INTEGER, 1), /positive whole number/);
-assert.deepEqual(readIosProjectBuildNumbers(), [1, 1], "the Xcode project keeps one default build number");
-assert.equal(readAndroidVersionCode(), 2, "the Android versionCode is bumped for 2.0.2");
+assert.deepEqual(
+  readIosProjectBuildNumbers(),
+  [1, 1, 1, 1],
+  "the App target and Live Activity widget target share one default build number",
+);
+assert.equal(readAndroidVersionCode(), 3, "the Android versionCode is bumped for 2.1.0");
 
 assert.deepEqual(
   readEmbeddedBuildTags('var build = "mobile-maction-build:42";'),
@@ -527,14 +531,20 @@ assert.deepEqual(real.outdated, [], "the native version files match package.json
 const tempRoot = mkdtempSync(path.join(tmpdir(), "maction-version-"));
 try {
   mkdirSync(path.join(tempRoot, "ios/App/App.xcodeproj"), { recursive: true });
+  mkdirSync(path.join(tempRoot, "ios/App/LiveActivityWidget"), { recursive: true });
   mkdirSync(path.join(tempRoot, "android/app"), { recursive: true });
   const pbxPath = path.join(tempRoot, "ios/App/App.xcodeproj/project.pbxproj");
+  const widgetPlistPath = path.join(tempRoot, "ios/App/LiveActivityWidget/Info.plist");
   const gradlePath = path.join(tempRoot, "android/app/build.gradle");
   const putFixture = (version: string, nativeVersion = "1.0.0", places = 2) => {
     writeFileSync(path.join(tempRoot, "package.json"), JSON.stringify({ version }));
     writeFileSync(
       pbxPath,
       Array.from({ length: places }, () => `MARKETING_VERSION = ${nativeVersion};`).join("\n") + "\n",
+    );
+    writeFileSync(
+      widgetPlistPath,
+      `<key>CFBundleShortVersionString</key>\n\t<string>${nativeVersion}</string>\n`,
     );
     writeFileSync(gradlePath, `versionName "${nativeVersion}"\nversionCode 1\n`);
   };
@@ -546,6 +556,7 @@ try {
   assert.deepEqual(dryRun.outdated, [
     "ios/App/App.xcodeproj/project.pbxproj",
     "android/app/build.gradle",
+    "ios/App/LiveActivityWidget/Info.plist",
   ]);
   assert.match(readFileSync(pbxPath, "utf8"), /MARKETING_VERSION = 1\.0\.0;/, "a check does not write");
 
@@ -555,6 +566,11 @@ try {
   assert.equal((pbx.match(/MARKETING_VERSION = 2\.0\.0;/g) ?? []).length, 2);
   assert.doesNotMatch(pbx, /1\.0\.0/);
   assert.match(readFileSync(gradlePath, "utf8"), /versionName "2\.0\.0"/);
+  assert.match(
+    readFileSync(widgetPlistPath, "utf8"),
+    /<key>CFBundleShortVersionString<\/key>\s*<string>2\.0\.0<\/string>/,
+    "the widget plist version follows package.json too",
+  );
   assert.deepEqual(syncNativeVersions({ root: tempRoot }).outdated, []);
 
   putFixture("2.0.1", "1.0.0", 1);

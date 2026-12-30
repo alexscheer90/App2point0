@@ -5,6 +5,53 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [2.1.0] - 2026-12-30 (personalized notifications and Live Activities; internal test candidate)
+
+### Headline features
+
+- **Personalized push notifications:** shared preference model with 11 opt-in
+  categories (team/school news, conference news, national media, game
+  reminders, game start, live score changes, period/quarter/half/set updates,
+  final scores, schedule changes/cancellations, championship updates and
+  podcast/media releases), filters for schools, sports, followed/favorite
+  teams, conference-wide coverage and specific games, master switch, quiet
+  hours, low/balanced/high frequency limits, a Settings preferences card and a
+  once-a-minute notification engine. Existing beta testers keep their
+  game-start behavior; all new categories start off. News, national and media
+  polls baseline on the first successful read so pre-deploy stories are never
+  replayed. Stable event keys, persisted delivery records and an in-flight
+  guard prevent duplicate sends; stale events are dropped by category max age
+  and deployment time.
+- **Native Live Activities and lock-screen scores:** **Follow Live** on Scores
+  and Game Details starts an iOS Lock Screen / Dynamic Island Live Activity
+  (ActivityKit, WidgetKit, SwiftUI) or an Android ongoing live score
+  notification promoted to a Live Update where supported. Covers the nine MAC
+  sports with reliable score feeds, shows school names/logos, verified scores,
+  status, sport-aware period/half/inning/set, clock, overtime and final, marks
+  stale data and never invents a score. The server watcher sends APNs/FCM
+  updates, ends activities at final/cancellation or after 12 hours of no
+  changes and keeps Live Activity tokens separate from alert tokens. Website
+  Follow Live falls back to specific-game notification scope.
+- **Push pipeline and security:** separate notification and Live Activity
+  token tables, device registration, token rotation listeners, unsubscribe,
+  platform availability in `/api/push/config`, APNs Live Activity topic
+  `CSC-POD.MAC-APP-Like-ESPN.push-type.liveactivity`, and rate-limited
+  `/api/live-activities` routes.
+- **Version and release safeguards:** version `2.1.0`; Android `versionCode 3`;
+  widget bundle `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`; widget version
+  kept in sync from `package.json`. Codemagic uploads to TestFlight internal
+  only with no external `beta_groups`; **MAC Chat** must not be added until
+  internal physical-device testing is complete and the owner authorizes it.
+- **Documentation and checks:** added `scripts/verify-notifications.ts` and
+  `scripts/verify-live-activities.ts` to `npm run test:services`,
+  `docs/push-notifications-live-activities-setup.md` for Apple/Firebase/Render/
+  Codemagic setup and `docs/v2.1.0-verification-report.md` with PASS / FAIL /
+  NOT VERIFIED results.
+
+Automated checks pass in the development environment. Native iOS/Android
+compilation, APNs/FCM delivery and physical-device Live Activities are **NOT
+VERIFIED**; see `docs/v2.1.0-verification-report.md`.
+
 ## [2.0.2] - 2026-12-30 (reliability, accuracy and readiness pass)
 
 ### Final release stabilization at commit c10b4e2 (December 30, 2026)

@@ -13,6 +13,8 @@ import { getPossessionSide } from "../utils/footballPossession";
 import PossessionFootball from "./PossessionFootball";
 import { gameStatusLabel, isAbnormalStatus } from "../lib/liveMoments";
 import { involvesFavorite } from "../lib/favoritePriority";
+import { followLiveEligibility } from "../lib/liveActivities";
+import FollowLiveButton from "./FollowLiveButton";
 import { cn } from "@/lib/utils";
 
 const SPORT_NAMES: Record<string, string> = {
@@ -235,12 +237,15 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
   const ariaLabel = `${isFavoriteGame ? "Your team. " : ""}${sportName}: ${away.name} at ${home.name}${scoreSummary}. ${statusLabel}${
     game.stale ? ", stale data" : ""
   }${possessionTeam ? `, ${possessionTeam} has possession` : ""}. Game details`;
+  const canFollowLive = followLiveEligibility(game).eligible;
 
   return (
+    <div className={cn(canFollowLive && "relative mb-2")}>
     <Link
       href={`/games/${game.id}`}
       aria-label={ariaLabel}
       className={cn("gd-score-row", isFavoriteGame && "is-favorite")}
+      style={canFollowLive ? { marginBottom: 0, paddingBottom: 34 } : undefined}
     >
       <div className="gd-score-meta">
         {isLive ? (
@@ -336,5 +341,11 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
         </div>
       </div>
     </Link>
+    {canFollowLive && (
+      <div className="absolute bottom-1.5 right-2 z-10">
+        <FollowLiveButton game={game} variant="compact" />
+      </div>
+    )}
+    </div>
   );
 }

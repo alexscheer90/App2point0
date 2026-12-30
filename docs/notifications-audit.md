@@ -1,5 +1,13 @@
 # Notifications audit (2.0.2)
 
+Historical audit of the 2.0.2 game-start alert implementation. The 2.1.0
+personalized notification engine, preference model, Live Activities and
+physical-device gaps are documented in
+`docs/v2.1.0-verification-report.md`; setup is in
+`docs/push-notifications-live-activities-setup.md`. The limits listed at the
+end of this file (only one toggle, no final-score or schedule-change alerts)
+were addressed in 2.1.0.
+
 Date: December 30, 2026. Scope: game-start alerts on web (Web Push) and the
 iPhone/Android apps (APNs/FCM through `@capacitor/push-notifications`).
 
