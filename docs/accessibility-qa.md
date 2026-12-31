@@ -61,7 +61,7 @@ unnamed buttons/links and zero images missing `alt`.
 | Focus ordering and keyboard operation | NOT VERIFIED | DOM order is standard; keyboard tab walkthrough was not run. |
 | Color contrast | NOT VERIFIED | Existing theme preserved. No automated contrast measurement was run this pass. |
 | Reduced-motion behavior | NOT VERIFIED | Needs a browser/device prefers-reduced-motion walkthrough. |
-| Touch target sizes | PASS after fix (sampled) | At 390 px, Settings had only an inline "Privacy & Support" link under 24 px (inline-text exception). News had a "Read More" button at 20 px high; `FeaturedNewsItem.tsx` now sets `min-h-11 inline-flex items-center` (44 px minimum). Other inspected mobile routes had no small visible targets. Recheck after the rebuilt bundle. |
+| Touch target sizes | PASS after fix (sampled) | At 390 px, Settings had only an inline "Privacy & Support" link under 24 px (inline-text exception). News had a "Read More" button at 20 px high; `FeaturedNewsItem.tsx` now sets `min-h-11 inline-flex items-center`. Rechecked on the rebuilt 2.1.1 production bundle at 390 x 844: the button measured 44 px high with computed min-height 44 px. Other inspected mobile routes had no small visible targets. |
 | Safe-area handling | NOT VERIFIED | Needs physical notch/Dynamic Island device; CSS safe-area handling is unchanged from 2.0.2 and checked by existing layout docs. |
 | Small-screen layouts (390 px) | PASS (sampled) | No horizontal overflow on Today, Scores, Toledo profile, Settings, News, Game Details. All pages remained readable. |
 | Tablet layouts | NOT VERIFIED | No tablet viewport run this pass. |
@@ -79,7 +79,8 @@ unnamed buttons/links and zero images missing `alt`.
 ## Follow-up for the owner
 
 1. Rebuild/reinstall the 2.1.1 TestFlight build after the final commit.
-2. Check the News "Read More" target height on the phone.
+2. Confirm the News "Read More" button feels comfortable on the phone
+   (the rebuilt bundle measured 44 px high at 390 px width in the browser).
 3. Complete VoiceOver (iPhone) and TalkBack (Android) checks on the primary
    routes listed above.
 4. Check large Dynamic Type on iPhone and large font scale on Android.
