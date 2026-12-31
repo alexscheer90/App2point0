@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-30T13:56:00.832Z
-Last successful statistical update: 2026-12-30T13:37:22.275Z
+Generated: 2026-12-31T14:09:35.452Z
+Last successful statistical update: 2026-12-31T13:51:24.092Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -9,14 +9,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Measure | Count |
 | --- | ---: |
-| Players | 3753 |
-| Players with current-season stats | 2452 (65%) |
-| Players with stats in any season | 2638 (70%) |
+| Players | 3754 |
+| Players with current-season stats | 2453 (65%) |
+| Players with stats in any season | 2639 (70%) |
 | Players with no reported stats | 1115 |
-| Player-season lines | 5988 |
-| Player-season lines with stats | 4687 |
-| Reported stat values | 126909 |
-| Reported zero values | 43065 |
+| Player-season lines | 5989 |
+| Player-season lines with stats | 4688 |
+| Reported stat values | 126949 |
+| Reported zero values | 43059 |
 
 ## Coverage by school and sport
 
@@ -24,7 +24,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | --- | --- | ---: | ---: | ---: | --- |
 | Akron | Baseball | 35 | 32 | 33 | 2026, 2025, 2024 |
 | Akron | Football | 105 | 64 | 69 | 2026, 2025, 2024 |
-| Akron | Men's Basketball | 16 | 14 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Akron | Men's Basketball | 16 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Akron | Softball | 23 | 22 | 23 | 2026, 2025, 2024, 2023 |
 | Akron | Women's Basketball | 15 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Akron | Women's Lacrosse | 33 | 30 | 30 | 2026, 2025, 2024, 2023 |
@@ -129,7 +129,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Baseball | 34 | 33 | 34 | 2026, 2025, 2024, 2023 |
 | Toledo | Football | 103 | 64 | 70 | 2026, 2025, 2024, 2023 |
 | Toledo | Men's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24 |
-| Toledo | Men's Tennis | 7 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
+| Toledo | Men's Tennis | 8 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
 | Toledo | Softball | 25 | 24 | 25 | 2026, 2025, 2024, 2023 |
 | Toledo | Women's Basketball | 14 | 13 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Toledo | Women's Soccer | 32 | 25 | 27 | 2026, 2025, 2024, 2023, 2022, 2021 |
@@ -151,7 +151,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Season | Sport | Players with stats | Stat lines | Stat values |
 | --- | --- | ---: | ---: | ---: |
-| 2026-27 | Men's Basketball | 169 | 169 | 6581 |
+| 2026-27 | Men's Basketball | 170 | 170 | 6621 |
 | 2026-27 | Women's Basketball | 153 | 153 | 5977 |
 | 2026-27 | Wrestling | 92 | 92 | 1103 |
 | 2026-27 | Women's Tennis | 8 | 8 | 80 |
@@ -219,7 +219,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Football | 2026 | 64 | 64 | 1335 |
 | Akron | Football | 2025 | 31 | 31 | 672 |
 | Akron | Football | 2024 | 11 | 11 | 187 |
-| Akron | Men's Basketball | 2026-27 | 14 | 14 | 560 |
+| Akron | Men's Basketball | 2026-27 | 15 | 15 | 600 |
 | Akron | Men's Basketball | 2025-26 | 14 | 14 | 560 |
 | Akron | Men's Basketball | 2024-25 | 3 | 3 | 120 |
 | Akron | Men's Basketball | 2023-24 | 2 | 2 | 80 |
