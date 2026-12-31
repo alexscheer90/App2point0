@@ -41,6 +41,7 @@ const LocalEatsPage = lazyLoad(() => import("./pages/LocalEatsPage"), 'page');
 const ConferenceHistoryPage = lazyLoad(() => import("./pages/ConferenceHistoryPage"), 'page');
 const ChampionshipHistoryPage = lazyLoad(() => import("./pages/ChampionshipHistoryPage"), 'page');
 const BeyondMacPage = lazyLoad(() => import("./pages/BeyondMacPage"), 'page');
+const HallOfFamePage = lazyLoad(() => import("./pages/HallOfFamePage"), 'page');
 const ChampionshipTrackerPage = lazyLoad(() => import("./pages/ChampionshipTrackerPage"), 'page');
 const HighlightsPage = lazyLoad(() => import("./pages/HighlightsPage"), 'page');
 const HighlightPlayerPage = lazyLoad(() => import("./pages/HighlightPlayerPage"), 'page');
@@ -223,6 +224,7 @@ function App() {
                   <Route path="/history" component={ConferenceHistoryPage} />
                   <Route path="/championship-history" component={ChampionshipHistoryPage} />
                   <Route path="/beyond" component={BeyondMacPage} />
+                  <Route path="/hall-of-fame" component={HallOfFamePage} />
                   <Route path="/championships" component={ChampionshipTrackerPage} />
                   <Route path="/legacy" component={LegacyPage} />
                   <Route path="/gameday" component={GameDayPage} />

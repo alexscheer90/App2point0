@@ -50,11 +50,11 @@ export const MAC_AFFILIATE_MEMBERSHIPS: AffiliateMembership[] = [
   { schoolId: "rider", sportId: "wrestling" },
   { schoolId: "siuedwardsville", sportId: "wrestling" },
 
-  // Women's rowing. Sacramento State starts with the 2027 season.
+  // Women's rowing. Sacramento State joins for the 2027-28 season.
   { schoolId: "delaware", sportId: "rowing" },
   { schoolId: "highpoint", sportId: "rowing" },
   { schoolId: "temple", sportId: "rowing" },
-  { schoolId: "sacramentostate", sportId: "rowing", from: "2027-01-01" },
+  { schoolId: "sacramentostate", sportId: "rowing", from: "2027-07-01" },
 
   // Women's lacrosse.
   { schoolId: "detroitmercy", sportId: "wlax" },

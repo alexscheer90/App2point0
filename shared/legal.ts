@@ -22,12 +22,10 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "1. What the app stores on your device",
     paragraphs: [
-      "The app saves your favorite school, the schools and sports you follow, your filter choice, the four shortcuts you pick for the bottom bar, and your notification preferences in the app's local storage on your device. Notification preferences include the alert types you turn on, the schools, sports, games and conference-wide coverage you choose, your frequency choice and quiet hours. If you turn on Share anonymous beta diagnostics in Settings, it also keeps a random beta ID in local storage so it can count this device as one beta user without using a phone or advertising ID (section 2). If a device security check fails, the app also creates and keeps a random device ID there, along with a short record of when it last reported a failed check and any flag waiting to be sent (section 4). These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone, except when you turn on notifications, beta diagnostics or beta feedback, when you follow a live game, or when the app sends a security flag, as described below.",
+      "The app saves your favorite school, the schools and sports you follow, your filter choice, the four shortcuts you pick for the bottom bar, and your notification preferences in the app's local storage on your device. Notification preferences include the alert types you turn on, the schools, sports, games and conference-wide coverage you choose, your frequency choice and quiet hours. If you turn on Share anonymous beta diagnostics in Settings, it also keeps a random beta ID in local storage so it can count this device as one beta user without using a phone or advertising ID (section 2). If a device security check fails, the app also creates and keeps a random device ID there, along with a short record of when it last reported a failed check and any flag waiting to be sent (section 4). These values stay on the device. They are not sent to us, not copied to a server, and not shared with anyone, except when you turn on notifications, beta diagnostics or beta feedback, when you follow a live game, or when the app sends a security flag, as described below. The app also keeps a saved copy of the last public data it loaded, such as scores, schedules, standings, news, current champions, the championship tracker and the Hall of Fame list, so it can show content when the server is slow or the device is offline. Those copies hold no personal information and stay on the device.",
       "Notifications are off unless you turn them on in Settings. When you turn them on, the app sends a push address for your device (a web push endpoint from your browser, or a device token from Apple or Google), the platform, a hashed subscription identifier, your notification preference object and timestamps to our data service. The preference object holds the alert types you chose, school and sport picks, followed or conference-wide choices, specific game IDs, frequency setting and quiet hours. It does not store your name, email address or account, because the app has none. You can turn notifications off in Settings at any time; that removes the push address and preference copy from the service. If you remove the app without turning notifications off, the push address stops working and is removed when the push service reports it as no longer valid. If you tap Follow Live on the iPhone or Android app, the app also stores a live-activity ID, the game ID, the platform, a separate live-activity push token and the current game state with the live score, and sends them to our data service so the Lock Screen or ongoing notification can update while the app is closed. Stopping Follow Live removes that registration. Apple or Google may briefly keep push delivery records under their own policies.",
       "The app does not ask for your name, email address, password, phone number, contacts, photos, precise location, health data or advertising identifier. The app has no account and no sign-in.",
       "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it. If notifications are on, turn them off in Settings first to remove the stored alert details from the service. Stop any followed live game to remove its live-activity registration. Turning off beta diagnostics in Settings deletes the local beta ID.",
-      "The app does not ask for your name, email address, password, phone number, contacts, photos, precise location, health data or advertising identifier. The app has no account and no sign-in.",
-      "You can delete this local data at any time. Clear the app's data in your system settings, clear the site data in the browser, or remove the app. Deleting the app removes the saved choices with it. If game alerts are on, turn them off in Settings first to remove the stored alert details from the service. Turning off beta diagnostics in Settings deletes the local beta ID.",
     ],
   },
   {
@@ -42,8 +40,9 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "3. Requests to the data service",
     paragraphs: [
-      "Scores, schedules, standings, news and article text reach the app through a data service that reads public pages published by the Mid-American Conference and its member schools. Opt-in beta diagnostics, crash reports and beta feedback go to this same data service. To operate that service, we keep basic request logs: the requested path, the time, the response status and how long it took. Request logs for beta routes do not include message, crash or feedback contents. These logs do not include your name, email address or account, because the app has none.",
+      "Scores, schedules, standings, news, article text and app content such as championship history, current champions, the championship tracker and Hall of Fame entries reach the app through a data service that reads public pages published by the Mid-American Conference and its member schools, and other public sources listed in section 5. Opt-in beta diagnostics, crash reports and beta feedback go to this same data service. To operate that service, we keep basic request logs: the requested path, the time, the response status and how long it took. Request logs for beta routes do not include message, crash or feedback contents. These logs do not include your name, email address or account, because the app has none.",
       "The hosting provider used to run the service may keep its own standard server logs, which can include an IP address, device type and request time. We do not use those logs to identify individual readers. The service sets no cookies and has no login.",
+      "Some app content can change during the year. Current champions, the championship tracker and the Hall of Fame list are loaded from the data service, and the app keeps a saved copy on the device. To refresh the Hall of Fame list, the service reads the official MAC Hall of Fame page each day. If you open the data source status panel, the app reads feed status from the service. These requests send no personal information.",
     ],
   },
   {
@@ -59,6 +58,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: "5. Content from other sources",
     paragraphs: [
       "Scores, schedules, standings, statistics, team pages, images and stories come from public sources. These include ESPN, the NCAA scoreboard, and the Mid-American Conference and member-school websites. Some sports may also use other public sources, such as FloWrestling, TFRRS and Swimcloud.",
+      "Hall of Fame entries, championship history, current champions and the championship tracker are compiled from public pages on the Mid-American Conference site and school athletics sites, including the official MAC Hall of Fame at getsomemaction.com/hof.aspx. Hall of Fame summaries are short notes written for the app; each entry links to the official bio. Championship lists can change after a correction, and the official MAC or school page controls.",
       "These sources and their marks belong to their owners. The pages are public, and the app links to the source for an item when a link is available. When you follow a link, the publisher's own privacy policy applies to what happens there.",
       "Highlight videos play through the YouTube embedded player. The player is supplied by Google, and Google may set cookies or collect data under its own privacy policy. The app does not pass your saved teams or favorite school to the player.",
     ],
@@ -116,7 +116,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     title: "3. Information, not an official record",
     paragraphs: [
-      "Scores, schedules, standings, rosters, stories and other content are provided for information only. They are gathered from public sources and can be delayed, incomplete or wrong. A source page always controls. The app is not an official record of any conference, school, game or athlete.",
+      "Scores, schedules, standings, rosters, stories, championship history, current champions, the championship tracker, Hall of Fame entries and other content are provided for information only. They are gathered from public sources and can be delayed, incomplete or wrong. A source page always controls. The app is not an official record of any conference, school, game or athlete.",
       "Do not rely on the app for betting, travel, ticketing, safety or any decision where a wrong score, time or location would cause loss. Check the school or conference site before you act.",
     ],
   },
@@ -129,7 +129,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     title: "5. Content from other sources",
     paragraphs: [
-      "Stories, images and videos belong to the publishers that made them. The app shows a summary and links to the source, and it plays highlights through the provider's embedded player. If you own content shown in the app and want it removed, contact us with the address below.",
+      "Stories, images and videos belong to the publishers that made them. The app shows a summary and links to the source, and it plays highlights through the provider's embedded player. Hall of Fame bios and other linked pages open on the publisher's site. If you own content shown in the app and want it removed, contact us with the address below.",
     ],
   },
   {
@@ -167,4 +167,6 @@ export const TERMS_SECTIONS: LegalSection[] = [
 export const SUPPORT_PARAGRAPHS: string[] = [
   "The app shows data published by the conference and the schools. If a score, schedule or story looks wrong, the source page has the newest version, and each item links to it.",
   "Some sources publish schedules and articles in a form the app cannot read yet. A missing schedule for one school is usually that case.",
+  "Championship history, current champions, the championship tracker and the Hall of Fame list are loaded from our server, so they can update without a new app release. The Hall of Fame list is checked against the official MAC page each day.",
+  "To see if a data source is working, open Settings, go to About, and tap the version number five times.",
 ];

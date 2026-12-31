@@ -7,6 +7,8 @@ export const sportIcons: Record<string, string> = {
   softball: "🥎",
   wvball: "🏐",
   wsoc: "⚽",
+  msoccer: "⚽",
+  rowing: "🚣",
   fhockey: "🏑",
   wrestling: "🤼",
   gym: "🤸",

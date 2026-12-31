@@ -3,15 +3,9 @@ import { Link } from "wouter";
 import { ChevronRight, Trophy } from "lucide-react";
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import PageHero from "../components/PageHero";
-import {
-  CHAMPIONSHIP_ENTRIES,
-  TITLE_TYPE_LABELS,
-  TRACKER_SEASON,
-  TRACKER_UPDATED,
-  getPhaseProgress,
-  isSeasonComplete,
-} from "../data/championshipTracker";
+import { TITLE_TYPE_LABELS, getPhaseProgress, isSeasonComplete } from "../data/championshipTracker";
 import type { ChampionshipEntry, TitleType } from "../data/championshipTracker";
+import { useChampionshipTracker } from "../lib/liveContent";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 
 type ViewMode = "school" | "sport";
@@ -112,11 +106,16 @@ function EntryDetails({
 
 export default function ChampionshipTrackerPage() {
   const [view, setView] = useState<ViewMode>("school");
+  const {
+    season: trackerSeason,
+    updated: trackerUpdated,
+    entries: trackerEntries,
+  } = useChampionshipTracker();
 
-  const seasonEntries = CHAMPIONSHIP_ENTRIES.filter(
-    (entry) => entry.season === TRACKER_SEASON,
+  const seasonEntries = trackerEntries.filter(
+    (entry) => entry.season === trackerSeason,
   );
-  const seasonComplete = isSeasonComplete(seasonEntries, TRACKER_SEASON);
+  const seasonComplete = isSeasonComplete(seasonEntries, trackerSeason);
 
   const summary = {
     total: seasonEntries.length,
@@ -169,7 +168,7 @@ export default function ChampionshipTrackerPage() {
   return (
     <div className="pb-6">
       <PageHero
-        kicker={`${TRACKER_SEASON} · MAC team titles`}
+        kicker={`${trackerSeason} · MAC team titles`}
         title="This Year's Champions"
         watermark="CHAMPIONS"
       />
@@ -179,7 +178,7 @@ export default function ChampionshipTrackerPage() {
         <div className="mb-2 flex items-center gap-1.5">
           <Trophy className="h-3.5 w-3.5" style={{ color: MAC_GREEN }} />
           <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            {TRACKER_SEASON} team titles
+            {trackerSeason} team titles
           </span>
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
@@ -193,7 +192,7 @@ export default function ChampionshipTrackerPage() {
         </p>
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {(["Fall", "Winter", "Spring"] as const).map((phase) => {
-            const progress = getPhaseProgress(seasonEntries, TRACKER_SEASON, phase);
+            const progress = getPhaseProgress(seasonEntries, trackerSeason, phase);
             const complete = progress.complete;
             return (
               <span
@@ -339,9 +338,8 @@ export default function ChampionshipTrackerPage() {
           separate official regular-season title is listed.
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Last updated {TRACKER_UPDATED}. Fall champions are in. Winter and
-          spring champions will be added when decided. Every entry links to its
-          source.
+          Last updated {trackerUpdated}. Champions are added as each title is
+          decided. Every entry links to its source.
         </p>
       </div>
       </div>

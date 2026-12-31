@@ -19,6 +19,9 @@ const WMU = "Western Michigan";
 const AKRON = "Akron";
 const BUFFALO = "Buffalo";
 const UMASS = "Massachusetts";
+const KENTUCKY = "Kentucky";
+const MARSHALL = "Marshall";
+const WVU = "West Virginia";
 const APP = "Appalachian State";
 const JMU = "James Madison";
 const LOUISVILLE = "Louisville";
@@ -506,6 +509,92 @@ const crossCountryWomen: ChampionList = {
   ],
 };
 
+/* ------------------------------------------------------------------ */
+/* Men's soccer (former MAC sport, 1993-2022)                          */
+/* ------------------------------------------------------------------ */
+
+const mensSoccerRegular: ChampionList = {
+  id: "msoccer-regular",
+  sportId: "msoccer",
+  label: "Regular season",
+  kind: "regular",
+  description: "Regular-season champion. More than one school is listed when teams shared the title. The MAC sponsored men's soccer from 1993 through 2022.",
+  sourceNote: "MAC Men's Soccer Record Book; MAC releases (1993-2022)",
+  entries: [
+    season(2022, [AKRON]),
+    season(2021, [NIU]),
+    season(2020, [], "Season cancelled (COVID-19)"),
+    season(2019, [AKRON]),
+    season(2018, [WVU]),
+    season(2017, [WMU]),
+    season(2016, [AKRON]),
+    season(2015, [AKRON]),
+    season(2014, [AKRON]),
+    season(2013, [AKRON]),
+    season(2012, [AKRON]),
+    season(2011, [AKRON]),
+    season(2010, [AKRON]),
+    season(2009, [AKRON]),
+    season(2008, [AKRON]),
+    season(2007, [AKRON]),
+    season(2006, [AKRON, NIU]),
+    season(2005, [AKRON]),
+    season(2004, [KENTUCKY]),
+    season(2003, [KENTUCKY]),
+    season(2002, [AKRON, BGSU]),
+    season(2001, [KENTUCKY]),
+    season(2000, [AKRON, BGSU, KENTUCKY, MARSHALL]),
+    season(1999, [AKRON]),
+    season(1998, [AKRON]),
+    season(1997, [AKRON]),
+    season(1996, [BGSU]),
+    season(1995, [AKRON]),
+    season(1994, [MAC]),
+    season(1993, [AKRON]),
+  ],
+};
+
+const mensSoccerTournament: ChampionList = {
+  id: "msoccer-tournament",
+  sportId: "msoccer",
+  label: "Tournament",
+  kind: "postseason",
+  description: "MAC men's soccer tournament. No tournament was held in 1993, the first MAC season. The 2022 tournament was the last one before the MAC stopped sponsoring the sport.",
+  sourceNote: "MAC Men's Soccer Record Book; MAC releases (1993-2022)",
+  entries: [
+    season(2022, [WMU]),
+    season(2021, [NIU]),
+    season(2020, [], "Tournament cancelled (COVID-19)"),
+    season(2019, [WVU]),
+    season(2018, [AKRON]),
+    season(2017, [AKRON]),
+    season(2016, [AKRON]),
+    season(2015, [AKRON]),
+    season(2014, [AKRON]),
+    season(2013, [AKRON]),
+    season(2012, [AKRON]),
+    season(2011, [NIU]),
+    season(2010, [AKRON]),
+    season(2009, [AKRON]),
+    season(2008, [AKRON]),
+    season(2007, [AKRON]),
+    season(2006, [NIU]),
+    season(2005, [AKRON]),
+    season(2004, [AKRON]),
+    season(2003, [WMU]),
+    season(2002, [AKRON]),
+    season(2001, [KENTUCKY]),
+    season(2000, [KENTUCKY]),
+    season(1999, [KENTUCKY]),
+    season(1998, [AKRON]),
+    season(1997, [BGSU]),
+    season(1996, [BGSU]),
+    season(1995, [BGSU]),
+    season(1994, [MAC]),
+    season(1993, [], "No tournament held"),
+  ],
+};
+
 export const fallSportsChampions: ChampionList[] = [
   volleyballRegular,
   volleyballTournament,
@@ -515,4 +604,6 @@ export const fallSportsChampions: ChampionList[] = [
   fieldHockeyTournament,
   crossCountryMen,
   crossCountryWomen,
+  mensSoccerRegular,
+  mensSoccerTournament,
 ];

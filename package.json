@@ -25,7 +25,8 @@
     "check": "tsc",
     "fetch:stats": "node scripts/fetch-mac-stats.mjs",
     "fetch:rivalries": "node scripts/fetch-rivalry-history.mjs",
-    "fetch:logos": "node scripts/build-espn-team-logos.mjs"
+    "fetch:logos": "node scripts/build-espn-team-logos.mjs",
+    "fetch:content": "node scripts/fetch-mac-content.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

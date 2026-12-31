@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import LogoPlate from "@/components/LogoPlate";
 import PageHero from "../components/PageHero";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, RefreshCw, Star, Trophy } from "lucide-react";
 import StandingsTable from "../components/StandingsTable";
-import { getCurrentChampion, type CurrentChampion } from "../data/currentChampions";
+import type { CurrentChampion } from "../data/currentChampions";
+import { useCurrentChampions } from "../lib/liveContent";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useAllStandings, useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
@@ -26,6 +27,7 @@ const SPORT_DISPLAY_NAMES: Record<string, string> = {
   softball: "Softball",
   wswim: "Swimming & Diving",
   mswim: "Swimming & Diving",
+  rowing: "Women's Rowing",
   wten: "Tennis - Women",
   mten: "Tennis - Men",
   track: "Track & Field",
@@ -54,6 +56,18 @@ function currentSeasonLabel(): string {
 
 const STANDINGS_SOURCE_NOTE =
   "Source: MAC regular-season standings from getsomemaction.com. #MSCnarios projections are separate and are not official standings.";
+
+// Sports that award a MAC championship but have no regular-season table on
+// the MAC site. They still appear in Standings Leaders with their champion.
+const CHAMPIONSHIP_ONLY_SPORTS: Sport[] = [
+  {
+    id: "rowing",
+    name: "Rowing",
+    gender: "women",
+    displayName: "Women's Rowing",
+    showInStandings: true,
+  },
+];
 
 function StandingsLoadError({
   message,
@@ -89,14 +103,28 @@ const StandingsPage = () => {
   const { data: sports } = useMacSports();
   const { data: schools } = useMacSchools();
   const favoriteSchoolId = useFavoriteSchoolId();
+  const currentChampions = useCurrentChampions();
+  const championBySport = useMemo(
+    () => new Map(currentChampions.map((champion) => [champion.sportId, champion])),
+    [currentChampions],
+  );
+  const sportsWithChampionshipOnly = [
+    ...(sports || []),
+    ...CHAMPIONSHIP_ONLY_SPORTS.filter(
+      (extra) => !(sports || []).some((sport) => sport.id === extra.id),
+    ),
+  ];
 
   useEffect(() => {
     setSelectedSport(querySport || "all");
   }, [querySport]);
 
   useEffect(() => {
-    if (!sports || sports.length === 0) return;
-    if (selectedSport !== "all" && !sports.some((sport) => sport.id === selectedSport)) {
+    if (sportsWithChampionshipOnly.length === 0) return;
+    if (
+      selectedSport !== "all" &&
+      !sportsWithChampionshipOnly.some((sport) => sport.id === selectedSport)
+    ) {
       setSelectedSport("all");
     }
   }, [sports, selectedSport]);
@@ -109,7 +137,7 @@ const StandingsPage = () => {
     );
   };
 
-  const allStandingsSports = (sports || []).filter(
+  const allStandingsSports = sportsWithChampionshipOnly.filter(
     (s: Sport) => !s.scheduleOnly && s.showInStandings !== false
   );
 
@@ -130,7 +158,7 @@ const StandingsPage = () => {
     isFetching: isAllStandingsFetching,
   } = useAllStandings();
 
-  const selectedSportObj = sports?.find((sport: Sport) => sport.id === selectedSport);
+  const selectedSportObj = sportsWithChampionshipOnly.find((sport: Sport) => sport.id === selectedSport);
   const sportName = selectedSportObj
     ? selectedSportObj.displayName || SPORT_DISPLAY_NAMES[selectedSportObj.id] || selectedSportObj.name
     : selectedSport === "all"
@@ -153,7 +181,7 @@ const StandingsPage = () => {
   const selectedSportUpdatedAt =
     allSportUpdatedAt[selectedSport] ?? allStandingsUpdatedAt ?? null;
 
-  const selectedChampion = selectedSport === "all" ? undefined : getCurrentChampion(selectedSport);
+  const selectedChampion = selectedSport === "all" ? undefined : championBySport.get(selectedSport);
 
   // A champion can be a school that left the MAC (for example Northern Illinois
   // in baseball), so fall back to the name and the logo list when the school is
@@ -187,7 +215,7 @@ const StandingsPage = () => {
               />
             </div>
             <p className="text-sm text-muted-foreground mb-2">
-              First place in each sport. Rows with a trophy show the tournament champion.
+              First place in each sport. Rows with a trophy show the current champion.
               Tap a sport for full standings.
             </p>
             <p className="mb-4 text-[11px] leading-4 text-gray-500">
@@ -242,7 +270,7 @@ const StandingsPage = () => {
                 {standingsSports.map((sport: Sport) => {
                   const entries = allStandings?.[sport.id] ?? [];
                   const rows = entries.slice(0, 1);
-                  const champion = getCurrentChampion(sport.id);
+                  const champion = championBySport.get(sport.id);
 
                   // Out-of-season sports show the current champion instead of a
                   // leader that may come from last season's final table.
@@ -279,7 +307,7 @@ const StandingsPage = () => {
                           </div>
                           <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                             <Trophy size={10} aria-hidden="true" />
-                            Tournament champion · {champion.season}
+                            {champion.title} · {champion.season}
                           </span>
                         </div>
                       </button>
@@ -384,7 +412,7 @@ const StandingsPage = () => {
               <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700">
                   <Trophy size={12} aria-hidden="true" />
-                  Tournament champion shown
+                  {selectedChampion.title} shown
                 </p>
                 <p className="mt-0.5 text-sm font-semibold text-macnavy">
                   {selectedChampion.schoolName}
@@ -394,7 +422,7 @@ const StandingsPage = () => {
                   </span>
                 </p>
                 <p className="mt-1 text-xs text-gray-600">
-                  This is the tournament champion. The standings below are regular season.
+                  This is the current champion. The standings below are regular season.
                 </p>
                 <Link
                   href={`/news/article?url=${encodeURIComponent(selectedChampion.sourceUrl)}`}
@@ -448,7 +476,9 @@ const StandingsPage = () => {
                 <p className="text-muted-foreground">
                   {allUnavailableSports.includes(selectedSport)
                     ? `${sportName} standings could not be loaded right now.`
-                    : `No standings data available for ${sportName}.`}
+                    : selectedChampion
+                      ? `${sportName} has no regular-season standings table. ${selectedChampion.schoolName} won the ${selectedChampion.season} ${selectedChampion.title}.`
+                      : `No standings data available for ${sportName}.`}
                 </p>
               </div>
             )}

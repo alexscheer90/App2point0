@@ -7,6 +7,7 @@ import axios from "axios";
 import { WebSocketServer, WebSocket } from "ws";
 import importerRoutes, { getMacCalendarSnapshot } from "./routes/importer";
 import googleSheetsRoutes, { getStandingsCache, warmStandingsCache } from "./routes/googleSheets";
+import contentRoutes from "./routes/content";
 import { getScenarioData } from "./services/scenarioService";
 import { getScenarioRulesForSport } from "@shared/scenarioRules";
 import liveStatsRoutes from "./routes/livestats";
@@ -206,6 +207,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Register Google Sheets routes
   app.use('/api/sheets', googleSheetsRoutes);
+
+  // Live content that can change without a new app build: current champions,
+  // the championship tracker and the Hall of Fame.
+  app.use('/api/content', contentRoutes);
 
   // Fill the standings cache in the background so the first visit does not wait.
   void warmStandingsCache();

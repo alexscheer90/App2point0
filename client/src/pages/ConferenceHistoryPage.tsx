@@ -9,6 +9,8 @@ import {
   Sparkles,
   MapPin,
   ChevronDown,
+  Landmark,
+  Users,
 } from "lucide-react";
 import { sportIcons } from "../data/sportIcons";
 
@@ -188,6 +190,10 @@ const moments = [
   {
     date: "April 2026",
     text: "Kent State wins its 27th straight MAC women's golf championship. Veronika Kedronová takes medalist at 203.",
+  },
+  {
+    date: "May 2026",
+    text: "UMass wins the first MAC women's rowing championship at Ford Lake in Ypsilanti, Michigan, taking all five races with 36 team points. The Minutewomen earn the MAC's first automatic NCAA rowing bid.",
   },
   {
     date: "Oct 2026",
@@ -407,15 +413,13 @@ const sportStories: SportStory[] = [
     ],
   },
   {
-    id: "mswim",
-    name: "Men's Swimming & Diving",
-    started: "The men's championship dates back to 1957.",
-    powers: "Eastern Michigan is the historic power. Ball State, Miami (Ohio) and Massachusetts now compete in the Missouri Valley Conference.",
-    former: true,
-    note: "The MAC no longer sponsors men's swimming and diving. See Beyond the MAC under More for the teams' current leagues.",
-    coverage: "No 2026 MAC result — the MAC no longer sponsors this sport.",
+    id: "rowing",
+    name: "Women's Rowing",
+    started: "The MAC began sponsoring women's rowing in 2025–26. Six schools compete through 2026–27: full members UMass, Eastern Michigan, and Toledo, plus affiliate members Delaware, High Point, and Temple. Sacramento State joins as an affiliate member in 2027–28.",
+    powers: "UMass won the inaugural MAC championship in 2026, taking all five races with 36 team points. Delaware was second (27) and Temple third (26).",
     moments: [
-      "1988–1996: Eastern Michigan wins eight straight MAC titles. Its 2003 team won the school's 23rd conference title.",
+      "May 16, 2026: UMass wins the first MAC women's rowing championship at Ford Lake in Ypsilanti, Michigan, winning all five races. The Minutewomen earn the MAC's first automatic bid to the NCAA Division I Women's Rowing Championship.",
+      "2027–28: Sacramento State joins MAC rowing as an affiliate member.",
     ],
   },
   {
@@ -462,6 +466,32 @@ const sportStories: SportStory[] = [
       "2014–2015: Akron's Shawn Barber wins three NCAA pole vault titles — 2014 indoor, 2015 indoor, and 2015 outdoor.",
       "2015–2017: Jonathan Jones (Buffalo, shot put, 2015), Clayton Murphy (Akron, 800 indoors and 1,500 outdoors, 2016), Danniel Thomas (Kent State, shot put, 2017), and Matt Ludwig (Akron, pole vault, 2017) win NCAA titles.",
       "2026: Akron wins the men's indoor title and Kent State wins the women's indoor title. Akron sweeps the outdoor titles, with the men winning their fourth straight.",
+    ],
+  },
+  {
+    id: "msoccer",
+    name: "Men's Soccer",
+    started: "The MAC began sponsoring men's soccer in 1993 — Akron won the first regular-season title. The first tournament was in 1994, won by Miami (Ohio).",
+    powers: "Akron is the historic power with 21 regular-season titles and 15 tournament titles. Kentucky, Bowling Green, Northern Illinois, and Western Michigan also won titles.",
+    former: true,
+    note: "The MAC sponsored men's soccer through the 2022 season. Four full members still play the sport in other leagues. See Beyond the MAC under More for their current conferences.",
+    coverage: "No 2026 MAC result — the MAC no longer sponsors this sport.",
+    moments: [
+      "2009: Akron is the NCAA runner-up.",
+      "2010: Akron wins the NCAA men's soccer national championship, beating Louisville 1–0 in the final while a MAC member.",
+      "2022: Western Michigan wins the last MAC men's soccer tournament title; Akron takes the final regular-season title.",
+    ],
+  },
+  {
+    id: "mswim",
+    name: "Men's Swimming & Diving",
+    started: "The men's championship dates back to 1957.",
+    powers: "Eastern Michigan is the historic power. Ball State, Miami (Ohio) and Massachusetts now compete in the Missouri Valley Conference.",
+    former: true,
+    note: "The MAC no longer sponsors men's swimming and diving. See Beyond the MAC under More for the teams' current leagues.",
+    coverage: "No 2026 MAC result — the MAC no longer sponsors this sport.",
+    moments: [
+      "1988–1996: Eastern Michigan wins eight straight MAC titles. Its 2003 team won the school's 23rd conference title.",
     ],
   },
 ];
@@ -534,14 +564,34 @@ export function SportStories() {
         Tap a sport to see how it started, which schools have owned it, and the moments fans still talk about.
       </p>
       <div className="grid gap-2.5 mb-8 sm:grid-cols-2">
-        {sportStories.map((sport) => (
-          <SportCard
-            key={sport.id}
-            sport={sport}
-            open={openSport === sport.id}
-            onToggle={() => setOpenSport(openSport === sport.id ? "" : sport.id)}
-          />
-        ))}
+        {sportStories
+          .filter((sport) => !sport.former)
+          .map((sport) => (
+            <SportCard
+              key={sport.id}
+              sport={sport}
+              open={openSport === sport.id}
+              onToggle={() => setOpenSport(openSport === sport.id ? "" : sport.id)}
+            />
+          ))}
+      </div>
+      <h3 className="font-semibold text-base mb-1 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+        Former MAC sports
+      </h3>
+      <p className="text-sm text-muted-foreground mb-3 leading-relaxed">
+        Sports the MAC sponsored in the past. Their championship history stays here for the record.
+      </p>
+      <div className="grid gap-2.5 mb-8 sm:grid-cols-2">
+        {sportStories
+          .filter((sport) => sport.former)
+          .map((sport) => (
+            <SportCard
+              key={sport.id}
+              sport={sport}
+              open={openSport === sport.id}
+              onToggle={() => setOpenSport(openSport === sport.id ? "" : sport.id)}
+            />
+          ))}
       </div>
     </>
   );
@@ -574,7 +624,7 @@ export default function ConferenceHistoryPage() {
       />
       <div className="p-4">
 
-      <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 mb-6">
+      <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 mb-4">
         <h2 className="font-semibold text-base mb-2 flex items-center gap-2" style={{ color: MAC_NAVY }}>
           <MapPin className="h-4 w-4" style={{ color: MAC_GREEN }} /> Where the league has lived
         </h2>
@@ -582,6 +632,32 @@ export default function ConferenceHistoryPage() {
           The MAC office started in <strong>Columbus, Ohio</strong>, stayed there for about 20 years, and moved to{" "}
           <strong>Toledo</strong> in 1984. It has been in <strong>Cleveland</strong> since July 1999. The league takes its
           name from its home region in the middle of the country — the Mid-American Conference.
+        </p>
+      </div>
+
+      <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 mb-4">
+        <h2 className="font-semibold text-base mb-2 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+          <Landmark className="h-4 w-4" style={{ color: MAC_GREEN }} /> On the national stage
+        </h2>
+        <p className="text-sm text-gray-700 leading-relaxed">
+          The MAC has brought NCAA championships to Cleveland. The city hosted the 2015 NCAA Division I Men's
+          Basketball Midwest Regional and the 2018 NCAA Wrestling Championships, where the wrestling event set NCAA
+          three-day and single-session attendance records. Rocket Mortgage FieldHouse also hosted the 2024 Women's
+          Final Four, the 2025 NCAA Men's Basketball first and second rounds, and the 2026 NCAA Wrestling
+          Championships. The conference was chosen to host the 2026 NCAA Women's Bowling Championship after hosting
+          it in 2012, 2014, and 2019.
+        </p>
+      </div>
+
+      <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 mb-6">
+        <h2 className="font-semibold text-base mb-2 flex items-center gap-2" style={{ color: MAC_NAVY }}>
+          <Users className="h-4 w-4" style={{ color: MAC_GREEN }} /> Leadership and programs
+        </h2>
+        <p className="text-sm text-gray-700 leading-relaxed">
+          Dr. Jon A. Steinbrecher became the MAC's eighth commissioner in March 2009. The conference runs a league-wide
+          mental health program with a bi-annual summit and a mental health awareness week on each campus, a diversity
+          and inclusion program that supports minority candidates for coaching and administrative roles, and the MAC
+          Academic Consortium for faculty and staff across member schools.
         </p>
       </div>
 
@@ -641,7 +717,7 @@ export default function ConferenceHistoryPage() {
       </div>
 
       <p className="text-xs text-muted-foreground mt-6 leading-relaxed">
-        Last updated December 2026. All 18 current sports have a verified 2026 result. Men's swimming and diving has no 2026 MAC result because the MAC no longer sponsors it. Sources: the MAC's own history pages and record books at getsomemaction.com, and school athletics sites.
+        Last updated December 2026. All 19 current sports have a verified 2026 result. Men's soccer and men's swimming and diving have no 2026 MAC result because the MAC no longer sponsors them. Sources: the MAC's own history pages and record books at getsomemaction.com, MAC releases, and school athletics sites.
       </p>
       </div>
     </div>

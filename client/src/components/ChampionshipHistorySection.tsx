@@ -9,7 +9,7 @@ import {
 } from "../data/championshipHistory";
 
 /** Sports in the same order as the Championship History story cards. */
-const CHAMPIONSHIP_SPORTS: { id: string; name: string }[] = [
+const CHAMPIONSHIP_SPORTS: { id: string; name: string; former?: boolean }[] = [
   { id: "football", name: "Football" },
   { id: "mbball", name: "Men's Basketball" },
   { id: "wbball", name: "Women's Basketball" },
@@ -25,10 +25,12 @@ const CHAMPIONSHIP_SPORTS: { id: string; name: string }[] = [
   { id: "wten", name: "Women's Tennis" },
   { id: "mgolf", name: "Men's Golf" },
   { id: "wgolf", name: "Women's Golf" },
-  { id: "mswim", name: "Men's Swimming & Diving" },
+  { id: "rowing", name: "Women's Rowing" },
   { id: "wswim", name: "Women's Swimming & Diving" },
   { id: "xc", name: "Cross Country" },
   { id: "track", name: "Track & Field" },
+  { id: "msoccer", name: "Men's Soccer", former: true },
+  { id: "mswim", name: "Men's Swimming & Diving", former: true },
 ];
 
 const KIND_LABEL: Record<ChampionKind, string> = {
@@ -152,11 +154,18 @@ export default function ChampionshipHistorySection() {
               onChange={(event) => changeSport(event.target.value)}
               className="h-11 w-full appearance-none rounded-md border border-gray-300 bg-white pl-10 pr-9 text-[15px] font-semibold text-macnavy focus:border-macnavy focus:outline-none focus:ring-2 focus:ring-macnavy/15"
             >
-              {CHAMPIONSHIP_SPORTS.map((item) => (
+              {CHAMPIONSHIP_SPORTS.filter((item) => !item.former).map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
+              <optgroup label="Former MAC sports">
+                {CHAMPIONSHIP_SPORTS.filter((item) => item.former).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
             <ChevronDown
               className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"

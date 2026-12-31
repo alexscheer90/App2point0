@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import LogoPlate from "@/components/LogoPlate";
 import PageHero from "../components/PageHero";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "wouter";
-import { Database, LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
+import { LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
 import BottomTabsDialog from "@/components/BottomTabsDialog";
 import NotificationPreferencesCard from "@/components/NotificationPreferencesCard";
+import DataSourceDialog from "@/components/DataSourceDialog";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
 import { useMacSports } from "../hooks/useMacSports";
@@ -17,9 +18,6 @@ import { sportIcon } from "../data/sportIcons";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useBottomTabs } from "../lib/bottomTabs";
 import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
-import { formatDataUpdateTime } from "@shared/statPresentation";
-import { apiUrl } from "../lib/apiBase";
-import { fetchWithRetry } from "../lib/http";
 import { buildFeedbackMailto } from "../lib/bugReport";
 import {
   getBetaConsent,
@@ -31,57 +29,16 @@ const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev
 const SUPPORT_EMAIL =
   (import.meta.env.VITE_SUPPORT_EMAIL ?? "").trim() || DEFAULT_SUPPORT_EMAIL;
 
-interface SourceFeed {
-  id: string;
-  label: string;
-  status: string;
-  lastAttemptAt: string | null;
-  lastSuccessAt: string | null;
-  lastError: string | null;
-}
-
-interface SourceStatus {
-  feeds?: SourceFeed[];
-  playersUpdatedAt?: string | null;
-  playersRefreshedAt?: string | null;
-}
-
-const FEED_STATUS_STYLES: Record<string, { label: string; badge: string; dot: string }> = {
-  ok: {
-    label: "OK",
-    badge: "border-green-200 bg-green-50 text-green-700",
-    dot: "bg-green-600",
-  },
-  degraded: {
-    label: "Degraded",
-    badge: "border-amber-200 bg-amber-50 text-amber-700",
-    dot: "bg-amber-500",
-  },
-  down: {
-    label: "Down",
-    badge: "border-red-200 bg-red-50 text-red-700",
-    dot: "bg-red-600",
-  },
-  unknown: {
-    label: "Not checked yet",
-    badge: "border-gray-200 bg-gray-50 text-gray-600",
-    dot: "bg-gray-400",
-  },
-};
-
-function feedStatusInfo(status: string) {
-  return FEED_STATUS_STYLES[status] ?? FEED_STATUS_STYLES.unknown;
-}
-
 const SettingsPage = () => {
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [showBottomTabs, setShowBottomTabs] = useState(false);
+  const [showDataSources, setShowDataSources] = useState(false);
   const [betaConsent, setBetaConsentState] = useState(() => getBetaConsent());
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [feedbackResult, setFeedbackResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
-  const [sourceStatusError, setSourceStatusError] = useState(false);
+  const versionTapCount = useRef(0);
+  const versionTapTimer = useRef<number | null>(null);
 
   const {
     filterOn,
@@ -127,26 +84,21 @@ const SettingsPage = () => {
     new Set([...followedSchools, ...(favoriteSchoolId ? [favoriteSchoolId] : [])]).size +
     followedSports.length;
 
-  // Feed health and player data timestamps for the Data Sources card.
-  useEffect(() => {
-    let active = true;
-    fetchWithRetry(apiUrl("/api/status"), { timeoutMs: 15_000 })
-      .then((res) => {
-        if (!res.ok) throw new Error(`${res.status}`);
-        return res.json() as Promise<SourceStatus>;
-      })
-      .then((data) => {
-        if (!active) return;
-        setSourceStatus(data);
-        setSourceStatusError(false);
-      })
-      .catch(() => {
-        if (active) setSourceStatusError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Hidden diagnostics: five quick taps on the version number in About open
+  // the Data Sources panel. It is not shown anywhere else in Settings.
+  const handleVersionTap = () => {
+    if (typeof window === "undefined") return;
+    versionTapCount.current += 1;
+    if (versionTapTimer.current) window.clearTimeout(versionTapTimer.current);
+    if (versionTapCount.current >= 5) {
+      versionTapCount.current = 0;
+      setShowDataSources(true);
+      return;
+    }
+    versionTapTimer.current = window.setTimeout(() => {
+      versionTapCount.current = 0;
+    }, 2500);
+  };
 
   const removeSchool = (schoolId: string) => {
     if (favoriteSchoolId === schoolId) setFavoriteSchool(null);
@@ -331,67 +283,6 @@ const SettingsPage = () => {
       <Card className="mb-4">
         <CardHeader className="pb-2">
           <CardTitle className="text-lg flex items-center gap-2">
-            <Database className="h-5 w-5" />
-            Data Sources
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {sourceStatusError ? (
-            <p className="text-sm text-amber-700">
-              Data source status is unavailable right now. Try again later.
-            </p>
-          ) : !sourceStatus ? (
-            <p className="text-sm text-muted-foreground">Loading data source status…</p>
-          ) : (
-            <>
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs">
-                <p className="font-semibold text-macnavy">Player rosters and statistics</p>
-                <p className="mt-1 text-gray-600">
-                  Last successful data update:{" "}
-                  {formatDataUpdateTime(sourceStatus.playersUpdatedAt) || "not recorded"}
-                </p>
-                <p className="text-gray-600">
-                  Last refresh attempt:{" "}
-                  {formatDataUpdateTime(sourceStatus.playersRefreshedAt) || "not recorded"}
-                </p>
-                <p className="mt-1 text-muted-foreground">
-                  School rosters and cumulative statistics pages, MAC standings, and school-published
-                  wrestling and tennis statistics. A failed refresh keeps the last verified numbers.
-                </p>
-              </div>
-              <div className="space-y-2">
-                {(sourceStatus.feeds ?? []).map((feed) => {
-                  const info = feedStatusInfo(feed.status);
-                  return (
-                    <div key={feed.id} className="rounded-lg border border-gray-200 p-2.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-macnavy">{feed.label}</span>
-                        <span
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${info.badge}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${info.dot}`} aria-hidden="true" />
-                          {info.label}
-                        </span>
-                      </div>
-                      <div className="mt-1 space-y-0.5 text-muted-foreground">
-                        <p>Last attempt: {formatDataUpdateTime(feed.lastAttemptAt) || "not recorded"}</p>
-                        <p>Last success: {formatDataUpdateTime(feed.lastSuccessAt) || "not recorded"}</p>
-                        {feed.status !== "ok" && feed.lastError && (
-                          <p className="text-amber-700">Last error: {feed.lastError}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg flex items-center gap-2">
             <MessageSquare className="h-5 w-5" />
             Beta Program
           </CardTitle>
@@ -468,7 +359,13 @@ const SettingsPage = () => {
         <CardContent className="space-y-3">
           <div>
             <p className="font-medium">Mobile MACtion</p>
-            <p className="text-sm text-muted-foreground">Version {APP_VERSION}</p>
+            <button
+              type="button"
+              onClick={handleVersionTap}
+              className="block text-left text-sm text-muted-foreground"
+            >
+              Version {APP_VERSION}
+            </button>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
@@ -501,6 +398,7 @@ const SettingsPage = () => {
 
       <FollowingEditDialog open={showTeamsModal} onOpenChange={setShowTeamsModal} />
       <BottomTabsDialog open={showBottomTabs} onOpenChange={setShowBottomTabs} />
+      <DataSourceDialog open={showDataSources} onOpenChange={setShowDataSources} />
       </div>
     </div>
   );

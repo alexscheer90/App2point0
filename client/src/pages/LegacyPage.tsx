@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
+  Award,
   BookOpen,
   ChevronRight,
   Medal,
@@ -42,6 +43,12 @@ const legacyCards: HubCardProps[] = [
     icon: <BookOpen className="h-5 w-5" />,
     title: "Conference History",
     text: "How the MAC began in 1946, where it has lived, and how it grew.",
+  },
+  {
+    href: "/hall-of-fame",
+    icon: <Award className="h-5 w-5" />,
+    title: "MAC Hall of Fame",
+    text: "Inductees from every era, browsable by name, sport and class.",
   },
   {
     href: "/rivalries",

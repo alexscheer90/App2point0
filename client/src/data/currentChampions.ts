@@ -70,6 +70,16 @@ export const CURRENT_CHAMPIONS: CurrentChampion[] = [
   // Spring sports: the 2026 champions are still the current champions,
   // because the 2026–27 season has not decided a title yet.
   {
+    sportId: "rowing",
+    schoolId: "massachusetts",
+    schoolName: "Massachusetts",
+    season: "2025–26",
+    title: "MAC Champion",
+    date: "2026-05-16",
+    sourceUrl:
+      "https://getsomemaction.com/news/2026/5/16/umass-captures-inaugural-mac-womens-rowing-championship.aspx",
+  },
+  {
     sportId: "mten",
     schoolId: "buffalo",
     schoolName: "Buffalo",

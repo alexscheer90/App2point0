@@ -9,6 +9,29 @@ import type { ChampionList } from "./types";
  * with no champion (for example 2020) carry a short note. Multiple schools in
  * one entry mean a shared title.
  */
+
+/* ------------------------------------------------------------------ */
+/* Women's rowing (first MAC season 2025-26)                           */
+/* ------------------------------------------------------------------ */
+
+const womensRowingChampionship: ChampionList = {
+  id: "rowing-championship",
+  sportId: "rowing",
+  label: "MAC Championship",
+  kind: "meet",
+  description:
+    "Team champion at the MAC Women's Rowing Championship, decided by team points across the championship races. The first MAC championship was held May 16, 2026 at Ford Lake in Ypsilanti, Michigan.",
+  sourceNote: "MAC release (May 16, 2026); getsomemaction.com",
+  entries: [
+    {
+      season: "2026",
+      year: 2026,
+      champions: ["Massachusetts"],
+      note: "Inaugural MAC championship; UMass won all five races and scored 36 team points",
+    },
+  ],
+};
+
 export const springSportsChampions: ChampionList[] = [
   {
     id: "mten-regular",
@@ -394,4 +417,5 @@ export const springSportsChampions: ChampionList[] = [
       { season: "2026", year: 2026, champions: ["Massachusetts"] },
     ],
   },
+  womensRowingChampionship,
 ];

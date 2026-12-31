@@ -42,7 +42,7 @@ import { gameScores, todayFavoriteNews, todayFavoriteResult } from "../lib/today
 import { isConferenceMatchup } from "../utils/macSchoolFilters";
 import { macSchools } from "../data/macSchools";
 import { macRivalries as staticRivalries } from "../data/macRivalries";
-import { CURRENT_CHAMPIONS } from "../data/currentChampions";
+import { useCurrentChampions } from "../lib/liveContent";
 import { CHAMPIONSHIP_HISTORY } from "../data/championshipHistory";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { cn } from "@/lib/utils";
@@ -247,6 +247,7 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
 
 const TodayPage = () => {
   useLiveBoardScores();
+  const currentChampions = useCurrentChampions();
   const favoriteSchoolId = useFavoriteSchoolId();
   const { favoriteSchool, theme } = useTeamTheme();
   const { schools: followedSchools } = useFollowing();
@@ -436,7 +437,7 @@ const TodayPage = () => {
   const featuredChampions = useMemo(
     () =>
       FEATURED_CHAMPION_SPORTS.map(({ id, label }) => {
-        const champion = CURRENT_CHAMPIONS.find((item) => item.sportId === id);
+        const champion = currentChampions.find((item) => item.sportId === id);
         if (!champion) return null;
         const school = schoolLookup.get(champion.schoolId);
         const logo =
@@ -446,7 +447,7 @@ const TodayPage = () => {
           null;
         return { ...champion, label, logo };
       }).filter((item): item is NonNullable<typeof item> => Boolean(item)),
-    [schoolLookup],
+    [schoolLookup, currentChampions],
   );
 
   // Hero copy and the current record for the sport of the favorite's next game.
@@ -1021,7 +1022,7 @@ const TodayPage = () => {
                   </div>
                   <p className="gd-champ-meta">
                     Across {SEASON_COUNT.toLocaleString("en-US")} seasons in {SPORT_COUNT} sports.{" "}
-                    {CURRENT_CHAMPIONS.length} current champions on record.
+                    {currentChampions.length} current champions on record.
                   </p>
                 </div>
                 <LogoPlate
@@ -1052,7 +1053,7 @@ const TodayPage = () => {
                 ))}
               </div>
               <div className="gd-champ-foot">
-                <span>{CURRENT_CHAMPIONS.length} current champions on record</span>
+                <span>{currentChampions.length} current champions on record</span>
               </div>
             </div>
           </>
