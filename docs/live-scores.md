@@ -238,10 +238,13 @@ supplies both, so the app never builds a stat value itself.
 
 A phone widget needs only this reply. It does not need the full game object.
 
-## 3. Native Live Activities and lock-screen scores (2.1.0)
+## 3. Native Live Activities and lock-screen scores (2.1.0, updated in 2.1.1)
 
-Version 2.1.0 adds **Follow Live** on the Scores list and Game Details. On a
-native iPhone or Android build it starts a live score card outside the app:
+Version 2.1.0 added **Follow Live** on the Scores list and Game Details. Version
+2.1.1 fixes iOS Live Activities by registering `LiveActivityPlugin()` in the
+app bridge, bundling team logos in the widget extension, and syncing the
+ActivityKit push token on start, rotation and launch. On a native iPhone or
+Android build Follow Live starts a live score card outside the app:
 
 - **iOS:** an ActivityKit Live Activity shown on the Lock Screen and in the
   Dynamic Island, rendered by the embedded WidgetKit/SwiftUI extension
@@ -253,10 +256,11 @@ native iPhone or Android build it starts a live score card outside the app:
   website adds the game to the reader's specific-game notification list
   instead, so the card is honest about what it can do.
 
-Automated checks pass. Native compilation, credentials and physical-device
+Automated checks and unsigned native compilation pass for 2.1.1. Signed
+Codemagic delivery and physical-device Lock Screen/Dynamic Island
 rendering/delivery are **NOT VERIFIED** until the steps in
 `docs/push-notifications-live-activities-setup.md` and the checklist in
-`docs/v2.1.0-verification-report.md` are completed.
+`docs/v2.1.1-verification-report.md` are completed.
 
 ### Supported sports
 
@@ -270,8 +274,11 @@ finished or unsupported game returns a clear error from the server.
 
 The shared state (`shared/liveActivities.ts`) is built only from a verified
 game record. The Lock Screen and Dynamic Island show the full layout including
-school names and team logos when the provider supplies a logo (otherwise a
-monogram fallback). The Android ongoing notification uses the standard
+school names and team logos. The server sends optional `awayLogoKey` and
+`homeLogoKey` values that resolve to bundled local logo assets for all 168
+local library teams, with a monogram fallback for unknown teams (2.1.1 removes
+remote `AsyncImage`, which Live Activity widgets cannot load). The Android
+ongoing notification uses the standard
 notification layout and shows school names, scores and game details as text;
 it does **not** display team logo images. Both platforms show:
 
@@ -301,7 +308,10 @@ APNs updates carry a matching `stale-date`.
    configured. Repeated starts for the same activity are idempotent; per-device
    and per-game limits apply.
 2. iOS requests an ActivityKit activity with `pushType: .token` and sends its
-   Live Activity push token to `POST /api/live-activities/:activityId/token`.
+   current Live Activity push token to
+   `POST /api/live-activities/:activityId/token`; the 2.1.1 plugin also sends
+   the existing token after a launch/reattach and every rotation, and
+   `getActive` includes `pushToken` so the client can reconcile on launch.
    Android uses the device FCM token. Tokens are stored only on the activity
    row and are distinct from alert tokens. Token rotation replaces the stored
    token; gone tokens are cleared.
@@ -319,7 +329,9 @@ APNs updates carry a matching `stale-date`.
 5. The server ends an activity automatically when the game is final, cancelled
    or postponed, and closes activities that stay unchanged for 12 hours. End
    pushes include a final state and are retried a limited number of times;
-   ended rows are retained briefly and pruned later.
+   ended rows are retained briefly and pruned later. The 2.1.1 client also ends
+   the native local activity when it receives a finished state and reconciles
+   ended server rows on launch.
 
 ### Endpoints and checks
 

@@ -1,8 +1,8 @@
-# Push notifications and Live Activities: credentials and setup (2.1.0)
+# Push notifications and Live Activities: credentials and setup (2.1.1)
 
-This guide covers the owner setup for version 2.1.0 push alerts and native
+This guide covers the owner setup for version 2.1.1 push alerts and native
 Live Activities: Apple Developer, Firebase, Render and Codemagic. It is written
-for an internal 2.1.0 test build. Do not add the build to the external
+for an internal 2.1.1 test build. Do not add the build to the external
 **MAC Chat** TestFlight group until internal physical-device testing is
 complete and the owner authorizes the rollout.
 
@@ -55,7 +55,10 @@ Push Notifications entitlement for Debug in `ios/App/App/App.entitlements`
 (`development`) and for Release in `ios/App/App/App.entitlements.release`
 (`production`), and remote notifications in Background Modes. Live Activities
 do not need a separate App ID capability; they use the app's push capability
-and the activity's own push token.
+and the activity's own push token. Version 2.1.1 registers
+`LiveActivityPlugin()` in `AppBridgeViewController` beside
+`SecurityChecksPlugin()` and embeds team logos inside the widget extension's
+asset catalog; remote image URLs do not load in Live Activity widgets.
 
 ### 1.3 Register the Live Activity widget app ID
 
@@ -81,7 +84,7 @@ and the activity's own push token.
 
 ### 1.5 Create App Store provisioning profiles for both targets
 
-The 2.1.0 app contains two signed targets: the app and its widget extension.
+The 2.1.1 app contains two signed targets: the app and its widget extension.
 
 1. In **Profiles**, click **+** and choose an **App Store Connect** distribution
    profile (for TestFlight and the App Store).
@@ -235,9 +238,11 @@ The workflow is `ios-testflight` in `codemagic.yaml`. It is started manually.
    manually. It installs dependencies, runs the dependency check, calculates
    the next build number above the latest uploaded TestFlight build, builds
    the web app with `VITE_APP_BUILD`, runs `npx cap sync ios`, signs the app
-   and embedded widget extension, runs the signed-IPA checks listed in step
-   1.5, and uploads the IPA to App Store Connect.
-5. **Internal testing only (2.1.0):** the workflow has
+   and embedded widget extension, runs the signed-IPA checks (widget
+   extension point, app `NSSupportsLiveActivities`, widget logo `Assets.car`,
+   app/widget bundle IDs, version, build marker, `aps-environment = production`
+   and signatures; step 1.5), and uploads the IPA to App Store Connect.
+5. **Internal testing only (2.1.1):** the workflow has
    `submit_to_testflight: true` and no `beta_groups`. It does **not** add the
    build to the external **MAC Chat** group, and it does **not** set
    `testFlightInternalTestingOnly`, so the uploaded build stays eligible for
@@ -246,7 +251,7 @@ The workflow is `ios-testflight` in `codemagic.yaml`. It is started manually.
       the build to finish processing.
    2. If App Store Connect shows **Missing Compliance**, open the build and
       complete **Export Compliance** accurately.
-   3. Open the **Internal Testing** group, add the 2.1.0 build, and make sure
+   3. Open the **Internal Testing** group, add the 2.1.1 build, and make sure
       the owner and team internal testers are in that group. Do not add the
       build to **MAC Chat** yet.
    4. Leave the existing external **MAC Chat** group and its public invitation
@@ -256,14 +261,14 @@ The workflow is `ios-testflight` in `codemagic.yaml`. It is started manually.
    on the build machine and follow `docs/release-process.md` for the signed AAB.
    Do not commit the keystore, `key.properties` or `google-services.json`.
 
-### Adding 2.1.0 to external MAC Chat after owner authorization
+### Adding 2.1.1 to external MAC Chat after owner authorization
 
 After internal physical-device testing is complete and the owner explicitly
-authorizes the 2.1.0 rollout, either:
+authorizes the 2.1.1 rollout, either:
 
 - **Manual (keeps the existing group and invitation link):** in App Store
   Connect open **Mobile #MACtion → TestFlight → MAC Chat**, add the processed
-  2.1.0 build to the group, and submit it for TestFlight beta review if App
+  2.1.1 build to the group, and submit it for TestFlight beta review if App
   Store Connect asks. The build was not marked TestFlight Internal Only, so it
   is eligible for this. Do not create a new group or regenerate the link; do
   not expire earlier builds.
@@ -284,10 +289,13 @@ Never submit the app for public App Store release as part of this rollout
 
 Use a signed internal TestFlight build on a physical iPhone and an Android
 build with `google-services.json` on a physical Android device. Do not claim
-push or Live Activity success until each check is seen on hardware. The
-server must first report `ios: true` and `android: true` in `/api/push/config`;
-until then the app disables these features on the phone rather than showing a
-card that cannot update.
+push or Live Activity success until each check is seen on hardware. For iOS
+Live Activities the server must report `ios: true` in `/api/push/config`
+(production does since the 2.1.1 deploy); Android also needs `android: true`
+(FCM is not configured yet, so production reports `android: false`). Until the
+matching platform is true, the app disables these features on the phone rather
+than showing a card that cannot update. If iOS Live Activities are turned off
+in iPhone Settings, the app now says so directly.
 
 1. Settings shows the real permission state; enabling asks for OS permission
    and succeeds. On a fresh install alerts are off until enabled. Existing
@@ -301,8 +309,12 @@ card that cannot update.
 4. Quiet hours and the frequency setting suppress alerts as configured; the
    master switch stops all new alerts.
 5. From **Scores** and **Game Details**, a supported sport shows **Follow Live**.
-   Start it on a game in progress: the Lock Screen and Dynamic Island (iPhone)
-   show team logos, names, score, period, clock where provided and overtime;
+   Start it on a game in progress: if an error appears, confirm it is not
+   "Live tracking is not available in this app build yet" (that was the fixed
+   2.1.0 bridge bug). The Lock Screen and Dynamic Island (iPhone) show bundled
+   team logos (for teams in the local logo library; otherwise a monogram),
+   names, score, period, clock where provided and overtime. Confirm the
+   production `live_activities` row for the activity receives a push token;
    the Android ongoing notification / Live Update shows the team names, score,
    period, clock, overtime and stale/status text (standard Android notification
    text layout; team logo images are not shown there). No score is invented
@@ -315,5 +327,8 @@ card that cannot update.
    after the inactivity timeout.
 
 Record the device model, OS version, build number, time and result in
-`docs/v2.1.0-verification-report.md` or the release ticket. The automated
-results in that report are not a substitute for these device checks.
+`docs/v2.1.1-verification-report.md` or the release ticket. The automated
+results in that report are not a substitute for these device checks. If
+"Live tracking is not available in this app build yet" appears, confirm the
+phone has the 2.1.1 build installed; that message came from the missing
+`LiveActivityPlugin` registration fixed in 2.1.1.

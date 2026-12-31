@@ -4,30 +4,31 @@
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).
 
-Both apps use version `2.1.0` from `package.json` `version`. `npm run build:web`
+Both apps use version `2.1.1` from `package.json` `version`. `npm run build:web`
 runs `scripts/sync-app-version.ts`, which writes that version into the Android
 and iOS projects (including the Live Activity widget `Info.plist`) before
 `cap sync` and the native build.
 
-Android app: version `2.1.0`, build number `3` (`com.mobilemaction.app`).
-iOS app: version `2.1.0`, build number `1` in the Xcode project
+Android app: version `2.1.1`, build number `4` (`com.mobilemaction.app`).
+iOS app: version `2.1.1`, build number `1` in the Xcode project
 (`CSC-POD.MAC-APP-Like-ESPN`) plus the embedded Live Activity widget extension
 (`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`); Codemagic increments the
 build number for each TestFlight upload.
 
-**2.1.0 native build status: PASS for unsigned CI builds; signed Codemagic
-build NOT VERIFIED.** GitHub Actions Native app builds run 52846239750 on
-release code commit `455fc9c` passed both jobs on December 30, 2026. The
-Android debug APK compiles after removing the unsupported
-`Notification.Builder.setSilent(true)` call from the Live Activity notification
-service. The unsigned iOS Simulator app compiles with the embedded
-`LiveActivityWidgetExtension.appex`; the downloaded artifact was checked for
-the app and widget bundle IDs, version `2.1.0`, build `1`, widget extension
-point `com.apple.widgetkit-extension` and embedded web build marker `1`. The
-signed Codemagic IPA (with the Apple Distribution certificate and App Store
-profiles for both bundle IDs) remains NOT VERIFIED; see
+**2.1.1 native build status: PASS for unsigned CI builds; signed Codemagic
+build NOT VERIFIED.** GitHub Actions Native app builds run 52887476499 on
+code commit `b6e04b3` passed both jobs on December 31, 2026. The unsigned iOS
+Simulator app compiles with the embedded `LiveActivityWidgetExtension.appex`;
+the downloaded artifact was checked for app and widget bundle IDs, version
+`2.1.1`, build `1`, widget extension point `com.apple.widgetkit-extension`,
+`NSSupportsLiveActivities = true` and a 3,546,968-byte widget `Assets.car`
+that contains the bundled `teamlogolock_*` and `teamlogoisland_*` logo assets.
+`App.debug.dylib` contains both `LiveActivityPlugin` and `SecurityChecksPlugin`.
+The Android debug APK built (23,855,094 bytes). The signed Codemagic IPA (with
+the Apple Distribution certificate and App Store profiles for both bundle
+IDs) remains NOT VERIFIED; see
 `docs/push-notifications-live-activities-setup.md` and
-`docs/v2.1.0-verification-report.md`.
+`docs/v2.1.1-verification-report.md`.
 
 | Job | Runner | Result | Artifact |
 | --- | --- | --- | --- |
@@ -66,8 +67,12 @@ profiles for both bundle IDs) remains NOT VERIFIED; see
   certificate or provisioning profile.
 - The workflow checks that
   `$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app`
-  exists, packs it with `ditto` into `ios-simulator-app.zip` and uploads it.
-  A missing app fails the step and the upload.
+  exists, then verifies the embedded `PlugIns/LiveActivityWidgetExtension.appex`:
+  widget bundle ID, version matching `package.json`, build matching the app,
+  extension point `com.apple.widgetkit-extension`, app
+  `NSSupportsLiveActivities = true` and widget `Assets.car`. It packs the app
+  with `ditto` into `ios-simulator-app.zip` and uploads it. A missing app or
+  failed widget check fails the job and the upload.
 
 ## Build types and the API address
 
@@ -92,33 +97,42 @@ in its own zip file).
 The signed iOS TestFlight build is made in Codemagic (`ios-testflight` in
 `codemagic.yaml`). It resolves the next build number before the web build,
 embeds and verifies the build marker, checks the signed IPA's `CFBundleVersion`
-and uploads to TestFlight. For 2.1.0 it targets internal TestFlight only and
+and uploads to TestFlight. For 2.1.1 it targets internal TestFlight only and
 does not add the build to the external `MAC Chat` group. See
 `docs/release-process.md`, `docs/app-updates.md` and
 `docs/push-notifications-live-activities-setup.md`.
 
-## Last verified run (2.1.0)
+## Last verified run (2.1.1)
+
+- Run: https://github.com/alexscheer90/App2point0/actions/runs/52887476499
+  (code commit `b6e04b3c7abd60320785c2c81ad8d117abd66611`, version `2.1.1`,
+  December 31, 2026). Both jobs passed: `ios` and `android`.
+- Android: `assembleDebug` succeeded and uploaded `android-debug-apk`
+  (23,855,094-byte `app-debug.apk` when downloaded), with `versionName 2.1.1`
+  and `versionCode 4` in source. Physical Android testing is NOT VERIFIED.
+- iOS: Xcode built the unsigned iPhone Simulator app with the embedded
+  `LiveActivityWidgetExtension`. Downloaded artifact checks: `App.app` bundle
+  `CSC-POD.MAC-APP-Like-ESPN`, version `2.1.1`, build `1`,
+  `NSSupportsLiveActivities = true`; embedded widget bundle
+  `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`, version `2.1.1`, build `1`,
+  `NSExtensionPointIdentifier = com.apple.widgetkit-extension`, widget
+  `Assets.car` 3,546,968 bytes with all bundled team logo assets;
+  `App.debug.dylib` contains `LiveActivityPlugin` and `SecurityChecksPlugin`.
+  This is an unsigned simulator build; signing, TestFlight upload and physical
+  device behavior are NOT VERIFIED.
+- GitHub Actions CI run 52887476553 also passed on `b6e04b3` (dependency check,
+  generated-data validation, typecheck, service checks, production build and API
+  smoke).
+
+## Earlier verified run (2.1.0)
 
 - Run: https://github.com/alexscheer90/App2point0/actions/runs/52846239750
   (release code commit `455fc9c8eaeb0bd69b7ba0f6e904f793740f45d1`, version
   `2.1.0`, December 30, 2026). Both jobs passed.
-- Android: SDK Platform `android-37.0`, Build-Tools `37.0.0`, Java 21, Node 24,
-  Gradle 9.8.2 and Capacitor 9.2.0. `versionCode 3` and the embedded web build
-  marker were checked; `assembleDebug` succeeded after the
-  `LiveActivityNotificationService` fix and uploaded `android-debug-apk`
-  (23,853,926-byte `app-debug.apk` when downloaded).
-- iOS: Xcode built the unsigned iPhone Simulator app with the embedded
-  `LiveActivityWidgetExtension`. Downloaded artifact checks: `App.app` bundle
-  `CSC-POD.MAC-APP-Like-ESPN`, version `2.1.0`, build `1`;
-  `PlugIns/LiveActivityWidgetExtension.appex` bundle
-  `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`, version `2.1.0`, build `1`,
-  `NSExtensionPointIdentifier = com.apple.widgetkit-extension`; embedded web
-  build marker `1` found by `verify-native-build.ts`. This is an unsigned
-  simulator build; signing, TestFlight upload and device behavior are NOT
-  VERIFIED.
-- GitHub Actions CI run 52846239718 also passed on `455fc9c` (dependency check,
-  generated-data validation, typecheck, service checks, production build and API
-  smoke).
+- Android `versionCode 3`; iOS app and widget version `2.1.0`, build `1` with
+  `NSExtensionPointIdentifier = com.apple.widgetkit-extension`. This build
+  lacked the `LiveActivityPlugin` bridge registration and bundled widget logos
+  that 2.1.1 adds. GitHub Actions CI run 52846239718 also passed on `455fc9c`.
 
 ## Earlier verified run (2.0.2)
 

@@ -2,27 +2,30 @@
 
 Status: **deployed on Render.** Production runs at
 `https://mobile-maction-api.onrender.com` and auto-deploys from `main`. On
-release code commit `455fc9c`, `/api/health` returned
-`{"ok":true,"version":"2.1.0","storage":{"durable":true}}` and production
-read-only smoke passed 46 checks (7 admin/write checks skipped by design), up
+code commit `b6e04b3`, `/api/health` returned
+`{"ok":true,"version":"2.1.1","storage":{"durable":true}}` and production
+read-only smoke passed 47 checks (7 admin/write checks skipped by design), up
 from the 2.0.2 release. This page is the setup and recovery runbook for the
 Render Blueprint (`render.yaml`), which creates one Node 24 web service with
 HTTPS, WebSockets, a persistent SQLite disk and a generated admin key.
 
-**2.1.0 status and storage check:** production already serves 2.1.0
-(personalized notification engine and Live Activity service). APNs and FCM
-credentials are not configured yet (`/api/push/config` reports `web: true`,
-`ios: false`, `android: false`). **Observed persistence issue:** the Web Push
-public key returned by `/api/push/config` changed after the `455fc9c` Render
-deploy (`BO2P…` to `BKu6…`). A local restart with the same SQLite file keeps
-the key, so the production service likely started with an empty database.
-Confirm the `maction-data` disk is attached at `/var/data` and
+**2.1.1 status and storage check:** production serves 2.1.1 (iOS Live
+Activities registration, bundled widget logos and token sync fix). APNs is
+configured (`/api/push/config` reports `web: true`, `ios: true`) and FCM is
+not configured (`android: false`). **Observed persistence issue:** the Web
+Push public key returned by `/api/push/config` changed again after the 2.1.1
+Render deploy (`BHTk…` to `BJG3…`); it had also changed after the earlier
+`455fc9c` deploy (`BO2P…` to `BKu6…`). A local restart with the same SQLite
+file keeps the key, so the production service is still starting with an empty
+database on deploy. Confirm the `maction-data` disk is attached at `/var/data` and
 `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, then redeploy and confirm the
 key stays the same across a restart. A changing key invalidates existing Web
-Push subscriptions and loses alert/Live Activity rows on every deploy. The
-APNs/FCM setup and step-by-step instructions are in
+Push subscriptions and loses alert subscriptions and Live Activity rows/tokens
+on every deploy, including active Live Activities during a score update window.
+The APNs/FCM setup and step-by-step instructions are in
 `docs/push-notifications-live-activities-setup.md`; keep one instance because
-notification dedupe, Live Activity state and subscriptions live in SQLite.
+notification dedupe, Live Activity state and subscriptions live in SQLite. The
+2.1.1 verification results are in `docs/v2.1.1-verification-report.md`.
 
 ## What runs in production
 
@@ -299,17 +302,18 @@ After each production deploy or host restart:
 ## Current status and owner actions
 
 - The production service `mobile-maction-api` is live on Render at
-  `https://mobile-maction-api.onrender.com` (version `2.1.0`, SQLite store
+  `https://mobile-maction-api.onrender.com` (version `2.1.1`, SQLite store
   available) and auto-deploys from `main`.
-- Verify the Render persistent disk is mounted at `/var/data` and
-  `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, because the Web Push public
-  key changed after the `455fc9c` deploy. Confirm the key survives the next
-  restart/deploy; otherwise push subscriptions and Live Activity records are
-  lost on every deploy.
-- Set the push credentials in Render (`APNS_*`, `FCM_SERVICE_ACCOUNT_JSON` or
-  `FCM_SERVICE_ACCOUNT_FILE`) as described in
+- **Owner action:** verify the Render persistent disk is mounted at
+  `/var/data` and `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, because the
+  Web Push public key changed again after the 2.1.1 deploy (`BHTk…` to
+  `BJG3…`). Confirm the key survives the next restart/deploy; otherwise push
+  subscriptions and Live Activity records/tokens are lost on every deploy.
+- APNs is configured (`/api/push/config` reports `ios: true`). To enable
+  Android Live Activity, set FCM credentials in Render
+  (`FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`) as described in
   `docs/push-notifications-live-activities-setup.md`, then confirm
-  `/api/push/config` shows `ios`, `android` and `web` as true.
+  `/api/push/config` shows `android: true`.
 - Set `PRODUCTION_API_URL` to activate the scheduled uptime workflow and
   configure any external alert recipients.
 - Off-site backup storage and any external log drain need owner accounts.

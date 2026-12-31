@@ -5,6 +5,73 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [2.1.1] - 2026-12-31 (iOS Live Activities and Dynamic Island fix; internal TestFlight candidate)
+
+### Fixes
+
+- **Follow Live plugin registration:** `AppBridgeViewController` in
+  `ios/App/App/CapacitorView.swift` now registers `LiveActivityPlugin()` in
+  `capacitorDidLoad()` and keeps `SecurityChecksPlugin()`. The missing
+  registration made `LiveActivity.isSupported()` reject and showed "Live
+  tracking is not available in this app build yet."
+- **Team logos in the Lock Screen and Dynamic Island:** the Live Activity
+  widget extension now uses bundled local logo assets instead of remote
+  `AsyncImage`. Live Activity widgets cannot load remote images, so logos
+  previously fell back to monograms. All 168 teams in the local logo library
+  have 32 pt (Lock Screen) and 22 pt (Dynamic Island) 1x/2x/3x imagesets in
+  `ios/App/LiveActivityWidget/Assets.xcassets`; the shared content state adds
+  `awayLogoKey` and `homeLogoKey`, and the server keeps those keys across score
+  refreshes. Unknown teams still show a monogram. Names, scores, period,
+  overtime and game clock remain in both presentations.
+- **Live Activity push token sync:** the iOS plugin sends the current
+  ActivityKit push token when it starts or reattaches to an activity, then
+  each token rotation. `getActive()` includes the current token. The client
+  keeps tokens that arrive before the local record is adopted and posts stored
+  tokens during launch reconciliation to
+  `POST /api/live-activities/:activityId/token`.
+- **Automatic end and clear errors:** a finished local state ends the native
+  activity; the server continues to end activities at final, cancellation,
+  postponement or inactivity. Missing-plugin errors now tell the reader to
+  install the latest update; turned-off Live Activities and server push
+  configuration get separate clear messages.
+- **Version:** `2.1.1`; Android `versionName 2.1.1` and `versionCode 4`; iOS
+  `MARKETING_VERSION 2.1.1`; Live Activity widget `Info.plist` `2.1.1`.
+
+### Release verification
+
+- Local checks passed on code commit
+  `b6e04b3c7abd60320785c2c81ad8d117abd66611`: `check:version`, `verify:deps`
+  (0 critical, 5 accepted high `domutils`/`cheerio`, 0 moderate/low),
+  `verify:data`, `check`, `test:services` (including new plugin, logo asset,
+  token sync and release guards) and `build`. Local production-server API
+  smoke passed 67 checks with 0 failed and 0 skipped.
+- GitHub Actions CI run 52887476553 and Native app builds run 52887476499
+  passed on `b6e04b3`. The downloaded unsigned iOS Simulator artifact contains
+  `App.app` (`CSC-POD.MAC-APP-Like-ESPN`, `2.1.1`, build `1`,
+  `NSSupportsLiveActivities = true`) and
+  `PlugIns/LiveActivityWidgetExtension.appex`
+  (`CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget`, `2.1.1`, build `1`,
+  `com.apple.widgetkit-extension`) with a 3,546,968-byte `Assets.car` holding
+  the team logo assets. The Android debug APK built (23,855,094 bytes).
+- Codemagic `ios-testflight` remains on `main`. Before upload it now also
+  verifies the widget extension point, `NSSupportsLiveActivities` and the
+  widget logo `Assets.car`. It still uses no `beta_groups`, does not set
+  `testFlightInternalTestingOnly`, does not expire existing builds, does not
+  submit to the public App Store and leaves the external `MAC Chat` group and
+  invitation link untouched.
+- Production serves `2.1.1` with `storage.durable: true`; `/api/push/config`
+  reports `web: true`, `ios: true`, `android: false`. Production read-only
+  smoke passed 47 checks with 0 failed and 7 admin/write checks skipped.
+- **NOT VERIFIED:** signed Codemagic IPA/TestFlight upload, real APNs Live
+  Activity delivery and physical-device Lock Screen/Dynamic Island testing. The
+  owner reports standard push notifications work on a physical iPhone and
+  Apple Watch; that does not verify Live Activities.
+- **FAIL / owner action:** the Web Push public key changed again after the
+  Render deploy (`BHTk…` to `BJG3…`), so production SQLite is still recreated
+  on deploy. Confirm the Render persistent disk and `DATA_DB_PATH` before
+  testing; Live Activity rows and tokens would be lost on each deploy until
+  then. See `docs/v2.1.1-verification-report.md`.
+
 ## [2.1.0] - 2026-12-30 (personalized notifications and Live Activities; internal TestFlight candidate)
 
 ### Headline features

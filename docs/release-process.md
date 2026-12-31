@@ -1,11 +1,11 @@
 # Release process
 
 Status: the production web app and API are live on Render at
-`https://mobile-maction-api.onrender.com` and serve version `2.1.0`
-(`/api/health` reports `storage.durable: true`). Release code commit `455fc9c`
-passed GitHub Actions CI (run 52846239718) and Native app builds (run
-52846239750: Android debug APK and unsigned iOS Simulator app with the embedded
-Live Activity widget). The iOS app reuses the existing App Store Connect
+`https://mobile-maction-api.onrender.com` and serve version `2.1.1`
+(`/api/health` reports `storage.durable: true`). Code commit `b6e04b3` passed
+GitHub Actions CI (run 52887476553) and Native app builds (run 52887476499:
+Android debug APK and unsigned iOS Simulator app with the embedded Live
+Activity widget and bundled team logos). The iOS app reuses the existing App Store Connect
 application **Mobile #MACtion** (bundle ID `CSC-POD.MAC-APP-Like-ESPN`, Apple ID
 `6463467308`, SKU `111946`). Codemagic is configured for signed TestFlight
 builds; the owner starts the `ios-testflight` workflow from branch `main` after
@@ -14,20 +14,25 @@ App Store provisioning profiles for both bundle IDs and `VITE_API_BASE_URL` in
 the `production` group. Google Play signing still needs an upload keystore and
 Play Console account (owner actions).
 
-**2.1.0 release candidate:** adds personalized notifications and native Live
-Activities. Automated checks, GitHub CI, Android compilation and unsigned iOS
-Simulator compilation (including the embedded widget) pass on release code
-commit `455fc9c`. The signed Codemagic IPA and TestFlight upload, APNs/FCM
-credentials and delivery, and physical-device checks are **NOT VERIFIED** (see
-`docs/v2.1.0-verification-report.md`). The workflow uploads with no
-`beta_groups` and does not mark the build TestFlight Internal Only: it is for
-internal testing first but stays eligible for external `MAC Chat` later. The
-existing `MAC Chat` group and invitation link stay untouched. Setup, Render
-push credentials and internal TestFlight steps are in
+**2.1.1 patch release candidate:** fixes iOS Live Activities and Dynamic
+Island by registering `LiveActivityPlugin()` beside `SecurityChecksPlugin()`,
+bundling local team logos in the widget extension, and strengthening Live
+Activity push token sync on start, rotation and launch. Automated checks,
+GitHub CI, Android compilation and unsigned iOS Simulator compilation
+(including the embedded 2.1.1 widget) pass on code commit `b6e04b3`. The
+signed Codemagic IPA and TestFlight upload, real APNs Live Activity delivery,
+and physical-device checks are **NOT VERIFIED** (see
+`docs/v2.1.1-verification-report.md`). Production `/api/push/config` now
+reports `ios: true` (APNs configured) and `android: false` (FCM not
+configured). The workflow uploads with no `beta_groups` and does not mark the
+build TestFlight Internal Only: it is for internal testing first but stays
+eligible for external `MAC Chat` later. The existing `MAC Chat` group and
+invitation link stay untouched. Setup and internal TestFlight steps are in
 `docs/push-notifications-live-activities-setup.md`. **Observed owner action:**
-the production Web Push public key changed after the Render deploy, so verify
-the Render persistent disk and `DATA_DB_PATH` before push/Live Activity testing;
-see the 2.1.0 verification report.
+the production Web Push public key changed again after the 2.1.1 Render deploy
+(`BHTk…` to `BJG3…`), so verify the Render persistent disk and `DATA_DB_PATH`
+before Live Activity testing; Live Activity rows and tokens would be lost on
+each deploy until this is fixed.
 
 ## Version numbering
 
@@ -35,16 +40,16 @@ Current release candidate:
 
 | Place | Version | Build number |
 | --- | --- | --- |
-| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.1.0` | n/a |
-| Android: `android/app/build.gradle` | `versionName "2.1.0"` (written by `npm run sync:version`) | `versionCode 3` |
+| `package.json` `version` (single source: web `__APP_VERSION__`, server, iOS and Android) | `2.1.1` | n/a |
+| Android: `android/app/build.gradle` | `versionName "2.1.1"` (written by `npm run sync:version`) | `versionCode 4` |
 | Android application ID | `com.mobilemaction.app` | n/a |
-| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.1.0` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic sets the next TestFlight build number for each upload |
-| iOS Live Activity widget | `ios/App/LiveActivityWidget/Info.plist` `CFBundleShortVersionString = 2.1.0` (written by `npm run sync:version`) | widget target `CURRENT_PROJECT_VERSION = 1`; inherits the build number passed by Codemagic |
+| iOS: `ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION = 2.1.1` (written by `npm run sync:version`) | `CURRENT_PROJECT_VERSION = 1` in the project; Codemagic sets the next TestFlight build number for each upload |
+| iOS Live Activity widget | `ios/App/LiveActivityWidget/Info.plist` `CFBundleShortVersionString = 2.1.1` (written by `npm run sync:version`) | widget target `CURRENT_PROJECT_VERSION = 1`; inherits the build number passed by Codemagic |
 | iOS bundle ID / App Store Connect | `CSC-POD.MAC-APP-Like-ESPN` (Apple ID `6463467308`, SKU `111946`) | n/a |
 | Live Activity widget bundle ID | `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` | n/a |
 
-The production service already serves 2.1.0. The version table above applies
-to the 2.1.0 release candidate pending signed TestFlight and physical-device
+The production service already serves 2.1.1. The version table above applies
+to the 2.1.1 release candidate pending signed TestFlight and physical-device
 verification.
 
 Rules:
@@ -66,8 +71,35 @@ Rules:
   `docs/app-updates.md`). Leave `APP_PUBLIC_STORE`, `APP_TESTER_VERSION`,
   `APP_LATEST_VERSION` and `APP_MIN_VERSION` unset during beta.
 - 2.1.0 is the feature release for personalized notifications and Live
-  Activities. After 2.1.0 is released, patch releases should stay fixes,
-  deployment, compliance or validation only.
+  Activities. 2.1.1 is a patch release with iOS Live Activity fixes only.
+  After 2.1.1, patch releases should stay fixes, deployment, compliance or
+  validation only.
+
+## Release verification at 2.1.1 (code commit `b6e04b3`)
+
+- Local checks passed: `npm run check:version`, `npm run verify:deps` (0
+  critical, 5 accepted high `domutils`/`cheerio`, 0 moderate/low production),
+  `npm run verify:data`, `npm run check`, `npm run test:services` and
+  `npm run build`. Local production-server API smoke passed 67 checks with 0
+  failed and 0 skipped.
+- GitHub Actions CI run
+  [52887476553](https://github.com/alexscheer90/App2point0/actions/runs/52887476553)
+  passed on `b6e04b3`.
+- GitHub Actions Native app builds run
+  [52887476499](https://github.com/alexscheer90/App2point0/actions/runs/52887476499)
+  passed both jobs on `b6e04b3`. Downloaded artifacts: Android debug APK
+  23,855,094 bytes; unsigned iOS Simulator `App.app` version `2.1.1` build `1`, widget extension `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` version
+  `2.1.1` build `1` with `com.apple.widgetkit-extension` and a 3,546,968-byte
+  `Assets.car` containing the bundled team logos.
+- Production deploy health: `/api/health` returned `version: 2.1.1`,
+  `storage.durable: true`; `/api/push/config` returned `web: true`,
+  `ios: true`, `android: false`; production read-only smoke passed 47 checks,
+  0 failed, 7 admin/write checks skipped.
+- **NOT VERIFIED:** signed Codemagic IPA, TestFlight processing/installation,
+  real APNs Live Activity token registration and updates, physical-device Lock
+  Screen/Dynamic Island behavior, automatic end on hardware. **Owner action:**
+  Render persistent storage is still recreating SQLite on deploy (Web Push
+  public key changed again). See `docs/v2.1.1-verification-report.md`.
 
 ## Release verification at commit `c10b4e2`
 
@@ -246,9 +278,9 @@ Codemagic uses the existing App Store Connect app **Mobile #MACtion**:
 | Apple App ID | `6463467308` |
 | SKU | `111946` |
 | Xcode project / scheme | `ios/App/App.xcodeproj` / `App` |
-| Marketing version | `2.1.0` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`; this also writes the widget `Info.plist` version) |
+| Marketing version | `2.1.1` (from `package.json` `version`; `npm run build:web` runs `npm run sync:version` before `cap sync ios`; this also writes the widget `Info.plist` version) |
 | Build number | calculated at the start of the Codemagic run from the latest TestFlight build (or `BUILD_NUMBER` when no build exists), then compiled into the web bundle through `VITE_APP_BUILD` before `npm run build:web` and verified against the signed app's `CFBundleVersion` |
-| Distribution | Internal-first for 2.1.0: `submit_to_testflight: true`, `submit_to_app_store: false`, no `beta_groups`, and no `testFlightInternalTestingOnly` option. Assign processed builds to internal testers manually; the same build stays eligible for external `MAC Chat` after owner authorization. Earlier builds stay available (`expire_build_submitted_for_review: false`). The existing `MAC Chat` group and invitation link stay untouched. |
+| Distribution | Internal-first for 2.1.1: `submit_to_testflight: true`, `submit_to_app_store: false`, no `beta_groups`, and no `testFlightInternalTestingOnly` option. Assign processed builds to internal testers manually; the same build stays eligible for external `MAC Chat` after owner authorization. Earlier builds stay available (`expire_build_submitted_for_review: false`). The existing `MAC Chat` group and invitation link stay untouched. |
 
 Owner setup before the first signed build: configure the Codemagic App Store
 Connect integration named `Mobile MACtion`, the Apple Distribution certificate
@@ -276,8 +308,11 @@ and App Store provisioning profiles for both `CSC-POD.MAC-APP-Like-ESPN` and
    `npx cap sync ios`, signs the app and embedded widget, and verifies the
    signed IPA before upload: widget present at
    `PlugIns/LiveActivityWidgetExtension.appex`, both bundle IDs and
-   application identifiers, matching 2.1.0 version and build numbers, embedded
-   web build marker, `aps-environment = production` and both signatures. It
+   application identifiers, matching 2.1.1 version and build numbers,
+   `NSExtensionPointIdentifier = com.apple.widgetkit-extension`, app
+   `NSSupportsLiveActivities = true`, widget `Assets.car` with bundled logos,
+   embedded web build marker, `aps-environment = production` and both
+   signatures. It
    uploads with no `beta_groups`, does not set `testFlightInternalTestingOnly`,
    and does not add the build to `MAC Chat`.
 4. In App Store Connect, wait for processing, complete Export Compliance and
@@ -342,7 +377,7 @@ increment the build number for each upload.
 - [ ] Signed iOS build uploaded to TestFlight by Codemagic for the existing app
       (needs signing assets and `VITE_API_BASE_URL` in Codemagic).
 - [ ] Physical-device checks completed (install, push, deep links, background
-      audio, layouts, offline recovery, update retention, and for 2.1.0 the
+      audio, layouts, offline recovery, update retention, and for 2.1.1 the
       notification and Live Activity checklist in
       `docs/push-notifications-live-activities-setup.md`).
 - [ ] Store listings, privacy forms, screenshots and support contact checked.
@@ -350,11 +385,13 @@ increment the build number for each upload.
 ## Known issues and deliverables
 
 - Known issues, remaining limits and owner actions: `docs/beta-readiness.md`.
-- 2.1.0 notification/Live Activity results and credential setup:
-  `docs/v2.1.0-verification-report.md` and
-  `docs/push-notifications-live-activities-setup.md`.
-- Installable artifacts from run 52799885417: Android debug APK and unsigned
-  iOS Simulator app, both compiled with the production API
+- 2.1.1 iOS Live Activity fix results: `docs/v2.1.1-verification-report.md`.
+  Historical 2.1.0 notification/Live Activity results:
+  `docs/v2.1.0-verification-report.md`. Credential setup and internal
+  TestFlight steps: `docs/push-notifications-live-activities-setup.md`.
+- Installable artifacts from run 52887476499: Android debug APK and unsigned
+  iOS Simulator app (version `2.1.1`, build `1` with embedded widget and
+  bundled logos), both compiled with the production API
   `https://mobile-maction-api.onrender.com`.
 - Signed TestFlight build and upload: start the Codemagic `ios-testflight`
   workflow after adding the Apple signing assets and `VITE_API_BASE_URL` in the

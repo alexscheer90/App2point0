@@ -192,7 +192,8 @@ The AppDelegate already forwards the APNs registration callbacks to Capacitor.
   server is asleep at kickoff, the six-hour window gives it a chance to send
   the alert after it wakes, and a delayed game still gets its alert when the
   live feed confirms play has started.
-- 2.1.0 automated results and the physical-device checklist are in
-  `docs/v2.1.0-verification-report.md` and
-  `docs/push-notifications-live-activities-setup.md`. Do not claim push
-  delivery on a device until that device test passes.
+- 2.1.1 automated results and the physical-device checklist are in
+  `docs/v2.1.1-verification-report.md` and
+  `docs/push-notifications-live-activities-setup.md` (2.1.0 results remain in
+  `docs/v2.1.0-verification-report.md`). Do not claim push delivery or Live
+  Activity behavior on a device until that device test passes.

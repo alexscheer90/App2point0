@@ -6,39 +6,42 @@ news, radio, highlights, #MSCnarios and conference history. It is a fan-made
 app with no official affiliation; sources and disclaimers are in
 `shared/legal.ts` and `docs/store-compliance.md`.
 
-Current version: **2.1.0** notification and Live Activities release candidate
-(web, server, iOS, Android), from `package.json` `version`. Release code commit
-`455fc9c` passed GitHub Actions CI and Native app builds. The production
-service at `https://mobile-maction-api.onrender.com` already serves **2.1.0**.
-No 2.1.0 build has been distributed to testers; it is for internal TestFlight
-testing only, without being marked TestFlight Internal Only, until the owner
-authorizes `MAC Chat`.
+Current version: **2.1.1** iOS Live Activities fix release candidate (web,
+server, iOS, Android), from `package.json` `version`. Code commit `b6e04b3`
+passed GitHub Actions CI (run 52887476553) and Native app builds (run
+52887476499). The production service at
+`https://mobile-maction-api.onrender.com` serves **2.1.1**. No 2.1.1 build has
+been distributed to testers; it is for internal TestFlight testing only,
+without being marked TestFlight Internal Only, until the owner authorizes
+`MAC Chat`.
 
 ## Status at a glance
 
-- **2.1.0 headlines:** personalized push notifications with 11 opt-in
-  categories, school/sport/favorite/conference/specific-game filters, quiet
-  hours, frequency limits and duplicate/stale-alert protection; **Follow Live**
-  native Live Activities on iOS (Lock Screen and Dynamic Island) and Android
-  ongoing notifications / Live Updates for the nine MAC sports with reliable
-  score feeds.
+- **2.1.1 fixes:** registers `LiveActivityPlugin()` in the iOS bridge
+  (`AppBridgeViewController.capacitorDidLoad()`) while keeping
+  `SecurityChecksPlugin()`; fixes the "Live tracking is not available in this
+  app build yet" error from 2.1.0. Replaces remote `AsyncImage` team logos in
+  the widget with bundled local logos for all 168 teams in the local library,
+  keeps Live Activity push tokens synced on start, rotation and launch, and
+  keeps automatic end at game conclusion. The 2.1.0 notification foundation
+  and opt-in preferences are unchanged.
 - **Verified in this environment:** local `check:version`, `verify:deps`,
-  `verify:data`, `check`, `test:services` (including the client 2.0.x
-  notification preference migration check) and `build` pass; local API smoke
-  passed 66 checks; production read-only smoke passed 46 checks with 7
-  admin/write checks skipped. GitHub Actions CI (run 52846239718) and Native
-  app builds (run 52846239750: Android debug APK and unsigned iOS Simulator app
-  with embedded widget) passed on release code commit `455fc9c`.
-- **NOT VERIFIED:** signed Codemagic IPA and TestFlight upload, real APNs/FCM
-  delivery, and physical-device push/Live Activity behavior. Production
-  `/api/push/config` currently reports `web: true`, `ios: false`,
-  `android: false`; the app disables these features on phones until the server
-  credentials are added.
+  `verify:data`, `check`, `test:services`, `build` pass; local API smoke passed
+  67 checks with 0 failed and 0 skipped; production read-only smoke passed 47
+  checks with 7 admin/write checks skipped. GitHub Actions CI (run 52887476553)
+  and Native app builds (run 52887476499: Android debug APK and unsigned iOS
+  Simulator app with embedded widget, version 2.1.1 build 1 and logo
+  `Assets.car`) passed on code commit `b6e04b3`.
+- **NOT VERIFIED:** signed Codemagic IPA and TestFlight upload, real APNs Live
+  Activity delivery, and physical-device Lock Screen/Dynamic Island behavior.
+  Production `/api/push/config` reports `web: true`, `ios: true`,
+  `android: false`; Android Live Activity remains disabled until FCM is
+  configured.
 - **FAIL / owner check:** production storage persistence across Render deploys.
-  The Web Push public key changed after the Render redeploy, which indicates
-  the SQLite store was recreated (while a local restart keeps the key). Verify
-  the persistent disk is mounted at `/var/data` and `DATA_DB_PATH` points to
-  `/var/data/mobile-maction.sqlite`. See `docs/v2.1.0-verification-report.md`
+  The Web Push public key changed again after the 2.1.1 Render deploy, which
+  indicates the SQLite store was recreated. Verify the persistent disk is
+  mounted at `/var/data` and `DATA_DB_PATH` points to
+  `/var/data/mobile-maction.sqlite`. See `docs/v2.1.1-verification-report.md`
   and `docs/push-notifications-live-activities-setup.md`.
 - Web app, API and WebSocket server run from one Node 24 process with SQLite
   storage.
@@ -215,9 +218,9 @@ process crashes outside the WebView are not captured.
 
 The shared Capacitor config is `capacitor.config.ts` (app id
 `com.mobilemaction.app`; Android keeps application ID `com.mobilemaction.app`,
-version `2.1.0`, build `3`). The iOS Xcode project uses the existing App Store
-Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.1.0`, and
-its project build fallback is `1`. The 2.1.0 iOS app embeds the Live Activity
+version `2.1.1`, build `4`). The iOS Xcode project uses the existing App Store
+Connect bundle ID `CSC-POD.MAC-APP-Like-ESPN`, marketing version `2.1.1`, and
+its project build fallback is `1`. The 2.1.1 iOS app embeds the Live Activity
 widget extension with bundle ID
 `CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget` (signing needs an App Store
 profile for that bundle ID too). Codemagic calculates the final TestFlight
@@ -243,7 +246,7 @@ to `main` (`docs/native-builds.md`). Those builds default to the production
 API at `https://mobile-maction-api.onrender.com` (a manual run can override
 `api_base_url`). Signed
 iOS TestFlight builds use `codemagic.yaml`; store upload steps are in
-`docs/release-process.md`. For 2.1.0 the workflow uploads with no `beta_groups`
+`docs/release-process.md`. For 2.1.1 the workflow uploads with no `beta_groups`
 for internal testing; it does not mark the build TestFlight Internal Only and
 does not add it to the external `MAC Chat` group or change that group's
 invitation link.
@@ -263,8 +266,9 @@ invitation link.
 - `docs/stress-test-report.md` — stress harness results.
 - `docs/native-builds.md` — CI native artifacts and tool versions.
 - `docs/push-notifications-live-activities-setup.md` — Apple APNs, Firebase,
-  Render and Codemagic setup for 2.1.0 notifications and Live Activities.
-- `docs/v2.1.0-verification-report.md` — PASS / FAIL / NOT VERIFIED results for
-  the 2.1.0 notification foundation and Live Activities.
+  Render and Codemagic setup for 2.1.1 notifications and Live Activities.
+- `docs/v2.1.1-verification-report.md` — PASS / FAIL / NOT VERIFIED results for
+  the 2.1.1 iOS Live Activities fix.
+- `docs/v2.1.0-verification-report.md` — historical 2.1.0 release results.
 - `docs/push-alerts.md` — game-start alert details and notification engine.
-- `CHANGELOG.md` — release notes for 2.1.0 and 2.0.2.
+- `CHANGELOG.md` — release notes for 2.1.1, 2.1.0 and 2.0.2.
