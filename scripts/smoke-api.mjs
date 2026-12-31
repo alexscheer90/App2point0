@@ -922,11 +922,70 @@ async function main() {
         (body.ok === true ? null : "ok is not true") ??
         expectArray(body.feedback, "feedback"),
     });
+    await check("GET", "/api/operations/diagnostics", {
+      statuses: [403],
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/operations/diagnostics", {
+      statuses: [403],
+      headers: { "x-import-key": "wrong-smoke-key" },
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/operations/diagnostics", {
+      statuses: [200],
+      headers: betaAdminHeaders,
+      validate: (body) => {
+        const shape =
+          expectObject(body, "body") ??
+          (body.ok === true ? null : "ok is not true") ??
+          expectString(body.version, "version") ??
+          (body.version && body.version !== "0.0.0" ? null : "version is missing or 0.0.0") ??
+          expectObject(body.runtime, "runtime") ??
+          expectObject(body.memory, "memory") ??
+          (typeof body.runtime?.uptimeSeconds === "number" ? null : "runtime.uptimeSeconds is not a number") ??
+          expectObject(body.storage, "storage") ??
+          (body.storage?.durable === true ? null : "storage.durable is not true") ??
+          (typeof body.storage?.databaseSizeBytes === "number" ? null : "storage.databaseSizeBytes is not a number") ??
+          expectObject(body.storage?.backups, "storage.backups") ??
+          expectObject(body.api, "api") ??
+          expectArray(body.api?.routes, "api.routes") ??
+          expectObject(body.errors, "errors") ??
+          (typeof body.errors?.count === "number" ? null : "errors.count is not a number") ??
+          expectArray(body.errors?.recent, "errors.recent") ??
+          expectArray(body.feeds, "feeds") ??
+          expectObject(body.feedSummary, "feedSummary") ??
+          expectObject(body.push, "push") ??
+          expectObject(body.push?.platforms, "push.platforms") ??
+          expectObject(body.push?.apns, "push.apns") ??
+          (typeof body.push?.apns?.keyValid === "boolean" ? null : "push.apns.keyValid is not a boolean") ??
+          expectObject(body.liveActivities, "liveActivities") ??
+          expectObject(body.liveActivities?.counts, "liveActivities.counts") ??
+          (typeof body.liveActivities?.counts?.active === "number" ? null : "liveActivities.counts.active is not a number") ??
+          expectObject(body.liveActivities?.counters, "liveActivities.counters") ??
+          expectObject(body.engagement, "engagement") ??
+          expectObject(body.engagement?.subscriptions, "engagement.subscriptions") ??
+          (typeof body.engagement?.subscriptions?.total === "number" ? null : "engagement.subscriptions.total is not a number") ??
+          expectObject(body.engagement?.notificationDelivery, "engagement.notificationDelivery") ??
+          expectObject(body.engagement?.beta, "engagement.beta") ??
+          expectArray(body.engagement?.appVersionAdoption, "engagement.appVersionAdoption");
+        if (shape) return shape;
+        const route = body.api.routes[0];
+        if (route && (typeof route.p50Ms !== "number" || typeof route.p95Ms !== "number" || typeof route.p99Ms !== "number")) {
+          return "API route metrics are missing p50/p95/p99";
+        }
+        const text = JSON.stringify(body);
+        for (const forbidden of ["pushToken", "activitySecretHash", "privateKey", "BEGIN PRIVATE KEY"]) {
+          if (text.includes(forbidden)) return `diagnostics leaked ${forbidden}`;
+        }
+        return null;
+      },
+    });
   } else {
     skip("GET", "/api/beta/metrics", "set SMOKE_IMPORT_KEY to run the admin beta metrics check");
     skip("GET", "/api/beta/crashes", "set SMOKE_IMPORT_KEY to run the admin crash report check");
     skip("GET", "/api/beta/feedback", "set SMOKE_IMPORT_KEY to run the admin feedback check");
     skip("GET", "/api/beta/summary", "set SMOKE_IMPORT_KEY to run the admin beta summary check");
+    skip("GET", "/api/operations/diagnostics", "set SMOKE_IMPORT_KEY to run the admin operations diagnostics check");
   }
 
   // --- Security flags -------------------------------------------------------

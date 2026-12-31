@@ -215,6 +215,29 @@ async function run(): Promise<void> {
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
   assert.match(gradle, /versionName "2\.1\.1"/);
   assert.match(gradle, /versionCode 4/, "the Android build number is bumped for 2.1.1");
+  const serverRouteSource = read("server/routes.ts");
+  assert.match(
+    serverRouteSource,
+    /app\.use\('\/api\/operations', operationsLimiter, operationsRoutes\)/,
+    "admin operations diagnostics are registered with their own rate limit",
+  );
+  const operationsRoute = read("server/routes/operations.ts");
+  assert.match(operationsRoute, /crypto\.timingSafeEqual/, "operations diagnostics use constant-time admin key checks");
+  assert.match(operationsRoute, /NODE_ENV === "production"/, "operations diagnostics close in production without a key");
+  assert.match(operationsRoute, /Cache-Control/, "operations diagnostics are never cached");
+  const liveRoutesSource = read("server/routes/liveActivities.ts");
+  assert.match(
+    liveRoutesSource,
+    /LIVE_ACTIVITY_SECRET_HEADER/,
+    "Live Activity routes enforce the installation-scoped credential header",
+  );
+  const liveServiceSource = read("server/services/liveActivityService.ts");
+  assert.match(liveServiceSource, /crypto\.timingSafeEqual/, "Live Activity credentials use a constant-time compare");
+  assert.match(liveServiceSource, /ORPHANED_TOKENLESS_MS/, "failed native starts do not leave orphaned server rows");
+  const pushServiceSource = read("server/services/pushService.ts");
+  assert.match(pushServiceSource, /crypto\.createPrivateKey/, "APNs keys are parsed at configuration time");
+  assert.match(pushServiceSource, /auth_refresh/, "APNs authentication failures refresh the provider JWT once");
+  assert.match(pushServiceSource, /getApnsConfigurationStatus/, "APNs configuration status is sanitized");
   console.log("ok - production API, bundle ID, workflow and production URL safeguards");
 
   // 2. News share links.

@@ -1,6 +1,9 @@
 # Store compliance notes
 
-Status: the privacy policy, terms, support page, app icons and draft listing
+Status (2.1.1): `NEWS_READER_MODE=summary` is available as an owner-controlled
+fallback that limits the in-app article reader to a short
+publisher-attributed summary plus an external link; the default stays full text
+until the owner resolves full-text rights. The privacy policy, terms, support page, app icons and draft listing
 text are in the repository. The production backend is live at
 `https://mobile-maction-api.onrender.com`, so the public policy and support
 pages are available at `/privacy` and `/support` (both returned HTTP 200 on

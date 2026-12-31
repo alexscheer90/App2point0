@@ -175,6 +175,19 @@ key text with real newlines or literal `\n` escapes; never commit the key.
 
 The AppDelegate already forwards the APNs registration callbacks to Capacitor.
 
+2.1.1 adds startup validation and rotation handling for APNs credentials. The
+server parses the private key when it loads the configuration, logs only a
+sanitized `Push configuration: ... ios=... apnsKeyValid=...` line, caches the
+provider JWT for at most 45 minutes keyed to the key/Key ID/Team ID, and retries
+once with a refreshed JWT and config on authentication-token errors. Changing
+the Render variables and restarting is enough; no new app build is needed.
+Confirm `/api/operations/diagnostics` shows `push.apns.keyValid: true` before
+revoking the old key in Apple Developer. See `docs/operational-runbook.md`.
+
+Live Activity API calls from 2.1.1 clients also send an installation-scoped
+`x-live-activity-secret` header; the server stores only its hash and keeps
+legacy beta rows accessible by activity id for compatibility.
+
 ## Notes for release builds
 
 - Build the phone app with `VITE_API_BASE_URL` set to the public server, then

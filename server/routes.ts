@@ -53,6 +53,7 @@ import {
 } from "./services/podcastFeedService";
 import { getSecurityFlagSummary } from "./services/securityFlagStore";
 import betaRoutes from "./routes/beta";
+import operationsRoutes from "./routes/operations";
 import { buildAppUpdateNotice } from "@shared/appUpdate";
 
 function readVersion(): string {
@@ -150,6 +151,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const liveActivityLimiter = createRateLimiter({ scope: "live-activities", max: 120 });
   const securityLimiter = createRateLimiter({ scope: "security-flags", max: 30 });
   const betaLimiter = createRateLimiter({ scope: "beta-monitoring", max: 180 });
+  const operationsLimiter = createRateLimiter({ scope: "operations", max: 60 });
   const scenarioLimiter = createRateLimiter({ scope: "scenarios", max: 60 });
 
   // Serve static files from the public directory
@@ -269,6 +271,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Opt-in beta monitoring, crash reports and in-app feedback.
   app.use('/api/beta', betaLimiter, betaRoutes);
+
+  // Admin-only sanitized operations diagnostics (timings, storage, push, Live Activities).
+  app.use('/api/operations', operationsLimiter, operationsRoutes);
 
   // Scores for the user's own calendar day. When the MAC feed has already
   // moved on to tomorrow, this still returns the day they are still in.

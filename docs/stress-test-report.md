@@ -379,3 +379,82 @@ These results are from the local loopback harness, not from a deployed Render
 service. The production backend is live at
 `https://mobile-maction-api.onrender.com`; a deployed-environment stress repeat
 run is an owner action before a large public launch.
+
+## 2.1.1 run (December 31, 2026)
+
+Tree: 2.1.1 pre-release working tree with Live Activity activity credentials,
+APNs validation, operations diagnostics and the final fan-out concurrency fix.
+The `npm run stress` harness was extended to add a 1,000-concurrency health
+level and prints p99. Command:
+
+```bash
+npm run stress -- --out=/tmp/maction-stress-211.json
+```
+
+Result: exit 0, `errors: []`, 0 harness errors. Node v24.22.1, shared 2-vCPU
+VM, production bundle, loopback server and fresh temporary SQLite databases.
+These are local results, not production capacity.
+
+### HTTP `/api/health` ramp
+
+| Concurrency | Req/s | p50 | p95 | p99 | Max | Status |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 10 | 2,116.3 | 3.47 ms | 9.69 ms | 21.36 ms | 47.71 ms | all 200 (3,183) |
+| 50 | 2,414.8 | 17.33 ms | 42.89 ms | 45.91 ms | 158.28 ms | all 200 (3,660) |
+| 100 | 2,254.9 | 35.08 ms | 81.52 ms | 118.91 ms | 146.61 ms | all 200 (3,464) |
+| 250 | 2,857.3 | 62.65 ms | 114.69 ms | 1,074.61 ms | 1,358.25 ms | all 200 (4,718) |
+| 500 | 2,038.0 | 122.13 ms | 275.68 ms | 1,574.74 ms | 2,039.53 ms | all 200 (4,456) |
+| 1,000 | 2,537.2 | 291.06 ms | 541.29 ms | 1,659.07 ms | 1,729.16 ms | all 200 (4,795) |
+
+Warm ordinary path: roster load 404.2 req/s, p95 183.61 ms, 800/800 HTTP
+200; status load 2,208.8 req/s, p95 12.74 ms. Database writes: 400/400 HTTP
+201, 456.5 writes/s, p95 78.5 ms, p99 111.27 ms. Server RSS went from 357.1 MB
+before the ramp to 543.6 MB after the health ramp and 628.7 MB after roster
+and status loads; memory is capped by process restart/instance size, and a
+longer soak run is still recommended.
+
+### Limits and recovery
+
+- Rate limits: global `/api` first 429 at request 301 (300/min), game-stats at
+  61 (60/min), security flags at 31 (30/min).
+- Body limit: 80 KiB JSON -> 201; 130 KiB -> 413; malformed JSON -> 400.
+- SQLite write lock: locked POST returned 503 after 640.03 ms; health probe
+  max 17.63 ms during the lock; recovery write 201.
+- WebSocket: 1,000/1,000 connected; per-IP cap 100/102 and attempt cap 180/200;
+  large flood 6,000 PONG, 100 rate-limit errors, close 1008, health max
+  105.23 ms; idle 0/1,000 open and kept-alive socket open; 1/16/101 MiB
+  rejected 1009; RSS about 585 MB after payload tests.
+- Fast 502 provider outage: 40 score requests all HTTP 200 with 1 provider
+  call shared.
+- Hanging provider outage: 0 client timeouts; standings 503 p95 4.37 s,
+  scenarios 503 p95 4.36 s, scores 200 p95 5.07 s, news 503 p95 12.07 s, MAC
+  calendar 503 p95 5.10 s, school schedule 502 p95 5.11 s, podcast 502 p95
+  5.11 s, highlights 503 p95 5.11 s, fan blogs 200 p95 12.11 s. These waits
+  are bounded by the 30 s client timeout.
+
+### Simulated notification / Live Activity fan-out
+
+`npm run stress:fanout` uses the real `liveActivityService` with a fake
+APNs/FCM sender that acknowledges each message after 20 ms. No provider or
+push network calls are made. This tests server processing and SQLite writes,
+not real push delivery.
+
+| Followers on one game | Score update sends | Wall time | Final end sends | Wall time | Sender p95 | All rows ended |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 25 | 25 | 119 ms | 25 | 94 ms | 20.4 ms | yes |
+| 100 | 100 | 298 ms | 100 | 300 ms | 20.6 ms | yes |
+| 500 | 500 | 1,953 ms | 500 | 1,521 ms | 21.2 ms | yes |
+| 1,000 | 1,000 | 2,965 ms | 1,000 | 2,912 ms | 20.7 ms | yes |
+
+Before the final-end fix, the final branch sent ends one at a time and 1,000
+followers took 25.3 seconds. The branch now uses the same bounded concurrency
+(8) as live updates, cutting that to 2.9 seconds in the simulated harness.
+Provider request sharing (one scoreboard watcher and provider read for many
+followers of one game) is covered by `verify-live-activities.ts` and the
+outage checks.
+
+Not covered: real APNs/FCM network latency or rate limits, a 24-hour soak,
+production Render hardware, real notification-engine fan-out to 1,000 stored
+push subscriptions, multiple server instances, or TLS/reverse-proxy behavior.
+`docs/stress-test-report.md` results should not be presented as production
+capacity until repeated on comparable production infrastructure.

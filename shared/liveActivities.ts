@@ -82,6 +82,13 @@ export interface LiveActivityStartRequest {
   gameId: string;
   /** Client-generated UUID that identifies this activity on the device. */
   activityId: string;
+  /**
+   * Optional installation-scoped credential (32 random bytes, base64url).
+   * 2.1.1+ clients create it and send it on start, token, status and stop
+   * requests. Legacy clients omit it; their rows stay accessible by activity
+   * id only, so existing beta installs keep working.
+   */
+  activitySecret?: string;
 }
 
 export interface LiveActivityStartResponse {
@@ -93,6 +100,20 @@ export interface LiveActivityStartResponse {
 
 export interface LiveActivityTokenRequest {
   token: string;
+  activitySecret?: string;
+}
+
+/** Header that carries the installation-scoped activity credential. */
+export const LIVE_ACTIVITY_SECRET_HEADER = "x-live-activity-secret";
+
+/** True for a client-generated Live Activity credential. */
+export function isValidLiveActivitySecret(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= 24 &&
+    value.length <= 128 &&
+    /^[A-Za-z0-9_-]+$/.test(value)
+  );
 }
 
 export interface LiveActivityClientRecord {
@@ -100,6 +121,8 @@ export interface LiveActivityClientRecord {
   gameId: string;
   platform: LiveActivityPlatform;
   startedAt: string;
+  /** Installation-scoped credential for this activity; absent on legacy records. */
+  activitySecret?: string;
 }
 
 /**

@@ -314,11 +314,19 @@ interface ApnsConfig {
 }
 
 let cachedApnsConfig: ApnsConfig | null | undefined;
-let apnsJwt: { value: string; issuedAt: number } | null = null;
+let apnsConfigError: string | null = null;
+let apnsJwt: { value: string; issuedAt: number; cacheKey: string } | null = null;
+
+function apnsEnvironment(): "production" | "sandbox" {
+  return (process.env.APNS_PRODUCTION ?? "true").trim().toLowerCase() === "false"
+    ? "sandbox"
+    : "production";
+}
 
 function apnsConfig(): ApnsConfig | null {
   if (cachedApnsConfig !== undefined) return cachedApnsConfig;
   cachedApnsConfig = null;
+  apnsConfigError = null;
   try {
     const keyId = process.env.APNS_KEY_ID?.trim() ?? "";
     const teamId = process.env.APNS_TEAM_ID?.trim() ?? "";
@@ -327,7 +335,17 @@ function apnsConfig(): ApnsConfig | null {
     if (!key && keyFile) key = fs.readFileSync(keyFile, "utf8").trim();
     if (!key || !keyId || !teamId) return cachedApnsConfig;
 
-    const sandbox = (process.env.APNS_PRODUCTION ?? "true").trim().toLowerCase() === "false";
+    // Parse the key now so a bad paste or wrong key type is reported as a
+    // configuration error at startup instead of every send failing silently.
+    try {
+      crypto.createPrivateKey(key);
+    } catch {
+      apnsConfigError = "APNs private key is not valid.";
+      console.warn("APNs key is not a valid private key.");
+      return cachedApnsConfig;
+    }
+
+    const sandbox = apnsEnvironment() === "sandbox";
     cachedApnsConfig = {
       key,
       keyId,
@@ -336,25 +354,64 @@ function apnsConfig(): ApnsConfig | null {
       bundleId: process.env.APNS_BUNDLE_ID?.trim() || "CSC-POD.MAC-APP-Like-ESPN",
       host: process.env.APNS_HOST?.trim() || (sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com"),
     };
-  } catch (error) {
-    console.warn(
-      "APNs key could not be read:",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    apnsConfigError = "APNs key file could not be read.";
+    console.warn("APNs key could not be read.");
   }
   return cachedApnsConfig;
 }
 
+function apnsConfigCacheKey(config: ApnsConfig): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${config.keyId}|${config.teamId}|${config.key}`)
+    .digest("hex");
+}
+
 function getApnsJwt(config: ApnsConfig): string {
   const now = Math.floor(Date.now() / 1000);
+  const cacheKey = apnsConfigCacheKey(config);
   // Apple rejects tokens older than one hour and wants a fresh one now and then.
-  if (apnsJwt && now - apnsJwt.issuedAt < 45 * 60) return apnsJwt.value;
+  // A changed key, key ID or team ID never reuses an old JWT.
+  if (apnsJwt && apnsJwt.cacheKey === cacheKey && now - apnsJwt.issuedAt < 45 * 60) {
+    return apnsJwt.value;
+  }
 
   const header = base64Url(JSON.stringify({ alg: "ES256", kid: config.keyId }));
   const claims = base64Url(JSON.stringify({ iss: config.teamId, iat: now }));
   const value = `${header}.${claims}.${signEs256(`${header}.${claims}`, config.key)}`;
-  apnsJwt = { value, issuedAt: now };
+  apnsJwt = { value, issuedAt: now, cacheKey };
   return value;
+}
+
+export interface ApnsConfigurationStatus {
+  configured: boolean;
+  keyValid: boolean;
+  keySource: "env" | "file" | "none";
+  keyIdSet: boolean;
+  teamIdSet: boolean;
+  bundleId: string | null;
+  environment: "production" | "sandbox";
+  error: string | null;
+}
+
+/** Sanitized APNs setup status for startup logs and admin diagnostics. */
+export function getApnsConfigurationStatus(): ApnsConfigurationStatus {
+  const config = apnsConfig();
+  return {
+    configured: Boolean(config),
+    keyValid: Boolean(config),
+    keySource: process.env.APNS_KEY?.trim()
+      ? "env"
+      : process.env.APNS_KEY_FILE?.trim()
+        ? "file"
+        : "none",
+    keyIdSet: Boolean(process.env.APNS_KEY_ID?.trim()),
+    teamIdSet: Boolean(process.env.APNS_TEAM_ID?.trim()),
+    bundleId: config?.bundleId ?? null,
+    environment: apnsEnvironment(),
+    error: apnsConfigError,
+  };
 }
 
 interface ApnsRequestOptions {
@@ -365,31 +422,30 @@ interface ApnsRequestOptions {
   payload: Record<string, unknown>;
 }
 
-async function sendApnsRequest(
+type ApnsAttemptResult = PushSendResult | "auth_refresh";
+
+async function sendApnsRequestOnce(
   token: string,
   options: ApnsRequestOptions,
-): Promise<PushSendResult> {
+): Promise<ApnsAttemptResult> {
   const config = apnsConfig();
   if (!config) return "skipped";
 
   let jwt: string;
   try {
     jwt = getApnsJwt(config);
-  } catch (error) {
-    console.warn(
-      "APNs key is not valid:",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    console.warn("APNs key could not sign a provider token.");
     return "failed";
   }
   const payload = JSON.stringify(options.payload);
 
-  return await new Promise<PushSendResult>((resolve) => {
+  return await new Promise<ApnsAttemptResult>((resolve) => {
     let settled = false;
     let timer: NodeJS.Timeout | null = null;
     const session = http2.connect(`https://${config.host}`);
 
-    const finish = (result: PushSendResult) => {
+    const finish = (result: ApnsAttemptResult) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
@@ -441,6 +497,16 @@ async function sendApnsRequest(
       } catch {
         // No reason in the reply.
       }
+      // A rotated key or a stale provider JWT gets one fresh-token retry. The
+      // config is re-read so a key file changed on disk is picked up.
+      if (
+        (status === 403 &&
+          (reason === "ExpiredProviderToken" || reason === "InvalidProviderToken" || reason === "MissingProviderToken")) ||
+        (status === 429 && reason === "TooManyProviderTokenUpdates")
+      ) {
+        finish("auth_refresh");
+        return;
+      }
       if (
         status === 410 ||
         [
@@ -459,6 +525,19 @@ async function sendApnsRequest(
     });
     req.end(payload);
   });
+}
+
+async function sendApnsRequest(
+  token: string,
+  options: ApnsRequestOptions,
+): Promise<PushSendResult> {
+  const first = await sendApnsRequestOnce(token, options);
+  if (first !== "auth_refresh") return first;
+  apnsJwt = null;
+  cachedApnsConfig = undefined;
+  const retried = await sendApnsRequestOnce(token, options);
+  if (retried === "auth_refresh") return "failed";
+  return retried;
 }
 
 async function sendApns(token: string, message: PushMessage): Promise<PushSendResult> {
@@ -513,7 +592,24 @@ export function resetPushServiceForTests(): void {
   cachedServiceAccount = undefined;
   fcmAccessToken = null;
   cachedApnsConfig = undefined;
+  apnsConfigError = null;
   apnsJwt = null;
+}
+
+/** One sanitized line at startup so missing or invalid push credentials are visible in logs. */
+export async function logPushConfigurationSummary(): Promise<void> {
+  try {
+    const [platforms, apns] = await Promise.all([
+      getPushPlatformStatus(),
+      Promise.resolve(getApnsConfigurationStatus()),
+    ]);
+    const detail = apns.error ? ` apnsError="${apns.error}"` : "";
+    console.log(
+      `Push configuration: web=${platforms.web} ios=${platforms.ios} android=${platforms.android} apnsEnvironment=${apns.environment} apnsKeyValid=${apns.keyValid}${detail}`,
+    );
+  } catch {
+    // A configuration summary must never stop startup.
+  }
 }
 
 /** Which platforms this server can send to right now. */

@@ -1,22 +1,43 @@
 # Acquisition and transfer guide
 
-## Status at 2.0.2
+## Status at 2.1.1
 
-Version 2.0.2 is the current release (commit `c10b4e2`). It adds persistent
-last-good caching with key isolation and offline news limits, lazy section
-loading, school-schedule reconciliation with canonical IDs and conflict flags,
-platform-aware update notices, per-provider National Media health, stronger
-navigation/deep-link recovery, security hardening, dependency updates with a
-release gate, native build-number enforcement, and restored stat-bearing player
-rows. Production runs on Render at `https://mobile-maction-api.onrender.com`
-(version `2.0.2`, durable SQLite storage); CI and native builds passed on
-`c10b4e2`. The dependency audit reports 0 critical, 5 high, 0 moderate and 0
-low findings; the five high entries are one accepted `domutils`/`cheerio`
-chain documented in `docs/security-audit.md` and gated by
-`npm run verify:deps`. Before commercial launch or transfer, complete
-physical-device checks, the owner-run Codemagic signed TestFlight build,
-Android Play signing, content and logo permissions in
-`docs/content-ownership.md`, and owner/counsel legal and store reviews.
+Version 2.1.1 (December 31, 2026) is the current release on `main`.
+`package.json`, web/API build, iOS app and Live Activity widget,
+`MARKETING_VERSION`, Android `versionName` and `versionCode 4` all report
+`2.1.1`. It adds iOS Live Activity and Dynamic Island support: native plugin
+registration, Lock Screen/Dynamic Island layouts with bundled team logos for
+168 teams, ActivityKit token sync and rotation, server-driven APNs updates,
+automatic end at final/cancel/postpone, clearer error messages, an
+installation-scoped Live Activity credential, APNs key validation and rotation
+retry, admin operations diagnostics with p50/p95/p99 API timings, a simulated
+Live Activity fan-out harness, and a concurrency fix for final/cancelled
+fan-out. Production runs on Render at `https://mobile-maction-api.onrender.com`
+(version `2.1.1`, SQLite worker available).
+
+Verified on the 2.1.1 tree: CI, typecheck, service tests, data checks,
+dependency gate (0 critical, 5 accepted high `domutils`/`cheerio`), web/server
+build, local production smoke, production read-only smoke, unsigned iOS
+Simulator and Android debug native builds, Codemagic workflow parse, and a
+local stress/fan-out run. Owner-reported 2.1.0 behavior: standard push alerts,
+game-start alerts, live score updates and Apple Watch notification mirroring
+work on a physical iPhone.
+
+**Open critical operational issue:** production Render storage resets on
+deploy. The `/api/push/config` Web Push public key changed after each deploy
+(`BHTk...` to `BJG3...` to `BMA2...` to `BDWW...`), so existing browser push
+subscriptions and Live Activity rows/tokens are lost on redeploy. The owner
+must verify the `maction-data` disk mount at `/var/data` and
+`DATA_DB_PATH=/var/data/mobile-maction.sqlite`. See
+`docs/v2.1.1-verification-report.md` and `docs/operational-runbook.md`.
+
+**Not yet verified:** signed Codemagic IPA/TestFlight upload, physical-device
+Live Activity start/Lock Screen/Dynamic Island/background update/auto-end,
+physical VoiceOver/TalkBack/safe-area checks, Android FCM/Live Activity
+(`platforms.android: false` on production), signed Android App Bundle/Play
+Distribution, and owner APNs key rotation/revocation. Before commercial launch
+or transfer, also complete content and logo permissions in
+`docs/content-ownership.md` and owner/counsel legal and store reviews.
 
 This guide gives a new organization the technical facts needed to evaluate,
 operate, maintain or acquire Mobile #MACtion. It does not promise ownership or
@@ -53,7 +74,7 @@ names only.
 | Runtime | Node 24 | Required for built-in `node:sqlite`. |
 | Web/API service | One Render web service (`render.yaml`) | Name `mobile-maction-api`, region `ohio`, branch `main`, `autoDeploy: true`. |
 | Compute plan | Render `1c-2g` (1 CPU, 2 GB RAM) | Smallest plan in the Blueprint that meets the 1 GB memory minimum and supports a disk. Confirm current plan names and availability in Render. |
-| Persistent disk | 1 GB disk mounted at `/var/data` | Stores SQLite DB, backups and durable feed snapshots. Persistent disks prevent zero-downtime deploys. |
+| Persistent disk | 1 GB disk mounted at `/var/data` | Stores SQLite DB, backups and durable feed snapshots. Persistent disks prevent zero-downtime deploys. **Production currently resets on deploy; confirm the dashboard mount and `DATA_DB_PATH` before relying on any stored records.** |
 | Build command | `npm ci --no-audit --no-fund && npm run build` | Writes `dist/public` and `dist/index.js` with `dist/dbWorker.mjs`. |
 | Start command | `npm start` | Runs `NODE_ENV=production node dist/index.js`. |
 | Health check | `GET /api/health` | Render health check path. `storage.durable` shows SQLite status. |
@@ -231,7 +252,7 @@ Major runtime packages (exact versions and transitive licenses are in
 
 | Package | Role |
 | --- | --- |
-| `react`, `react-dom`, `vite`, `tailwindcss`, `@radix-ui/*`, `lucide-react`, `framer-motion`, `recharts` | Web UI, styling, components, icons and charts |
+| `react`, `react-dom`, `vite`, `tailwindcss`, `@radix-ui/*`, `lucide-react`, `recharts` | Web UI, styling, components, icons and charts |
 | `@tanstack/react-query`, `wouter` | Client data fetching/cache and routing |
 | `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/ios` | Native shells and sync |
 | `express`, `ws`, `zod`, `axios` | API server, WebSocket hub, validation and HTTP client |
@@ -241,7 +262,11 @@ Major runtime packages (exact versions and transitive licenses are in
 | `sharp` | Image optimization/build tooling |
 | `date-fns`, `nanoid`, `uuid`, `clsx`, `tailwind-merge`, `class-variance-authority` | Dates, IDs and class helpers |
 | `drizzle-orm`, `drizzle-zod` | Used for shared table types in `shared/schema.ts`; SQLite is accessed through `node:sqlite`; no Postgres database is configured. The unused `drizzle-kit` migration CLI, `drizzle.config.ts` and `db:push` script were removed on December 30, 2026 with the dependency security update |
-| `connect-pg-simple`, `express-session`, `passport`, `passport-local`, `memorystore` | Appear to be template leftovers; no application imports were found. Check before removing. |
+
+Unused template packages (`connect-pg-simple`, `express-session`, `passport`,
+`passport-local`, `memorystore`, `react-icons`, `framer-motion`) were removed
+in the 2.0.2 security update. `package-lock.json` now has 684 entries and no
+missing license metadata. See `docs/content-ownership.md` section 13.
 
 Development/test dependencies include `typescript`, `tsx`, `esbuild`, and type
 packages. Run `npm ls --all`, a license scanner and `npm audit` before transfer
@@ -304,10 +329,14 @@ the build.
 - Offline use is limited: no full app-shell cache. Screens already loaded can
   show cached data; an unvisited screen shows the error boundary until the
   connection returns and the user changes route.
-- Push notifications: Web Push works with server-generated VAPID keys. iOS APNs
-  and Android FCM delivery need production credentials, a signed/installed
-  build and physical-device tests. Do not claim delivery is production-ready
-  without those tests.
+- Push notifications: Web Push works with VAPID keys stored in SQLite (at risk
+  while Render persistence resets). Production APNs is configured (`ios: true`)
+  and the owner reports 2.1.0 standard alerts, game-start alerts, live score
+  updates and Apple Watch mirroring working on a physical iPhone. 2.1.1 Live
+  Activity delivery and signed TestFlight behavior await physical-device tests.
+  Android FCM is not configured (`android: false`), so Android alerts/Live
+  Activities are not production-ready. Do not claim features verified without
+  device evidence.
 - Signed Android release builds and the Google Play listing are owner actions:
   create the upload keystore (kept out of Git), Play Console records and a
   signed AAB.
@@ -357,11 +386,14 @@ the build.
   same disk. Off-site copies are **not** automated. Configure Render disk
   snapshots (if available on the plan) or an external copy job, and test a
   restore. See `docs/deployment.md`.
-- **Operational alerts:** GitHub uptime workflow checks health, durable storage
-  and feed status every 10 minutes when `PRODUCTION_API_URL` is set and opens or
-  updates an issue on failure. Render service/disk alerts and any external
-  uptime destination need dashboard/account setup. Log retention beyond
-  Render's default needs a log drain.
+- **Operational alerts and diagnostics:** `GET /api/operations/diagnostics`
+  (admin key) returns sanitized API p50/p95/p99 timings, storage/backup status,
+  feed health, push capability/APNs key status, Live Activity counts and recent
+  errors. The GitHub uptime workflow checks health, durable storage and feed
+  status every 10 minutes when `PRODUCTION_API_URL` is set and opens or updates
+  an issue on failure. Render service/disk alerts, backup-age alerts and any
+  external log drain need dashboard/account setup. See
+  `docs/operational-runbook.md`.
 - **Third-party data:** review terms for ESPN, NCAA mirror, Sidearm sites,
   YouTube, podcasts, radio streams, Google News and outlets. The repository is
   not a legal clearance.
@@ -431,7 +463,9 @@ the build.
 
 - [ ] Transfer or recreate GitHub repository access and protect `main`.
 - [ ] Take over or recreate Render service, disk, environment variables and
-      `IMPORT_API_KEY`; verify `/api/health` and `/api/status`.
+      `IMPORT_API_KEY`; verify `/api/health`, `/api/status` and
+      `/api/operations/diagnostics`. Record the Web Push public key fingerprint,
+      redeploy twice and confirm it survives (fix the disk mount first if not).
 - [ ] Move/copy the production domain and confirm `VITE_API_BASE_URL` matches.
 - [ ] Transfer or recreate Codemagic app, Apple integration, signing
       certificate/profile and `production` environment group.

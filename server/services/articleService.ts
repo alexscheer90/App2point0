@@ -24,6 +24,8 @@ export interface FullArticle {
   siteHost: string;
   publishedAt?: string;
   blocks: ArticleBlock[];
+  /** True when NEWS_READER_MODE=summary reduced the story to a publisher summary. */
+  summaryOnly?: boolean;
 }
 
 /** Sites the app is allowed to read. Nothing else is fetched. */
@@ -53,6 +55,45 @@ const BODY_SELECTORS = [
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const SUMMARY_MAX_BLOCKS = 2;
+const SUMMARY_MAX_CHARS = 480;
+
+/**
+ * Optional rights-safety fallback: when NEWS_READER_MODE=summary, keep only a
+ * short publisher-attributed excerpt and show the external-link button in the
+ * reader. The default remains "full" until the owner decides on article rights.
+ */
+function readerMode(): "full" | "summary" {
+  return String(process.env.NEWS_READER_MODE ?? "").trim().toLowerCase() === "summary"
+    ? "summary"
+    : "full";
+}
+
+function blockText(block: ArticleBlock): string {
+  if (block.type === "list") return block.items.join(" ");
+  if (block.type === "image") return "";
+  return block.text;
+}
+
+function applyReaderMode(article: FullArticle): FullArticle {
+  if (readerMode() !== "summary") return article;
+  const blocks: ArticleBlock[] = [];
+  let used = 0;
+  for (const block of article.blocks) {
+    if (blocks.length >= SUMMARY_MAX_BLOCKS || used >= SUMMARY_MAX_CHARS) break;
+    let text = blockText(block).replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const remaining = SUMMARY_MAX_CHARS - used;
+    if (text.length > remaining) {
+      text = `${text.slice(0, Math.max(0, remaining)).replace(/\s+\S*$/, "").trim()}…`;
+    }
+    if (!text) break;
+    blocks.push({ type: "paragraph", text });
+    used += text.length;
+  }
+  if (blocks.length === 0) return article;
+  return { ...article, blocks, summaryOnly: true };
+}
 /** Less text than this means the page did not give us the story. */
 const MIN_TEXT_LENGTH = 200;
 
@@ -339,20 +380,22 @@ export async function fetchArticle(url: string): Promise<FullArticle | null> {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
   if (!isAllowedNewsUrl(parsed.toString())) return null;
 
-  const key = parsed.toString();
+  const key = `${readerMode()}:${parsed.toString()}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.article;
 
   const running = inFlight.get(key);
   if (running) return running;
 
-  const promise = loadArticle(key)
+  const promise = loadArticle(parsed.toString())
     .then((article) => {
       if (article) {
+        const shaped = applyReaderMode(article);
         if (cache.size > 200) cache.clear();
-        cache.set(key, { article, fetchedAt: Date.now() });
+        cache.set(key, { article: shaped, fetchedAt: Date.now() });
+        return shaped;
       }
-      return article;
+      return null;
     })
     .finally(() => inFlight.delete(key));
 

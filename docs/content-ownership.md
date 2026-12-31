@@ -1,8 +1,10 @@
 # Content and intellectual property inventory
 
-Status: December 30, 2026. Scope: Mobile #MACtion 2.0.2 in this repository.
-The 2.0.2 reliability/security code changes do not change ownership or grant
-any new content permissions; every unresolved item below still needs review.
+Status: December 31, 2026. Scope: Mobile #MACtion 2.1.1 in this repository.
+The 2.1.0 notification and Live Activity work and the 2.1.1 fixes do not change
+ownership or grant any new content permissions; every unresolved item below
+still needs review. Section 16 adds a consolidated rights register for the
+2.1.1 review and section 13 has current dependency metadata.
 
 This page lists the main code, content, data, media and third-party items in
 the project. It records what the repository shows and what still needs review.
@@ -17,7 +19,7 @@ items before a commercial transfer or a public store release.
 | Application code | Original React, Express and Capacitor code in `client/`, `server/`, `shared/` and `scripts/` | Repository author; no assignment or copyright record found | Ownership needs confirmation |
 | Branding and app artwork | Local MACtion wordmark, MAC shield files, icons and splash images | MAC and school marks belong to their owners; artwork author not recorded | Unresolved for conference marks |
 | School and affiliate logos | Local files in `attached_assets/`, `client/src/assets/`, `public/school-logos/`; ESPN logo map | School marks belong to the schools; local file sources are not recorded; ESPN terms need review | Unresolved |
-| Fonts and graphics | System font stack; `lucide-react` and `react-icons` | No bundled font files or web fonts; icon packages have ISC and MIT licenses | Verified for fonts; icons listed below |
+| Fonts and graphics | System font stack; `lucide-react` | No bundled font files or web fonts; icon package has ISC license | Verified for fonts; icons listed below |
 | News | School Sidearm pages and RSS, By The Belt, two fan blogs, eight national outlets | Copyright stays with each publisher; full article text is shown in the in-app reader; no permission record found | Unresolved |
 | Scores, schedules, standings and statistics | ESPN, NCAA mirror and NCAA GraphQL, MAC and school Sidearm sites | Public feeds are read without a written license or API agreement in the repo | Unresolved for terms |
 | Podcasts and radio | Public podcast RSS feeds; school and third-party radio streams | Show owners hold copyright; app plays RSS audio and proxies some streams; permission record not found | Unresolved |
@@ -103,9 +105,12 @@ items before a commercial transfer or a public store release.
 - No `@font-face`, Google Fonts, Typekit or other web font link was found.
   `client/src/index.css` uses Tailwind `font-sans`; `tailwind.config.ts` does
   not add a custom font family. The app uses the device system font stack.
-- Interface icons come from `lucide-react` (ISC) and `react-icons` (MIT), plus
-  small local SVG or CSS graphics. Sport icons are mapped in
-  `client/src/data/sportIcons.ts`.
+- Interface icons come from `lucide-react` (ISC), plus small local SVG or CSS
+  graphics. Sport icons are mapped in `client/src/data/sportIcons.ts`.
+- Live Activity team logos in `ios/App/LiveActivityWidget/Assets.xcassets`
+  are resized copies derived from the same local school/opponent logo files
+  listed in section 4 (168 teams, 336 imagesets). The same rights questions
+  apply to these bundled copies.
 - No font license issue was found. If a custom font is added later, record its
   license and keep the license text with the app.
 
@@ -302,24 +307,24 @@ items before a commercial transfer or a public store release.
 
 ## 13. Third-party software dependencies
 
-From `package.json` and `package-lock.json` (checked December 30, 2026):
+From `package.json` and `package-lock.json` (checked December 31, 2026, 2.1.1):
 
-- Direct dependencies: 97 entries. The lock lists 86 MIT, 5 Apache-2.0
-  (`class-variance-authority`, `drizzle-orm`, `drizzle-zod`, `sharp`,
-  `typescript`), 2 MPL-2.0 (`@capgo/capacitor-youtube-player`, `web-push`),
-  1 ISC (`lucide-react`), 1 Unlicense (`wouter`) and 2 without a license field
-  in the lock (`passport-local`, `zod`). The installed `zod` package file says
-  MIT. The installed `passport-local` package file has no license field;
-  check its upstream license before distribution.
-- Transitive packages in `package-lock.json`: 790 package entries. Metadata
-  shows 658 MIT, 52 ISC, 25 Apache-2.0, 11 unknown, 10 BlueOak-1.0.0, 10
-  BSD-2-Clause, 9 LGPL-3.0-or-later (optional `@img/sharp-libvips` binaries),
-  7 BSD-3-Clause, 3 Unlicense, 2 MPL-2.0, and one each of MIT-0, CC-BY-4.0 and
-  0BSD. These counts are metadata, not a legal review.
+- Direct runtime dependencies: 65 entries. The 2.0.2 security update removed
+  unused template packages (`passport`, `passport-local`, `express-session`,
+  `connect-pg-simple`, `memorystore`, `react-icons`, `framer-motion` and the
+  Postgres `drizzle-kit` CLI).
+- `package-lock.json` has 684 package entries (including root metadata).
+  License metadata counts: MIT 568, ISC 39, Apache-2.0 25, BSD-2-Clause 15,
+  LGPL-3.0-or-later 10, BlueOak-1.0.0 9, BSD-3-Clause 6, Unlicense 3,
+  compound Apache-2.0/LGPL-3.0-or-later/MIT entries 4, MPL-2.0 2, CC-BY-4.0 1,
+  0BSD 1, MIT AND ISC 1. No entry lacks a license field. These counts are
+  metadata, not a legal review.
 - MPL-2.0 and LGPL-3.0-or-later packages need notice and source-availability
   checks before distribution. The `sharp` package ships Apache-2.0 code with
   optional LGPL libvips binaries. `web-push` and the native YouTube player
-  plugin are MPL-2.0. Unknown or missing metadata needs direct review.
+  plugin are MPL-2.0.
+- The security audit reports 0 critical, 5 high (accepted `domutils`/`cheerio`
+  chain), 0 moderate and 0 low findings; see `docs/security-audit.md`.
 - The server bundle keeps packages external, so server dependencies ship with
   the deployed service. The client bundle includes frontend dependencies.
   Development tools such as Vite, TypeScript and tsx are not part of the
@@ -352,7 +357,13 @@ From `package.json` and `package-lock.json` (checked December 30, 2026):
 2. **Full article text:** decide whether to keep the in-app full story reader
    or switch to summaries plus links. Obtain permission from schools, Sidearm
    sites and By The Belt if full text stays. This is a high-priority issue
-   because `docs/store-compliance.md` says not to host full articles.
+   because `docs/store-compliance.md` says not to host full articles. A
+   ready-to-use fallback is implemented: setting `NEWS_READER_MODE=summary` on
+   the server limits the reader to a short publisher-attributed excerpt (at
+   most 2 blocks / 480 characters) with a notice and the existing "Open
+   original on <publisher>" link; the default remains full text until the
+   owner decides. The reader also already falls back to the publisher link
+   when the story text cannot be read.
 3. **Trademarks and logos:** review use of MAC, school and affiliate logos,
    the MACtion name, app icons and the public logo library. Record the source
    and permission for local logo files.
@@ -374,11 +385,39 @@ From `package.json` and `package-lock.json` (checked December 30, 2026):
 9. **Restaurant and venue information:** add source and last-verified fields
    to `client/src/data/macLocalEats.ts`; remove or refresh entries without a
    confirmed source.
-10. **Dependency notices:** review MPL-2.0, LGPL-3.0-or-later and unknown
-    license metadata. Confirm the upstream license for `passport-local` and
-    add third-party notices.
+10. **Dependency notices:** review MPL-2.0 and LGPL-3.0-or-later obligations
+    and add third-party notices. The removed `passport-local` package is no
+    longer a dependency, and current lock metadata has no missing license
+    field.
 11. **Privacy text accuracy:** remove or justify the TFRRS and Swimcloud
     mention in `shared/legal.ts` because no current code reads them.
 12. **Support and takedown process:** confirm the support mailbox is monitored
     and record how removal requests for logos, articles, posts, podcast
     artwork and lyrics are handled.
+
+## 16. Consolidated rights register (2.1.1)
+
+This register maps each required inventory item to its source, rights holder,
+current use, documented terms, authorization status, open review and fallback.
+It summarizes the sections above and is not legal advice.
+
+| Item | Source | Rights holder (where known) | How the app uses it | License / terms documented | Authorization obtained | Outstanding review | Fallback if permission is not obtained |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Original source code | `client/`, `server/`, `shared/`, `scripts/`, `ios/`, `android/` | Repository author(s); no assignment record found | Runs the app, API and native shells | `package.json` says MIT; no `LICENSE` file; Terms of Use grant a narrow personal license | No written assignment or CLA located | Confirm ownership, contributor assignments, license scope and `LICENSE` file | Keep repository private or replace unowned contributions |
+| Mobile #MACtion branding | `public/maction-logo.svg`, app icons, splash, store assets | Artwork author not recorded; name/brand associated with owner | App icon, wordmark, marketing and theme | No license record | No | Confirm authorship and permission for wordmark and artwork | Replace with owner-created or licensed artwork |
+| Mid-American Conference branding | Local MAC shield files (`mac-logo*.png`, `client/src/assets/mac-logo.png`) | Mid-American Conference | Conference identity, history, #MSCnarios, GameDay | No trademark license in repo; disclaimer says independent and not affiliated | No | Trademark clearance / nominative-use review | Remove shield assets and rely on text references |
+| School and affiliate logos | `public/school-logos/`, `attached_assets/`, `client/src/assets/logos/`, `espnTeamLogos.ts`, widget `Assets.xcassets` | MAC schools, affiliates and opponents; local file provenance partly unrecorded | School profiles, scores, news, Live Activity widget (168 bundled keys) | ESPN gist/source noted for URL map; no local-file license records | No | Record source/permission for local logos and nominative-use position | Show school initials/monograms only |
+| Opponent logos | Same local library and remote ESPN/Sidearm image URLs | Opponent schools / ESPN / Sidearm CDNs | Game cards, Game Details, Live Activity widget | Remote provider terms not reviewed; local copies for 168 keys | No | Same as school logos; confirm remote image hotlink terms | Use monograms or no opponent logo |
+| Sports data providers | ESPN public API, NCAA API mirror (`ncaa-api.henrygd.me`, MIT noted), NCAA GraphQL (`sdataprod.ncaa.com`), MAC and school Sidearm sites | ESPN, NCAA, MAC, schools, mirror operator | Scores, schedules, standings, stats, box scores, Live Activity state | No written data agreement or terms review; public access only | No | Review API/feed terms, caching, attribution and commercial use | Use official MAC/school sources or licensed data |
+| School news feeds | School Sidearm/RSS feeds, By The Belt RSS | Schools, athletics departments, By The Belt | Story titles, summaries, images and links | No written permission or license | No | Terms for feed use and image thumbnails | Link out only, or use official feeds with permission |
+| Full-text news articles | `articleService.ts` reader for MAC school and By The Belt pages | Publishers (schools, athletics, By The Belt) | In-app full story reader extracts article body; `NEWS_READER_MODE=summary` limits it to a publisher-attributed summary + external link | No license or permission record; store-compliance says do not host full articles | No | High-priority: obtain permission or set `NEWS_READER_MODE=summary` | Publisher-attributed summary plus external link (implemented, opt-in) |
+| National Media feeds | Google News RSS and direct RSS for ESPN, AP, CBS Sports, Yahoo, Athlon, FootballScoop, 247Sports, On3 | Outlets and Google News | Headlines, short summaries, dates, links, images | Feed terms not legally reviewed | No | Review redistribution and attribution terms | Headlines and external links only |
+| Fan blogs | Ball State of the Union (Substack), BG Football Talk (Medium) RSS | Blog authors and platforms | Preview blocks up to about 1,200 words and source links | Operational notes in `docs/fan-blogs.md`; no legal review | No | Confirm preview length and platform terms; takedown path | Short excerpt and external link only |
+| Podcast content | Eight public RSS feeds; show artwork references in `client/src/data/macPodcasts.ts` | Show owners / hosts | Episode listings, playback via RSS enclosures, links | No permission record; playback does not host files | No | Review feed, artwork and player terms | Directory links to official show pages |
+| Radio broadcasts | School/provider streams resolved in `gameMediaService.ts`; LeanStream proxy in `server/routes/audio.ts` | Schools, stations, providers | In-app listening and limited audio relay | No rebroadcast/proxy permission record; store-compliance flags it | No | Confirm playback/proxy rights per provider | External listen link without proxy |
+| YouTube highlights | MAC YouTube channel RSS, embedded/`@capgo/capacitor-youtube-player` | MAC / video uploaders, YouTube | Titles, thumbnails, watch links, embedded playback | YouTube/Google terms apply; no written review | No | Review embed and feed terms; keep attribution | Link to YouTube only |
+| Fight songs and alma maters | `client/src/data/macSchoolSounds.ts` lyrics | Composers/publishers/schools (varies) | Displays lyrics and descriptions; no recordings stored | No reprint permission or per-song source record | No | Confirm reprint rights and verify accuracy | Replace lyrics with official school links |
+| Historical and championship information | `championshipHistory/`, `championshipTracker.ts`, `currentChampions.ts`, `macRivalries.ts`, `macRivalryHistory.ts` | Facts generally public; compilations/descriptions may be protected; sources include MAC, schools, NCAA, Sports Reference, Wikipedia | History pages, champions tracker, rivalries | Per-list source notes partly present; no row-level citations or database-rights review | No | Add source notes/citations; review Wikipedia/record-book text | Abbreviate to verified public facts with source links |
+| Third-party graphics | Chart CSS, icons, local SVG/CSS graphics, store artwork | `lucide-react` (ISC), local authors; some art source unrecorded | UI icons, charts, store listing | Package licenses; artwork provenance partly unrecorded | Partly (open-source licenses) | Confirm artwork provenance and add notices | Replace with licensed or original graphics |
+| Open-source software dependencies | `package.json`, `package-lock.json` (65 direct runtime, 684 lock entries) | Many authors; mixed licenses | Bundled server/client dependencies and native plugins | Lock metadata has MIT, ISC, Apache-2.0, MPL-2.0, LGPL-3.0-or-later, BSD, BlueOak, Unlicense, CC-BY-4.0, 0BSD | Yes under package licenses | Add `THIRD_PARTY_NOTICES`; review MPL/LGPL obligations and the accepted cheerio advisory | Replace incompatible packages or publish required notices/source |
+

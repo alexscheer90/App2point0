@@ -26,6 +26,8 @@ export interface LiveActivityRecord {
   platform: LiveActivityPlatform;
   gameId: string;
   pushToken: string | null;
+  /** SHA-256 hex of the installation-scoped credential; null for legacy rows. */
+  activitySecretHash: string | null;
   state: LiveActivityContentState | null;
   lastSignature: string | null;
   status: LiveActivityStatus;
@@ -47,6 +49,19 @@ export interface NewLiveActivityRecord {
   state: LiveActivityContentState;
   lastSignature: string;
   startedAt?: string;
+  activitySecretHash?: string | null;
+}
+
+export interface LiveActivityStats {
+  active: number;
+  ending: number;
+  endedLast24h: number;
+  withToken: number;
+  pushFailures: number;
+  goneTokens: number;
+  noToken: number;
+  totalPushAttempts: number;
+  totalEndAttempts: number;
 }
 
 export type LiveActivityPatch = Partial<
@@ -93,6 +108,7 @@ async function initializeStore(): Promise<boolean> {
         platform TEXT NOT NULL,
         game_id TEXT NOT NULL,
         push_token TEXT,
+        activity_secret_hash TEXT,
         state TEXT,
         last_signature TEXT,
         status TEXT NOT NULL DEFAULT 'active',
@@ -111,6 +127,11 @@ async function initializeStore(): Promise<boolean> {
       CREATE INDEX IF NOT EXISTS idx_live_activities_status
         ON live_activities (status, updated_at);
     `);
+    // Additive migration for databases created before the activity credential.
+    const columns = await dbAll<{ name?: string }>("PRAGMA table_info(live_activities)");
+    if (!columns.some((column) => column.name === "activity_secret_hash")) {
+      await dbExec("ALTER TABLE live_activities ADD COLUMN activity_secret_hash TEXT");
+    }
     return true;
   } catch (error) {
     if (error instanceof SqliteUnavailableError) {
@@ -167,6 +188,10 @@ function rowToRecord(row: Record<string, unknown>): LiveActivityRecord | null {
     platform,
     gameId: String(row.game_id ?? ""),
     pushToken: typeof row.push_token === "string" && row.push_token ? row.push_token : null,
+    activitySecretHash:
+      typeof row.activity_secret_hash === "string" && row.activity_secret_hash
+        ? row.activity_secret_hash
+        : null,
     state: parseState(row.state),
     lastSignature: typeof row.last_signature === "string" ? row.last_signature : null,
     status: parseStatus(row.status),
@@ -187,14 +212,15 @@ async function writeRecord(record: LiveActivityRecord): Promise<void> {
   if (!(await openStore())) return;
   await dbRun(
     `INSERT INTO live_activities
-      (activity_id, platform, game_id, push_token, state, last_signature, status,
+      (activity_id, platform, game_id, push_token, activity_secret_hash, state, last_signature, status,
        end_reason, started_at, updated_at, ended_at, last_push_at, push_attempts,
        end_attempts, consecutive_failures, last_push_result)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(activity_id) DO UPDATE SET
        platform = excluded.platform,
        game_id = excluded.game_id,
        push_token = excluded.push_token,
+       activity_secret_hash = excluded.activity_secret_hash,
        state = excluded.state,
        last_signature = excluded.last_signature,
        status = excluded.status,
@@ -211,6 +237,7 @@ async function writeRecord(record: LiveActivityRecord): Promise<void> {
       record.platform,
       record.gameId,
       record.pushToken,
+      record.activitySecretHash,
       record.state ? JSON.stringify(record.state) : null,
       record.lastSignature,
       record.status,
@@ -235,6 +262,7 @@ export async function createLiveActivity(input: NewLiveActivityRecord): Promise<
     platform: input.platform,
     gameId: input.gameId,
     pushToken: null,
+    activitySecretHash: input.activitySecretHash ?? null,
     state: input.state,
     lastSignature: input.lastSignature,
     status: "active",
@@ -448,6 +476,58 @@ export async function pruneLiveActivities(now: number = Date.now()): Promise<num
 
 export function liveActivityLimits(): { maxActive: number; maxPerGame: number } {
   return { maxActive: MAX_ACTIVE_ROWS, maxPerGame: MAX_PER_GAME };
+}
+
+/** Sanitized aggregate counts for operations diagnostics. No tokens or ids. */
+export async function getLiveActivityStats(
+  now: number = Date.now(),
+): Promise<LiveActivityStats> {
+  const cutoff = new Date(now - TERMINAL_RETENTION_MS).toISOString();
+  if (await openStore()) {
+    const row = await dbGet<Record<string, unknown>>(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status IN ('active', 'ending') THEN 1 ELSE 0 END), 0) AS active,
+         COALESCE(SUM(CASE WHEN status = 'ending' THEN 1 ELSE 0 END), 0) AS ending,
+         COALESCE(SUM(CASE WHEN status = 'ended' AND COALESCE(ended_at, updated_at) >= ? THEN 1 ELSE 0 END), 0) AS ended_24h,
+         COALESCE(SUM(CASE WHEN status IN ('active', 'ending') AND push_token IS NOT NULL THEN 1 ELSE 0 END), 0) AS with_token,
+         COALESCE(SUM(CASE WHEN last_push_result = 'failed' THEN 1 ELSE 0 END), 0) AS push_failures,
+         COALESCE(SUM(CASE WHEN last_push_result = 'gone' THEN 1 ELSE 0 END), 0) AS gone_tokens,
+         COALESCE(SUM(CASE WHEN last_push_result = 'no_token' THEN 1 ELSE 0 END), 0) AS no_token,
+         COALESCE(SUM(push_attempts), 0) AS total_push_attempts,
+         COALESCE(SUM(end_attempts), 0) AS total_end_attempts
+       FROM live_activities`,
+      [cutoff],
+    );
+    const count = (key: string) => Number(row?.[key] ?? 0) || 0;
+    return {
+      active: count("active"),
+      ending: count("ending"),
+      endedLast24h: count("ended_24h"),
+      withToken: count("with_token"),
+      pushFailures: count("push_failures"),
+      goneTokens: count("gone_tokens"),
+      noToken: count("no_token"),
+      totalPushAttempts: count("total_push_attempts"),
+      totalEndAttempts: count("total_end_attempts"),
+    };
+  }
+  const records = Array.from(memory.values());
+  return {
+    active: records.filter((record) => record.status !== "ended").length,
+    ending: records.filter((record) => record.status === "ending").length,
+    endedLast24h: records.filter(
+      (record) =>
+        record.status === "ended" && (record.endedAt ?? record.updatedAt) >= cutoff,
+    ).length,
+    withToken: records.filter(
+      (record) => record.status !== "ended" && Boolean(record.pushToken),
+    ).length,
+    pushFailures: records.filter((record) => record.lastPushResult === "failed").length,
+    goneTokens: records.filter((record) => record.lastPushResult === "gone").length,
+    noToken: records.filter((record) => record.lastPushResult === "no_token").length,
+    totalPushAttempts: records.reduce((sum, record) => sum + record.pushAttempts, 0),
+    totalEndAttempts: records.reduce((sum, record) => sum + record.endAttempts, 0),
+  };
 }
 
 /** Clear in-memory fallback rows. Used by checks. */

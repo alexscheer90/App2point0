@@ -6,6 +6,149 @@ commit `c10b4e2` and the production site
 The original audit below was read-only. The 2.0.2 follow-up changes are listed
 first; the audit body is kept as written so the original findings stay clear.
 
+## 2.1.1 security and API protection update (December 31, 2026)
+
+Scope: 2.1.1 changes after code commit `b6e04b3` through the final 2.1.1
+commit. Production health, push configuration and read-only smoke were
+checked again; no production write or admin test was run.
+
+### Live Activity and notification endpoint review
+
+| Endpoint | Public? | Controls in 2.1.1 |
+| --- | --- | --- |
+| `GET /api/push/config` | Yes | Returns only platform readiness booleans and the public VAPID key. |
+| `POST /api/push/subscribe` | Yes | Zod schema; JSON body limit 100 kB; push global limiter 60/min; platform must be configured; web endpoints must pass the HTTPS push-host allowlist; tokens 20-4096 chars; subscription cap 10,000 in the store. |
+| `POST /api/push/unsubscribe` | Yes | Validated device identity; only removes the matching record. |
+| `POST /api/push/test` | Yes, device-possession check | Requires an existing enabled subscription for the submitted token/endpoint, one send per 10 seconds per record, returns no token data. |
+| `POST /api/live-activities/start` | Yes | Zod validation for platform, game id, activity id and optional credential; unsupported/finished/too-far games rejected; global Live Activity limiter 120/min; per-game and total caps. |
+| `POST /api/live-activities/:activityId/token` | Capability-protected | New rows require the matching `x-live-activity-secret` credential (SHA-256 hash stored, timing-safe compare). Legacy rows created by older beta clients stay activity-id-only for compatibility. Token length/charset validated; token never returned. |
+| `GET /api/live-activities/:activityId` | Capability-protected | Same credential check; `Cache-Control: no-store`; returns state/status only and never returns a push token, credential hash or activity credential. |
+| `DELETE /api/live-activities/:activityId` and `POST /api/live-activities/:activityId/stop` | Capability-protected | Same credential check. An installation cannot stop or retoken another installation's new activity without its secret. |
+
+The 2.1.1 client creates a 32-byte random `activitySecret`, sends it on start
+and sends it in `x-live-activity-secret` on token, status and stop calls. The
+server stores only the SHA-256 hash in `live_activities.activity_secret_hash`
+(additive column migration). Existing 2.0.x/2.1.0 beta clients omit the
+secret; their rows have a null hash and keep the previous activity-id-only
+path so the beta rollout does not break them. Once those clients update or
+finish, new rows use the stronger check. The activity id remains a random UUID,
+so both layers are required for a new activity.
+
+Failed native starts: the client aborts the server record with its credential,
+and a scheduled maintenance pass ends any active row that still has no push
+token after 30 minutes (reason `orphaned`). Tokenless rows no longer stay
+active for the 12-hour idle window.
+
+Regression coverage: `scripts/verify-live-activities.ts` checks new-row
+credential protection for status, token and stop, wrong/missing secret
+rejection, raw-secret non-storage, legacy-row compatibility, orphan cleanup,
+sanitized status output, aggregate counters, APNs key parsing/status and the
+route/client source contracts. `scripts/smoke-api.mjs` checks invalid Live
+Activity and push requests; the new admin diagnostics route is checked for
+403 behavior and absence of secret fields.
+
+### APNs credential handling review
+
+- Supported configuration: `APNS_KEY` or `APNS_KEY_FILE`, `APNS_KEY_ID`,
+  `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRODUCTION=true` (`false` for Xcode
+  sandbox builds). No private key is stored in Git, the web bundle or the app.
+- `APNS_KEY` accepts real newlines or literal `\n`; file keys are read from
+  `APNS_KEY_FILE`. The key is parsed with `crypto.createPrivateKey` when the
+  configuration is built. A bad key is reported as a sanitized status error,
+  never logged with key text.
+- Provider JWTs are cached for at most 45 minutes and keyed to a hash of the
+  key, Key ID and Team ID. A key/ID/team change never reuses an old JWT.
+- On `ExpiredProviderToken`, `InvalidProviderToken`, `MissingProviderToken` or
+  `TooManyProviderTokenUpdates`, the server clears the JWT and config cache and
+  retries once with a fresh token. A changed key file is re-read on retry; a
+  changed Render environment variable normally restarts the process.
+- Startup logs one sanitized summary (`web/ios/android`, APNs environment, key
+  validity) and never logs private keys, JWTs or full device tokens.
+- The backend supports replacing APNs credentials without a new native build:
+  change Render variables, confirm diagnostics, test alerts and Live Activity
+  pushes, then revoke the old key in Apple Developer.
+- **Owner action:** the APNs key used during 2.1.0 setup must still be treated
+  as exposed and revoked after the new key passes delivery checks. No key was
+  requested in chat or written to the repository.
+
+### Operations diagnostics
+
+`GET /api/operations/diagnostics` is admin-only. It uses `IMPORT_API_KEY`
+with a constant-time compare, returns 404 in production when the key is unset,
+403 for a missing/wrong key, is rate limited to 60/min and sends
+`Cache-Control: no-store`. Output contains sanitized counts, timings, feed
+health, push platform/APNs validity, Live Activity aggregates and the five
+newest error summaries. It does not return push tokens, activity ids,
+credentials, credential hashes, private keys, request bodies or database
+paths. Request timing metrics now include bounded p50/p95/p99 tail samples per
+route (512 samples per route, no bodies/IPs/query values).
+
+### Dependency review (December 31, 2026)
+
+`npm run verify:deps` and `npm audit --omit=dev` were rerun on the 2.1.1 tree:
+0 critical, 5 high, 0 moderate, 0 low (full and production trees). The five
+high entries are still the single accepted `domutils@3.2.2` chain through
+`cheerio@1.2.0`. The registry still lists `cheerio@1.2.0` as latest and
+`domutils@4.1.2` as the fixed major; forcing domutils 4 breaks HTML parsing as
+documented below. The release gate remains strict: any new critical fails,
+any high outside the exact allowlist fails. Inputs remain allowlisted
+third-party pages, bounded by timeouts, feed caps and rate limits. No new
+dependency was added for 2.1.1.
+
+### CSP, sanitization, SSRF, CORS and retention review
+
+- **CSP feasibility:** A strict CSP is still not set on the app shell. The
+  client uses inline style attributes (Radix primitives and progress/chart
+  components), blob/data URLs, YouTube frames and external news images. A
+  strict `script-src 'self'` is feasible for the built bundle, but `style-src`
+  currently needs `'unsafe-inline'` and media/image hosts need explicit
+  entries. Recommend adding a report-only policy first after a browser
+  walkthrough; this is acceptable for controlled internal beta testing and
+  should be addressed before public promotion.
+- **External content sanitization:** Article and fan-blog content is parsed on
+  the server with cheerio from allowlisted hosts and sent as structured text
+  blocks; there is no user-generated HTML rendering path. The only
+  `dangerouslySetInnerHTML` use is the local chart style block in
+  `client/src/components/ui/chart.tsx` with static CSS. News and media links
+  are validated by allowlists and deep-link helpers before navigation.
+- **SSRF:** Web Push endpoints are restricted to HTTPS known push-service
+  hosts on the default port with no credentials or IP literals, checked on
+  subscribe and again before send. Article imports use a URL allowlist with
+  redirects rechecked. Radio proxying is limited to allowlisted hosts. No
+  generic URL fetch endpoint is exposed.
+- **CORS:** Fail-closed by default. `/api` allows only `CORS_ORIGINS` entries
+  plus the Capacitor shell origins; arbitrary origins are not reflected.
+- **Input and abuse controls:** 100 kB JSON body limit, global and per-route
+  rate limits (push 60/min, Live Activities 120/min, operations diagnostics
+  60/min), WebSocket connection/message/payload caps, timeouts, single-flight
+  provider reads, subscription caps and activity caps. Limits are in-process
+  per Render instance; edge/Cloudflare limits are recommended before a large
+  public launch.
+- **Sensitive data retention:** push subscriptions incl. preferences until
+  unsubscribed or expired; alert delivery history 14 days; ended Live
+  Activity rows 24 hours (token cleared at end); tokenless orphan rows ended
+  after 30 minutes; security flags 180 days; beta usage/crash/feedback rows
+  90/120 days as documented; operational errors capped at 1,000 rows; server
+  request logs omit request bodies and sensitive-route response bodies.
+- **Secrets:** only `.env.example` is tracked; `.gitignore` excludes env files,
+  signing material, provisioning profiles and service-account JSON. Production
+  values stay in Render/Codemagic/GitHub/Apple/Google. No credential appears in
+  source, app bundles or this audit.
+
+### Remaining exceptions and release distinction
+
+| Item | Internal beta | Public launch / transfer |
+| --- | --- | --- |
+| Five high `domutils`/`cheerio` advisories | Accepted with allowlist, input caps and gate; no user-supplied HTML | Recheck for a patched cheerio; assess parser worker isolation |
+| No strict CSP | Review before public promotion | Add report-only then enforced CSP |
+| In-process rate limits / single SQLite instance | Acceptable for small beta | Use shared store/edge limits; load test on production hardware |
+| Legacy Live Activity rows have no credential | Accepted for 2.0.x–2.1.0 compatibility; random UUID id only | Remove legacy acceptance after old clients retire |
+| Render persistence still resets on deploy | **Owner action; treat subscriptions/Live Activity rows as at risk** | Must be fixed before external growth |
+| Old APNs key not revoked yet | **Owner action** | Must be revoked after new key verification |
+| No `LICENSE` file while `package.json` says MIT | Existing owner/counsel decision | Resolve before transfer |
+| Physical-device push/Live Activity/signing tests | Not verified in this environment | Complete signed TestFlight + physical checklist |
+
+
 ## Dependency security update (December 30, 2026)
 
 The owner approved dependency updates after the first 2.0.2 pass. `package.json`

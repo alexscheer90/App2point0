@@ -4,6 +4,33 @@ Status: implemented in the app and server; opt-in and off by default. It uses
 the existing Node server and SQLite database, with no third-party analytics,
 crash-reporting or advertising SDK.
 
+## 2.1.1 engagement reporting review (December 31, 2026)
+
+No new tracker, SDK or client event was added. The admin-only
+`GET /api/operations/diagnostics` response now includes an `engagement`
+section that aggregates data already stored for alerts, opt-in beta diagnostics
+and Live Activities. It returns only counts and totals; it never returns a
+token, endpoint, install hash, activity id or per-device row. Because beta
+diagnostics are opt-in, engagement and app-version adoption describe only
+participating testers, not all installations.
+
+| Measure | Source | Current status |
+| --- | --- | --- |
+| Participating testers, active installations, daily/weekly/monthly use, returning users | `beta_activity` (opt-in hashed install ID) via `beta` metrics and retention | Available for opted-in testers; D1/D7 retention cohorts included. |
+| Notification opt-in rate and category preferences | `push_subscriptions` preferences aggregate | Available as `subscriptions.notificationsEnabled/Disabled`, `categoryOptIn` (11 categories), `legacyWithoutPreferences`. |
+| Followed schools and followed games | `push_subscriptions` scope/schools aggregate | Available as distinct schools, average schools per subscription, followed game event count. |
+| Notification delivery success rates | `alert_deliveries`, `notification_deliveries` status counts | Available as sent/gone/failed/skipped (and suppressed for notification events), plus per-category counts. |
+| Live Activity usage | `live_activities` aggregate counts and counters | Available as active/ending/endedLast24h, tokens, failures, active games, starts/stops/token registrations and update/end counters. |
+| Most frequently accessed app sections | `beta_activity` feature usage | Available as top 10 broad features for opted-in testers (hidden screens stay in `other`). |
+| Crash and error reports | `beta_crashes`, `beta_feedback`, server `operational_errors` | Counts here; details in `/api/beta/crashes`, `/api/beta/feedback`, diagnostics `errors.recent` (sanitized). |
+| Tester feedback | `beta_feedback` count + `/api/beta/feedback` | Available. |
+| Application update adoption | `beta_activity.app_version` counts over 30 days | Available as `appVersionAdoption` for opted-in testers. |
+
+Privacy disclosures in `shared/legal.ts` already describe push storage and
+opt-in beta diagnostics; no new disclosure is required for this aggregate-only
+admin view. Advertising trackers, device IDs, emails, precise location and
+undisclosed collection remain excluded.
+
 ## What is collected
 
 ### 1. Opt-in beta diagnostics

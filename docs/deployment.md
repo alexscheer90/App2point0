@@ -14,18 +14,22 @@ Activities registration, bundled widget logos and token sync fix). APNs is
 configured (`/api/push/config` reports `web: true`, `ios: true`) and FCM is
 not configured (`android: false`). **Observed persistence issue:** the Web
 Push public key returned by `/api/push/config` changed again after the 2.1.1
-Render deploy (`BHTk…` to `BJG3…`); it had also changed after the earlier
-`455fc9c` deploy (`BO2P…` to `BKu6…`). A local restart with the same SQLite
-file keeps the key, so the production service is still starting with an empty
-database on deploy. Confirm the `maction-data` disk is attached at `/var/data` and
-`DATA_DB_PATH=/var/data/mobile-maction.sqlite`, then redeploy and confirm the
-key stays the same across a restart. A changing key invalidates existing Web
-Push subscriptions and loses alert subscriptions and Live Activity rows/tokens
-on every deploy, including active Live Activities during a score update window.
-The APNs/FCM setup and step-by-step instructions are in
-`docs/push-notifications-live-activities-setup.md`; keep one instance because
-notification dedupe, Live Activity state and subscriptions live in SQLite. The
-2.1.1 verification results are in `docs/v2.1.1-verification-report.md`.
+Render deploy (`BHTk…` to `BJG3…` to `BMA2…` to `BDWW…`); it had also changed
+after the earlier `455fc9c` deploy (`BO2P…` to `BKu6…`). A local restart with
+the same SQLite file keeps the key, so the production service is still
+starting with an empty database on deploy. Confirm the `maction-data` disk is
+attached at `/var/data` and `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, then
+redeploy and confirm the key stays the same across two restarts. A changing
+key invalidates existing Web Push subscriptions and loses alert subscriptions
+and Live Activity rows/tokens on every deploy, including active Live Activities
+during a score update window. Follow the owner-approved verification steps in
+`docs/operational-runbook.md` section 4; do not delete or replace production
+data without owner authorization. The APNs/FCM setup and step-by-step
+instructions are in `docs/push-notifications-live-activities-setup.md`; keep
+one instance because notification dedupe, Live Activity state and subscriptions
+live in SQLite. The 2.1.1 verification results are in
+`docs/v2.1.1-verification-report.md`; operations, alerts, APNs rotation and
+recovery are in `docs/operational-runbook.md`.
 
 ## What runs in production
 
@@ -96,7 +100,8 @@ dashboard, never in Git, `render.yaml` values, or phone builds.
 | `NODE_ENV` | `production` | Closes admin routes when no admin key is set; turns off Vite dev mode. |
 | `DATA_DB_PATH` | `/var/data/mobile-maction.sqlite` | Must be inside the persistent disk mount. |
 | `DATA_BACKUP_DIR` | `/var/data/backups` | Daily backups kept seven deep on the disk. |
-| `IMPORT_API_KEY` | generated secret | Admin imports, security flags and beta monitoring. |
+| `IMPORT_API_KEY` | generated secret | Admin imports, security flags, beta monitoring and `/api/operations/diagnostics`. |
+| `NEWS_READER_MODE` | optional: `summary` | Optional rights-safety fallback. `summary` limits the in-app article reader to a short publisher-attributed excerpt plus external link; unset/full keeps the current full reader until the owner decides. |
 | `CORS_ORIGINS` | blank or a comma-separated list | Blank is fail-closed: same-origin website calls and phone origins `capacitor://localhost` and `https://localhost` are allowed; other origins must be listed. |
 | `SUPPORT_EMAIL` | optional | Defaults to `Mobilemaction@gmail.com`. |
 | `NCAA_API_BASE` | optional | Defaults to `https://ncaa-api.henrygd.me`. |
@@ -224,9 +229,14 @@ Existing server endpoints:
   even though the API still answers HTTP 200.
 - `GET /api/status` — feed health (`ok`, `degraded`, `down`, last success time),
   recent error count, `storage.durable` and security flag summary.
+- `GET /api/operations/diagnostics` (admin key) — sanitized operational view:
+  API p50/p95/p99/max timings, request/error counts, database durable flag,
+  size and latest backup, feed health, push platform/APNs key status, Live
+  Activity counts/counters, memory usage and recent error summaries. 60/min,
+  no-store, 403 without key, 404 in production when no admin key is set.
 - `GET /api/beta/metrics` (admin key) — daily/monthly active beta users,
   retention, feature use, crash and feedback counts, plus in-memory API route
-  counts, average/max duration and 4xx/5xx counts since process start.
+  counts, percentiles/average/max duration and 4xx/5xx counts since process start.
 - `GET /api/beta/summary` (admin key) — one summary with engagement, errors,
   feedback, feed reliability and API timings. `npm run beta:summary` prints it
   as readable Markdown.
@@ -306,9 +316,10 @@ After each production deploy or host restart:
   available) and auto-deploys from `main`.
 - **Owner action:** verify the Render persistent disk is mounted at
   `/var/data` and `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, because the
-  Web Push public key changed again after the 2.1.1 deploy (`BHTk…` to
-  `BJG3…`). Confirm the key survives the next restart/deploy; otherwise push
-  subscriptions and Live Activity records/tokens are lost on every deploy.
+  Web Push public key changed after the 2.1.1 deploys (latest observed prefix
+  `BDWW…`). Confirm the key survives two restarts/deploys per
+  `docs/operational-runbook.md` section 4; otherwise push subscriptions and
+  Live Activity records/tokens are lost on every deploy.
 - APNs is configured (`/api/push/config` reports `ios: true`). To enable
   Android Live Activity, set FCM credentials in Render
   (`FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`) as described in

@@ -13,6 +13,9 @@ export interface ApiRouteMetric {
   errors: number;
   clientErrors: number;
   avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
   maxMs: number;
 }
 
@@ -24,6 +27,18 @@ interface RouteAccumulator {
   clientErrors: number;
   totalMs: number;
   maxMs: number;
+  samples: number[];
+  nextSample: number;
+}
+
+// Bounded reservoir of recent timings per route. Enough for useful tail
+// percentiles without unbounded memory growth on a long-running process.
+const MAX_SAMPLES_PER_ROUTE = 512;
+
+function percentile(sorted: number[], fraction: number): number {
+  if (sorted.length === 0) return 0;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(fraction * sorted.length) - 1));
+  return Math.round(sorted[index] * 10) / 10;
 }
 
 const startedAt = new Date().toISOString();
@@ -82,10 +97,17 @@ export function recordRequestMetric(
       clientErrors: 0,
       totalMs: 0,
       maxMs: 0,
+      samples: [],
+      nextSample: 0,
     };
   entry.count += 1;
   entry.totalMs += safeDuration;
   entry.maxMs = Math.max(entry.maxMs, safeDuration);
+  if (entry.samples.length < MAX_SAMPLES_PER_ROUTE) entry.samples.push(safeDuration);
+  else {
+    entry.samples[entry.nextSample] = safeDuration;
+    entry.nextSample = (entry.nextSample + 1) % MAX_SAMPLES_PER_ROUTE;
+  }
   if (statusCode >= 500) {
     entry.errors += 1;
     totalServerErrors += 1;
@@ -100,15 +122,21 @@ export function recordRequestMetric(
 export function getRequestMetrics(limit = 30) {
   const capped = Math.max(1, Math.min(limit, 100));
   const routeList: ApiRouteMetric[] = Array.from(routes.values())
-    .map((entry) => ({
-      method: entry.method,
-      route: entry.route,
-      count: entry.count,
-      errors: entry.errors,
-      clientErrors: entry.clientErrors,
-      avgMs: entry.count > 0 ? Math.round((entry.totalMs / entry.count) * 10) / 10 : 0,
-      maxMs: Math.round(entry.maxMs * 10) / 10,
-    }))
+    .map((entry) => {
+      const sorted = [...entry.samples].sort((a, b) => a - b);
+      return {
+        method: entry.method,
+        route: entry.route,
+        count: entry.count,
+        errors: entry.errors,
+        clientErrors: entry.clientErrors,
+        avgMs: entry.count > 0 ? Math.round((entry.totalMs / entry.count) * 10) / 10 : 0,
+        p50Ms: percentile(sorted, 0.5),
+        p95Ms: percentile(sorted, 0.95),
+        p99Ms: percentile(sorted, 0.99),
+        maxMs: Math.round(entry.maxMs * 10) / 10,
+      };
+    })
     .sort((a, b) => b.count - a.count || b.errors - a.errors || a.route.localeCompare(b.route))
     .slice(0, capped);
   return {

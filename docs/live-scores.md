@@ -301,15 +301,19 @@ APNs updates carry a matching `stale-date`.
 
 ### Start, update and end flow
 
-1. The app generates an activity id and calls `POST /api/live-activities/start`
-   with `platform`, `gameId` and `activityId`. The server validates the sport
-   and game, creates a row in `live_activities` (separate from alert
-   subscriptions), returns the current verified state and whether push is
-   configured. Repeated starts for the same activity are idempotent; per-device
-   and per-game limits apply.
+1. The app generates an activity id and a random installation-scoped
+   `activitySecret`, then calls `POST /api/live-activities/start` with
+   `platform`, `gameId`, `activityId` and `activitySecret`. The server
+   validates the sport and game, stores only the SHA-256 hash of the secret,
+   creates a row in `live_activities` (separate from alert subscriptions),
+   returns the current verified state and whether push is configured. Repeated
+   starts for the same activity are idempotent for the matching secret;
+   per-device and per-game limits apply. Rows created by older beta clients
+   without a secret keep the activity-id-only path for compatibility.
 2. iOS requests an ActivityKit activity with `pushType: .token` and sends its
    current Live Activity push token to
-   `POST /api/live-activities/:activityId/token`; the 2.1.1 plugin also sends
+   `POST /api/live-activities/:activityId/token` with the
+   `x-live-activity-secret` header; the 2.1.1 plugin also sends
    the existing token after a launch/reattach and every rotation, and
    `getActive` includes `pushToken` so the client can reconcile on launch.
    Android uses the device FCM token. Tokens are stored only on the activity
@@ -342,9 +346,16 @@ APNs updates carry a matching `stale-date`.
 - `GET /api/live-activities/:activityId`
 
 The routes share a 120-requests-per-minute limiter and never reveal whether a
-push token belongs to another activity. `scripts/verify-live-activities.ts`
+push token belongs to another activity. New activity rows require the matching
+`x-live-activity-secret` header on status, token and stop calls; missing or
+wrong credentials get 403, and status responses never include a token, hash or
+credential. Client cleanup after a failed native start uses the credential,
+and maintenance ends a tokenless row after 30 minutes as `orphaned` so failed
+starts do not leave server records behind. `scripts/verify-live-activities.ts`
 covers supported sports, period/clock/overtime labels, no-fabrication rules,
 APNs/FCM payload shapes, start/update/stop/final/cancel/inactivity lifecycle,
-separate token storage, token rotation/gone handling, dedupe and pruning. See
+separate token storage, token rotation/gone handling, activity-secret access,
+orphan cleanup, dedupe and pruning. `npm run stress:fanout` measures simulated
+fan-out up to 1,000 followers on one game. See
 `docs/push-notifications-live-activities-setup.md` for APNs/FCM credentials and
 iOS/Android build requirements.

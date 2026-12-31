@@ -17,6 +17,7 @@ export interface FullArticle {
   siteHost: string;
   publishedAt?: string;
   blocks: ArticleBlock[];
+  summaryOnly?: boolean;
 }
 
 /**

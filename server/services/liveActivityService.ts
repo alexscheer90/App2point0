@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { Game } from "@shared/schema";
 import { gamesDescribeSameEvent } from "@shared/gameMatching";
 import {
@@ -6,6 +7,7 @@ import {
   isLiveActivityFinished,
   isLiveActivitySport,
   isValidLiveActivityId,
+  isValidLiveActivitySecret,
   LIVE_ACTIVITY_IDLE_END_MS,
   liveActivitySignature,
   MAX_LIVE_ACTIVITIES_PER_GAME,
@@ -61,6 +63,58 @@ export class LiveActivityError extends Error {
 
 export type LiveActivitySendResult = PushSendResult | "no_token";
 
+/** Counters since server start for operations diagnostics. No ids or tokens. */
+const operationCounters = {
+  starts: 0,
+  startFailures: 0,
+  tokenRegistrations: 0,
+  tokenFailures: 0,
+  stops: 0,
+  updatesSent: 0,
+  updatesFailed: 0,
+  endsSent: 0,
+  endsFailed: 0,
+};
+
+export function getLiveActivityCounters(): Record<keyof typeof operationCounters, number> {
+  return { ...operationCounters };
+}
+
+function hashActivitySecret(secret: string): string {
+  return crypto.createHash("sha256").update(secret).digest("hex");
+}
+
+/**
+ * Check the installation-scoped credential on an activity.
+ * Rows created by 2.1.0 or earlier have no hash and stay accessible by
+ * activity id only, so existing beta installs keep working. Any row created
+ * with a secret requires the matching secret for status, token and stop calls.
+ */
+function assertActivityAccess(record: LiveActivityRecord, secret?: string): void {
+  if (!record.activitySecretHash) return;
+  if (!secret || !isValidLiveActivitySecret(secret)) {
+    throw new LiveActivityError(403, "This Live Activity belongs to another installation.");
+  }
+  const supplied = crypto.createHash("sha256").update(secret).digest();
+  let expected: Buffer;
+  try {
+    expected = Buffer.from(record.activitySecretHash, "hex");
+  } catch {
+    throw new LiveActivityError(403, "This Live Activity belongs to another installation.");
+  }
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    throw new LiveActivityError(403, "This Live Activity belongs to another installation.");
+  }
+}
+
+function requireActivitySecret(secret: string | undefined): string | undefined {
+  if (secret === undefined) return undefined;
+  if (!isValidLiveActivitySecret(secret)) {
+    throw new LiveActivityError(400, "Invalid Live Activity credential.");
+  }
+  return secret;
+}
+
 export type LiveActivitySender = (
   activity: LiveActivityRecord,
   state: LiveActivityContentState,
@@ -80,25 +134,38 @@ async function sendToPlatform(
   event: "update" | "end",
 ): Promise<LiveActivitySendResult> {
   if (!activity.pushToken) return "no_token";
-  if (senderOverride) return await senderOverride(activity, state, event);
-  try {
-    if (activity.platform === "ios") {
-      return await sendLiveActivityApns(
-        activity.pushToken,
-        buildLiveActivityApnsPayload(state, event),
+  let result: LiveActivitySendResult;
+  if (senderOverride) {
+    result = await senderOverride(activity, state, event);
+  } else {
+    try {
+      if (activity.platform === "ios") {
+        result = await sendLiveActivityApns(
+          activity.pushToken,
+          buildLiveActivityApnsPayload(state, event),
+        );
+      } else {
+        result = await sendLiveActivityFcmData(
+          activity.pushToken,
+          buildLiveActivityFcmData(state, event, activity.activityId),
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "Live Activity push failed:",
+        error instanceof Error ? error.message : "unknown error",
       );
+      result = "failed";
     }
-    return await sendLiveActivityFcmData(
-      activity.pushToken,
-      buildLiveActivityFcmData(state, event, activity.activityId),
-    );
-  } catch (error) {
-    console.warn(
-      "Live Activity push failed:",
-      error instanceof Error ? error.message : "unknown error",
-    );
-    return "failed";
   }
+  if (event === "update") {
+    if (result === "sent") operationCounters.updatesSent += 1;
+    else if (result === "failed") operationCounters.updatesFailed += 1;
+  } else {
+    if (result === "sent") operationCounters.endsSent += 1;
+    else if (result === "failed") operationCounters.endsFailed += 1;
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +188,8 @@ async function withGameLock<T>(gameId: string, work: () => Promise<T>): Promise<
     if (gameLocks.get(gameId) === settled) gameLocks.delete(gameId);
   }
 }
+
+const ORPHANED_TOKENLESS_MS = 30 * 60 * 1000;
 
 async function mapLimit<T, R>(
   items: T[],
@@ -329,17 +398,31 @@ async function finalizeActivity(
 export async function startLiveActivity(
   input: LiveActivityStartRequest,
 ): Promise<LiveActivityStartResponse> {
+  operationCounters.starts += 1;
+  try {
+    return await startLiveActivityInternal(input);
+  } catch (error) {
+    operationCounters.startFailures += 1;
+    throw error;
+  }
+}
+
+async function startLiveActivityInternal(
+  input: LiveActivityStartRequest,
+): Promise<LiveActivityStartResponse> {
   if (!isValidLiveActivityId(input.activityId)) {
     throw new LiveActivityError(400, "Invalid activity id.");
   }
   if (input.platform !== "ios" && input.platform !== "android") {
     throw new LiveActivityError(400, "Live tracking is not supported on this platform.");
   }
+  const activitySecret = requireActivitySecret(input.activitySecret);
 
   return await withGameLock(input.gameId, async () => {
     const now = Date.now();
     const existing = await getLiveActivity(input.activityId);
     if (existing) {
+      assertActivityAccess(existing, activitySecret);
       if (
         existing.platform === input.platform &&
         existing.gameId === input.gameId &&
@@ -405,6 +488,7 @@ export async function startLiveActivity(
       state,
       lastSignature: liveActivitySignature(state),
       startedAt: iso(now),
+      activitySecretHash: activitySecret ? hashActivitySecret(activitySecret) : null,
     });
     watchGame(game);
     const pushConfigured = await platformReady(input.platform);
@@ -435,9 +519,26 @@ async function platformReady(platform: LiveActivityPlatform): Promise<boolean> {
 export async function registerLiveActivityToken(
   activityId: string,
   token: string,
+  activitySecret?: string,
 ): Promise<{ result: LiveActivitySendResult; tokenSaved: boolean }> {
+  operationCounters.tokenRegistrations += 1;
+  try {
+    return await registerLiveActivityTokenInternal(activityId, token, activitySecret);
+  } catch (error) {
+    operationCounters.tokenFailures += 1;
+    throw error;
+  }
+}
+
+async function registerLiveActivityTokenInternal(
+  activityId: string,
+  token: string,
+  activitySecret?: string,
+): Promise<{ result: LiveActivitySendResult; tokenSaved: boolean }> {
+  const secret = requireActivitySecret(activitySecret);
   const existing = await getLiveActivity(activityId);
   if (!existing) throw new LiveActivityError(404, "Live Activity not found.");
+  assertActivityAccess(existing, secret);
   if (existing.status === "ended") {
     throw new LiveActivityError(409, "This Live Activity has ended.");
   }
@@ -450,6 +551,7 @@ export async function registerLiveActivityToken(
     const now = Date.now();
     const current = await getLiveActivity(activityId);
     if (!current) throw new LiveActivityError(404, "Live Activity not found.");
+    assertActivityAccess(current, secret);
     if (current.status === "ended") {
       throw new LiveActivityError(409, "This Live Activity has ended.");
     }
@@ -483,12 +585,16 @@ export async function registerLiveActivityToken(
 
 export async function stopLiveActivity(
   activityId: string,
+  activitySecret?: string,
 ): Promise<{ activityId: string; alreadyEnded: boolean }> {
+  const secret = requireActivitySecret(activitySecret);
   const existing = await getLiveActivity(activityId);
   if (!existing) throw new LiveActivityError(404, "Live Activity not found.");
+  assertActivityAccess(existing, secret);
   if (existing.status === "ended") {
     return { activityId, alreadyEnded: true };
   }
+  operationCounters.stops += 1;
   return await withGameLock(existing.gameId, async () => {
     await markLiveActivityEnded(activityId, "user", {
       lastPushResult: "skipped",
@@ -510,9 +616,12 @@ export interface LiveActivityPublicStatus {
 
 export async function getLiveActivityStatus(
   activityId: string,
+  activitySecret?: string,
 ): Promise<LiveActivityPublicStatus | null> {
+  const secret = requireActivitySecret(activitySecret);
   const record = await getLiveActivity(activityId);
   if (!record) return null;
+  assertActivityAccess(record, secret);
   return {
     activityId: record.activityId,
     gameId: record.gameId,
@@ -592,11 +701,13 @@ async function processGameActivities(
   }
 
   if (isLiveActivityFinished(current.status)) {
-    for (const activity of activities) {
-      const state = updateStateForRecord(activity, current, now);
-      const outcome = await finalizeActivity(activity, state, current.status, now);
+    // Final/cancelled fan-out uses the same bounded concurrency as live
+    // updates, so a popular game does not send end pushes one at a time.
+    await mapLimit(activities, 8, async (activity) => {
+      const state = updateStateForRecord(activity, current!, now);
+      const outcome = await finalizeActivity(activity, state, current!.status, now);
       if (outcome.ended) ended += 1;
-    }
+    });
     return { sent, ended };
   }
 
@@ -608,17 +719,32 @@ async function processGameActivities(
     Number.isFinite(start) &&
     now - start > 6 * 60 * 60 * 1000;
   if (startedLongAgo) {
-    for (const activity of activities) {
-      const state = updateStateForRecord(activity, current, now);
+    await mapLimit(activities, 8, async (activity) => {
+      const state = updateStateForRecord(activity, current!, now);
       const outcome = await finalizeActivity(activity, state, "inactive", now);
       if (outcome.ended) ended += 1;
-    }
+    });
     return { sent, ended };
   }
 
   watchGame(current);
 
   await mapLimit(activities, 8, async (activity) => {
+    const startedAt = Date.parse(activity.startedAt) || now;
+    const tokenlessOrphan =
+      !activity.pushToken &&
+      activity.status === "active" &&
+      now - startedAt > ORPHANED_TOKENLESS_MS;
+    if (tokenlessOrphan) {
+      // A local start that failed before ActivityKit/FCM returned a token, or
+      // a client that never reached the token route (for example a network
+      // timeout after start), must not leave an active server row forever.
+      const state = updateStateForRecord(activity, current!, now);
+      const outcome = await finalizeActivity(activity, state, "orphaned", now);
+      if (outcome.ended) ended += 1;
+      return;
+    }
+
     const updatedAt = Date.parse(activity.updatedAt) || now;
     const idleTooLong =
       now - updatedAt > LIVE_ACTIVITY_IDLE_END_MS &&
@@ -815,6 +941,9 @@ export function resetLiveActivityServiceForTests(): void {
   senderOverride = null;
   gameLocks.clear();
   maintenanceRunning = false;
+  for (const key of Object.keys(operationCounters) as Array<keyof typeof operationCounters>) {
+    operationCounters[key] = 0;
+  }
   clearLiveActivityMemoryForTests();
 }
 

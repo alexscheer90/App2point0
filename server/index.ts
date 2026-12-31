@@ -7,6 +7,7 @@ import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
 import { recordRequestMetric } from "./lib/requestMetrics";
+import { logPushConfigurationSummary } from "./services/pushService";
 
 const app = express();
 app.disable("x-powered-by");
@@ -124,6 +125,7 @@ app.use((req, res, next) => {
 
 (async () => {
   const server = await registerRoutes(app);
+  void logPushConfigurationSummary();
 
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

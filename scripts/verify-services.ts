@@ -2207,6 +2207,19 @@ try {
   assert.equal(gameRoute?.errors, 1);
   assert.equal(gameRoute?.avgMs, 50);
   assert.equal(gameRoute?.maxMs, 60);
+  assert.equal(gameRoute?.p50Ms, 40, "request metrics expose a median");
+  assert.equal(gameRoute?.p95Ms, 60, "request metrics expose a p95 tail");
+  assert.equal(gameRoute?.p99Ms, 60, "request metrics expose a p99 tail");
+  assert.equal(typeof gameRoute?.p50Ms, "number");
+  // The timing reservoir stays bounded while counts keep increasing.
+  for (let index = 0; index < 700; index += 1) {
+    requestMetrics.recordRequestMetric("GET", "/api/health", 200, index % 25);
+  }
+  const bounded = requestMetrics.getRequestMetrics().routes.find(
+    (entry: any) => entry.route === "/api/health",
+  );
+  assert.equal(bounded?.count, 700);
+  assert.ok(bounded?.p95Ms >= 0 && bounded?.p95Ms <= 25);
   assert.ok(apiMetrics.routes.some((entry: any) => entry.route === "/api/schools/:school/players"));
   requestMetrics.resetRequestMetricsForTests();
   console.log("ok - beta monitoring counts active users, retention, features, crashes and feedback");

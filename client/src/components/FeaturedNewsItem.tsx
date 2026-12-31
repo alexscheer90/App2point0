@@ -125,7 +125,7 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
         <div className="flex justify-between items-center">
           <Button 
             variant="link" 
-            className="p-0 h-auto text-[#C8102E] text-sm font-medium"
+            className="p-0 h-auto min-h-11 inline-flex items-center text-[#C8102E] text-sm font-medium"
             onClick={() => onClick(news)}
           >
             Read More

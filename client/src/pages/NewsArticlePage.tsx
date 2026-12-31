@@ -118,6 +118,28 @@ export default function NewsArticlePage() {
               </p>
             )}
 
+            {article.summaryOnly && (
+              <p
+                className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                role="note"
+              >
+                Publisher-attributed summary. Read the complete story at{" "}
+                {isHttpUrl(article.url || articleUrl) ? (
+                  <a
+                    href={(article.url || articleUrl) as string}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold underline"
+                  >
+                    {article.siteHost || publisher}
+                  </a>
+                ) : (
+                  <span className="font-semibold">{article.siteHost || publisher}</span>
+                )}
+                .
+              </p>
+            )}
+
             <div className="gd-article-body">
               {article.blocks.map((block, index) => (
                 <Block key={index} block={block} />

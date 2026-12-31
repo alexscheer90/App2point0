@@ -1,6 +1,10 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
-import { isValidLiveActivityId } from "@shared/liveActivities";
+import {
+  isValidLiveActivityId,
+  isValidLiveActivitySecret,
+  LIVE_ACTIVITY_SECRET_HEADER,
+} from "@shared/liveActivities";
 import {
   getLiveActivityStatus,
   LiveActivityError,
@@ -16,6 +20,12 @@ import {
  * activity id here. iOS gets a separate ActivityKit push token from Apple;
  * Android uses the device FCM token. The token endpoints return an error
  * without saying whether the token matches another activity.
+ *
+ * 2.1.1+ clients also send an installation-scoped secret in the
+ * x-live-activity-secret header. The server stores only its SHA-256 hash and
+ * requires a match for status, token and stop calls on new rows. Rows created
+ * by older beta clients (no secret) remain accessible by activity id only so
+ * those installs keep working during the migration window.
  */
 
 const router = Router();
@@ -24,6 +34,7 @@ const startSchema = z.object({
   platform: z.enum(["ios", "android"]),
   gameId: z.string().min(1).max(128),
   activityId: z.string().min(8).max(128).refine(isValidLiveActivityId, "Invalid activity id."),
+  activitySecret: z.string().trim().refine(isValidLiveActivitySecret, "Invalid Live Activity credential.").optional(),
 });
 
 const tokenSchema = z.object({
@@ -37,6 +48,11 @@ const tokenSchema = z.object({
 
 function activityIdParam(value: string): string {
   return value.trim();
+}
+
+function activitySecretFrom(req: Request): string | undefined {
+  const raw = req.header(LIVE_ACTIVITY_SECRET_HEADER);
+  return raw?.trim() || undefined;
 }
 
 function sendError(res: import("express").Response, error: unknown): void {
@@ -77,7 +93,11 @@ router.post("/:activityId/token", async (req, res) => {
     return;
   }
   try {
-    const result = await registerLiveActivityToken(activityId, parsed.data.token);
+    const result = await registerLiveActivityToken(
+      activityId,
+      parsed.data.token,
+      activitySecretFrom(req),
+    );
     res.json({ ok: true, ...result });
   } catch (error) {
     sendError(res, error);
@@ -91,7 +111,7 @@ router.delete("/:activityId", async (req, res) => {
     return;
   }
   try {
-    const result = await stopLiveActivity(activityId);
+    const result = await stopLiveActivity(activityId, activitySecretFrom(req));
     res.json({ ok: true, ...result });
   } catch (error) {
     sendError(res, error);
@@ -106,7 +126,7 @@ router.post("/:activityId/stop", async (req, res) => {
     return;
   }
   try {
-    const result = await stopLiveActivity(activityId);
+    const result = await stopLiveActivity(activityId, activitySecretFrom(req));
     res.json({ ok: true, ...result });
   } catch (error) {
     sendError(res, error);
@@ -119,8 +139,9 @@ router.get("/:activityId", async (req, res) => {
     res.status(400).json({ error: "Invalid activity id." });
     return;
   }
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const status = await getLiveActivityStatus(activityId);
+    const status = await getLiveActivityStatus(activityId, activitySecretFrom(req));
     if (!status) {
       res.status(404).json({ error: "Live Activity not found." });
       return;

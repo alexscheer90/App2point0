@@ -6,6 +6,8 @@ import {
   isLiveActivityFinished,
   isLiveActivitySport,
   isValidLiveActivityId,
+  isValidLiveActivitySecret,
+  LIVE_ACTIVITY_SECRET_HEADER,
   type LiveActivityClientRecord,
   type LiveActivityContentState,
   type LiveActivityPlatform,
@@ -111,6 +113,29 @@ function newActivityId(): string {
   return `la-${stamp}-${random}-${Math.random().toString(36).slice(2)}`.slice(0, 64);
 }
 
+function newActivitySecret(): string {
+  try {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.getRandomValues === "function" &&
+      typeof btoa === "function"
+    ) {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      let binary = "";
+      for (let index = 0; index < bytes.length; index += 1) {
+        binary += String.fromCharCode(bytes[index]);
+      }
+      const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      if (isValidLiveActivitySecret(encoded)) return encoded;
+    }
+  } catch {
+    // Fall through to a random string.
+  }
+  const raw = `${newActivityId()}${newActivityId()}`.replace(/[^A-Za-z0-9_-]/g, "");
+  return raw.padEnd(40, "x").slice(0, 64);
+}
+
 function parseRecords(raw: string | null): LiveActivityClientRecord[] {
   if (!raw) return [];
   try {
@@ -126,6 +151,10 @@ function parseRecords(raw: string | null): LiveActivityClientRecord[] {
       const platform = value.platform === "ios" || value.platform === "android" ? value.platform : null;
       if (!isValidLiveActivityId(activityId) || !gameId || !platform || seen.has(activityId)) continue;
       seen.add(activityId);
+      const activitySecret =
+        typeof value.activitySecret === "string" && isValidLiveActivitySecret(value.activitySecret)
+          ? value.activitySecret
+          : undefined;
       records.push({
         activityId,
         gameId,
@@ -134,6 +163,7 @@ function parseRecords(raw: string | null): LiveActivityClientRecord[] {
           typeof value.startedAt === "string" && value.startedAt
             ? value.startedAt
             : new Date().toISOString(),
+        ...(activitySecret ? { activitySecret } : {}),
       });
     }
     return records.slice(-MAX_LIVE_ACTIVITIES_PER_DEVICE);
@@ -219,12 +249,16 @@ function removeRecord(activityId: string): void {
 
 async function requestJson<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<{ ok: boolean; status: number; data: T | null; message?: string }> {
   try {
+    const headers: Record<string, string> = {
+      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(options.headers ?? {}),
+    };
     const response = await fetch(apiUrl(path), {
       method: options.method ?? "GET",
-      headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: AbortSignal.timeout(12_000),
       cache: "no-store",
@@ -267,13 +301,25 @@ const latestTokens = new Map<string, string>();
 const postedTokens = new Map<string, string>();
 let tokenRetryTimer: number | null = null;
 
+function activitySecretFor(activityId: string): string | undefined {
+  return currentRecords.find((record) => record.activityId === activityId)?.activitySecret;
+}
+
+function activityHeaders(secret: string | undefined): Record<string, string> {
+  return secret ? { [LIVE_ACTIVITY_SECRET_HEADER]: secret } : {};
+}
+
 async function postActivityToken(activityId: string, token: string): Promise<void> {
   const clean = token.trim();
   if (!activityId || clean.length < 20) return;
   if (postedTokens.get(activityId) === clean && !pendingTokens.has(activityId)) return;
   const result = await requestJson<{ ok?: boolean }>(
     `/api/live-activities/${encodeURIComponent(activityId)}/token`,
-    { method: "POST", body: { token: clean } },
+    {
+      method: "POST",
+      body: { token: clean },
+      headers: activityHeaders(activitySecretFor(activityId)),
+    },
   );
   if (result.ok) {
     pendingTokens.delete(activityId);
@@ -284,6 +330,12 @@ async function postActivityToken(activityId: string, token: string): Promise<voi
   if (result.status === 404 || result.status === 409) {
     // The server no longer tracks this activity (ended, stopped or unknown).
     removeRecord(activityId);
+    return;
+  }
+  if (result.status === 403) {
+    // The local record has no matching credential (for example after local
+    // storage was cleared). Do not loop retries; server pushes may still work.
+    pendingTokens.delete(activityId);
     return;
   }
   pendingTokens.set(activityId, clean);
@@ -328,14 +380,18 @@ async function syncStoredTokens(): Promise<void> {
   }
 }
 
-async function stopServerRecord(activityId: string): Promise<void> {
+async function stopServerRecord(
+  activityId: string,
+  activitySecret: string | undefined = activitySecretFor(activityId),
+): Promise<void> {
   pendingTokens.delete(activityId);
   latestTokens.delete(activityId);
   postedTokens.delete(activityId);
   const result = await requestJson(`/api/live-activities/${encodeURIComponent(activityId)}`, {
     method: "DELETE",
+    headers: activityHeaders(activitySecret),
   });
-  // 404 and 409 mean the server already ended or forgot this activity.
+  // 404, 409 and 403 mean the server already ended, forgot or protects this activity.
   void result;
 }
 
@@ -384,9 +440,10 @@ async function ensureNativeListeners(): Promise<void> {
         if (!activityId) return;
         if (state === "ended" || state === "dismissed") {
           if (currentRecords.some((record) => record.activityId === activityId)) {
+            const secret = activitySecretFor(activityId);
             removeRecord(activityId);
             pendingTokens.delete(activityId);
-            void stopServerRecord(activityId);
+            void stopServerRecord(activityId, secret);
           }
         }
       });
@@ -446,9 +503,11 @@ async function reconcileNativeActivities(force = false): Promise<void> {
     // server rows are ended too, in case the user dismissed the activity.
     for (const record of [...currentRecords]) {
       if (!activeById.has(record.activityId)) {
+        const secret = record.activitySecret;
         removeRecord(record.activityId);
         pendingTokens.delete(record.activityId);
-        void stopServerRecord(record.activityId);
+
+        void stopServerRecord(record.activityId, secret);
       }
     }
 
@@ -492,6 +551,7 @@ async function reconcileNativeActivities(force = false): Promise<void> {
     for (const record of [...currentRecords]) {
       const status = await requestJson<{ status?: string }>(
         `/api/live-activities/${encodeURIComponent(record.activityId)}`,
+        { headers: activityHeaders(record.activitySecret) },
       );
       if (status.ok && status.data && status.data.status === "ended") {
         try {
@@ -501,6 +561,10 @@ async function reconcileNativeActivities(force = false): Promise<void> {
         }
         removeRecord(record.activityId);
         pendingTokens.delete(record.activityId);
+      } else if (status.status === 403) {
+        // The server row is protected by a credential this record does not have
+        // (for example after local storage was cleared). Keep the local card;
+        // server push updates may still reach it.
       } else if (status.status === 404) {
         // A server restart with no durable row: end the orphaned local card.
         try {
@@ -709,9 +773,10 @@ export async function startFollowingGame(
   }
 
   const activityId = newActivityId();
+  const activitySecret = newActivitySecret();
   const started = await requestJson<LiveActivityStartResponse>("/api/live-activities/start", {
     method: "POST",
-    body: { platform, gameId: id, activityId },
+    body: { platform, gameId: id, activityId, activitySecret },
   });
   if (!started.ok || !started.data?.state) {
     return {
@@ -732,6 +797,7 @@ export async function startFollowingGame(
     gameId: id,
     platform,
     startedAt: new Date().toISOString(),
+    activitySecret,
   };
   if (!isExistingLiveRecord(record)) {
     persistRecords([...currentRecords, record]);
@@ -742,7 +808,7 @@ export async function startFollowingGame(
   } catch (error) {
     removeRecord(activityId);
     pendingTokens.delete(activityId);
-    void stopServerRecord(activityId);
+    void stopServerRecord(activityId, activitySecret);
     return {
       ok: false,
       message:
@@ -810,7 +876,7 @@ export async function stopFollowingGame(gameIdOrActivityId: string): Promise<voi
   if (matches.length === 0) return;
   for (const record of matches) {
     removeRecord(record.activityId);
-    void stopServerRecord(record.activityId);
+    void stopServerRecord(record.activityId, record.activitySecret);
     try {
       await LiveActivity.end({ activityId: record.activityId, immediate: true });
     } catch {
@@ -822,12 +888,15 @@ export async function stopFollowingGame(gameIdOrActivityId: string): Promise<voi
 /** Stop every Live Activity on this device. Used by tests and future settings. */
 export async function stopAllFollowingGames(): Promise<void> {
   if (!currentPlatform()) return;
-  const ids = currentRecords.map((record) => record.activityId);
-  for (const id of ids) {
+  const entries = currentRecords.map((record) => ({
+    id: record.activityId,
+    secret: record.activitySecret,
+  }));
+  for (const { id, secret } of entries) {
     pendingTokens.delete(id);
     latestTokens.delete(id);
     postedTokens.delete(id);
-    void stopServerRecord(id);
+    void stopServerRecord(id, secret);
   }
   persistRecords([]);
   try {
@@ -850,7 +919,7 @@ export async function updateFollowingGameState(
       if (finished) {
         await LiveActivity.end({ activityId: record.activityId, state });
         removeRecord(record.activityId);
-        void stopServerRecord(record.activityId);
+        void stopServerRecord(record.activityId, record.activitySecret);
       } else {
         await LiveActivity.update({ activityId: record.activityId, state });
       }

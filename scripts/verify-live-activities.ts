@@ -13,6 +13,7 @@
  * Run with `npm run test:services`.
  */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -478,6 +479,12 @@ async function run(): Promise<void> {
 
     const rowAfterToken = await store.getLiveActivity(IOS_ID);
     assert.ok(rowAfterToken);
+    assert.equal(
+      rowAfterToken.activitySecretHash,
+      null,
+      "a legacy start without a secret keeps the activity-id-only compatibility path",
+    );
+
     assert.equal(rowAfterToken.pushToken, iosToken);
     assert.equal(rowAfterToken.status, "active");
     assert.equal(
@@ -685,6 +692,94 @@ async function run(): Promise<void> {
     assert.equal(idleRow?.pushToken, null);
     assert.ok(calls.some((call) => call.activityId === IDLE_ID_ACTIVITY && call.event === "end"));
     console.log("ok - inactivity timeout ends an unchanged Live Activity");
+
+    // Installation-scoped credential: a new client sends a secret on start,
+    // the server stores only its hash, and other callers cannot read, retoken
+    // or stop the activity with the activity id alone.
+    const SECRET_ID = "activity-secret-0005";
+    const SECRET = "S".repeat(43);
+    const secretStart = await service.startLiveActivity({
+      platform: "ios",
+      gameId: IDLE_ID,
+      activityId: SECRET_ID,
+      activitySecret: SECRET,
+    });
+    assert.equal(secretStart.ok, true);
+    const secretRow = await store.getLiveActivity(SECRET_ID);
+    assert.ok(secretRow?.activitySecretHash);
+    assert.equal(secretRow.activitySecretHash.length, 64);
+    assert.notEqual(secretRow.activitySecretHash, SECRET);
+    assert.equal(
+      JSON.stringify(await sqlite.dbGet("SELECT * FROM live_activities WHERE activity_id = ?", [SECRET_ID])).includes(SECRET),
+      false,
+      "the raw activity secret is never stored in SQLite",
+    );
+    await assert.rejects(
+      service.startLiveActivity({ platform: "ios", gameId: IDLE_ID, activityId: SECRET_ID, activitySecret: "bad" }),
+      isLiveError(400),
+    );
+    await assert.rejects(
+      service.startLiveActivity({ platform: "ios", gameId: IDLE_ID, activityId: SECRET_ID, activitySecret: "X".repeat(43) }),
+      isLiveError(403),
+    );
+    await assert.rejects(service.registerLiveActivityToken(SECRET_ID, "9".repeat(64)), isLiveError(403));
+    await assert.rejects(
+      service.registerLiveActivityToken(SECRET_ID, "9".repeat(64), "X".repeat(43)),
+      isLiveError(403),
+    );
+    await assert.rejects(service.getLiveActivityStatus(SECRET_ID), isLiveError(403));
+    await assert.rejects(service.getLiveActivityStatus(SECRET_ID, "X".repeat(43)), isLiveError(403));
+    await assert.rejects(service.stopLiveActivity(SECRET_ID), isLiveError(403));
+    await assert.rejects(service.stopLiveActivity(SECRET_ID, "X".repeat(43)), isLiveError(403));
+    const secretIdempotent = await service.startLiveActivity({
+      platform: "ios",
+      gameId: IDLE_ID,
+      activityId: SECRET_ID,
+      activitySecret: SECRET,
+    });
+    assert.equal(secretIdempotent.activityId, SECRET_ID);
+    const secretToken = await service.registerLiveActivityToken(SECRET_ID, "9".repeat(64), SECRET);
+    assert.equal(secretToken.tokenSaved, true);
+    const secretStatus = await service.getLiveActivityStatus(SECRET_ID, SECRET);
+    assert.equal(secretStatus?.status, "active");
+    assert.equal("pushToken" in (secretStatus ?? {}), false);
+    assert.equal("activitySecretHash" in (secretStatus ?? {}), false);
+    const secretStop = await service.stopLiveActivity(SECRET_ID, SECRET);
+    assert.equal(secretStop.alreadyEnded, false);
+    assert.equal((await store.getLiveActivity(SECRET_ID))?.status, "ended");
+    console.log("ok - activity-scoped credential protects status, token and stop while legacy rows stay compatible");
+
+    // A tokenless row from a start call that never finished registering (for
+    // example a network timeout or failed native start) is cleaned up.
+    const ORPHAN_ID = "activity-orphan-0006";
+    const baseballGame = gameScheduleService.getGameById(BASEBALL_ID)!;
+    const orphanState = shared.toLiveActivityContentState(baseballGame, now);
+    await store.createLiveActivity({
+      activityId: ORPHAN_ID,
+      platform: "ios",
+      gameId: BASEBALL_ID,
+      state: orphanState,
+      lastSignature: shared.liveActivitySignature(orphanState),
+      startedAt: iso(now - 31 * 60 * 1000),
+    });
+    await service.runLiveActivityMaintenance();
+    const orphanRow = await store.getLiveActivity(ORPHAN_ID);
+    assert.equal(orphanRow?.status, "ended");
+    assert.equal(orphanRow?.endReason, "orphaned");
+    assert.equal(orphanRow?.pushToken, null);
+    console.log("ok - tokenless orphaned activities are cleaned up by maintenance");
+
+    // Aggregate diagnostics stay sanitized and counters reflect real work.
+    const stats = await store.getLiveActivityStats();
+    assert.ok(stats.endedLast24h >= 1);
+    assert.ok(stats.totalPushAttempts >= 1);
+    const counters = service.getLiveActivityCounters();
+    assert.ok(counters.starts >= 1);
+    assert.ok(counters.startFailures >= 1);
+    assert.ok(counters.tokenFailures >= 1);
+    assert.ok(counters.updatesSent >= 1);
+    assert.ok(counters.endsSent >= 1);
+    console.log("ok - operational counters and aggregate stats are available without ids or tokens");
 
     // Old ended rows are pruned after the retention window.
     await store.updateLiveActivity(ANDROID_ID, {
@@ -898,6 +993,12 @@ async function run(): Promise<void> {
   assert.match(routesSource, /router\.post\("\/start"/);
   assert.match(routesSource, /router\.post\("\/:activityId\/token"/);
   assert.match(routesSource, /router\.delete\("\/:activityId"/);
+  assert.match(routesSource, /LIVE_ACTIVITY_SECRET_HEADER/, "routes read the activity credential header");
+  assert.match(routesSource, /activitySecretFrom\(req\)/, "routes pass the Activity credential to the service");
+  assert.match(serviceSource, /assertActivityAccess/, "the service enforces activity-scoped access");
+  assert.match(serviceSource, /timingSafeEqual/, "activity credentials use a constant-time compare");
+  assert.match(serviceSource, /activitySecretHash/, "only the credential hash is stored");
+  assert.match(serviceSource, /ORPHANED_TOKENLESS_MS/, "tokenless orphaned rows are cleaned up");
   const serverRoutes = read("server/routes.ts");
   assert.match(serverRoutes, /app\.use\('\/api\/live-activities', liveActivityLimiter, liveActivitiesRoutes\)/);
   assert.match(serverRoutes, /startLiveActivityService\(\)/);
@@ -915,7 +1016,44 @@ async function run(): Promise<void> {
   assert.match(clientLive, /await syncStoredTokens\(\)/, "stored tokens are sent during launch reconcile");
   assert.match(clientLive, /UNIMPLEMENTED/, "the missing-plugin error gives a clear update message");
   assert.match(clientLive, /isLiveActivityFinished\(state\.status\)/, "a finished local update ends the activity");
+  assert.match(clientLive, /newActivitySecret\(/, "the client creates an activity-scoped credential");
+  assert.match(clientLive, /LIVE_ACTIVITY_SECRET_HEADER/, "the client sends the activity credential header");
+  assert.match(clientLive, /body: \{ platform, gameId: id, activityId, activitySecret \}/);
+  assert.match(clientLive, /stopServerRecord\(activityId, activitySecret\)/, "a failed native start cleans up with its credential");
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");
+
+  // APNs credential parsing, sanitized status and rotation-safe JWT cache.
+  const apnsKey = crypto
+    .generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+  process.env.APNS_KEY = apnsKey.replace(/\n/g, "\\n");
+  process.env.APNS_KEY_ID = "TESTKEY123";
+  process.env.APNS_TEAM_ID = "TESTTEAM12";
+  process.env.APNS_BUNDLE_ID = "CSC-POD.MAC-APP-Like-ESPN";
+  process.env.APNS_PRODUCTION = "true";
+  pushService.resetPushServiceForTests();
+  const apnsStatus = pushService.getApnsConfigurationStatus();
+  assert.equal(apnsStatus.configured, true);
+  assert.equal(apnsStatus.keyValid, true);
+  assert.equal(apnsStatus.environment, "production");
+  assert.equal(apnsStatus.bundleId, "CSC-POD.MAC-APP-Like-ESPN");
+  assert.equal(apnsStatus.error, null);
+  assert.equal(JSON.stringify(apnsStatus).includes("BEGIN PRIVATE KEY"), false);
+  process.env.APNS_KEY = "not-a-valid-private-key";
+  pushService.resetPushServiceForTests();
+  const badApnsStatus = pushService.getApnsConfigurationStatus();
+  assert.equal(badApnsStatus.configured, false);
+  assert.equal(badApnsStatus.keyValid, false);
+  assert.match(String(badApnsStatus.error), /not valid/);
+  assert.equal(JSON.stringify(badApnsStatus).includes("not-a-valid-private-key"), false);
+  delete process.env.APNS_KEY;
+  delete process.env.APNS_KEY_ID;
+  delete process.env.APNS_TEAM_ID;
+  delete process.env.APNS_BUNDLE_ID;
+  delete process.env.APNS_PRODUCTION;
+  pushService.resetPushServiceForTests();
+  console.log("ok - APNs key validation, sanitized status and rotation-safe cache reset");
 
   console.log("All Live Activity checks passed.");
 }

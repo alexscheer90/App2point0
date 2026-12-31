@@ -864,7 +864,7 @@ async function testRateLimits(main) {
 async function testHttpCapacity(main) {
   const healthLevels = [];
   const rssBefore = readRssMb(main.child.pid);
-  for (const concurrency of [10, 50, 100, 250, 500]) {
+  for (const concurrency of [10, 50, 100, 250, 500, 1000]) {
     const result = await runDuration({
       base: main.base,
       path: "/api/health",
@@ -2084,7 +2084,7 @@ function printSummary(results) {
       console.log(
         `  c=${level.concurrency}: ${level.requestsPerSecond} req/s, ` +
           `p50 ${level.latencyMs.p50Ms}ms, p95 ${level.latencyMs.p95Ms}ms, ` +
-          `max ${level.latencyMs.maxMs}ms, statuses ${JSON.stringify(level.statusCounts)}`,
+          `p99 ${level.latencyMs.p99Ms}ms, max ${level.latencyMs.maxMs}ms, statuses ${JSON.stringify(level.statusCounts)}`,
       );
     }
     console.log(
