@@ -4,21 +4,19 @@
  * official athletics site.
  */
 const TICKET_URLS: Record<string, string> = {
-  akron: "https://gozips.evenue.net/list/GS",
-  ballstate: "https://ballstatesports.com/sports/2015/2/23/GEN_0223151523.aspx",
-  bowlinggreen: "https://bgsufalcons.com/sports/2018/7/27/tickets.aspx",
-  buffalo: "https://ubbulls.com/sports/2018/7/24/tickets.aspx",
-  centralmichigan:
-    "https://cmuchippewas.com/sports/2018/6/8/tickets-centmic-tickets-html.aspx",
-  easternmichigan: "https://emueagles.com/sports/2018/7/26/tickets.aspx",
-  kentstate:
-    "https://kentstatesports.com/sports/2018/7/24/tickets-kenst-tickets-html.aspx",
-  miamioh:
-    "https://miamiredhawks.com/sports/2018/7/24/tickets-miami-tickets-html.aspx",
-  ohio: "https://ohiobobcats.com/sports/2018/7/25/tickets.aspx",
+  akron: "https://gozips.evenue.net/",
+  ballstate: "https://am.ticketmaster.com/bsuathletics/",
+  bowlinggreen: "https://bgsufalcons.evenue.net/",
+  buffalo: "https://ubbulls.evenue.net/",
+  centralmichigan: "https://cmich.evenue.net/",
+  easternmichigan: "https://emueagles.evenue.net/",
+  kentstate: "https://kentstate.evenue.net/",
+  massachusetts: "https://umasstix.evenue.net/",
+  miamioh: "https://redhawktix.evenue.net/",
+  ohio: "https://ohiobobcats.evenue.net/",
   sacramentostate: "https://hornetsports.com/",
-  toledo: "https://utrockets.com/sports/2018/7/26/tickets.aspx",
-  westernmichigan: "https://wmubroncos.com/sports/2018/7/26/tickets.aspx",
+  toledo: "https://utrockets.evenue.net/",
+  westernmichigan: "https://wmubroncos.evenue.net/",
 };
 
 export function getTicketUrl(schoolId: string): string {

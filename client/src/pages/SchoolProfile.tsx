@@ -4,7 +4,7 @@ import LogoPlate from "@/components/LogoPlate";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Star, Trophy, Music, Utensils, Pause, Users, BarChart, Ticket } from "lucide-react";
+import { Star, Trophy, Music, Utensils, Pause, Users, BarChart, Ticket, ExternalLink } from "lucide-react";
 
 // Import school logo images
 import akronLogo from "@assets/Akron.png";
@@ -394,6 +394,7 @@ const SchoolProfile = () => {
   ).sort((a, b) => sportLabel(a).localeCompare(sportLabel(b)));
 
   const ticketUrl = getTicketUrl(school.id);
+  const athleticsUrl = school.sidearmUrl;
 
   const scheduleGames = (allGames || []).filter((game) =>
     selectedSportForSchedule === "all" ? true : matchesSport(game, selectedSportForSchedule),
@@ -459,7 +460,13 @@ const SchoolProfile = () => {
             {ticketUrl && (
               <a href={ticketUrl} target="_blank" rel="noopener noreferrer" className="gd-btn">
                 <Ticket className="h-4 w-4" aria-hidden="true" />
-                Buy Tickets
+                Tickets
+              </a>
+            )}
+            {athleticsUrl && (
+              <a href={athleticsUrl} target="_blank" rel="noopener noreferrer" className="gd-btn">
+                Athletics website
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
           </div>

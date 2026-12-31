@@ -133,7 +133,7 @@ export default function GameDayPage() {
                           rel="noopener noreferrer"
                           className="gd-mini-btn"
                         >
-                          GameDay info
+                          Athletics website
                           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                         </a>
                       )}
