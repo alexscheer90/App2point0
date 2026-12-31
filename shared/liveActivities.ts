@@ -58,6 +58,9 @@ export interface LiveActivityContentState {
   homeTeam: string;
   awayLogo?: string;
   homeLogo?: string;
+  /** Bundled iOS widget logo asset key for MAC schools (for example "toledo"). */
+  awayLogoKey?: string;
+  homeLogoKey?: string;
   awayScore?: number;
   homeScore?: number;
   status: Game["status"];
@@ -97,6 +100,250 @@ export interface LiveActivityClientRecord {
   gameId: string;
   platform: LiveActivityPlatform;
   startedAt: string;
+}
+
+/**
+ * Teams with logo images bundled in the iOS Live Activity widget. The list is
+ * generated from public/school-logos and includes every MAC school, affiliate
+ * and opponent in the local logo library. A team outside this list shows a
+ * clean monogram instead.
+ */
+export const LIVE_ACTIVITY_TEAM_LOGO_KEYS = [
+  "airforce",
+  "akron",
+  "alabama",
+  "appstate",
+  "aquinas",
+  "arizona",
+  "arizonastate",
+  "arkansas",
+  "arkansasstate",
+  "army",
+  "auburn",
+  "augusta",
+  "ballstate",
+  "baylor",
+  "bellarmine",
+  "bloomsburg",
+  "boisestate",
+  "bowlinggreen",
+  "bryantstrattonoh",
+  "buffalo",
+  "byu",
+  "california",
+  "canisius",
+  "centralmichigan",
+  "cincinnati",
+  "clarion",
+  "clemson",
+  "clevelandstate",
+  "coastalcarolina",
+  "colorado",
+  "coloradostate",
+  "connecticut",
+  "davenport",
+  "dayton",
+  "delaware",
+  "detroitmercy",
+  "drake",
+  "duke",
+  "eastcarolina",
+  "easternmichigan",
+  "eastwest",
+  "edinboro",
+  "evansville",
+  "fau",
+  "fiu",
+  "florida",
+  "floridastate",
+  "fresnostate",
+  "georgemason",
+  "georgia",
+  "georgiasouthern",
+  "georgiastate",
+  "georgiatech",
+  "gracechristian",
+  "hawaii",
+  "highpoint",
+  "houston",
+  "illinois",
+  "indiana",
+  "indianawesleyan",
+  "iowa",
+  "iowastate",
+  "jacksonvillestate",
+  "jmu",
+  "kansas",
+  "kansasstate",
+  "kentstate",
+  "kentucky",
+  "liberty",
+  "lockhaven",
+  "louisiana",
+  "louisianamonroe",
+  "louisianatech",
+  "louisville",
+  "lsu",
+  "marshall",
+  "maryland",
+  "maryvillemo",
+  "massachusetts",
+  "memphis",
+  "miami",
+  "miamioh",
+  "michigan",
+  "michiganstate",
+  "middletennessee",
+  "minnesota",
+  "mississippistate",
+  "missouri",
+  "navy",
+  "ncstate",
+  "nevada",
+  "newmexico",
+  "newmexicostate",
+  "northcarolina",
+  "northerniowa",
+  "northernkentucky",
+  "northernkentuckyuniversity",
+  "northtexas",
+  "northwestern",
+  "notredame",
+  "ohio",
+  "ohiostate",
+  "oklahoma",
+  "oklahomastate",
+  "olddominion",
+  "olemiss",
+  "omaha",
+  "oregon",
+  "oregonstate",
+  "pennstate",
+  "pitt",
+  "purdue",
+  "rice",
+  "rider",
+  "robertmorris",
+  "rutgers",
+  "sacramentostate",
+  "samhouston",
+  "sandiegostate",
+  "sanjosestate",
+  "siuedwardsville",
+  "smu",
+  "southalabama",
+  "southcarolina",
+  "southernillinois",
+  "southernmiss",
+  "stanford",
+  "syracuse",
+  "tcu",
+  "temple",
+  "tennessee",
+  "texas",
+  "texasam",
+  "texasstate",
+  "texastech",
+  "texaswomans",
+  "toledo",
+  "tulane",
+  "tulsa",
+  "uab",
+  "ucf",
+  "ucla",
+  "uic",
+  "umdearborn",
+  "unlv",
+  "usc",
+  "usf",
+  "utah",
+  "utahstate",
+  "utep",
+  "utsa",
+  "valparaiso",
+  "valparaisobeacons",
+  "vanderbilt",
+  "virginia",
+  "virginiatech",
+  "wakeforest",
+  "washington",
+  "washingtonstate",
+  "waynestate",
+  "westernkentucky",
+  "westernmichigan",
+  "westvirginia",
+  "wilberforce",
+  "wisconsin",
+  "wyoming",
+  "xavierla",
+  "youngstownstate",
+] as const;
+
+export type LiveActivityTeamLogoKey = (typeof LIVE_ACTIVITY_TEAM_LOGO_KEYS)[number];
+
+const TEAM_LOGO_KEY_SET = new Set<string>(LIVE_ACTIVITY_TEAM_LOGO_KEYS);
+
+// Normalized school name or id forms that map to one of the bundled logos.
+// Mascots alone are left out because many schools share them.
+const TEAM_LOGO_KEY_ALIASES: Record<string, LiveActivityTeamLogoKey> = {
+  appalachianstate: "appstate",
+  bgsu: "bowlinggreen",
+  bowlinggreenstate: "bowlinggreen",
+  centralflorida: "ucf",
+  centralmich: "centralmichigan",
+  cmu: "centralmichigan",
+  easternmich: "easternmichigan",
+  emu: "easternmichigan",
+  illinoischicago: "uic",
+  jamesmadison: "jmu",
+  miamiuniversity: "miamioh",
+  miamiohio: "miamioh",
+  miamiredhawks: "miamioh",
+  miamiflorida: "miami",
+  miamihurricanes: "miami",
+  michiganstateuniversity: "michiganstate",
+  pittsburgh: "pitt",
+  siue: "siuedwardsville",
+  southernmethodist: "smu",
+  southflorida: "usf",
+  texaschristian: "tcu",
+  umass: "massachusetts",
+  umassamherst: "massachusetts",
+  westernmich: "westernmichigan",
+  wmu: "westernmichigan",
+  youngstown: "youngstownstate",
+};
+
+export function normalizeLiveActivityTeam(value: string | undefined): string {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * The bundled widget logo key for a team, using the school id first and then
+ * its name forms. Returns undefined for schools without a bundled logo.
+ */
+export function liveActivityTeamLogoKey(
+  teamId?: string,
+  ...teamNames: Array<string | undefined>
+): LiveActivityTeamLogoKey | undefined {
+  for (const value of [teamId, ...teamNames]) {
+    const normalized = normalizeLiveActivityTeam(value);
+    if (!normalized) continue;
+    const candidates = [normalized];
+    // "Ball St" and "Kent St" match the same school as "Ball State".
+    if (normalized.length > 3 && normalized.endsWith("st")) {
+      candidates.push(`${normalized}ate`);
+    }
+    for (const candidate of candidates) {
+      if (TEAM_LOGO_KEY_SET.has(candidate)) return candidate as LiveActivityTeamLogoKey;
+      const alias = TEAM_LOGO_KEY_ALIASES[candidate];
+      if (alias) return alias;
+    }
+  }
+  return undefined;
 }
 
 const OVERTIME_LABELS: Record<string, { normal: number; overtimeUnit: string }> = {
@@ -258,8 +505,10 @@ export function toLiveActivityContentState(
     gameId: game.id,
     sportId: game.sportId,
     sportLabel: liveActivitySportLabel(game.sportId),
-    awayTeam: (game.awayTeamName ?? game.awayTeam ?? "Away").trim() || "Away",
-    homeTeam: (game.homeTeamName ?? game.homeTeam ?? "Home").trim() || "Home",
+    awayTeam:
+      (game.awayTeamName ?? game.awayTeam ?? game.awayTeamSchoolName ?? "Away").trim() || "Away",
+    homeTeam:
+      (game.homeTeamName ?? game.homeTeam ?? game.homeTeamSchoolName ?? "Home").trim() || "Home",
     status: game.status,
     statusLabel: liveActivityStatusLabel(game),
     periodLabel: period.label,
@@ -270,6 +519,20 @@ export function toLiveActivityContentState(
   };
   if (game.awayTeamLogo) state.awayLogo = game.awayTeamLogo;
   if (game.homeTeamLogo) state.homeLogo = game.homeTeamLogo;
+  const awayLogoKey = liveActivityTeamLogoKey(
+    game.awayTeamId,
+    game.awayTeamName,
+    game.awayTeam,
+    game.awayTeamSchoolName,
+  );
+  if (awayLogoKey) state.awayLogoKey = awayLogoKey;
+  const homeLogoKey = liveActivityTeamLogoKey(
+    game.homeTeamId,
+    game.homeTeamName,
+    game.homeTeam,
+    game.homeTeamSchoolName,
+  );
+  if (homeLogoKey) state.homeLogoKey = homeLogoKey;
   if (typeof awayScore === "number" && Number.isFinite(awayScore)) state.awayScore = awayScore;
   if (typeof homeScore === "number" && Number.isFinite(homeScore)) state.homeScore = homeScore;
   if (period.clock) state.clock = period.clock;
@@ -302,6 +565,8 @@ export function liveActivitySignature(state: LiveActivityContentState): string {
     state.homeTeam,
     state.awayLogo ?? null,
     state.homeLogo ?? null,
+    state.awayLogoKey ?? null,
+    state.homeLogoKey ?? null,
   ]);
 }
 

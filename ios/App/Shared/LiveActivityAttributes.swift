@@ -18,6 +18,9 @@ public struct LiveActivityAttributes: ActivityAttributes {
         public var homeTeam: String
         public var awayLogo: String?
         public var homeLogo: String?
+        /// Bundled widget logo asset key for MAC schools (for example "toledo").
+        public var awayLogoKey: String?
+        public var homeLogoKey: String?
         public var awayScore: Int?
         public var homeScore: Int?
         public var status: String

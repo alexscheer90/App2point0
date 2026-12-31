@@ -173,10 +173,17 @@ workflows:
           WIDGET_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$WIDGET_PATH/Info.plist")
           WIDGET_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$WIDGET_PATH/Info.plist")
           WIDGET_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$WIDGET_PATH/Info.plist")
-          echo "Embedded widget: $WIDGET_BUNDLE version $WIDGET_VERSION; CFBundleVersion: $WIDGET_BUILD"
+          WIDGET_EXTENSION=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$WIDGET_PATH/Info.plist")
+          APP_LIVE_ACTIVITIES=$(/usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP_PATH/Info.plist")
+          echo "Embedded widget: $WIDGET_BUNDLE version $WIDGET_VERSION; CFBundleVersion: $WIDGET_BUILD; extension: $WIDGET_EXTENSION"
+          echo "App supports Live Activities: $APP_LIVE_ACTIVITIES"
           test "$WIDGET_BUNDLE" = "$BUNDLE_ID.LiveActivityWidget"
           test "$WIDGET_VERSION" = "$SIGNED_VERSION"
           test "$WIDGET_BUILD" = "$SIGNED_BUILD"
+          test "$WIDGET_EXTENSION" = "com.apple.widgetkit-extension"
+          test "$APP_LIVE_ACTIVITIES" = "true"
+          test -f "$WIDGET_PATH/Assets.car"
+          echo "Embedded widget logo assets: present"
           test -f "$APP_PATH/embedded.mobileprovision"
           test -f "$WIDGET_PATH/embedded.mobileprovision"
 
@@ -217,7 +224,7 @@ workflows:
         # Store Connect without a beta review. It is NOT marked TestFlight
         # Internal Only, so the same build can go to external MAC Chat later.
         # Do not add MAC Chat here until physical-device checks are complete
-        # and the owner authorizes the 2.1.0 rollout; the existing group and
+        # and the owner authorizes the 2.1.1 rollout; the existing group and
         # invitation link stay untouched.
         submit_to_testflight: true
         # Do not expire existing beta builds.

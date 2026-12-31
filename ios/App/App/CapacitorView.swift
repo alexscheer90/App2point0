@@ -1,12 +1,13 @@
 import SwiftUI
 import Capacitor
 
-/// The app's bridge controller. It registers the local plugin that checks for
-/// a jailbreak and an attached debugger.
+/// The app's bridge controller. It registers the local plugins: jailbreak and
+/// debugger checks, and the native Live Activity bridge used by Follow Live.
 class AppBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(SecurityChecksPlugin())
+        bridge?.registerPluginInstance(LiveActivityPlugin())
     }
 }
 

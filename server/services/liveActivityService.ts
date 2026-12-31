@@ -204,6 +204,8 @@ function updateStateForRecord(
   // lost them (for example after a provider switch).
   if (!state.awayLogo && record.state?.awayLogo) state.awayLogo = record.state.awayLogo;
   if (!state.homeLogo && record.state?.homeLogo) state.homeLogo = record.state.homeLogo;
+  if (!state.awayLogoKey && record.state?.awayLogoKey) state.awayLogoKey = record.state.awayLogoKey;
+  if (!state.homeLogoKey && record.state?.homeLogoKey) state.homeLogoKey = record.state.homeLogoKey;
   return state;
 }
 

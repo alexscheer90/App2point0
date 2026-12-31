@@ -40,7 +40,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             case .unsupported:
                 return "Live Activities need iOS 16.2 or newer."
             case .activitiesDisabled:
-                return "Live Activities are turned off in the iPhone Settings app for Mobile #MACtion."
+                return "Live Activities are turned off. Turn on Live Activities for Mobile #MACtion in iPhone Settings, then try again."
             case .missingArgument(let name):
                 return "Missing \(name)."
             case .invalidState:
@@ -56,7 +56,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
             call.resolve([
                 "supported": enabled,
-                "reason": enabled ? "" : "Live Activities are turned off in Settings.",
+                "reason": enabled ? "" : "Live Activities are turned off. Turn on Live Activities for Mobile #MACtion in iPhone Settings, then try again.",
                 "pushTokens": true,
             ])
         } else {
@@ -241,13 +241,20 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             // Reattach token and state observers after a process launch so a
             // rotated Live Activity push token still reaches the server.
             self.observe(activity)
+            var item: [String: Any] = [
+                "activityId": activity.attributes.activityId,
+                "gameId": activity.attributes.gameId,
+            ]
             if let state = try? encodeState(activity.content.state) {
-                result.append([
-                    "activityId": activity.attributes.activityId,
-                    "gameId": activity.attributes.gameId,
-                    "state": state,
-                ])
+                item["state"] = state
             }
+            if let tokenData = activity.pushToken {
+                let token = tokenData.map { String(format: "%02x", $0) }.joined()
+                if !token.isEmpty {
+                    item["pushToken"] = token
+                }
+            }
+            result.append(item)
         }
         call.resolve(["activities": result, "supported": ActivityAuthorizationInfo().areActivitiesEnabled])
     }
@@ -296,9 +303,25 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
         tokenTasks[activityId]?.cancel()
         tokenTasks[activityId] = Task { [weak self] in
+            var lastToken = ""
+            // Send the token that already exists after a launch or reattach,
+            // then send every rotation from ActivityKit.
+            if let current = activity.pushToken {
+                let token = current.map { String(format: "%02x", $0) }.joined()
+                if !token.isEmpty {
+                    lastToken = token
+                    await MainActor.run {
+                        self?.notifyListeners("token", data: [
+                            "activityId": activityId,
+                            "token": token,
+                        ])
+                    }
+                }
+            }
             for await tokenData in activity.pushTokenUpdates {
                 let token = tokenData.map { String(format: "%02x", $0) }.joined()
-                if token.isEmpty { continue }
+                if token.isEmpty || token == lastToken { continue }
+                lastToken = token
                 await MainActor.run {
                     self?.notifyListeners("token", data: [
                         "activityId": activityId,

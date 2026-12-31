@@ -175,6 +175,24 @@ jobs:
           echo "Simulator app CFBundleVersion: $BUILT_BUILD (expected $IOS_PROJECT_BUILD)"
           test "$BUILT_BUILD" = "$IOS_PROJECT_BUILD"
           npx tsx scripts/verify-native-build.ts --web-dir "$app/public" --expect "$BUILT_BUILD"
+      - name: Verify the embedded Live Activity widget extension
+        run: |
+          app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          widget="$app/PlugIns/LiveActivityWidgetExtension.appex"
+          test -d "$widget"
+          WIDGET_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$widget/Info.plist")
+          WIDGET_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$widget/Info.plist")
+          WIDGET_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$widget/Info.plist")
+          WIDGET_EXTENSION=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$widget/Info.plist")
+          APP_LIVE_ACTIVITIES=$(/usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$app/Info.plist")
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
+          echo "Widget: $WIDGET_BUNDLE version $WIDGET_VERSION build $WIDGET_BUILD extension $WIDGET_EXTENSION"
+          test "$WIDGET_BUNDLE" = "CSC-POD.MAC-APP-Like-ESPN.LiveActivityWidget"
+          test "$WIDGET_VERSION" = "$EXPECTED_VERSION"
+          test "$WIDGET_BUILD" = "$IOS_PROJECT_BUILD"
+          test "$WIDGET_EXTENSION" = "com.apple.widgetkit-extension"
+          test "$APP_LIVE_ACTIVITIES" = "true"
+          test -f "$widget/Assets.car"
       - name: Package the simulator app
         run: |
           app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"

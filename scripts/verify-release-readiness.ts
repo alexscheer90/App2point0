@@ -1,5 +1,5 @@
 /**
- * Release readiness checks for the 2.1.0 TestFlight release:
+ * Release readiness checks for the 2.1.1 TestFlight release:
  * - production API address and release workflow safeguards;
  * - news share links point at real in-app routes or the original outlet;
  * - podcast show filters never show unrelated episodes;
@@ -61,12 +61,12 @@ async function run(): Promise<void> {
   assert.doesNotMatch(
     codemagic,
     /^\s*-\s*MAC Chat\s*$/m,
-    "2.1.0 is not distributed to the external MAC Chat group before owner authorization",
+    "2.1.1 is not distributed to the external MAC Chat group before owner authorization",
   );
   assert.doesNotMatch(
     codemagic,
     /^\s*beta_groups:\s*$/m,
-    "the 2.1.0 upload assigns no TestFlight beta group before owner authorization",
+    "the 2.1.1 upload assigns no TestFlight beta group before owner authorization",
   );
   const codemagicActive = codemagic
     .split("\n")
@@ -93,6 +93,13 @@ async function run(): Promise<void> {
     /test "\$APS_ENVIRONMENT" = "production"/,
     "Codemagic requires the production APNs environment in the signed app",
   );
+  assert.match(codemagic, /Assets\.car/, "Codemagic verifies the widget's bundled logo assets");
+  assert.match(
+    codemagic,
+    /com\.apple\.widgetkit-extension/,
+    "Codemagic verifies the embedded widget extension configuration",
+  );
+  assert.match(codemagic, /NSSupportsLiveActivities/, "Codemagic verifies Live Activities are enabled in the signed app");
   assert.match(codemagic, /expire_build_submitted_for_review:\s*false/);
   assert.match(codemagic, /submit_to_app_store:\s*false/);
   assert.match(codemagic, /CURRENT_PROJECT_VERSION=\$NEXT_BUILD_NUMBER/, "the build number increments");
@@ -180,10 +187,34 @@ async function run(): Promise<void> {
     /<key>aps-environment<\/key>\s*<string>production<\/string>/,
     "the Release entitlement requests the production APNs environment",
   );
+  const bridge = read("ios/App/App/CapacitorView.swift");
+  assert.match(
+    bridge,
+    /registerPluginInstance\(SecurityChecksPlugin\(\)\)/,
+    "the iOS bridge keeps the security checks plugin",
+  );
+  assert.match(
+    bridge,
+    /registerPluginInstance\(LiveActivityPlugin\(\)\)/,
+    "the iOS bridge registers the Live Activity plugin used by Follow Live",
+  );
+  const nativeWorkflowSource = read(".github/workflows/native-builds.yml");
+  assert.match(
+    nativeWorkflowSource,
+    /PlugIns\/LiveActivityWidgetExtension\.appex/,
+    "native CI verifies the embedded Live Activity widget extension",
+  );
+  assert.match(nativeWorkflowSource, /Assets\.car/, "native CI verifies the widget logo assets");
+  const widgetPlist = read("ios/App/LiveActivityWidget/Info.plist");
+  assert.match(
+    widgetPlist,
+    /<key>NSExtensionPointIdentifier<\/key>\s*<string>com\.apple\.widgetkit-extension<\/string>/,
+    "the widget is configured as a WidgetKit extension",
+  );
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
-  assert.match(gradle, /versionName "2\.1\.0"/);
-  assert.match(gradle, /versionCode 3/, "the Android build number is bumped for 2.1.0");
+  assert.match(gradle, /versionName "2\.1\.1"/);
+  assert.match(gradle, /versionCode 4/, "the Android build number is bumped for 2.1.1");
   console.log("ok - production API, bundle ID, workflow and production URL safeguards");
 
   // 2. News share links.

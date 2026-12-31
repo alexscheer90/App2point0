@@ -1,5 +1,5 @@
 /**
- * Automated checks for 2.1.0 Live Activities / lock-screen scores.
+ * Automated checks for 2.1.1 Live Activities / lock-screen scores.
  *
  * Covers shared state contracts, sport-aware period and overtime labels,
  * no-fabricated-scores rules, APNs and FCM payloads, durable Live Activity
@@ -93,6 +93,18 @@ async function run(): Promise<void> {
   assert.equal(shared.isLiveActivitySport(undefined), false);
   assert.equal(shared.liveActivitySportLabel("mbball"), "Men's Basketball");
   assert.equal(shared.liveActivitySportLabel("wlax"), "Lacrosse");
+  assert.equal(shared.liveActivityTeamLogoKey("toledo", "Toledo"), "toledo");
+  assert.equal(shared.liveActivityTeamLogoKey(undefined, "UMass"), "massachusetts");
+  assert.equal(shared.liveActivityTeamLogoKey("unknown", "Miami (OH)"), "miamioh");
+  assert.equal(shared.liveActivityTeamLogoKey(undefined, "Central Michigan"), "centralmichigan");
+  assert.equal(shared.liveActivityTeamLogoKey("ohiostate", "Ohio State"), "ohiostate");
+  assert.equal(shared.liveActivityTeamLogoKey(undefined, "Evansville"), "evansville");
+  assert.equal(shared.liveActivityTeamLogoKey(undefined, "Ball St"), "ballstate");
+  assert.equal(shared.liveActivityTeamLogoKey(undefined, "Miami Hurricanes"), "miami");
+  assert.equal(shared.liveActivityTeamLogoKey("nowhere", "Nowhere College"), undefined);
+  assert.equal(shared.LIVE_ACTIVITY_TEAM_LOGO_KEYS.length, 168);
+  assert.ok(shared.LIVE_ACTIVITY_TEAM_LOGO_KEYS.includes("toledo"));
+  assert.ok(shared.LIVE_ACTIVITY_TEAM_LOGO_KEYS.includes("michigan"));
   assert.equal(shared.isLiveActivityFinished("final"), true);
   assert.equal(shared.isLiveActivityFinished("cancelled"), true);
   assert.equal(shared.isLiveActivityFinished("postponed"), true);
@@ -182,6 +194,8 @@ async function run(): Promise<void> {
   assert.equal(scheduledState.statusLabel, "Scheduled");
   assert.equal(scheduledState.staleAfterMs, 60 * 60 * 1000);
   assert.equal("awayScore" in scheduledState, false);
+  assert.equal(scheduledState.awayLogoKey, "ohio");
+  assert.equal(scheduledState.homeLogoKey, "toledo");
 
   const liveGame = makeGame("state-live", {
     homeTeamScore: 0,
@@ -199,6 +213,8 @@ async function run(): Promise<void> {
   assert.equal(liveState.updatedAt, now - 5000);
   assert.equal(liveState.statusLabel, "Live");
   assert.equal(liveState.awayLogo, "https://example.test/logos/ohio.png");
+  assert.equal(liveState.awayLogoKey, "ohio");
+  assert.equal(liveState.homeLogoKey, "toledo");
 
   const missing = shared.toLiveActivityContentState(
     makeGame("state-missing", {
@@ -224,6 +240,7 @@ async function run(): Promise<void> {
   assert.notEqual(shared.liveActivitySignature({ ...liveState, homeScore: 7 }), sig);
   assert.notEqual(shared.liveActivitySignature({ ...liveState, clock: "10:00" }), sig);
   assert.notEqual(shared.liveActivitySignature({ ...liveState, stale: true }), sig);
+  assert.notEqual(shared.liveActivitySignature({ ...liveState, homeLogoKey: "buffalo" }), sig);
   console.log("ok - verified content state, no fabricated scores and meaningful-change signatures");
 
   // -------------------------------------------------------------------------
@@ -713,6 +730,8 @@ async function run(): Promise<void> {
     "homeTeam",
     "awayLogo",
     "homeLogo",
+    "awayLogoKey",
+    "homeLogoKey",
     "awayScore",
     "homeScore",
     "status",
@@ -741,32 +760,63 @@ async function run(): Promise<void> {
   assert.match(swiftPlugin, /pushType: \.token/);
   assert.match(swiftPlugin, /pushTokenUpdates/);
   assert.match(swiftPlugin, /notifyListeners\("token"/);
+  assert.match(swiftPlugin, /if let current = activity\.pushToken/, "the current token is sent on launch or reattach");
+  assert.match(swiftPlugin, /item\["pushToken"\] = token/, "getActive returns the current push token");
   assert.match(swiftPlugin, /ActivityAuthorizationInfo\(\)\.areActivitiesEnabled/);
   for (const method of ["isSupported", "start", "update", "end", "endAll", "getActive"]) {
     assert.match(swiftPlugin, new RegExp(`CAPPluginMethod\\(name: "${method}"`));
   }
+  const bridge = read("ios/App/App/CapacitorView.swift");
+  assert.match(
+    bridge,
+    /registerPluginInstance\(SecurityChecksPlugin\(\)\)/,
+    "SecurityChecksPlugin stays registered",
+  );
+  assert.match(
+    bridge,
+    /registerPluginInstance\(LiveActivityPlugin\(\)\)/,
+    "LiveActivityPlugin is registered for the JavaScript bridge",
+  );
   const widget = read("ios/App/LiveActivityWidget/LiveActivityWidget.swift");
   assert.match(widget, /ActivityConfiguration\(for: LiveActivityAttributes\.self\)/);
   assert.match(widget, /DynamicIsland/);
-  assert.match(widget, /AsyncImage/);
+  assert.doesNotMatch(widget, /AsyncImage/, "Live Activities cannot load remote images");
+  assert.match(widget, /UIImage\(named: assetName\)/);
+  assert.match(widget, /teamlogolock/);
+  assert.match(widget, /teamlogoisland/);
+  assert.match(widget, /logoKey: context\.state\.awayLogoKey/);
+  assert.match(widget, /logoKey: context\.state\.homeLogoKey/);
   assert.match(widget, /Score feed interrupted/);
   assert.match(widget, /Follow Live/);
   assert.match(widget, /\.overtime\b/);
   assert.match(widget, /state\.clock\b/);
-  assert.match(widget, /context\.state\.awayLogo/);
   const appPlist = read("ios/App/App/Info.plist");
   assert.match(appPlist, /<key>NSSupportsLiveActivities<\/key>\s*<true\/>/);
   assert.match(appPlist, /<key>NSSupportsLiveActivitiesFrequentUpdates<\/key>\s*<true\/>/);
   const widgetPlist = read("ios/App/LiveActivityWidget/Info.plist");
   assert.match(widgetPlist, /com\.apple\.widgetkit-extension/);
-  assert.match(widgetPlist, /<string>2\.1\.0<\/string>/);
+  assert.match(widgetPlist, /<string>2\.1\.1<\/string>/);
   assert.match(widgetPlist, /\$\(CURRENT_PROJECT_VERSION\)/);
   const pbx = read("ios/App/App.xcodeproj/project.pbxproj");
   assert.match(pbx, /LiveActivityWidgetExtension/);
   assert.match(pbx, /PRODUCT_BUNDLE_IDENTIFIER = "CSC-POD\.MAC-APP-Like-ESPN\.LiveActivityWidget";/);
   assert.match(pbx, /LiveActivityPlugin\.swift in Sources/);
   assert.match(pbx, /LiveActivityAttributes\.swift in Sources/);
+  assert.match(pbx, /Assets\.xcassets in Resources/);
   assert.equal((pbx.match(/Embed Foundation Extensions/g) ?? []).length >= 2, true);
+  for (const key of shared.LIVE_ACTIVITY_TEAM_LOGO_KEYS) {
+    for (const prefix of ["teamlogolock", "teamlogoisland"]) {
+      const dir = path.join(
+        process.cwd(),
+        "ios/App/LiveActivityWidget/Assets.xcassets",
+        `${prefix}_${key}.imageset`,
+      );
+      for (const file of ["Contents.json", "logo@1x.png", "logo@2x.png", "logo@3x.png"]) {
+        assert.equal(fs.existsSync(path.join(dir, file)), true, `${prefix}-${key} has ${file}`);
+      }
+    }
+  }
+  console.log("ok - widget bundles a local logo for every team in the local logo library");
   assert.equal((pbx.match(/MARKETING_VERSION = /g) ?? []).length, 2, "version sync still sees one App target");
 
   const androidPlugin = read(
@@ -823,7 +873,7 @@ async function run(): Promise<void> {
   assert.match(mainActivity, /captureLiveLink/);
   const appGradle = read("android/app/build.gradle");
   assert.match(appGradle, /firebase-messaging/);
-  assert.match(appGradle, /versionCode 3/);
+  assert.match(appGradle, /versionCode 4/);
   assert.match(read("android/variables.gradle"), /firebaseMessagingVersion = '25\.0\.1'/);
 
   // Server APNs transport uses the Live Activity topic and push type, and the
@@ -861,6 +911,10 @@ async function run(): Promise<void> {
     "Follow Live checks server push configuration before it starts a native activity",
   );
   assert.match(clientLive, /platforms\[platform\]/);
+  assert.match(clientLive, /const latestTokens = new Map/, "tokens that arrive before a record are kept");
+  assert.match(clientLive, /await syncStoredTokens\(\)/, "stored tokens are sent during launch reconcile");
+  assert.match(clientLive, /UNIMPLEMENTED/, "the missing-plugin error gives a clear update message");
+  assert.match(clientLive, /isLiveActivityFinished\(state\.status\)/, "a finished local update ends the activity");
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");
 
   console.log("All Live Activity checks passed.");

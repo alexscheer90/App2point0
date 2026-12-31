@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /**
@@ -35,7 +36,7 @@ struct LiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     DynamicTeamView(
                         team: context.state.awayTeam,
-                        logo: context.state.awayLogo,
+                        logoKey: context.state.awayLogoKey,
                         score: context.state.awayScoreText,
                         isTrailing: false
                     )
@@ -43,7 +44,7 @@ struct LiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     DynamicTeamView(
                         team: context.state.homeTeam,
-                        logo: context.state.homeLogo,
+                        logoKey: context.state.homeLogoKey,
                         score: context.state.homeScoreText,
                         isTrailing: true
                     )
@@ -92,7 +93,7 @@ struct LiveActivityWidget: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 3) {
-                    MiniTeamMark(team: context.state.awayTeam, logo: context.state.awayLogo)
+                    MiniTeamMark(team: context.state.awayTeam, logoKey: context.state.awayLogoKey)
                     Text(context.state.awayScoreText)
                         .font(.caption.weight(.black))
                         .monospacedDigit()
@@ -102,7 +103,7 @@ struct LiveActivityWidget: Widget {
                     Text(context.state.homeScoreText)
                         .font(.caption.weight(.black))
                         .monospacedDigit()
-                    MiniTeamMark(team: context.state.homeTeam, logo: context.state.homeLogo)
+                    MiniTeamMark(team: context.state.homeTeam, logoKey: context.state.homeLogoKey)
                 }
             } minimal: {
                 Text("\(context.state.awayScoreText)-\(context.state.homeScoreText)")
@@ -169,7 +170,7 @@ struct LiveActivityLockScreenView: View {
             HStack(alignment: .center, spacing: 6) {
                 TeamColumn(
                     team: state.awayTeam,
-                    logo: state.awayLogo,
+                    logoKey: state.awayLogoKey,
                     score: state.awayScoreText
                 )
                 Spacer(minLength: 4)
@@ -189,7 +190,7 @@ struct LiveActivityLockScreenView: View {
                 Spacer(minLength: 4)
                 TeamColumn(
                     team: state.homeTeam,
-                    logo: state.homeLogo,
+                    logoKey: state.homeLogoKey,
                     score: state.homeScoreText
                 )
             }
@@ -246,12 +247,12 @@ struct LiveActivityLockScreenView: View {
 
 struct TeamColumn: View {
     let team: String
-    let logo: String?
+    let logoKey: String?
     let score: String
 
     var body: some View {
         VStack(spacing: 3) {
-            TeamLogoView(urlString: logo, team: team, size: 32)
+            TeamLogoView(logoKey: logoKey, team: team, style: .lockScreen, size: 32)
             Text(team)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
@@ -269,7 +270,7 @@ struct TeamColumn: View {
 
 struct DynamicTeamView: View {
     let team: String
-    let logo: String?
+    let logoKey: String?
     let score: String
     let isTrailing: Bool
 
@@ -277,13 +278,14 @@ struct DynamicTeamView: View {
         VStack(alignment: isTrailing ? .trailing : .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if isTrailing { scoreText }
-                TeamLogoView(urlString: logo, team: team, size: 22)
+                TeamLogoView(logoKey: logoKey, team: team, style: .dynamicIsland, size: 22)
                 if !isTrailing { scoreText }
             }
             Text(team)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
@@ -295,27 +297,46 @@ struct DynamicTeamView: View {
     }
 }
 
+enum TeamLogoStyle {
+    case lockScreen
+    case dynamicIsland
+
+    var assetPrefix: String {
+        switch self {
+        case .lockScreen: return "teamlogolock"
+        case .dynamicIsland: return "teamlogoisland"
+        }
+    }
+}
+
+/// Live Activities cannot load remote images. Team logos are bundled in the
+/// widget extension's asset catalog and picked by the server-provided key.
+/// A team with no bundled logo shows a clean monogram instead.
 struct TeamLogoView: View {
-    let urlString: String?
+    let logoKey: String?
     let team: String
+    let style: TeamLogoStyle
     let size: CGFloat
+
+    private var assetName: String? {
+        guard let logoKey, !logoKey.isEmpty,
+              logoKey.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            return nil
+        }
+        return "\(style.assetPrefix)_\(logoKey)"
+    }
 
     var body: some View {
         Group {
-            if let urlString, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFit()
-                            .padding(2)
-                    default:
-                        monogram
-                    }
-                }
+            if let assetName, UIImage(named: assetName) != nil {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(1)
+                    .accessibilityLabel("\(team) logo")
             } else {
                 monogram
+                    .accessibilityLabel(team)
             }
         }
         .frame(width: size, height: size)
@@ -332,9 +353,9 @@ struct TeamLogoView: View {
 
 struct MiniTeamMark: View {
     let team: String
-    let logo: String?
+    let logoKey: String?
 
     var body: some View {
-        TeamLogoView(urlString: logo, team: team, size: 18)
+        TeamLogoView(logoKey: logoKey, team: team, style: .dynamicIsland, size: 18)
     }
 }

@@ -48,6 +48,7 @@ interface NativeActiveItem {
   gameId?: string;
   state?: LiveActivityContentState | Record<string, unknown>;
   startedAt?: number;
+  pushToken?: string;
 }
 
 interface NativeLiveActivityPlugin {
@@ -209,6 +210,9 @@ export function isFollowingGame(gameId: string): boolean {
 }
 
 function removeRecord(activityId: string): void {
+  pendingTokens.delete(activityId);
+  latestTokens.delete(activityId);
+  postedTokens.delete(activityId);
   const next = currentRecords.filter((record) => record.activityId !== activityId);
   if (next.length !== currentRecords.length) persistRecords(next);
 }
@@ -256,22 +260,29 @@ async function requestJson<T>(
 // ---------------------------------------------------------------------------
 
 const pendingTokens = new Map<string, string>();
+// Newest token seen from ActivityKit, even if it arrived before the local
+// record was adopted after a process launch.
+const latestTokens = new Map<string, string>();
+// Last token the server accepted, so a reconcile does not post it again.
+const postedTokens = new Map<string, string>();
 let tokenRetryTimer: number | null = null;
 
 async function postActivityToken(activityId: string, token: string): Promise<void> {
   const clean = token.trim();
   if (!activityId || clean.length < 20) return;
+  if (postedTokens.get(activityId) === clean && !pendingTokens.has(activityId)) return;
   const result = await requestJson<{ ok?: boolean }>(
     `/api/live-activities/${encodeURIComponent(activityId)}/token`,
     { method: "POST", body: { token: clean } },
   );
   if (result.ok) {
     pendingTokens.delete(activityId);
+    postedTokens.set(activityId, clean);
+    if (latestTokens.get(activityId) === clean) latestTokens.delete(activityId);
     return;
   }
   if (result.status === 404 || result.status === 409) {
     // The server no longer tracks this activity (ended, stopped or unknown).
-    pendingTokens.delete(activityId);
     removeRecord(activityId);
     return;
   }
@@ -301,13 +312,26 @@ async function flushPendingTokens(): Promise<void> {
 
 /** Called by the native token listener; exported for tests and launch sync. */
 export function acceptLiveActivityToken(activityId: string, token: string): void {
-  if (!isValidLiveActivityId(activityId) || !token || token.length < 20) return;
+  const clean = token.trim();
+  if (!isValidLiveActivityId(activityId) || clean.length < 20) return;
+  latestTokens.set(activityId, clean);
   if (!currentRecords.some((record) => record.activityId === activityId)) return;
-  void postActivityToken(activityId, token);
+  if (postedTokens.get(activityId) === clean) return;
+  void postActivityToken(activityId, clean);
+}
+
+async function syncStoredTokens(): Promise<void> {
+  for (const [activityId, token] of Array.from(latestTokens.entries())) {
+    if (!currentRecords.some((record) => record.activityId === activityId)) continue;
+    if (postedTokens.get(activityId) === token) continue;
+    await postActivityToken(activityId, token);
+  }
 }
 
 async function stopServerRecord(activityId: string): Promise<void> {
   pendingTokens.delete(activityId);
+  latestTokens.delete(activityId);
+  postedTokens.delete(activityId);
   const result = await requestJson(`/api/live-activities/${encodeURIComponent(activityId)}`, {
     method: "DELETE",
   });
@@ -346,6 +370,8 @@ async function ensureNativeListeners(): Promise<void> {
       await LiveActivity.addListener("token", (data) => {
         const activityId = typeof data.activityId === "string" ? data.activityId : "";
         const token = typeof data.token === "string" ? data.token : "";
+        // acceptLiveActivityToken keeps the token even before the local record
+        // arrives, so a fast token event is not lost.
         acceptLiveActivityToken(activityId, token);
       });
     } catch {
@@ -431,8 +457,11 @@ async function reconcileNativeActivities(force = false): Promise<void> {
     const platform = currentPlatform();
     if (platform) {
       for (const item of nativeActive) {
-        if (!item?.activityId || currentRecords.some((r) => r.activityId === item.activityId)) continue;
-        if (!isValidLiveActivityId(item.activityId)) continue;
+        if (!item?.activityId || !isValidLiveActivityId(item.activityId)) continue;
+        if (typeof item.pushToken === "string" && item.pushToken.length >= 20) {
+          acceptLiveActivityToken(item.activityId, item.pushToken);
+        }
+        if (currentRecords.some((r) => r.activityId === item.activityId)) continue;
         const gameId =
           typeof item.gameId === "string" && item.gameId
             ? item.gameId
@@ -440,17 +469,23 @@ async function reconcileNativeActivities(force = false): Promise<void> {
               ? String((item.state as { gameId?: unknown }).gameId)
               : "";
         if (!gameId) continue;
-        persistRecords([
-          ...currentRecords,
-          {
-            activityId: item.activityId,
-            gameId,
-            platform,
-            startedAt: item.startedAt ? new Date(item.startedAt).toISOString() : new Date().toISOString(),
-          },
-        ]);
+        const adopted: LiveActivityClientRecord = {
+          activityId: item.activityId,
+          gameId,
+          platform,
+          startedAt: item.startedAt ? new Date(item.startedAt).toISOString() : new Date().toISOString(),
+        };
+        if (!currentRecords.some((record) => record.activityId === item.activityId)) {
+          persistRecords([...currentRecords, adopted]);
+        }
+        if (typeof item.pushToken === "string" && item.pushToken.length >= 20) {
+          acceptLiveActivityToken(item.activityId, item.pushToken);
+        }
       }
     }
+
+    // Send any token that arrived before its record was saved or adopted.
+    await syncStoredTokens();
 
     // Ask the server whether each saved activity is still active. A finished
     // game ends the native card even if the final push did not arrive.
@@ -631,13 +666,27 @@ export async function startFollowingGame(
   let support: NativeSupport;
   try {
     support = await LiveActivity.isSupported();
-  } catch {
-    return { ok: false, message: "Live tracking is not available in this app build yet." };
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    const detail = error instanceof Error ? error.message : "";
+    if (code === "UNIMPLEMENTED" || /not implemented/i.test(detail)) {
+      return {
+        ok: false,
+        message:
+          "Live tracking is not available in this app build. Install the latest Mobile #MACtion update, then try again.",
+      };
+    }
+    return {
+      ok: false,
+      message: "Could not check Live tracking on this phone. Close and reopen the app, then try again.",
+    };
   }
   if (!support?.supported) {
     return {
       ok: false,
-      message: support?.reason || "Live Activities are turned off or not available on this device.",
+      message:
+        support?.reason ||
+        "Live Activities are not available on this device. Turn them on in iPhone Settings, then try again.",
     };
   }
 
@@ -761,7 +810,6 @@ export async function stopFollowingGame(gameIdOrActivityId: string): Promise<voi
   if (matches.length === 0) return;
   for (const record of matches) {
     removeRecord(record.activityId);
-    pendingTokens.delete(record.activityId);
     void stopServerRecord(record.activityId);
     try {
       await LiveActivity.end({ activityId: record.activityId, immediate: true });
@@ -777,6 +825,8 @@ export async function stopAllFollowingGames(): Promise<void> {
   const ids = currentRecords.map((record) => record.activityId);
   for (const id of ids) {
     pendingTokens.delete(id);
+    latestTokens.delete(id);
+    postedTokens.delete(id);
     void stopServerRecord(id);
   }
   persistRecords([]);
@@ -794,9 +844,16 @@ export async function updateFollowingGameState(
 ): Promise<void> {
   if (!currentPlatform()) return;
   const records = findRecordsForGame(gameId);
+  const finished = isLiveActivityFinished(state.status);
   for (const record of records) {
     try {
-      await LiveActivity.update({ activityId: record.activityId, state });
+      if (finished) {
+        await LiveActivity.end({ activityId: record.activityId, state });
+        removeRecord(record.activityId);
+        void stopServerRecord(record.activityId);
+      } else {
+        await LiveActivity.update({ activityId: record.activityId, state });
+      }
     } catch {
       // The server push path is the source of truth while the app is closed.
     }

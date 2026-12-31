@@ -288,12 +288,16 @@ async function main() {
     (body.latestVersion === null || body.latestVersion === body.testerVersion
       ? null
       : "latestVersion does not match testerVersion");
-  // Existing 2.0.2 beta installs must stay functional after the 2.1.0 backend.
+  // Existing 2.0.2 and 2.1.0 beta installs must stay functional after the 2.1.1 backend.
   await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.0.2", {
     statuses: [200],
     validate: checkBetaUpdate,
   });
   await check("GET", "/api/app-version?channel=beta&platform=android&version=2.1.0", {
+    statuses: [200],
+    validate: checkBetaUpdate,
+  });
+  await check("GET", "/api/app-version?channel=beta&platform=ios&version=2.1.1", {
     statuses: [200],
     validate: checkBetaUpdate,
   });
