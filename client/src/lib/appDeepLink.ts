@@ -57,6 +57,14 @@ export function appPathFromLink(data: unknown): string | null {
     if (isAllowedAppPath(raw)) return raw;
     try {
       const parsed = new URL(raw);
+      if (parsed.protocol === "mobilemaction:") {
+        // iOS Live Activity links use mobilemaction://games/<id> (the scheme
+        // registered in Info.plist). Only known app roots are accepted.
+        const host = parsed.hostname.toLowerCase();
+        const prefix = host && host !== "app" ? `/${host}` : "";
+        const path = `${prefix}${parsed.pathname}${parsed.search}`;
+        return isAllowedAppPath(path) ? path : null;
+      }
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
       const path = `${parsed.pathname}${parsed.search}`;
       return isAllowedAppPath(path) ? path : null;

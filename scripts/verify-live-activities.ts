@@ -291,6 +291,21 @@ async function run(): Promise<void> {
   assert.equal(shared.isLiveActivitySport("football"), true);
   console.log("ok - APNs liveactivity payload, FCM data payload and id validation");
 
+  // Game-specific deep links used by the iOS Lock Screen and Dynamic Island.
+  assert.equal(shared.LIVE_ACTIVITY_LINK_SCHEME, "mobilemaction");
+  assert.equal(shared.liveActivityGameLink("401234567"), "mobilemaction://games/401234567");
+  assert.equal(shared.liveActivityGameLink("  game:abc-1  "), "mobilemaction://games/game%3Aabc-1");
+  assert.equal(shared.liveActivityGameLink(""), null);
+  const { appPathFromLink } = await import("../client/src/lib/appDeepLink");
+  assert.equal(appPathFromLink("mobilemaction://games/401234567"), "/games/401234567");
+  assert.equal(appPathFromLink("mobilemaction:///games/401234567"), "/games/401234567");
+  assert.equal(appPathFromLink("mobilemaction://app/games/401234567"), "/games/401234567");
+  assert.equal(appPathFromLink("mobilemaction://games/game%3Aabc-1"), "/games/game%3Aabc-1");
+  assert.equal(appPathFromLink("mobilemaction://evil.example/games/401234567"), null);
+  assert.equal(appPathFromLink("mobilemaction://users/1"), null);
+  assert.equal(appPathFromLink("javascript:alert(1)"), null);
+  console.log("ok - iOS Live Activity game links map to the Game Details path and reject unsafe URLs");
+
   // -------------------------------------------------------------------------
   // 4. Durable live activity store and service lifecycle.
   // -------------------------------------------------------------------------
@@ -781,6 +796,170 @@ async function run(): Promise<void> {
     assert.ok(counters.endsSent >= 1);
     console.log("ok - operational counters and aggregate stats are available without ids or tokens");
 
+    // CORS regression checks: the /api allowlist must echo only the two
+    // Capacitor origins (or configured origins), allow the Live Activity
+    // credential header on preflight, and let authenticated token, status and
+    // stop requests through from both Capacitor app origins.
+    const { CAPACITOR_ORIGINS, createApiCors, resolveAllowedOrigins } = await import(
+      "../server/lib/cors"
+    );
+    assert.deepEqual([...CAPACITOR_ORIGINS], ["capacitor://localhost", "https://localhost"]);
+    assert.deepEqual(resolveAllowedOrigins(""), ["capacitor://localhost", "https://localhost"]);
+    assert.deepEqual(resolveAllowedOrigins("https://app.example.com, https://app.example.com"), [
+      "https://app.example.com",
+      "capacitor://localhost",
+      "https://localhost",
+    ]);
+    assert.equal(
+      resolveAllowedOrigins("https://app.example.com").includes("https://evil.example.com"),
+      false,
+      "unlisted origins stay out of the allowlist",
+    );
+
+    const express = (await import("express")).default;
+    const liveActivitiesRoutes = (await import("../server/routes/liveActivities")).default;
+    const api = express();
+    api.use(express.json());
+    api.use(createApiCors(resolveAllowedOrigins("")));
+    api.use("/api/live-activities", liveActivitiesRoutes);
+    const httpServer = await new Promise<import("node:http").Server>((resolve) => {
+      const listening = api.listen(0, "127.0.0.1");
+      listening.once("listening", () => resolve(listening));
+    });
+    try {
+      const address = httpServer.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const preflight = (origin: string) =>
+        fetch(`${base}/api/live-activities/activity-http-preflight/token`, {
+          method: "OPTIONS",
+          headers: {
+            Origin: origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": `${shared.LIVE_ACTIVITY_SECRET_HEADER}, content-type`,
+          },
+        });
+
+      for (const origin of ["capacitor://localhost", "https://localhost"]) {
+        const response = await preflight(origin);
+        assert.equal(response.status, 204, `OPTIONS preflight from ${origin}`);
+        assert.equal(response.headers.get("access-control-allow-origin"), origin);
+        assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+        assert.match(response.headers.get("access-control-allow-methods") ?? "", /\bPOST\b/);
+        const allowedHeaders = (response.headers.get("access-control-allow-headers") ?? "")
+          .toLowerCase()
+          .split(",")
+          .map((header) => header.trim());
+        assert.ok(
+          allowedHeaders.includes(shared.LIVE_ACTIVITY_SECRET_HEADER),
+          `Access-Control-Allow-Headers includes ${shared.LIVE_ACTIVITY_SECRET_HEADER} for ${origin}`,
+        );
+        assert.ok(allowedHeaders.includes("content-type"));
+        assert.ok(allowedHeaders.includes("authorization"));
+        assert.match(response.headers.get("vary") ?? "", /origin/i);
+        assert.equal(response.headers.get("access-control-max-age"), "86400");
+        await response.text();
+      }
+
+      const blockedPreflight = await preflight("https://evil.example.com");
+      assert.equal(blockedPreflight.status, 403);
+      assert.equal(blockedPreflight.headers.get("access-control-allow-origin"), null);
+      await blockedPreflight.text();
+
+      const origins = ["capacitor://localhost", "https://localhost"];
+      for (let index = 0; index < origins.length; index += 1) {
+        const origin = origins[index];
+        const activityId = `activity-http-000${index + 7}`;
+        const secret = (index === 0 ? "H" : "J").repeat(43);
+        await service.startLiveActivity({
+          platform: "ios",
+          gameId: IDLE_ID,
+          activityId,
+          activitySecret: secret,
+        });
+
+        const token = (index === 0 ? "4" : "5").repeat(64);
+        const tokenResponse = await fetch(`${base}/api/live-activities/${activityId}/token`, {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            "Content-Type": "application/json",
+            [shared.LIVE_ACTIVITY_SECRET_HEADER]: secret,
+          },
+          body: JSON.stringify({ token }),
+        });
+        assert.equal(tokenResponse.status, 200, `authenticated token registration from ${origin}`);
+        assert.equal(tokenResponse.headers.get("access-control-allow-origin"), origin);
+        const tokenBody = (await tokenResponse.json()) as { ok?: boolean; tokenSaved?: boolean };
+        assert.equal(tokenBody.ok, true);
+        assert.equal(tokenBody.tokenSaved, true);
+        assert.equal((await store.getLiveActivity(activityId))?.pushToken, token);
+        assert.equal((await store.getLiveActivity(activityId))?.activitySecretHash?.length, 64);
+
+        // Missing or wrong credentials get a readable 403 with CORS intact.
+        const unauthorizedHeaders = [
+          { Origin: origin },
+          { Origin: origin, [shared.LIVE_ACTIVITY_SECRET_HEADER]: "W".repeat(43) },
+        ];
+        for (const headers of unauthorizedHeaders) {
+          const denied = await fetch(`${base}/api/live-activities/${activityId}`, { headers });
+          assert.equal(denied.status, 403, `credential check on status from ${origin}`);
+          assert.equal(denied.headers.get("access-control-allow-origin"), origin);
+          await denied.text();
+        }
+
+        const statusResponse = await fetch(`${base}/api/live-activities/${activityId}`, {
+          headers: { Origin: origin, [shared.LIVE_ACTIVITY_SECRET_HEADER]: secret },
+        });
+        assert.equal(statusResponse.status, 200, `authenticated status from ${origin}`);
+        assert.equal(statusResponse.headers.get("access-control-allow-origin"), origin);
+        const statusBody = (await statusResponse.json()) as Record<string, unknown>;
+        assert.equal(statusBody.ok, true);
+        assert.equal(statusBody.activityId, activityId);
+        assert.equal(statusBody.status, "active");
+        assert.equal("pushToken" in statusBody, false);
+        assert.equal("activitySecretHash" in statusBody, false);
+        assert.equal(JSON.stringify(statusBody).includes(secret), false);
+
+        if (index === 0) {
+          // An unlisted browser origin gets no CORS permission to read a reply.
+          const evil = await fetch(`${base}/api/live-activities/${activityId}`, {
+            headers: {
+              Origin: "https://evil.example.com",
+              [shared.LIVE_ACTIVITY_SECRET_HEADER]: secret,
+            },
+          });
+          assert.equal(evil.status, 200);
+          assert.equal(evil.headers.get("access-control-allow-origin"), null);
+          await evil.text();
+        }
+
+        const stopResponse =
+          index === 0
+            ? await fetch(`${base}/api/live-activities/${activityId}`, {
+                method: "DELETE",
+                headers: { Origin: origin, [shared.LIVE_ACTIVITY_SECRET_HEADER]: secret },
+              })
+            : await fetch(`${base}/api/live-activities/${activityId}/stop`, {
+                method: "POST",
+                headers: { Origin: origin, [shared.LIVE_ACTIVITY_SECRET_HEADER]: secret },
+              });
+        assert.equal(stopResponse.status, 200, `authenticated stop from ${origin}`);
+        assert.equal(stopResponse.headers.get("access-control-allow-origin"), origin);
+        const stopBody = (await stopResponse.json()) as { ok?: boolean; alreadyEnded?: boolean };
+        assert.equal(stopBody.ok, true);
+        assert.equal(stopBody.alreadyEnded, false);
+        assert.equal((await store.getLiveActivity(activityId))?.status, "ended");
+      }
+      console.log(
+        "ok - CORS preflight and authenticated Live Activity token, status and stop work from both Capacitor origins while other origins stay blocked",
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        httpServer.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+
     // Old ended rows are pruned after the retention window.
     await store.updateLiveActivity(ANDROID_ID, {
       endedAt: iso(Date.now() - 25 * 60 * 60 * 1000),
@@ -858,9 +1037,23 @@ async function run(): Promise<void> {
   assert.match(swiftPlugin, /if let current = activity\.pushToken/, "the current token is sent on launch or reattach");
   assert.match(swiftPlugin, /item\["pushToken"\] = token/, "getActive returns the current push token");
   assert.match(swiftPlugin, /ActivityAuthorizationInfo\(\)\.areActivitiesEnabled/);
-  for (const method of ["isSupported", "start", "update", "end", "endAll", "getActive"]) {
+  for (const method of [
+    "isSupported",
+    "start",
+    "update",
+    "end",
+    "endAll",
+    "getActive",
+    "consumePendingLink",
+    "getPendingLink",
+  ]) {
     assert.match(swiftPlugin, new RegExp(`CAPPluginMethod\\(name: "${method}"`));
   }
+  assert.match(swiftPlugin, /static func handleOpenURL/, "the iOS plugin parses incoming deep links");
+  assert.match(swiftPlugin, /notifyListeners\("liveActivityLink"/, "warm links are emitted to JavaScript");
+  assert.match(swiftPlugin, /func consumePendingLink/, "cold-start links are consumed on launch");
+  assert.match(swiftPlugin, /mobilemaction/, "the plugin accepts the Live Activity URL scheme");
+  assert.match(swiftPlugin, /allowedLinkRoots/, "deep link paths stay on known app routes");
   const bridge = read("ios/App/App/CapacitorView.swift");
   assert.match(
     bridge,
@@ -885,9 +1078,33 @@ async function run(): Promise<void> {
   assert.match(widget, /Follow Live/);
   assert.match(widget, /\.overtime\b/);
   assert.match(widget, /state\.clock\b/);
+  assert.match(
+    widget,
+    /\.widgetURL\(gameDeepLinkURL\(for: context\.state\)\)/,
+    "Lock Screen and Dynamic Island open the game-specific deep link",
+  );
+  assert.equal(
+    (widget.match(/\.widgetURL\(/g) ?? []).length >= 2,
+    true,
+    "both the Lock Screen scoreboard and the Dynamic Island set a widget URL",
+  );
+  assert.match(widget, /mobilemaction:\/\/games\//, "the widget opens the game deep link scheme");
+  const appSwift = read("ios/App/App/App.swift");
+  assert.match(
+    appSwift,
+    /LiveActivityPlugin\.handleOpenURL\(url\)/,
+    "incoming deep links are routed to the Live Activity plugin",
+  );
+  assert.match(appSwift, /SceneDelegateProxy\.shared\.handle\(openURL: url\)/);
   const appPlist = read("ios/App/App/Info.plist");
   assert.match(appPlist, /<key>NSSupportsLiveActivities<\/key>\s*<true\/>/);
   assert.match(appPlist, /<key>NSSupportsLiveActivitiesFrequentUpdates<\/key>\s*<true\/>/);
+  assert.match(appPlist, /<key>CFBundleURLTypes<\/key>/);
+  assert.match(
+    appPlist,
+    /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>mobilemaction<\/string>\s*<\/array>/,
+    "the app registers the Live Activity URL scheme",
+  );
   const widgetPlist = read("ios/App/LiveActivityWidget/Info.plist");
   assert.match(widgetPlist, /com\.apple\.widgetkit-extension/);
   assert.match(widgetPlist, /<string>2\.1\.1<\/string>/);
@@ -1018,6 +1235,31 @@ async function run(): Promise<void> {
   assert.match(clientLive, /isLiveActivityFinished\(state\.status\)/, "a finished local update ends the activity");
   assert.match(clientLive, /newActivitySecret\(/, "the client creates an activity-scoped credential");
   assert.match(clientLive, /LIVE_ACTIVITY_SECRET_HEADER/, "the client sends the activity credential header");
+  assert.doesNotMatch(
+    clientLive,
+    /Math\.random/,
+    "Live Activity ids and credentials never fall back to Math.random",
+  );
+  assert.match(clientLive, /crypto\.getRandomValues\(bytes\)/, "credentials use secure random bytes");
+  assert.match(clientLive, /crypto\.randomUUID\(\)/, "activity ids use secure UUID randomness");
+  assert.match(clientLive, /LiveActivity\.addListener\("liveActivityLink"/, "iOS and Android taps use the same link event");
+  assert.match(clientLive, /consumePendingLink/, "launch reconciliation consumes a pending deep link");
+  const corsSource = read("server/lib/cors.ts");
+  const serverIndexSource = read("server/index.ts");
+  assert.match(serverIndexSource, /createApiCors\(resolveAllowedOrigins\(\)\)/);
+  assert.match(corsSource, /LIVE_ACTIVITY_SECRET_HEADER/, "CORS headers stay tied to the shared credential header");
+  const corsModule = await import("../server/lib/cors");
+  assert.equal(
+    corsModule.API_ALLOWED_HEADERS.toLowerCase()
+      .split(",")
+      .map((header) => header.trim())
+      .includes("x-live-activity-secret"),
+    true,
+    "the CORS allowlist includes X-Live-Activity-Secret",
+  );
+  assert.match(corsSource, /"capacitor:\/\/localhost"/);
+  assert.match(corsSource, /"https:\/\/localhost"/);
+  assert.doesNotMatch(corsSource, /Access-Control-Allow-Origin", "\*"/, "origins are never wildcarded");
   assert.match(clientLive, /body: \{ platform, gameId: id, activityId, activitySecret \}/);
   assert.match(clientLive, /stopServerRecord\(activityId, activitySecret\)/, "a failed native start cleans up with its credential");
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");

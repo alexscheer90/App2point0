@@ -18,6 +18,20 @@ private extension Color {
     static let mactionWarning = Color(red: 253.0 / 255.0, green: 230.0 / 255.0, blue: 138.0 / 255.0)
 }
 
+/// Game-specific deep link opened when the reader taps the Lock Screen scoreboard
+/// or any Dynamic Island presentation. LiveActivityPlugin routes this URL to
+/// the matching Game Details screen.
+private func gameDeepLinkURL(for state: LiveActivityAttributes.ContentState) -> URL? {
+    let gameId = state.gameId.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !gameId.isEmpty, gameId.count <= 128 else { return nil }
+    var allowed = CharacterSet.urlPathAllowed
+    allowed.remove(charactersIn: "/?#")
+    guard let encoded = gameId.addingPercentEncoding(withAllowedCharacters: allowed), !encoded.isEmpty else {
+        return nil
+    }
+    return URL(string: "mobilemaction://games/\(encoded)")
+}
+
 @main
 struct LiveActivityWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -29,6 +43,7 @@ struct LiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LiveActivityAttributes.self) { context in
             LiveActivityLockScreenView(state: context.state)
+                .widgetURL(gameDeepLinkURL(for: context.state))
                 .activityBackgroundTint(Color.mactionNavy)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -111,6 +126,7 @@ struct LiveActivityWidget: Widget {
                     .monospacedDigit()
             }
             .keylineTint(Color.mactionGreen)
+            .widgetURL(gameDeepLinkURL(for: context.state))
         }
     }
 

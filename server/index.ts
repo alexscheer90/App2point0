@@ -8,6 +8,7 @@ import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagSt
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
 import { recordRequestMetric } from "./lib/requestMetrics";
 import { logPushConfigurationSummary } from "./services/pushService";
+import { createApiCors, resolveAllowedOrigins } from "./lib/cors";
 
 const app = express();
 app.disable("x-powered-by");
@@ -40,52 +41,10 @@ app.use(
   }),
 );
 
-/**
- * CORS for /api.
- *
- * A phone build loads its files from the device, so its requests to this API
- * come from a different origin. Set CORS_ORIGINS to a comma separated list of
- * public web origins. The two Capacitor origins are always allowed. When the
- * list is empty, only the Capacitor origins are allowed; arbitrary origins are
- * no longer reflected by default. Same-origin website requests need no CORS
- * header and continue to work.
- */
-const allowedOrigins = [
-  ...(process.env.CORS_ORIGINS ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean),
-  // Phone shells load from the device, so always allow their origins even when
-  // CORS_ORIGINS is set to a list.
-  "capacitor://localhost",
-  "https://localhost",
-].filter((origin, index, list) => origin && list.indexOf(origin) === index);
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (!origin) {
-    // Same-origin calls and native fetch without an Origin header need nothing.
-    return next();
-  }
-
-  const allowed = allowedOrigins.includes(origin);
-  if (allowed) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Access-Control-Allow-Credentials", "true");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
-    res.setHeader("Access-Control-Expose-Headers", "X-Players-Updated-At, X-Players-Refreshed-At");
-    res.setHeader("Access-Control-Max-Age", "86400");
-  }
-  res.setHeader("Vary", "Origin");
-
-  if (req.method === "OPTIONS") {
-    res.status(allowed ? 204 : 403).end();
-    return;
-  }
-
-  next();
-});
+// CORS for /api: configured CORS_ORIGINS plus the two Capacitor shell origins.
+// The allowlist also permits the X-Live-Activity-Secret header for Live
+// Activity token, status and stop calls. See server/lib/cors.ts.
+app.use(createApiCors(resolveAllowedOrigins()));
 
 app.use((req, res, next) => {
   const start = Date.now();

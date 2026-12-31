@@ -150,6 +150,61 @@ function skip(method, path, reason) {
   console.log(`SKIP   ---       ---  ${method} ${path}\n        ${reason}`);
 }
 
+/** OPTIONS preflight with an Origin, verifying the exact CORS response. */
+async function checkCorsPreflight(path, origin, options) {
+  const { statuses = [], expectAllowOrigin = true } = options;
+  const started = Date.now();
+  let status = 0;
+  let ok = false;
+  let note = "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(url(path), {
+      method: "OPTIONS",
+      signal: controller.signal,
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type, x-live-activity-secret",
+      },
+    });
+    status = response.status;
+    const allowOrigin = response.headers.get("access-control-allow-origin");
+    const allowedHeaders = (response.headers.get("access-control-allow-headers") || "")
+      .toLowerCase()
+      .split(",")
+      .map((value) => value.trim());
+    if (!statuses.includes(status)) {
+      note = `expected ${statuses.join(" or ")}, got ${status}`;
+    } else if (expectAllowOrigin) {
+      if (allowOrigin !== origin) note = `Access-Control-Allow-Origin is ${allowOrigin || "missing"}`;
+      else if (!allowedHeaders.includes("x-live-activity-secret"))
+        note = "Access-Control-Allow-Headers lacks x-live-activity-secret";
+      else if (!allowedHeaders.includes("content-type"))
+        note = "Access-Control-Allow-Headers lacks content-type";
+      else if (!(response.headers.get("access-control-allow-methods") || "").includes("POST"))
+        note = "Access-Control-Allow-Methods lacks POST";
+      else ok = true;
+    } else if (allowOrigin !== null) {
+      note = `Access-Control-Allow-Origin must be absent, got ${allowOrigin}`;
+    } else {
+      ok = true;
+    }
+    await response.text();
+  } catch (error) {
+    note = error?.name === "AbortError" ? `timed out after ${TIMEOUT_MS}ms` : String(error?.message || error);
+  } finally {
+    clearTimeout(timer);
+  }
+  const ms = Date.now() - started;
+  results.push({ method: "OPTIONS", path: `${path} [${origin}]`, status, ms, ok, note });
+  console.log(
+    `${ok ? "PASS" : "FAIL"}  ${String(status).padStart(3)}  ${String(ms).padStart(6)}ms  OPTIONS ${path} [${origin}]` +
+      (note ? `\n        ${note}` : ""),
+  );
+}
+
 /** Call the same JSON route many times at once and require every answer. */
 async function checkBurst(method, path, count, validate) {
   const started = Date.now();
@@ -782,6 +837,18 @@ async function main() {
   await check("GET", "/api/live-activities/short", {
     statuses: [400],
     validate: expectErrorBody,
+  });
+  // Cross-origin preflight from both phone shells must allow the Live Activity
+  // credential header. Unlisted browser origins stay blocked.
+  for (const origin of ["capacitor://localhost", "https://localhost"]) {
+    await checkCorsPreflight("/api/live-activities/start", origin, {
+      statuses: [204],
+      expectAllowOrigin: true,
+    });
+  }
+  await checkCorsPreflight("/api/live-activities/start", "https://evil.example.com", {
+    statuses: [403],
+    expectAllowOrigin: false,
   });
 
   // --- Beta monitoring ------------------------------------------------------

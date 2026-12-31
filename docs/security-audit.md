@@ -261,7 +261,11 @@ Code fixes applied after the read-only audit:
 - **CORS:** arbitrary-origin reflection is removed. `/api` allows only origins
   listed in `CORS_ORIGINS` plus the Capacitor shell origins. Same-origin website
   requests need no CORS header. `render.yaml` and `.env.example` comments now
-  describe the fail-closed default.
+  describe the fail-closed default. The allowlist permits `Content-Type`,
+  `Accept`, `Authorization` and `X-Live-Activity-Secret` request headers; the
+  latter is required for Live Activity token, status and stop calls from the
+  phone shells. The CORS guard lives in `server/lib/cors.ts` and is covered by
+  preflight and authenticated-request tests for both Capacitor origins.
 - **Secrets and repository hygiene:** `.gitignore` excludes `.env`, `.env.*`
   (except `.env.example`), signing keystores, certificates, provisioning
   profiles and push service-account files.

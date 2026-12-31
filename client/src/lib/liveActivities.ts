@@ -100,40 +100,70 @@ export function isNativeLiveActivityPlatform(): boolean {
   return currentPlatform() !== null;
 }
 
-function newActivityId(): string {
+function secureRandomBytes(length: number): Uint8Array | null {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(length);
+      crypto.getRandomValues(bytes);
+      return bytes;
+    }
+  } catch {
+    // A device without a secure random source must not create a weak credential.
+  }
+  return null;
+}
+
+/**
+ * Create the activity id from cryptographically secure randomness. Returns
+ * null instead of falling back to a weaker generator.
+ */
+function newActivityId(): string | null {
   try {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
       return crypto.randomUUID();
     }
   } catch {
-    // Fall through to a random id.
+    // Fall through to secure random bytes below.
   }
-  const random = Math.random().toString(36).slice(2);
-  const stamp = Date.now().toString(36);
-  return `la-${stamp}-${random}-${Math.random().toString(36).slice(2)}`.slice(0, 64);
+  const bytes = secureRandomBytes(16);
+  if (!bytes) return null;
+  // Format the 16 random bytes as an RFC 4122 version 4 UUID.
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function newActivitySecret(): string {
-  try {
-    if (
-      typeof crypto !== "undefined" &&
-      typeof crypto.getRandomValues === "function" &&
-      typeof btoa === "function"
-    ) {
-      const bytes = new Uint8Array(32);
-      crypto.getRandomValues(bytes);
-      let binary = "";
-      for (let index = 0; index < bytes.length; index += 1) {
-        binary += String.fromCharCode(bytes[index]);
-      }
-      const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      if (isValidLiveActivitySecret(encoded)) return encoded;
+const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function base64UrlNoPadding(bytes: Uint8Array): string {
+  let encoded = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index];
+    const second = index + 1 < bytes.length ? bytes[index + 1] : 0;
+    const third = index + 2 < bytes.length ? bytes[index + 2] : 0;
+    encoded += BASE64URL_ALPHABET[first >> 2];
+    encoded += BASE64URL_ALPHABET[((first & 0x03) << 4) | (second >> 4)];
+    if (index + 1 < bytes.length) {
+      encoded += BASE64URL_ALPHABET[((second & 0x0f) << 2) | (third >> 6)];
     }
-  } catch {
-    // Fall through to a random string.
+    if (index + 2 < bytes.length) {
+      encoded += BASE64URL_ALPHABET[third & 0x3f];
+    }
   }
-  const raw = `${newActivityId()}${newActivityId()}`.replace(/[^A-Za-z0-9_-]/g, "");
-  return raw.padEnd(40, "x").slice(0, 64);
+  return encoded;
+}
+
+/**
+ * Create the installation-scoped activity credential from 32 bytes of
+ * cryptographically secure randomness. Returns null (never a weaker value)
+ * when the device has no secure random source.
+ */
+function newActivitySecret(): string | null {
+  const bytes = secureRandomBytes(32);
+  if (!bytes) return null;
+  const secret = base64UrlNoPadding(bytes);
+  return isValidLiveActivitySecret(secret) ? secret : null;
 }
 
 function parseRecords(raw: string | null): LiveActivityClientRecord[] {
@@ -774,6 +804,13 @@ export async function startFollowingGame(
 
   const activityId = newActivityId();
   const activitySecret = newActivitySecret();
+  if (!activityId || !activitySecret) {
+    return {
+      ok: false,
+      message:
+        "Live tracking needs secure random support on this device. Update the app or device, then try again.",
+    };
+  }
   const started = await requestJson<LiveActivityStartResponse>("/api/live-activities/start", {
     method: "POST",
     body: { platform, gameId: id, activityId, activitySecret },

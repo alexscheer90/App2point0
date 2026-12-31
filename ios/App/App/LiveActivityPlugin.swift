@@ -23,10 +23,24 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endAll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getActive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "consumePendingLink", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPendingLink", returnType: CAPPluginReturnPromise),
+    ]
+
+    private static weak var activeInstance: LiveActivityPlugin?
+    private static var pendingLink: String?
+    private static let linkScheme = "mobilemaction"
+    private static let allowedLinkRoots: Set<String> = [
+        "games", "schools", "podcasts", "podcast", "highlights", "blogs",
+        "scenarios", "championships", "news", "scores", "standings", "settings", "today",
     ]
 
     private var tokenTasks: [String: Task<Void, Never>] = [:]
     private var stateTasks: [String: Task<Void, Never>] = [:]
+
+    @objc override public func load() {
+        LiveActivityPlugin.activeInstance = self
+    }
 
     private enum LiveActivityPluginError: LocalizedError {
         case unsupported
@@ -257,6 +271,88 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             result.append(item)
         }
         call.resolve(["activities": result, "supported": ActivityAuthorizationInfo().areActivitiesEnabled])
+    }
+
+    // MARK: - Live Activity deep links
+
+    /// Route a widget tap URL (for example mobilemaction://games/401234567) to
+    /// the matching in-app path. Returns true when the URL was accepted.
+    @discardableResult
+    public static func handleOpenURL(_ url: URL) -> Bool {
+        guard let path = appPath(from: url) else { return false }
+        pendingLink = path
+        activeInstance?.deliverPendingLinkIfListening()
+        return true
+    }
+
+    private static func appPath(from url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased() else { return nil }
+        var path = ""
+        if scheme == linkScheme {
+            let host = (url.host ?? "").lowercased()
+            if host.isEmpty || host == "app" {
+                path = url.path
+            } else if allowedLinkRoots.contains(host) {
+                path = "/" + host + url.path
+            } else {
+                return nil
+            }
+        } else if scheme == "https" || scheme == "http" {
+            path = url.path
+        } else {
+            return nil
+        }
+        if let query = url.query, !query.isEmpty {
+            path += "?" + query
+        }
+        return isAllowedAppPath(path) ? path : nil
+    }
+
+    private static func isAllowedAppPath(_ value: String) -> Bool {
+        guard value.hasPrefix("/"), !value.hasPrefix("//"), value.count <= 2048, !value.contains("#") else {
+            return false
+        }
+        let pathOnly = value
+            .split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+            .first
+            .map { String($0) } ?? value
+        let parts = pathOnly.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2, parts[0].isEmpty else { return false }
+        let root = parts[1]
+        guard allowedLinkRoots.contains(root) else { return false }
+        switch root {
+        case "games", "schools", "highlights":
+            return parts.count == 3 && !parts[2].isEmpty
+        case "podcasts":
+            return parts.count == 2 || (parts.count == 3 && !parts[2].isEmpty)
+        case "podcast":
+            return parts.count == 2
+        case "blogs":
+            return parts.count == 4 && !parts[2].isEmpty && !parts[3].isEmpty
+        case "news":
+            return parts.count == 2 || (parts.count == 3 && parts[2] == "article")
+        default:
+            return parts.count == 2
+        }
+    }
+
+    private func deliverPendingLinkIfListening() {
+        guard let path = LiveActivityPlugin.pendingLink, hasListeners("liveActivityLink") else { return }
+        LiveActivityPlugin.pendingLink = nil
+        notifyListeners("liveActivityLink", data: ["path": path, "url": path])
+    }
+
+    @objc func consumePendingLink(_ call: CAPPluginCall) {
+        let link = LiveActivityPlugin.pendingLink
+        LiveActivityPlugin.pendingLink = nil
+        call.resolve([
+            "path": link ?? "",
+            "url": link ?? "",
+        ])
+    }
+
+    @objc func getPendingLink(_ call: CAPPluginCall) {
+        consumePendingLink(call)
     }
 
     // MARK: - Helpers

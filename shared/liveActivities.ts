@@ -106,6 +106,20 @@ export interface LiveActivityTokenRequest {
 /** Header that carries the installation-scoped activity credential. */
 export const LIVE_ACTIVITY_SECRET_HEADER = "x-live-activity-secret";
 
+/** Custom URL scheme the iOS Live Activity widget opens in the app. */
+export const LIVE_ACTIVITY_LINK_SCHEME = "mobilemaction";
+
+/**
+ * Game-specific deep link that the iOS Lock Screen and Dynamic Island open when
+ * tapped. The app registers this scheme in Info.plist and LiveActivityPlugin
+ * turns it into /games/<id> for the Game Details screen.
+ */
+export function liveActivityGameLink(gameId: string): string | null {
+  const clean = gameId.trim();
+  if (!clean || clean.length > 128) return null;
+  return `${LIVE_ACTIVITY_LINK_SCHEME}://games/${encodeURIComponent(clean)}`;
+}
+
 /** True for a client-generated Live Activity credential. */
 export function isValidLiveActivitySecret(value: unknown): value is string {
   return (

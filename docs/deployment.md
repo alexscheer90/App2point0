@@ -22,9 +22,9 @@ attached at `/var/data` and `DATA_DB_PATH=/var/data/mobile-maction.sqlite`, then
 redeploy and confirm the key stays the same across two restarts. A changing
 key invalidates existing Web Push subscriptions and loses alert subscriptions
 and Live Activity rows/tokens on every deploy, including active Live Activities
-during a score update window. Follow the owner-approved verification steps in
-`docs/operational-runbook.md` section 4; do not delete or replace production
-data without owner authorization. The APNs/FCM setup and step-by-step
+during a score update window. Follow the exact Render dashboard fix and the two-deploy persistence
+verification commands in `docs/operational-runbook.md` section 4; do not
+delete or replace production data without owner authorization. The APNs/FCM setup and step-by-step
 instructions are in `docs/push-notifications-live-activities-setup.md`; keep
 one instance because notification dedupe, Live Activity state and subscriptions
 live in SQLite. The 2.1.1 verification results are in

@@ -37,6 +37,38 @@ even when the marketing version stays the same.
 - **Version:** `2.1.1`; Android `versionName 2.1.1` and `versionCode 4`; iOS
   `MARKETING_VERSION 2.1.1`; Live Activity widget `Info.plist` `2.1.1`.
 
+### Post-review corrections (same 2.1.1 build, before Codemagic upload)
+
+- **CORS allowlist:** `server/lib/cors.ts` now includes
+  `X-Live-Activity-Secret` in `Access-Control-Allow-Headers`, so Live Activity
+  token, status and stop requests work from `capacitor://localhost` and
+  `https://localhost`. The origin allowlist is unchanged: configured
+  `CORS_ORIGINS` plus the two Capacitor origins, with unlisted origins getting
+  403 on preflight and no `Access-Control-Allow-Origin` header.
+- **Regression tests:** `verify-live-activities.ts` starts the real Express
+  Live Activity routes with the CORS guard and checks OPTIONS preflight,
+  authenticated token registration, status and stop from both Capacitor
+  origins, missing/wrong credential rejection and blocked unlisted origins.
+  `smoke-api.mjs` also checks the preflight on the running production server.
+- **Game-specific Live Activity deep links:** the iOS widget sets `widgetURL`
+  on the Lock Screen scoreboard and on the Dynamic Island to
+  `mobilemaction://games/<gameId>`. `Info.plist` registers the scheme;
+  `App.swift` passes incoming URLs to `LiveActivityPlugin`, which validates the
+  path, emits `liveActivityLink` while running or stores it for
+  `consumePendingLink` on cold launch. JavaScript opens `/games/<gameId>` in
+  Game Details. Paths outside the app route allowlist are rejected.
+- **Secure randomness:** Live Activity ids and credentials use Web Crypto
+  (`crypto.randomUUID` and 32 bytes from `crypto.getRandomValues`). The
+  `Math.random` fallback is removed; if no secure source exists, Follow Live
+  stops with a clear message instead of creating a weak credential.
+- **Render persistence instructions:** `docs/operational-runbook.md` section 4
+  now gives exact Render dashboard steps (disk, mount path, environment,
+  `PUSH_STORE_PATH` pitfall) and copy/paste verification commands to confirm
+  the VAPID fingerprint, subscription counts and active Live Activity counts
+  survive two deployments.
+- **Preserved:** version `2.1.1`, bundle/application IDs, approved theme,
+  existing notification behavior and TestFlight groups are unchanged.
+
 ### Release verification
 
 - Local checks passed on code commit

@@ -82,54 +82,147 @@ The server logs one sanitized line at startup:
 `Push configuration: web=... ios=... android=... apnsEnvironment=... apnsKeyValid=...`.
 It never logs key text, key file contents, tokens or JWT values.
 
-## 4. Database persistence verification (owner approval required)
+## 4. Fix and verify Render persistent storage (owner action)
 
 The 2.1.1 verification found that the production Web Push public key changed
-after Render deploys, even though `/api/health` reported `storage.durable: true`.
-That means the service likely started with an empty or temporary database on
-each deploy. Do not delete, reset or replace production data without owner
-authorization.
+after every Render deploy (`BHTk…` → `BJG3…` → `BMA2…` → `BDWW…` → `BL_J…`),
+even though `/api/health` reported `storage.durable: true`. That means the
+service started with a fresh, temporary SQLite database on each deploy.
+`storage.durable: true` only proves the SQLite worker opened a file; it does
+not prove the file is on the persistent disk.
 
-Required Render configuration (check the Render dashboard, not only
-`render.yaml`):
+Required target configuration:
 
 | Setting | Expected |
 | --- | --- |
 | Service | `mobile-maction-api` |
-| Plan | paid plan that supports persistent disks (`1c-2g` in `render.yaml`) |
+| Plan | paid instance type that supports disks (`1c-2g` in `render.yaml`) |
 | Persistent disk | `maction-data` |
 | Disk mount | `/var/data` |
 | `DATA_DB_PATH` | `/var/data/mobile-maction.sqlite` |
 | `DATA_BACKUP_DIR` | `/var/data/backups` |
 
-Verification procedure, with owner approval before any restart:
+Do not delete a disk, database file, backup or Render service without owner
+authorization. Do not change the paid plan without owner approval.
 
-1. Back up the current database (`npm run backup:data` in a Render shell or
-   wait for the daily backup) and record the backup name and size.
-2. Record sanitized counts with the admin key from diagnostics or a read-only
-   SQL query: push subscriptions, push preference rows, live activity rows,
-   VAPID key presence, notification event/dedupe rows and security flags.
-   Do not print tokens or full subscription data.
-3. Record the `webPushPublicKey` fingerprint (SHA-256 prefix of the public
-   key, or first 8 characters) from `/api/push/config`.
-4. Confirm one designated test-device subscription exists and will not be
-   re-registered.
-5. Restart or redeploy the service (Render **Manual Deploy** or a small commit
-   on `main`).
-6. After the restart, confirm the same counts, same VAPID fingerprint, and that
-   the existing physical test device still receives a test alert without
-   re-registering.
-7. Repeat once more after a second restart or deployment.
-8. Restore the chosen backup into an isolated database path and start a
-   separate local server to confirm it opens, has the same counts and serves
-   `/api/health` and `/api/status`.
-9. If the key changes on a deploy, stop and fix the disk mount or
-   `DATA_DB_PATH` in Render. Until then, tell testers that subscriptions and
-   active Live Activities can be lost on every deploy and treat monitoring as
-   degraded.
+### 4.1 Exact Render dashboard fix
 
-`storage.durable: true` only proves the SQLite worker opened a file. It does
-not prove the file is on the persistent disk.
+1. Sign in at https://dashboard.render.com and open the web service
+   **mobile-maction-api**.
+2. Open **Settings** and confirm the instance type supports persistent disks.
+   Render Free web services cannot attach a disk. If Render asks to upgrade
+   from Free, stop and get owner approval for the plan change first.
+3. Open **Settings → Disks**:
+   - If disk **maction-data** exists with mount path **/var/data**, continue to
+     step 4.
+   - If there is no disk, click **Add Disk**, enter Name `maction-data`, Mount
+     Path `/var/data`, Size `1 GB` (or larger), and confirm. Adding a disk
+     restarts the service once.
+   - If a disk exists with a different mount path, do not delete it. Note its
+     mount path and use that path in step 4 (for example, mount `/var/data2`
+     uses `/var/data2/mobile-maction.sqlite`). Remove a duplicate disk only
+     with owner approval and only after confirming it has no needed data.
+4. Open **Environment** and set or confirm these values, then save (Render
+   restarts the service):
+   - `DATA_DB_PATH=/var/data/mobile-maction.sqlite`
+   - `DATA_BACKUP_DIR=/var/data/backups`
+   Use the actual disk mount path if it is not `/var/data`.
+   Also check for an old `PUSH_STORE_PATH` variable: the server uses
+   `PUSH_STORE_PATH` as its legacy database path when `DATA_DB_PATH` is blank,
+   so an old value can silently move the database off the disk. Delete it, or
+   point it at the same `/var/data` path. Keep `CORS_ORIGINS` as set by the
+   owner; this fix does not change it.
+5. Open **Logs** and **Events**. Wait until the newest deploy shows **Live**,
+   `GET /api/health` returns HTTP 200 with `storage.durable: true`, and the logs
+   do not show `Durable store unavailable`.
+6. Expect one reset when the disk is first attached: the service starts with an
+   empty SQLite database on the new disk. Earlier ephemeral rows were already
+   lost on previous deploys, so each tester turns notifications on one time
+   after this fix. From this point, subscriptions and Live Activity rows must
+   survive every deploy.
+
+### 4.2 Verify subscriptions and Live Activity records survive deploys
+
+Use a terminal on the owner's computer. Never commit or paste the admin key
+into chat, docs, issues or screenshots.
+
+```bash
+export API="https://mobile-maction-api.onrender.com"
+export IMPORT_API_KEY="<Render IMPORT_API_KEY from the service Environment page>"
+```
+
+**Step 1 — Record the Web Push key fingerprint.** This is a safe fingerprint,
+not the key. If `VAPID_PUBLIC_KEY` is not fixed in the environment, a new
+fingerprint after a deploy proves the database was recreated.
+
+```bash
+curl -s "$API/api/push/config" | python3 -c 'import hashlib,json,sys; key=json.load(sys.stdin)["webPushPublicKey"]; print("VAPID fingerprint:", hashlib.sha256(key.encode()).hexdigest()[:12])'
+```
+
+**Step 2 — Record safe persisted counts.** This prints aggregate counts only,
+with no tokens, activity ids, secrets or per-device rows.
+
+```bash
+curl -s -H "x-import-key: $IMPORT_API_KEY" "$API/api/operations/diagnostics" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"durable":d["storage"]["durable"],"subscriptions":d["engagement"]["subscriptions"]["total"],"notificationsEnabled":d["engagement"]["subscriptions"]["notificationsEnabled"],"liveActivityCounts":d["liveActivities"]["counts"],"activeGames":d["engagement"]["liveActivities"]["activeGames"]}, indent=2))'
+```
+
+**Step 3 — Prepare live test data before the first deploy.**
+
+1. On the designated physical test iPhone (and one Android phone if used),
+   open Mobile #MACtion, turn notifications on, and send or receive one test
+   alert. Do not reinstall the app or turn alerts off/on again during the test.
+2. On that phone, open a live or soon-to-start game and tap **Follow Live**.
+   Confirm the Lock Screen Live Activity (or ongoing notification) appears and
+   receives updates.
+3. Run Step 1 and Step 2 again. Wait until the Live Activity shows an active
+   row (`liveActivityCounts.active` and `withToken` above zero, `activeGames`
+   above zero). Record the output as **before**.
+
+**Step 4 — Deploy once without re-registering anything.**
+
+1. In Render, open **mobile-maction-api → Manual Deploy → Deploy latest
+   commit** (or push a commit to `main`). Wait until the deploy is **Live**.
+2. Do not re-enable notifications on the test phone and do not restart the
+   Live Activity.
+
+**Step 5 — Compare after the deploy.**
+
+1. Run Step 1 and Step 2 again and compare with **before**.
+   - The 12-character VAPID fingerprint must be identical.
+   - `subscriptions` (total) and `notificationsEnabled` must be the same or
+     higher (higher only if another device subscribed).
+   - `liveActivityCounts.active`, `liveActivityCounts.withToken` and
+     `activeGames` must be the same unless a game ended naturally during the
+     deploy (`endedLast24h` may rise when a game ends).
+   - `durable` must stay `true`.
+2. Send a test alert from the admin tools or wait for a normal alert. The same
+   physical phone must receive it without turning notifications on again.
+3. Confirm the Lock Screen Live Activity is still present and receives the next
+   score, period or clock update after the deploy.
+4. Repeat **Step 4** and **Step 5** one more time (a second deploy).
+
+**Pass:** after two deploys, the VAPID fingerprint and subscription counts are
+unchanged, active/withToken Live Activity counts are unchanged, the registered
+phone receives an alert without re-registering, and its Live Activity keeps
+updating. Subscriptions and Live Activity records now survive deployments.
+
+**Fail (any fingerprint or count reset):** recheck, in this order: (a) the disk
+is attached to this exact service (`mobile-maction-api`), (b) the disk mount
+path matches the folder used by `DATA_DB_PATH` and `DATA_BACKUP_DIR`, (c) no
+old `PUSH_STORE_PATH` points elsewhere, (d) the service has one instance, and
+(e) the latest deploy logs do not show `Durable store unavailable`. Confirm the
+`DATA_DB_PATH` value in the deploy's environment. If all five are correct and
+data still resets, open a Render support ticket with the service name and the
+deploy timestamps. Until it is fixed, tell testers that subscriptions and
+active Live Activities can be lost on every deploy, and treat monitoring as
+degraded.
+
+**Backup restore check (isolated, never production):** copy the newest backup
+from `/var/data/backups` to a local path, start a local server with
+`DATA_DB_PATH=/tmp/restore-check.sqlite` (after copying the backup there) and
+`DATA_BACKUP_DIR=/tmp/restore-backups`, then confirm `/api/health`,
+`/api/status` and the diagnostics counts match the snapshot. Do not replace
+the live production database during this check.
 
 ## 5. APNs credential rotation
 
