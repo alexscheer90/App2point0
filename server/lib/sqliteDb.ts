@@ -59,6 +59,51 @@ let nextRequestId = 1;
 let generation = 0;
 const pending = new Map<number, PendingRequest>();
 
+// Lightweight timing for the diagnostics endpoint. Database work runs in a
+// worker thread, so this measures the main-thread round trip to the worker.
+const dbMetrics = {
+  operations: 0,
+  errors: 0,
+  totalMs: 0,
+  maxMs: 0,
+  samples: [] as number[],
+};
+const DB_METRIC_SAMPLES = 512;
+
+function recordDbOperation(durationMs: number, ok: boolean): void {
+  const safe = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 0;
+  dbMetrics.operations += 1;
+  dbMetrics.totalMs += safe;
+  dbMetrics.maxMs = Math.max(dbMetrics.maxMs, safe);
+  if (!ok) dbMetrics.errors += 1;
+  if (dbMetrics.samples.length < DB_METRIC_SAMPLES) dbMetrics.samples.push(safe);
+  else dbMetrics.samples[dbMetrics.operations % DB_METRIC_SAMPLES] = safe;
+}
+
+function percentile(sorted: number[], fraction: number): number {
+  if (sorted.length === 0) return 0;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(fraction * sorted.length) - 1));
+  return Math.round(sorted[index] * 10) / 10;
+}
+
+/** Recent worker-request timings for the admin diagnostics endpoint. */
+export function getDatabaseMetrics() {
+  const sorted = [...dbMetrics.samples].sort((a, b) => a - b);
+  return {
+    operations: dbMetrics.operations,
+    errors: dbMetrics.errors,
+    avgMs:
+      dbMetrics.operations > 0
+        ? Math.round((dbMetrics.totalMs / dbMetrics.operations) * 10) / 10
+        : 0,
+    p50Ms: percentile(sorted, 0.5),
+    p95Ms: percentile(sorted, 0.95),
+    p99Ms: percentile(sorted, 0.99),
+    maxMs: Math.round(dbMetrics.maxMs * 10) / 10,
+    samples: sorted.length,
+  };
+}
+
 /** Changes each time the worker is opened or closed, so table setup reruns. */
 export function getDatabaseGeneration(): number {
   return generation;
@@ -265,26 +310,34 @@ async function request<T>(
   target.ref();
   const id = nextRequestId++;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  return await new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`Database operation timed out after ${timeoutMs} ms.`));
-    }, timeoutMs);
-    pending.set(id, {
-      resolve: resolve as (value: unknown) => void,
-      reject,
-      timer,
+  const startedAt = performance.now();
+  try {
+    const result = await new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Database operation timed out after ${timeoutMs} ms.`));
+      }, timeoutMs);
+      pending.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        timer,
+      });
+      target.postMessage({
+        id,
+        ...payload,
+        options: {
+          retries: options.retries,
+          retryDelayMs: options.retryDelayMs,
+          busyTimeoutMs: options.busyTimeoutMs,
+        },
+      });
     });
-    target.postMessage({
-      id,
-      ...payload,
-      options: {
-        retries: options.retries,
-        retryDelayMs: options.retryDelayMs,
-        busyTimeoutMs: options.busyTimeoutMs,
-      },
-    });
-  });
+    recordDbOperation(performance.now() - startedAt, true);
+    return result;
+  } catch (error) {
+    recordDbOperation(performance.now() - startedAt, false);
+    throw error;
+  }
 }
 
 export function getDatabasePath(): string {

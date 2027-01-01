@@ -59,14 +59,19 @@ export const getQueryFn: <T>(options: {
 
     const cached = shouldCacheLocally ? readCachedData<unknown>(url) : null;
     if (cached) {
+      // Return any verified local copy immediately. React Query refreshes it
+      // in the background when its age is past the query's staleTime. The
+      // only exception is a short fresh window that avoids a needless call
+      // when the same response was just verified.
       const age = Date.now() - cached.timestamp;
-      // Return a fresh cached copy without a network request.
-      if (age < SHORT_STALE_TIME) {
+      const serverVerifiedAge =
+        cached.verifiedAt !== undefined ? Date.now() - cached.verifiedAt : Infinity;
+      if (age < SHORT_STALE_TIME && serverVerifiedAge < SHORT_STALE_TIME) {
         return cached.data;
       }
     }
 
-    // Fetch fresh data with timeouts and cold-start retries
+    // Fetch fresh data with the foreground deadline and bounded retries.
     try {
       const res = await fetchWithRetry(apiUrl(url), {
         credentials: "include",
@@ -82,7 +87,7 @@ export const getQueryFn: <T>(options: {
       await throwIfResNotOk(res);
       const data = await res.json();
 
-      if (shouldCacheLocally) writeCachedData(url, data);
+      if (shouldCacheLocally) writeCachedData(url, data, { staleAfterMs: SHORT_STALE_TIME });
 
       return data;
     } catch (error) {
@@ -112,4 +117,4 @@ export const queryClient = new QueryClient({
   },
 });
 
-export { SHORT_CACHE_TIME };
+export { SHORT_CACHE_TIME, SHORT_STALE_TIME };

@@ -186,6 +186,8 @@ export interface MacCalendarSnapshot {
   lastSuccessAt: string | null;
   retryAfterSeconds?: number;
   attempted: boolean;
+  /** True when an expired or saved copy is being checked in the background. */
+  refreshing?: boolean;
 }
 
 let calendarCache: CalendarCacheEntry | null = null;
@@ -194,6 +196,9 @@ let calendarHydratedStale = false;
 let calendarFailure: CalendarFailure | null = null;
 let calendarRefresh: Promise<{ games: ImportedGame[]; fetchedAt: number }> | null = null;
 const CALENDAR_TTL_MS = 90 * 1000;
+// A foreground request never waits longer than this for the provider. The
+// provider work keeps running and fills the cache for the next request.
+const CALENDAR_FOREGROUND_BUDGET_MS = 4500;
 const CALENDAR_FAILURE_BASE_MS = 15 * 1000;
 const CALENDAR_FAILURE_MAX_MS = 5 * 60 * 1000;
 const MAC_CALENDAR_URL =
@@ -216,7 +221,28 @@ function calendarFailureSnapshot(message?: string): MacCalendarSnapshot {
     lastSuccessAt,
     ...(retryAfterMs > 0 ? { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) } : {}),
     attempted: false,
+    refreshing: Boolean(calendarRefresh),
   };
+}
+
+async function waitForRefreshBudget<T>(
+  promise: Promise<T>,
+  budgetMs: number,
+): Promise<{ value?: T; timedOut: boolean; error?: unknown }> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const value = await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Foreground provider budget reached.")), budgetMs);
+      }),
+    ]);
+    return { value, timedOut: false };
+  } catch (error) {
+    return { timedOut: error instanceof Error && error.message === "Foreground provider budget reached.", error };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** One provider call at a time; a failure is remembered during its backoff. */
@@ -270,8 +296,9 @@ export async function getMacCalendarSnapshot(
     }
   }
   const now = Date.now();
-  if (!options.refresh && calendarCache && now - calendarCache.at < CALENDAR_TTL_MS) {
-    if (!calendarHydratedStale) {
+  if (!options.refresh && calendarCache) {
+    const fresh = now - calendarCache.at < CALENDAR_TTL_MS && !calendarHydratedStale;
+    if (fresh) {
       const at = calendarIso(calendarCache.at);
       return {
         games: calendarCache.games,
@@ -280,11 +307,12 @@ export async function getMacCalendarSnapshot(
         updatedAt: at,
         lastSuccessAt: at,
         attempted: false,
+        refreshing: false,
       };
     }
-    // Saved data from an earlier run: show it at once, marked stale, and
-    // verify it with the provider in the background (shared with other reads).
-    // A failed verification is reported with its retry delay.
+
+    // Verified saved or expired data is returned immediately. Verification
+    // with the provider runs in the background, shared with other readers.
     if (calendarFailure && now < calendarFailure.retryAfter) {
       return calendarFailureSnapshot();
     }
@@ -296,11 +324,12 @@ export async function getMacCalendarSnapshot(
     const at = calendarIso(calendarCache.at);
     return {
       games: calendarCache.games,
-      stale: true,
+      stale: calendarHydratedStale,
       unavailable: false,
       updatedAt: at,
       lastSuccessAt: at,
       attempted: false,
+      refreshing: Boolean(calendarRefresh) || !calendarFailure,
     };
   }
 
@@ -308,20 +337,51 @@ export async function getMacCalendarSnapshot(
     return calendarFailureSnapshot();
   }
 
-  try {
-    const fresh = await refreshMacCalendar();
-    const at = calendarIso(fresh.fetchedAt);
+  // No verified copy exists (or the reader asked for a manual refresh). Wait
+  // only the short foreground budget; provider work keeps running after a
+  // timeout so the next request or a page poll gets the fresh data.
+  const result = await waitForRefreshBudget(
+    refreshMacCalendar(),
+    CALENDAR_FOREGROUND_BUDGET_MS,
+  );
+  if (result.value) {
+    const at = calendarIso(result.value.fetchedAt);
     return {
-      games: fresh.games,
+      games: result.value.games,
       stale: false,
       unavailable: false,
       updatedAt: at,
       lastSuccessAt: at,
       attempted: true,
+      refreshing: false,
     };
-  } catch (error) {
-    return calendarFailureSnapshot(error instanceof Error ? error.message : undefined);
   }
+  if (result.timedOut) {
+    if (calendarCache) {
+      const at = calendarIso(calendarCache.at);
+      return {
+        games: calendarCache.games,
+        stale: calendarHydratedStale,
+        unavailable: false,
+        updatedAt: at,
+        lastSuccessAt: at,
+        attempted: true,
+        refreshing: true,
+      };
+    }
+    return {
+      games: [],
+      stale: true,
+      unavailable: true,
+      error: "The MAC calendar feed is still loading. Cached data will appear when ready.",
+      updatedAt: null,
+      lastSuccessAt: null,
+      attempted: true,
+      refreshing: true,
+      retryAfterSeconds: 5,
+    };
+  }
+  return calendarFailureSnapshot(result.error instanceof Error ? result.error.message : undefined);
 }
 
 router.get("/mac-calendar", async (req: Request, res: Response) => {
@@ -384,6 +444,7 @@ router.get("/mac-calendar", async (req: Request, res: Response) => {
       lastSuccessAt: snapshot.lastSuccessAt,
       stale: snapshot.stale,
       unavailable: snapshot.unavailable,
+      refreshing: Boolean(snapshot.refreshing),
       ...(snapshot.error ? { error: snapshot.error } : {}),
       ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
       message: snapshot.stale

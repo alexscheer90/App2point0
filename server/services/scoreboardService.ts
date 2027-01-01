@@ -24,6 +24,7 @@ export interface ScoreFeedState {
   status: "ok" | "failed";
   lastSuccessAt: string | null;
   error?: string;
+  refreshing?: boolean;
 }
 
 export interface ScoreboardResult {
@@ -32,6 +33,7 @@ export interface ScoreboardResult {
   lastSuccessAt: string | null;
   stale: boolean;
   unavailable: boolean;
+  refreshing: boolean;
   feeds: ScoreFeedState[];
 }
 
@@ -163,19 +165,90 @@ interface SourceResult {
   games: ScoreGame[];
   state: ScoreFeedState;
   successAt: number | null;
+  refreshing?: boolean;
+  timedOut?: boolean;
 }
+
+// A foreground cold request never waits longer than this across all sports.
+const FOREGROUND_PROVIDER_BUDGET_MS = 4500;
 
 async function getSourceScores(
   sportId: string,
   source: ScoreSource,
   date: string | undefined,
   options: { fresh?: boolean },
+  deadlineAt?: number,
 ): Promise<SourceResult> {
   await hydrateSnapshots();
   const key = sourceKey(source, sportId, date);
   const now = Date.now();
   const snapshot = snapshots.get(key);
   const recentFailure = failureCache.get(key);
+
+  // One shared provider call for this key, used both for foreground misses
+  // and for the background refresh of an expired verified snapshot.
+  const fetchAndStore = (): Promise<SourceResult> =>
+    scoreRequests.run(key, async () => {
+      const startedAt = Date.now();
+      const label = source === "espn" ? "Scores (ESPN)" : "Scores (NCAA)";
+      const feedId = `scores-${source}`;
+      try {
+        const freshGames = await fetchSourceScores(source, sportId, date);
+        const successAt = Date.now();
+        const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
+        const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
+        snapshots.set(key, nextSnapshot);
+        failureCache.delete(key);
+        pruneSnapshots(successAt);
+        await persistSnapshot(key, source, sportId, date, nextSnapshot);
+        recordFeedResult(feedId, label, true, { startedAt });
+        return {
+          sportId,
+          source,
+          games: merged,
+          successAt,
+          state: { sportId, source, status: "ok", lastSuccessAt: iso(successAt) },
+          refreshing: false,
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Score feed request failed";
+        recordFeedResult(feedId, label, false, { startedAt, error: message });
+        void recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
+        if (!snapshot) {
+          failureCache.set(key, { at: Date.now(), games: [], successAt: null, error: message });
+          return {
+            sportId,
+            source,
+            games: [],
+            successAt: null,
+            state: { sportId, source, status: "failed", lastSuccessAt: null, error: message },
+            refreshing: false,
+          };
+        }
+        // Keep the last verified copy and mark unfinished games as stale.
+        const fallback = snapshot.games.map((game) =>
+          game.status === "final" ? game : { ...game, stale: true },
+        );
+        // The saved snapshot stays clean for recovery, but readers must not get it
+        // as fresh until a provider call succeeds again.
+        snapshot.failedAt = Date.now();
+        failureCache.set(key, { at: Date.now(), games: fallback, successAt: snapshot.lastSuccessAt, error: message });
+        return {
+          sportId,
+          source,
+          games: fallback,
+          successAt: snapshot.lastSuccessAt,
+          state: {
+            sportId,
+            source,
+            status: "failed",
+            lastSuccessAt: iso(snapshot.lastSuccessAt),
+            error: message,
+          },
+          refreshing: false,
+        };
+      }
+    });
 
   // A recent failure comes first. Reading the older snapshot as healthy here
   // would hide an outage from readers until the snapshot cache expired.
@@ -192,82 +265,94 @@ async function getSourceScores(
         lastSuccessAt: iso(recentFailure.successAt),
         error: recentFailure.error,
       },
+      refreshing: false,
     };
   }
 
-  if (!options.fresh && snapshot && !snapshot.failedAt && now - snapshot.fetchedAt < CACHE_MS) {
+  if (!options.fresh && snapshot && !snapshot.failedAt) {
+    if (now - snapshot.fetchedAt < CACHE_MS) {
+      return {
+        sportId,
+        source,
+        games: snapshot.games,
+        successAt: snapshot.lastSuccessAt,
+        state: {
+          sportId,
+          source,
+          status: "ok",
+          lastSuccessAt: iso(snapshot.lastSuccessAt),
+        },
+        refreshing: false,
+      };
+    }
+
+    // Verified but expired: serve it at once and refresh asynchronously. Live
+    // (unfinished) scores from an expired copy are marked stale so they are
+    // never shown as current; a verified final copy stays clean. One shared
+    // refresh updates the snapshot and clears the stale mark.
+    void fetchAndStore().catch(() => {});
+    const cachedGames = snapshot.games.map((game) =>
+      game.status === "final" ? game : { ...game, stale: true },
+    );
     return {
       sportId,
       source,
-      games: snapshot.games,
+      games: cachedGames,
       successAt: snapshot.lastSuccessAt,
+      refreshing: true,
       state: {
         sportId,
         source,
         status: "ok",
         lastSuccessAt: iso(snapshot.lastSuccessAt),
+        refreshing: true,
       },
     };
   }
 
-  return scoreRequests.run(key, async () => {
-    const startedAt = Date.now();
-    const label = source === "espn" ? "Scores (ESPN)" : "Scores (NCAA)";
-    const feedId = `scores-${source}`;
-    try {
-      const freshGames = await fetchSourceScores(source, sportId, date);
-      const successAt = Date.now();
-      const merged = mergeVerifiedFinals(freshGames, snapshot?.games ?? []);
-      const nextSnapshot = { games: merged, fetchedAt: successAt, lastSuccessAt: successAt };
-      snapshots.set(key, nextSnapshot);
-      failureCache.delete(key);
-      pruneSnapshots(successAt);
-      await persistSnapshot(key, source, sportId, date, nextSnapshot);
-      recordFeedResult(feedId, label, true, { startedAt });
-      return {
-        sportId,
-        source,
-        games: merged,
-        successAt,
-        state: { sportId, source, status: "ok", lastSuccessAt: iso(successAt) },
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Score feed request failed";
-      recordFeedResult(feedId, label, false, { startedAt, error: message });
-      void recordError(`score-feed:${source}`, error, { sportId, date: date ?? "auto" });
-      if (!snapshot) {
-        failureCache.set(key, { at: Date.now(), games: [], successAt: null, error: message });
-        return {
-          sportId,
-          source,
-          games: [],
-          successAt: null,
-          state: { sportId, source, status: "failed", lastSuccessAt: null, error: message },
-        };
-      }
-      // Keep the last verified copy and mark unfinished games as stale.
-      const fallback = snapshot.games.map((game) =>
-        game.status === "final" ? game : { ...game, stale: true },
-      );
-      // The saved snapshot stays clean for recovery, but readers must not get it
-      // as fresh until a provider call succeeds again.
-      snapshot.failedAt = Date.now();
-      failureCache.set(key, { at: Date.now(), games: fallback, successAt: snapshot.lastSuccessAt, error: message });
-      return {
-        sportId,
-        source,
-        games: fallback,
-        successAt: snapshot.lastSuccessAt,
-        state: {
-          sportId,
-          source,
-          status: "failed",
-          lastSuccessAt: iso(snapshot.lastSuccessAt),
-          error: message,
-        },
-      };
-    }
+  // No verified copy exists. Keep the foreground wait inside the shared
+  // budget; the in-flight provider work keeps running and fills the cache for
+  // the next request. Fresh background refreshes skip this foreground budget.
+  const fetchPromise = fetchAndStore();
+  if (deadlineAt === undefined) return fetchPromise;
+  const remainingMs = deadlineAt - Date.now();
+  let timer: NodeJS.Timeout | undefined;
+  let timedOut = false;
+  const outcome = await Promise.race([
+    fetchPromise.then(
+      (value) => ({ kind: "value" as const, value }),
+      (error) => ({ kind: "error" as const, error }),
+    ),
+    new Promise<{ kind: "timeout" }>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        resolve({ kind: "timeout" });
+      }, Math.max(1, remainingMs));
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
   });
+  if (outcome.kind === "value") return outcome.value;
+  if (outcome.kind === "error") throw outcome.error;
+  if (timedOut) {
+    return {
+      sportId,
+      source,
+      games: [],
+      successAt: null,
+      refreshing: true,
+      timedOut: true,
+      state: {
+        sportId,
+        source,
+        status: "failed",
+        lastSuccessAt: null,
+        error: "The score feed is still loading.",
+        refreshing: true,
+      },
+    };
+  }
+  throw new Error("Score feed request failed");
 }
 
 /**
@@ -286,8 +371,9 @@ export async function getScoreboard(
     for (const source of scoreSourcesForSport(sportId)) jobs.push({ sportId, source });
   }
 
+  const deadlineAt = options.fresh ? undefined : Date.now() + FOREGROUND_PROVIDER_BUDGET_MS;
   const results = await mapLimit(jobs, FETCH_CONCURRENCY, (job) =>
-    getSourceScores(job.sportId, job.source, date, options),
+    getSourceScores(job.sportId, job.source, date, options, deadlineAt),
   );
 
   const feeds = results.map((result) => result.state);
@@ -296,9 +382,14 @@ export async function getScoreboard(
     .map((result) => result.successAt)
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   const latestSuccess = successTimes.length > 0 ? Math.max(...successTimes) : null;
-  const failed = feeds.filter((feed) => feed.status === "failed");
-  const stale = failed.length > 0;
-  const unavailable = feeds.length > 0 && failed.length === feeds.length;
+  const anyOk = results.some((result) => result.state.status === "ok");
+  const anyTimedOut = results.some((result) => Boolean(result.timedOut));
+  const anyFailed = results.some(
+    (result) => result.state.status === "failed" && !result.timedOut,
+  );
+  const refreshing = results.some((result) => Boolean(result.refreshing));
+  const stale = anyFailed || refreshing;
+  const unavailable = feeds.length > 0 && !anyOk && anyFailed && !anyTimedOut;
 
   return {
     games,
@@ -306,6 +397,7 @@ export async function getScoreboard(
     lastSuccessAt: iso(latestSuccess),
     stale,
     unavailable,
+    refreshing,
     feeds,
   };
 }

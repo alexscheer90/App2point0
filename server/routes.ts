@@ -19,7 +19,7 @@ import securityRoutes from "./routes/security";
 import { startGameStartAlertsWatcher } from "./services/gameStartAlerts";
 import { startNotificationEngineWatcher, handleNotificationGameUpdate } from "./services/notificationEngine";
 import { startLiveActivityService } from "./services/liveActivityService";
-import { resolveGameMedia } from "./services/gameMediaService";
+import { resolveGameMedia, buildWatchLinks } from "./services/gameMediaService";
 import express from "express";
 import path from "path";
 import { gameScheduleService } from "./services/gameScheduleService";
@@ -39,7 +39,13 @@ import { initDatabase, isDatabaseAvailable } from "./lib/sqliteDb";
 import { createRateLimiter } from "./lib/rateLimit";
 import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
-import { fetchNews, clearNewsCache, isNewsStale } from "./services/newsService";
+import {
+  fetchNews,
+  clearNewsCache,
+  isNewsStale,
+  isNewsRefreshing,
+  getNewsLastSuccessAt,
+} from "./services/newsService";
 import { getNationalNewsProviderStatus } from "./services/nationalNewsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
 import { fetchArticle } from "./services/articleService";
@@ -298,11 +304,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const startedAt = Date.now();
     try {
       const season = await fetchSchoolSiteSchedule(schoolId, sportId);
-      const ok = season.games.length > 0 && !season.stale;
-      recordFeedResult("school-schedule", "School schedules", ok, {
-        startedAt,
-        error: ok ? undefined : `No schedule games came back for ${schoolId}/${sportId}.`,
-      });
+      // A cached season returned while refreshing was not a provider attempt;
+      // do not mark the feed unhealthy just because it is being verified.
+      if (!season.refreshing) {
+        const ok = season.games.length > 0 && !season.unavailable;
+        recordFeedResult("school-schedule", "School schedules", ok, {
+          startedAt,
+          error: ok ? undefined : `No schedule games came back for ${schoolId}/${sportId}.`,
+        });
+      }
       if (season.retryAfterSeconds) {
         res.setHeader("Retry-After", String(season.retryAfterSeconds));
       }
@@ -314,6 +324,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         games: season.games,
         stale: Boolean(season.stale),
         unavailable: Boolean(season.unavailable),
+        refreshing: Boolean(season.refreshing),
         lastSuccessAt: season.lastSuccessAt ?? null,
         ...(season.retryAfterSeconds ? { retryAfterSeconds: season.retryAfterSeconds } : {}),
       });
@@ -367,6 +378,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastSuccessAt: snapshot.lastSuccessAt,
         stale: snapshot.stale,
         unavailable: snapshot.unavailable,
+        refreshing: Boolean(snapshot.refreshing),
         ...(snapshot.error ? { error: snapshot.error } : {}),
         ...(snapshot.retryAfterSeconds ? { retryAfterSeconds: snapshot.retryAfterSeconds } : {}),
       });
@@ -515,46 +527,74 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!game) {
         return res.status(404).json({ error: 'Game not found' });
       }
-      const media = await resolveGameMedia(game);
-      return res.json(media);
+      // Watch links are cheap to classify from the known game record and are
+      // returned immediately. Audio provider probing gets at most 4.5 seconds
+      // on this foreground request; its in-flight work continues and fills the
+      // audio cache for the next request.
+      const mediaPromise = resolveGameMedia(game);
+      void mediaPromise.catch(() => {});
+      let timer: NodeJS.Timeout | undefined;
+      let timedOut = false;
+      const media = await Promise.race([
+        mediaPromise,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            resolve(null);
+          }, 4500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      if (media) return res.json(media);
+      return res.json({
+        gameId: game.id,
+        audio: null,
+        watch: buildWatchLinks(game),
+        refreshing: timedOut,
+      });
     } catch (error) {
       console.error(`Error getting media for game ${req.params.gameId}:`, error);
       return res.status(500).json({ error: 'Failed to get game media' });
     }
   });
 
-  // API endpoint to get a game by ID
+  // API endpoint to get a game by ID. The known record is returned at once;
+  // provider scoring refresh and logo/watch enrichment run in the background.
+  // Box score stats and media have their own endpoints and refresh separately.
   app.get('/api/games/:gameId', gameLimiter, async (req, res) => {
     try {
       const { gameId } = req.params;
-      
-      // For other games, check if we have it in the game schedule service
-      let game = gameScheduleService.getGameById(gameId);
 
-      if (game) {
-        // The cached copy is from the moment the list loaded. A game near this
-        // time can start, change score or finish since then, so ask the provider
-        // again before the details page shows a status.
-        const start = new Date(game.startTime || game.scheduledTime || "").getTime();
-        const nearNow = Number.isFinite(start) && Math.abs(Date.now() - start) < 12 * 60 * 60 * 1000;
-        let refreshFailed = false;
-        if (game.status === "live" || nearNow) {
-          const refreshed = await refreshGameDetailed(gameId);
-          if (refreshed.game) game = refreshed.game;
-          refreshFailed = refreshed.attempted && !refreshed.refreshed && Boolean(refreshed.error);
-        }
-        // The calendar feed has no team logos and no watch link, so take them
-        // from the ESPN copy of the game.
-        game = (await enrichGameFromEspn(gameId)) ?? game;
-        // A failed refresh keeps the last verified record and marks it stale.
-        if (refreshFailed && game.status !== "final" && game.status !== "cancelled") {
-          game = { ...game, stale: true };
-        }
-        return res.json(game);
+      const game = gameScheduleService.getGameById(gameId);
+      if (!game) {
+        return res.status(404).json({ error: 'Game not found' });
       }
-      
-      // If we don't have the game, return a 404
-      return res.status(404).json({ error: 'Game not found' });
+
+      const start = new Date(game.startTime || game.scheduledTime || "").getTime();
+      const nearNow = Number.isFinite(start) && Math.abs(Date.now() - start) < 12 * 60 * 60 * 1000;
+      const shouldRefresh =
+        game.status === "live" ||
+        game.status === "delayed" ||
+        game.status === "suspended" ||
+        nearNow;
+      const needsEnrich =
+        !game.id.startsWith("espn-") &&
+        !game.id.startsWith("ncaa-") &&
+        (!game.homeTeamLogo || !game.awayTeamLogo || !game.links?.espn);
+
+      if (shouldRefresh) {
+        // Shared/throttled inside liveScoreService; failures keep the last
+        // verified record and mark unfinished games stale for the next poll.
+        void refreshGameDetailed(gameId).catch(() => {});
+      }
+      if (needsEnrich) {
+        void enrichGameFromEspn(gameId).catch(() => {});
+      }
+
+      const responseGame: Game & { refreshing?: boolean } = { ...game };
+      if (shouldRefresh) responseGame.refreshing = true;
+      return res.json(responseGame);
     } catch (error) {
       console.error(`Error getting game ${req.params.gameId}:`, error);
       recordError("game-details", error, { gameId: req.params.gameId });
@@ -580,12 +620,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const schoolId = typeof req.query.schoolId === "string" ? req.query.schoolId : undefined;
       if (req.query.refresh === "1") clearNewsCache();
 
-      const items = await fetchNews(schoolId);
+      const wantsPage =
+        req.query.limit !== undefined ||
+        req.query.offset !== undefined ||
+        req.query.page !== undefined;
+      const rawLimit = Number(req.query.limit);
+      const rawOffset =
+        req.query.offset !== undefined
+          ? Number(req.query.offset)
+          : req.query.page !== undefined
+            ? (Math.max(1, Math.floor(Number(req.query.page) || 1)) - 1) * Math.max(1, Math.floor(rawLimit) || 30)
+            : 0;
+      const limit = wantsPage
+        ? Math.min(100, Math.max(1, Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 30))
+        : 30;
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+
+      // The provider fetches share in-flight work and use saved snapshots, so
+      // a slow provider never delays a request that already has verified data.
+      // A cold request gets at most a 4.5 second foreground wait; provider work
+      // continues in the background and fills the cache for the next request.
+      let timer: NodeJS.Timeout | undefined;
+      const items = await Promise.race([
+        fetchNews(schoolId),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error("The news feed is still loading. Cached headlines will appear when ready."));
+          }, 4500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+
       const stale = isNewsStale(schoolId);
+      const refreshing = isNewsRefreshing(schoolId);
+      const lastSuccessAt = getNewsLastSuccessAt(schoolId);
       // The service records news feed health for every provider attempt,
       // including background verification of saved stories after a restart.
       if (stale) res.setHeader("X-Data-Stale", "1");
-      res.json(items);
+      if (!wantsPage) {
+        // Older app builds expect a plain array from /api/news.
+        res.json(items);
+        return;
+      }
+      const page = items.slice(offset, offset + limit);
+      const hasMore = offset + page.length < items.length;
+      res.json({
+        items: page,
+        total: items.length,
+        offset,
+        limit,
+        hasMore,
+        nextOffset: hasMore ? offset + page.length : null,
+        updatedAt: lastSuccessAt,
+        lastSuccessAt,
+        stale,
+        refreshing,
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "News request failed";
       console.error("Error fetching news:", message);
@@ -659,9 +750,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // requested; the old MAC Sports Connection route stays for older app builds.
   const sendPodcastFeed = async (podcastId: PodcastFeedId, res: Response) => {
     try {
-      const { xml, stale } = await getPodcastFeed(podcastId);
+      const { xml, stale, refreshing, lastSuccessAt } = await getPodcastFeed(podcastId);
       res.set("Content-Type", "application/xml; charset=utf-8");
       if (stale) res.set("X-Feed-Stale", "true");
+      if (refreshing) res.set("X-Data-Refreshing", "1");
+      if (lastSuccessAt) res.set("X-Data-Updated-At", lastSuccessAt);
       res.send(xml);
     } catch (error) {
       console.error("Error fetching podcast RSS feed:", error);

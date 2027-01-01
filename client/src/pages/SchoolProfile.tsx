@@ -188,6 +188,7 @@ const SchoolProfile = () => {
     isLoading: isStandingsLoading,
     isError: isStandingsError,
     stale: isStandingsStale,
+    refreshing: isStandingsRefreshing,
     staleSports: standingsStaleSports,
     updatedAt: standingsUpdatedAt,
     sportUpdatedAt: standingsSportUpdatedAt,
@@ -228,7 +229,11 @@ const SchoolProfile = () => {
   const { data: localEats, isLoading: isLocalEatsLoading } = useLocalEats(schoolId, {
     enabled: activeTab === "eats",
   });
-  const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(schoolId);
+  // Team statistics are secondary content. Load them only when the reader
+  // opens the Team Stats tab, never on the initial school profile render.
+  const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(
+    activeTab === "stats" ? schoolId : "",
+  );
   const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId, "all", {
     enabled: activeTab === "players",
   });
@@ -259,6 +264,7 @@ const SchoolProfile = () => {
     enabled: activeTab === "schedule" && Boolean(siteSportId),
   });
   const siteScheduleStale = Boolean(siteSeason?.stale);
+  const siteScheduleRefreshing = Boolean(siteSeason?.refreshing);
   const siteScheduleLastSuccessAt = siteSeason?.lastSuccessAt ?? null;
   const siteSchedule = siteSeason?.games ?? [];
   const siteSeasonLabel = siteSeason?.season ?? "";
@@ -434,7 +440,7 @@ const SchoolProfile = () => {
     selectedSportForSchedule !== "all" &&
     (isSiteScheduleError || Boolean(siteSeason?.unavailable));
   const siteScheduleWarning = selectedSportForSchedule !== "all" &&
-    (siteScheduleUnavailable || siteScheduleStale);
+    (siteScheduleUnavailable || siteScheduleStale || siteScheduleRefreshing);
   
   return (
     <div className="pb-6 page-enter">
@@ -553,7 +559,9 @@ const SchoolProfile = () => {
                   <span>
                     {siteScheduleUnavailable
                       ? "The school athletics site did not answer. Showing MAC calendar games and any saved school results."
-                      : "The school athletics site did not answer fully. Showing the last verified school schedule."}
+                      : siteScheduleRefreshing
+                        ? "Showing the saved school schedule while checking the school athletics site for updates."
+                        : "The school athletics site did not answer fully. Showing the last verified school schedule."}
                     {siteScheduleLastSuccessAt
                       ? ` Last verified ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}.`
                       : ""}
@@ -706,7 +714,12 @@ const SchoolProfile = () => {
                     : ""}
                 </div>
               )}
-              {!showStandingsStale && standingsLatestUpdate && (
+              {!showStandingsStale && isStandingsRefreshing && (
+                <p className="mb-3 text-[11px] text-gray-500" role="status">
+                  Checking for updated standings…
+                </p>
+              )}
+              {!showStandingsStale && !isStandingsRefreshing && standingsLatestUpdate && (
                 <p className="mb-3 text-[11px] text-gray-500">
                   Standings last verified {formatStandingsTime(standingsLatestUpdate)}.
                 </p>

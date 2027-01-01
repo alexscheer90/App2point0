@@ -6,6 +6,7 @@ import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
+import { startBackgroundRefresh } from "./services/backgroundRefresh";
 import { reconcileDeletedInstallationsOnStartup } from "./lib/installationTombstone";
 import { normalizeMetricPath, recordRequestMetric } from "./lib/requestMetrics";
 import { redactLogText } from "./lib/logRedaction";
@@ -110,6 +111,11 @@ app.use((req, res, next) => {
   // Remove expired opt-in beta usage, crash and feedback rows after startup
   // and every six hours, even when no new beta events arrive.
   startBetaRetentionScheduler();
+
+  // Bounded, provider-specific cache refreshes on the existing web service.
+  // Timers are unref'd and start after a quiet period so health checks and
+  // first requests are never blocked.
+  startBackgroundRefresh();
 
   // A restored database copy must not keep rows for an installation that was
   // deleted after that copy was made. Sidecar markers survive a database-file

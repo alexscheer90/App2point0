@@ -260,6 +260,7 @@ const TodayPage = () => {
     updatedAt: calendarUpdatedAt,
     stale: calendarStale,
     unavailable: calendarUnavailable,
+    refreshing: calendarRefreshing,
     refreshCalendar,
   } = useMacCalendar();
   const {
@@ -268,6 +269,7 @@ const TodayPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
+    refreshing: scoresRefreshing,
     refetch: refetchScores,
   } = useEspnRecentScores("all", 2);
   // Sections load only when the reader opens them (or when the hero needs
@@ -523,13 +525,28 @@ const TodayPage = () => {
     }, 60);
   };
 
-  const isLoading = scoresLoading || calendarLoading;
+  // Each section waits only for its own feed. Verified scores or calendar data
+  // render at once even while the other source is still loading.
+  const scoresInitialLoading = scoresLoading && feedGames.length === 0;
+  const calendarInitialLoading = calendarLoading && calendarGames.length === 0;
+  const livePanelLoading = scoresInitialLoading;
+  const upcomingPanelLoading = calendarInitialLoading && upcomingGames.length === 0 && feedGames.length === 0;
+  const resultsPanelLoading = scoresInitialLoading && finalGames.length === 0 && calendarInitialLoading;
+  const scorePanelLoading =
+    scoreTab === "live"
+      ? livePanelLoading
+      : scoreTab === "upcoming"
+        ? upcomingPanelLoading
+        : resultsPanelLoading;
   const dataNotice =
-    !isLoading && (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
+    !(scoresInitialLoading && calendarInitialLoading) &&
+    (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
       ? scoresUnavailable && calendarUnavailable
         ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
         : "Some data feeds did not answer. Showing the last verified scores and schedule."
-      : null;
+      : !(scoresInitialLoading && calendarInitialLoading) && (scoresRefreshing || calendarRefreshing)
+        ? "Checking for updated scores and schedule…"
+        : null;
 
   const menuMeta: Record<SectionId, string> = {
     live: liveGames.length > 0 ? `${liveGames.length} live` : "Scores",
@@ -808,7 +825,7 @@ const TodayPage = () => {
                 })}
               </div>
 
-              {isLoading ? (
+              {scorePanelLoading ? (
                 <div className="gd-seg-panel">
                   <Skeleton className="h-24 w-full rounded-lg" />
                   <Skeleton className="h-16 w-full rounded-lg" />

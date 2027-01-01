@@ -150,6 +150,7 @@ const StandingsPage = () => {
     isLoading: isAllStandingsLoading,
     isError: isAllStandingsError,
     stale: isAllStandingsStale,
+    refreshing: isAllStandingsRefreshing,
     staleSports: allStaleSports,
     unavailableSports: allUnavailableSports,
     updatedAt: allStandingsUpdatedAt,
@@ -236,7 +237,12 @@ const StandingsPage = () => {
                 </p>
               </div>
             )}
-            {!isAllStandingsStale && !isAllStandingsError && allStandingsUpdatedAt && (
+            {!isAllStandingsStale && !isAllStandingsError && isAllStandingsRefreshing && (
+              <p className="-mt-2 mb-3 text-[11px] text-gray-500" role="status">
+                Checking for updated standings…
+              </p>
+            )}
+            {!isAllStandingsStale && !isAllStandingsError && !isAllStandingsRefreshing && allStandingsUpdatedAt && (
               <p className="-mt-2 mb-3 text-[11px] text-gray-500">
                 Last updated {formatUpdatedAt(allStandingsUpdatedAt)}
               </p>

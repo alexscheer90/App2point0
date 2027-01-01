@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Game } from "@shared/schema";
 import { dedupeGames } from "@shared/gameMatching";
@@ -22,6 +22,7 @@ export interface ScoreFeedResponse {
   lastSuccessAt: string | null;
   stale: boolean;
   unavailable: boolean;
+  refreshing?: boolean;
   feeds: ScoreFeedState[];
 }
 
@@ -37,6 +38,7 @@ function parseScorePayload(payload: any): ScoreFeedResponse {
           : null,
     stale: Boolean(payload?.stale),
     unavailable: Boolean(payload?.unavailable),
+    refreshing: Boolean(payload?.refreshing),
     feeds: Array.isArray(payload?.feeds) ? payload.feeds : [],
   };
 }
@@ -75,7 +77,8 @@ export function useEspnDailyScores(sportId: string, date: string) {
     queryKey: ["espn-daily-scores", sportId, date],
     cacheKey: `espn-scores:${sportId}:${date}`,
     queryFn: ({ signal }) => fetchEspnScores(sportId, date, signal),
-    refetchInterval: 60 * 1000,
+    refetchInterval: (query) =>
+      query.state.data?.refreshing ? 2500 : 60 * 1000,
     staleTime: 30 * 1000,
   });
 }
@@ -99,6 +102,12 @@ export function recentLocalDateKeys(days: number, end = new Date()): string[] {
 /**
  * Scores and results from the last few local days.
  *
+ * Today's scoreboard loads first. Older days are added after the first paint
+ * so results never delay the current games or the hero. An explicit date the
+ * reader picked (for example in the Scores calendar) loads with today. The
+ * extra future dates used only for opponent logos are no longer requested;
+ * the app uses its local logo library instead.
+ *
  * A failed feed keeps its last verified copy on the server, so the app can show
  * old scores with a stale marker. An empty list without that marker means the
  * feed answered and there are no games.
@@ -111,30 +120,43 @@ export function useEspnRecentScores(
 ) {
   const todayKey = localDateKey();
   const recentDates = useMemo(() => recentLocalDateKeys(days), [days, todayKey]);
-  // Dates after today (for example, the visible upcoming games) bring in the
-  // provider copy of those games, which has team logos the calendar feed lacks.
   const extraKey = extraDates.join(",");
-  const dates = useMemo(
-    () => Array.from(new Set([...recentDates, ...extraKey.split(",").filter(Boolean)])),
-    [recentDates, extraKey],
-  );
+  const [historyReady, setHistoryReady] = useState(false);
+
+  // Let the current-day request and the first screen paint before asking for
+  // the older results. This is progressive loading, not a screen-wide block.
+  useEffect(() => {
+    setHistoryReady(false);
+    const timer = window.setTimeout(() => setHistoryReady(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [sportId, days]);
+
+  const dates = useMemo(() => {
+    const selectedExtras = extraKey.split(",").filter(Boolean);
+    const past = historyReady ? recentDates.slice(1) : [];
+    return Array.from(new Set([todayKey, ...selectedExtras, ...past]));
+  }, [todayKey, extraKey, historyReady, recentDates]);
 
   const queries = useQueries({
     queries: dates.map((date) => {
       const cacheKey = `espn-scores:${sportId}:${date}`;
       const cached = readCachedData<ScoreFeedResponse>(cacheKey);
+      const isToday = date === todayKey;
       return {
         queryKey: ["espn-daily-scores", sportId, date],
-        enabled: options.enabled ?? true,
+        // Today (and an explicit selected date) starts first; past days share
+        // the same query pool and appear as the reader scrolls or after paint.
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const payload = await fetchEspnScores(sportId, date, signal);
-          writeCachedData(cacheKey, payload);
+          writeCachedData(cacheKey, payload, { staleAfterMs: isToday ? 30 * 1000 : 5 * 60 * 1000 });
           return payload;
         },
         initialData: cached?.data,
         initialDataUpdatedAt: cached?.timestamp,
-        staleTime: date === todayKey ? 30 * 1000 : 5 * 60 * 1000,
-        refetchInterval: date === todayKey ? 60 * 1000 : (false as const),
+        staleTime: isToday ? 30 * 1000 : 5 * 60 * 1000,
+        refetchInterval: (query: { state: { data?: ScoreFeedResponse } }) =>
+          query.state.data?.refreshing ? 2500 : isToday ? 60 * 1000 : (false as const),
+        enabled: options.enabled ?? true,
       };
     }),
   });
@@ -167,9 +189,10 @@ export function useEspnRecentScores(
     lastSuccessAt: updatedAt,
     stale,
     unavailable,
+    refreshing: payloads.some((payload) => Boolean(payload.refreshing)),
     feeds,
-    // More dates load when the list grows. Keep the rows on screen while those
-    // dates load, so the page does not collapse and jump to the top.
+    // More dates load after the first paint. Keep the rows on screen while
+    // those dates load, so the page does not collapse and jump to the top.
     isLoading: games.length === 0 && queries.some((query) => query.isLoading),
     isError: unavailable && games.length === 0,
     refetch: () => Promise.all(queries.map((query) => query.refetch())),

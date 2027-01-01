@@ -21,6 +21,7 @@ export interface SchoolSiteSeason {
   season: string;
   stale: boolean;
   unavailable: boolean;
+  refreshing?: boolean;
   lastSuccessAt: string | null;
 }
 
@@ -39,6 +40,7 @@ export const useSchoolSiteSchedule = (
     cacheKey: `school-site:${schoolId ?? ""}:${sportId ?? ""}`,
     enabled: Boolean(schoolId && sportId && sportId !== "all") && (options.enabled ?? true),
     staleTime: 1000 * 60 * 30,
+    refetchInterval: (query) => (query.state.data?.refreshing ? 4000 : false),
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(
         apiUrl(`/api/schools/${schoolId}/site-schedule?sportId=${encodeURIComponent(sportId ?? "")}`),
@@ -60,6 +62,7 @@ export const useSchoolSiteSchedule = (
         season: typeof payload?.season === "string" ? payload.season : "",
         stale: Boolean(payload?.stale),
         unavailable: Boolean(payload?.unavailable),
+        refreshing: Boolean(payload?.refreshing),
         lastSuccessAt:
           typeof payload?.lastSuccessAt === "string" ? payload.lastSuccessAt : null,
       };

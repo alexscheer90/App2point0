@@ -46,6 +46,10 @@ const NewsPage = () => {
     isFetching: isNewsFetching,
     loadMore,
     hasMore,
+    isLoadingMore,
+    loadMoreError,
+    stale: isNewsStale,
+    refreshing: isNewsRefreshing,
   } = useNews(favoriteFilter, matches, favoriteSchoolId);
 
   const handleFilterBySchool = (value: string) => {
@@ -100,6 +104,19 @@ const NewsPage = () => {
         )}
       </div>
 
+      {(isNewsStale || isNewsRefreshing) && !isNewsLoading && featuredNews.length > 0 && (
+        <div className="px-4 mb-3">
+          <p
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            role="status"
+          >
+            {isNewsStale
+              ? "The news feed did not answer. Showing the last verified stories."
+              : "Refreshing the latest headlines…"}
+          </p>
+        </div>
+      )}
+
       {/* Featured News */}
       <div className="px-4 mb-6">
         {isNewsLoading ? (
@@ -153,13 +170,19 @@ const NewsPage = () => {
               />
             ))}
 
+            {loadMoreError && (
+              <p className="mb-2 text-center text-xs text-amber-800" role="status">
+                More stories could not be loaded right now. Your current stories are still here.
+              </p>
+            )}
             {hasMore && (
               <Button
                 variant="ghost"
                 className="w-full py-3 text-sm text-macnavy font-medium"
                 onClick={loadMore}
+                disabled={isLoadingMore}
               >
-                Load More News
+                {isLoadingMore ? "Loading more…" : "Load More News"}
               </Button>
             )}
           </>

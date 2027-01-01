@@ -11,6 +11,7 @@ interface CalendarResponse {
   lastSuccessAt: string | null;
   stale: boolean;
   unavailable: boolean;
+  refreshing?: boolean;
 }
 
 async function fetchMacCalendar(
@@ -46,6 +47,7 @@ async function fetchMacCalendar(
           : null,
     stale: Boolean(payload?.stale),
     unavailable: Boolean(payload?.unavailable),
+    refreshing: Boolean(payload?.refreshing),
   };
 }
 
@@ -79,8 +81,11 @@ export const useMacCalendar = (
     cacheKey,
     enabled: options.enabled ?? true,
     queryFn: ({ signal }) => fetchMacCalendar(schoolId, false, signal),
-    // Don't refresh too frequently since this is external data
+    // Don't refresh too frequently since this is external data. While the
+    // server is refreshing an expired or saved snapshot, poll briefly so the
+    // stale/refreshing label clears once verification finishes.
     staleTime: 1000 * 60 * 5,
+    refetchInterval: (query) => (query.state.data?.refreshing ? 4000 : false),
   });
 
   // Manual refresh: bypass the server cache once, update the same query key,
@@ -109,6 +114,7 @@ export const useMacCalendar = (
     lastSuccessAt: query.data?.lastSuccessAt ?? null,
     stale: Boolean(query.data?.stale) || query.isError,
     unavailable: Boolean(query.data?.unavailable) || query.isError,
+    refreshing: Boolean(query.data?.refreshing),
     refreshCalendar,
   };
 };

@@ -92,6 +92,7 @@ export async function getStandingsSnapshot(): Promise<StandingsSnapshot> {
     updatedAt: typeof result.updatedAt === "string" ? result.updatedAt : null,
     sportUpdatedAt: (result.sportUpdatedAt ?? {}) as Record<string, string>,
     stale: Boolean(result.stale),
+    refreshing: Boolean(result.refreshing),
     staleSports: Array.isArray(result.staleSports) ? result.staleSports : [],
     unavailableSports: Array.isArray(result.unavailableSports) ? result.unavailableSports : [],
   };
@@ -126,6 +127,7 @@ export async function getSchoolStandings(schoolId: string): Promise<SchoolStandi
     updatedAt: snapshot.updatedAt,
     sportUpdatedAt: snapshot.sportUpdatedAt,
     stale: snapshot.stale,
+    refreshing: snapshot.refreshing,
     staleSports: snapshot.staleSports,
     unavailableSports: snapshot.unavailableSports,
   };

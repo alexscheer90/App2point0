@@ -34,6 +34,8 @@ export default function HighlightsPage() {
     isError,
     isFetching,
     stale,
+    unavailable,
+    refreshing,
     lastSuccessAt,
     refetch,
   } = useHighlights();
@@ -76,14 +78,16 @@ export default function HighlightsPage() {
         />
       </div>
 
-      {!isLoading && stale && filtered.length > 0 && (
+      {!isLoading && (stale || refreshing) && filtered.length > 0 && (
         <div
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
           role="status"
         >
           <span>
-            The highlight feed did not answer. Showing the last verified videos
-            {lastSuccessAt ? ` from ${formatDate(lastSuccessAt)}` : ""}.
+            {refreshing && !unavailable
+              ? "Showing saved highlights while checking the YouTube feed for updates."
+              : "The highlight feed did not answer. Showing the last verified videos"}
+            {!refreshing && lastSuccessAt ? ` from ${formatDate(lastSuccessAt)}` : ""}.
           </span>
           <Button
             type="button"

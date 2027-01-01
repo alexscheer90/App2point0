@@ -15,7 +15,12 @@ const PREFIX = "mac-cache:v3:";
 
 export interface CachedData<T> {
   data: T;
+  /** Device time when the verified response was saved. */
   timestamp: number;
+  /** Server verification time carried in the payload, when one exists. */
+  verifiedAt?: number;
+  /** Age after which the saved copy should be refreshed in the background. */
+  staleAfterMs?: number;
 }
 
 function safeStorage(kind: "local" | "session"): Storage | null {
@@ -43,6 +48,20 @@ export function isPersistableCachedData(data: unknown): boolean {
   return Object.keys(record).length > 0;
 }
 
+/** Read the server's verification time from common response shapes. */
+export function verifiedAtFromData(data: unknown): number | undefined {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const record = data as Record<string, unknown>;
+  for (const key of ["lastSuccessAt", "updatedAt"]) {
+    const value = record[key];
+    if (typeof value === "string") {
+      const parsed = Date.parse(value);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
 function parseEntry<T>(raw: string | null): CachedData<T> | null {
   if (!raw) return null;
   try {
@@ -53,7 +72,14 @@ function parseEntry<T>(raw: string | null): CachedData<T> | null {
     if (Date.now() - timestamp > DATA_CACHE_MAX_AGE_MS) return null;
     // Ignore old entries that were saved from a stale or failed response.
     if (!isPersistableCachedData(parsed.data)) return null;
-    return { data: parsed.data as T, timestamp };
+    const verifiedAt = Number(parsed.verifiedAt);
+    const staleAfterMs = Number(parsed.staleAfterMs);
+    return {
+      data: parsed.data as T,
+      timestamp,
+      ...(Number.isFinite(verifiedAt) && verifiedAt > 0 ? { verifiedAt } : {}),
+      ...(Number.isFinite(staleAfterMs) && staleAfterMs > 0 ? { staleAfterMs } : {}),
+    };
   } catch {
     return null;
   }
@@ -69,13 +95,23 @@ export function readCachedData<T>(key: string): CachedData<T> | null {
 }
 
 /** Save a successful response. Failures (private mode, quota) are ignored. */
-export function writeCachedData<T>(key: string, data: T): void {
+export function writeCachedData<T>(
+  key: string,
+  data: T,
+  options: { staleAfterMs?: number } = {},
+): void {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     // Do not overwrite good cached data with anything from an offline flow.
     return;
   }
   if (!isPersistableCachedData(data)) return;
-  const entry: CachedData<T> = { data, timestamp: Date.now() };
+  const verifiedAt = verifiedAtFromData(data);
+  const entry: CachedData<T> = {
+    data,
+    timestamp: Date.now(),
+    ...(verifiedAt ? { verifiedAt } : {}),
+    ...(options.staleAfterMs ? { staleAfterMs: options.staleAfterMs } : {}),
+  };
   try {
     const serialized = JSON.stringify(entry);
     if (serialized.length > MAX_ENTRY_CHARS) return;

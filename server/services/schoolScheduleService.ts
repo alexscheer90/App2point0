@@ -1,5 +1,6 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
+import { getFeedSnapshot, saveFeedSnapshot } from './feedSnapshotStore';
 
 /**
  * Season schedules from each school's own athletics site.
@@ -96,12 +97,15 @@ export interface SchoolSiteSeason {
   /** Time of the last successful provider read for a stale copy. */
   lastSuccessAt?: string | null;
   retryAfterSeconds?: number;
+  /** True when an expired or saved season is being checked in the background. */
+  refreshing?: boolean;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
 // Each school page request is short, and the whole lookup has a hard budget.
 const REQUEST_TIMEOUT_MS = 5_000;
 const OVERALL_TIMEOUT_MS = 12_000;
+const FOREGROUND_BUDGET_MS = 4500;
 const FAILURE_BASE_MS = 15_000;
 const FAILURE_MAX_MS = 5 * 60 * 1000;
 
@@ -127,6 +131,10 @@ interface FailureEntry {
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<SchoolSiteSeason>>();
 const failures = new Map<string, FailureEntry>();
+/** Saved snapshots loaded for this process (cache entries not verified yet). */
+const hydratedKeys = new Set<string>();
+const snapshotChecked = new Set<string>();
+const hydratePromises = new Map<string, Promise<void>>();
 /** The sport name that worked last time, so a page is not probed again. */
 const resolvedSlugs = new Map<string, string>();
 
@@ -562,8 +570,31 @@ function staleSeason(cached: CacheEntry, key: string): SchoolSiteSeason {
     stale: true,
     unavailable: true,
     lastSuccessAt: new Date(cached.fetchedAt).toISOString(),
+    refreshing: false,
     ...(retryAfterMs > 0 ? { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) } : {}),
   };
+}
+
+async function hydrateSnapshot(key: string): Promise<void> {
+  if (cache.has(key) || snapshotChecked.has(key)) return;
+  const running = hydratePromises.get(key);
+  if (running) return running;
+  const task = (async () => {
+    try {
+      const saved = await getFeedSnapshot<SchoolSiteSeason>(`school-schedule:${key}`);
+      if (saved && Array.isArray(saved.data?.games)) {
+        cache.set(key, { season: saved.data, fetchedAt: saved.fetchedAt });
+        hydratedKeys.add(key);
+      }
+    } catch {
+      // The snapshot is optional; the provider fills the cache.
+    } finally {
+      snapshotChecked.add(key);
+      hydratePromises.delete(key);
+    }
+  })();
+  hydratePromises.set(key, task);
+  return task;
 }
 
 function backoffFor(attempts: number): number {
@@ -582,37 +613,87 @@ export async function fetchSchoolSiteSchedule(
 ): Promise<SchoolSiteSeason> {
   const seasonStart = activeSeasonStart(now);
   const key = `${schoolId}:${sportId}:${seasonStart}`;
+  await hydrateSnapshot(key);
   const cached = cache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.season;
-
+  const currentTime = Date.now();
   const failure = failures.get(key);
-  if (failure && Date.now() < failure.retryAfter) {
-    if (cached) return staleSeason(cached, key);
+
+  const startFetch = (): Promise<SchoolSiteSeason> => {
+    const running = inFlight.get(key);
+    if (running) return running;
+    let request: Promise<SchoolSiteSeason>;
+    request = fetchFromSite(schoolId, sportId, seasonStart)
+      .then((season) => {
+        const fetchedAt = Date.now();
+        cache.set(key, { season, fetchedAt });
+        hydratedKeys.delete(key);
+        failures.delete(key);
+        void saveFeedSnapshot(`school-schedule:${key}`, season, fetchedAt);
+        return season;
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'School schedule lookup failed.';
+        const attempts = (failures.get(key)?.attempts ?? 0) + 1;
+        const delay = backoffFor(attempts);
+        failures.set(key, { attempts, retryAfter: Date.now() + delay, message });
+        console.log(`School schedule fetch failed for ${key}: ${message}`);
+        if (cached) return staleSeason(cached, key);
+        throw new Error(message);
+      })
+      .finally(() => {
+        if (inFlight.get(key) === request) inFlight.delete(key);
+      });
+    inFlight.set(key, request);
+    return request;
+  };
+
+  if (cached) {
+    if (failure && currentTime < failure.retryAfter) return staleSeason(cached, key);
+    const fresh = currentTime - cached.fetchedAt < CACHE_TTL_MS && !hydratedKeys.has(key);
+    if (fresh) return cached.season;
+
+    // Verified saved or expired season: return at once and refresh in the
+    // background with one shared request. A failure keeps the saved schedule.
+    if (!failure || currentTime >= failure.retryAfter) {
+      void startFetch().catch(() => {});
+    }
+    return {
+      ...cached.season,
+      stale: hydratedKeys.has(key) || Boolean(failure),
+      unavailable: false,
+      lastSuccessAt: new Date(cached.fetchedAt).toISOString(),
+      refreshing: true,
+    };
+  }
+
+  if (failure && currentTime < failure.retryAfter) {
     throw new Error(failure.message);
   }
 
-  const running = inFlight.get(key);
-  if (running) return running;
+  // No verified copy exists. Wait only the short foreground budget; the
+  // provider work continues and fills the cache for the next request.
+  const task = startFetch();
+  let timer: NodeJS.Timeout | undefined;
+  let timedOut = false;
+  const result = await Promise.race([
+    task.then(
+      (value) => ({ ok: true as const, value }),
+      (error) => ({ ok: false as const, error }),
+    ),
+    new Promise<{ ok: false; timeout: true }>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        resolve({ ok: false, timeout: true });
+      }, FOREGROUND_BUDGET_MS);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 
-  const request = fetchFromSite(schoolId, sportId, seasonStart)
-    .then((season) => {
-      cache.set(key, { season, fetchedAt: Date.now() });
-      failures.delete(key);
-      return season;
-    })
-    .catch((error) => {
-      const message = error instanceof Error ? error.message : 'School schedule lookup failed.';
-      const attempts = (failures.get(key)?.attempts ?? 0) + 1;
-      const delay = backoffFor(attempts);
-      failures.set(key, { attempts, retryAfter: Date.now() + delay, message });
-      console.log(`School schedule fetch failed for ${key}: ${message}`);
-      if (cached) return staleSeason(cached, key);
-      throw new Error(message);
-    })
-    .finally(() => {
-      inFlight.delete(key);
-    });
-
-  inFlight.set(key, request);
-  return request;
+  if ('ok' in result && result.ok) return result.value;
+  if (timedOut) {
+    throw new Error('The school schedule is still loading. Please try again in a moment.');
+  }
+  if ('error' in result) throw result.error;
+  throw new Error('The school schedule lookup failed.');
 }

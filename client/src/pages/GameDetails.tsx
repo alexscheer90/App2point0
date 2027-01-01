@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import LogoPlate from "@/components/LogoPlate";
 import { Link, useParams, useSearch } from 'wouter';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Spinner } from '@/components/ui/spinner';
@@ -15,6 +15,8 @@ import {
 import { formatGamePeriod } from '../utils/gamePeriod';
 import { ExternalLink, Headphones, Loader2, Pause, Play, RotateCw } from 'lucide-react';
 import { wsUrl, apiUrl } from '../lib/apiBase';
+import { fetchWithRetry } from '../lib/http';
+import { useCachedQuery } from '../hooks/useCachedQuery';
 import { formatDate, META_SEPARATOR } from '../lib/formatDate';
 import type { GameMedia } from '@shared/media';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
@@ -79,20 +81,41 @@ const GameDetails: React.FC = () => {
   const queryClient = useQueryClient();
   const gameQueryKey = [`/api/games/${gameId}`];
 
-  // The server refreshes this game from its provider when the page opens. Ask
-  // again only while the game can still change. A final game is never polled.
+  // The server returns the known game record at once and refreshes its score
+  // from the provider in the background. The saved local copy shows first on
+  // a cold or offline launch. Ask again only while the game can still change.
   const {
     data: game,
     isLoading,
     error,
     refetch: refetchGame,
     isFetching: gameFetching,
-  } = useQuery<Game>({
+  } = useCachedQuery<Game & { refreshing?: boolean }>({
     queryKey: gameQueryKey,
+    cacheKey: `/api/games/${gameId}`,
     enabled: !!gameId,
+    staleTime: 10 * 1000,
+    queryFn: async ({ signal }) => {
+      const response = await fetchWithRetry(
+        apiUrl(`/api/games/${encodeURIComponent(gameId ?? '')}`),
+        { credentials: 'include', signal },
+      );
+      if (!response.ok) {
+        let detail = '';
+        try {
+          const body = await response.json();
+          detail = typeof body?.error === 'string' ? `: ${body.error}` : '';
+        } catch {
+          // Keep the status code message.
+        }
+        throw new Error(`Game request failed (${response.status})${detail}`);
+      }
+      return response.json();
+    },
     refetchInterval: (query) => {
-      const current = query.state.data as Game | undefined;
+      const current = query.state.data as (Game & { refreshing?: boolean }) | undefined;
       if (!current) return false;
+      if (current.refreshing) return 2500;
       if (current.status === 'live' || current.status === 'delayed' || current.status === 'suspended') {
         return 15 * 1000;
       }
@@ -104,6 +127,17 @@ const GameDetails: React.FC = () => {
       return hoursFromStart > -3 && hoursFromStart < 3 ? 60 * 1000 : false;
     },
   });
+
+  // The server started a background provider refresh for this game. Check once
+  // shortly after so the new score appears without waiting for the next poll.
+  const gameRefreshing = Boolean((game as (Game & { refreshing?: boolean }) | undefined)?.refreshing);
+  useEffect(() => {
+    if (!gameRefreshing) return;
+    const timer = window.setTimeout(() => {
+      void refetchGame();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [gameRefreshing, refetchGame]);
 
   // A score change that the server already pushed for this game needs no new
   // request. The socket reconnects with backoff after a drop.
@@ -211,11 +245,27 @@ const GameDetails: React.FC = () => {
   const { data: schools } = useMacSchools();
 
   // The raw feed links are often provider home or search pages. The server
-  // resolves playable audio and returns only real watch destinations.
-  const { data: media, isLoading: mediaLoading, isError: mediaError } = useQuery<GameMedia>({
+  // resolves playable audio and returns only real watch destinations. Request
+  // media only when this game has a radio/video link or the alert opened the
+  // radio call, so games with no media do not trigger needless network work.
+  const needsMedia = Boolean(
+    game &&
+      gameId &&
+      (wantsListen || game.links?.s_audio || game.links?.s_video || game.videoUrl),
+  );
+  const { data: media, isLoading: mediaLoading, isError: mediaError } = useCachedQuery<GameMedia>({
     queryKey: [`/api/games/${gameId}/media`],
-    enabled: Boolean(game && gameId),
+    cacheKey: `/api/games/${gameId}/media`,
+    enabled: needsMedia,
     staleTime: 2 * 60 * 1000,
+    queryFn: async ({ signal }) => {
+      const response = await fetchWithRetry(
+        apiUrl(`/api/games/${encodeURIComponent(gameId ?? '')}/media`),
+        { credentials: 'include', signal },
+      );
+      if (!response.ok) throw new Error(`Game media request failed (${response.status}).`);
+      return response.json();
+    },
   });
 
   // A game-start alert opens /games/:id?listen=1. Start the radio stream as
@@ -285,7 +335,9 @@ const GameDetails: React.FC = () => {
     homeTeamName: game?.homeTeamName ?? game?.homeTeam,
     awayTeamName: game?.awayTeamName ?? game?.awayTeam,
     date: localDateKey,
-    enabled: Boolean(game && game.status !== 'scheduled'),
+    // Box score data is secondary. Load it when the Stats tab opens, separately
+    // from the game record and from media.
+    enabled: Boolean(game && game.status !== 'scheduled' && activeTab === 'stats'),
     live: game?.status === 'live',
   });
   const gameStats = gameStatsData?.teams ?? null;
@@ -481,6 +533,11 @@ const GameDetails: React.FC = () => {
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
           <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="block" />
+          {gameRefreshing && (
+            <span className="text-xs text-muted-foreground" role="status">
+              Checking for updated score…
+            </span>
+          )}
         </div>
 
       {!isLiveActivityFinished(game.status) && (

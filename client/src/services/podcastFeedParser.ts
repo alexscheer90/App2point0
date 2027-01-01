@@ -76,7 +76,6 @@ export async function fetchPodcastFeed(
     // Use the server route to avoid CORS issues and to allow only listed feeds.
     const response = await fetchWithRetry(
       apiUrl(`/api/podcasts/${encodeURIComponent(showId)}/feed`),
-      { timeoutMs: 20_000 },
     );
 
     if (!response.ok) {

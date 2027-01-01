@@ -162,6 +162,7 @@ const ScoresPage = () => {
     updatedAt: calendarUpdatedAt,
     stale: calendarStale,
     unavailable: calendarUnavailable,
+    refreshing: calendarRefreshing,
     refreshCalendar,
   } = useMacCalendar();
 
@@ -191,41 +192,14 @@ const ScoresPage = () => {
   const matchesFollowing = (game: Game) =>
     !filterOn || gameMatchesFollowing(game, followedSchools, followedSports);
 
-  // The score feeds carry real team logos, but only for the dates we ask
-  // about. Ask for the dates of the upcoming games the list shows, plus the
-  // day picked in the Calendar tab, so those games get their logos too.
-  const upcomingDateKeys = useMemo(() => {
-    const today = localDateKey();
-    const upcoming = (calendarGames ?? [])
-      .filter(matchesSelectedSport)
-      .filter(matchesSelectedTeam)
-      .filter(matchesFollowing)
-      .filter((game) => game.status === "scheduled")
-      .filter((game) => {
-        const time = gameStartTime(game);
-        return time === 0 || time >= Date.now();
-      });
-    const keys = favoriteFirstGames(upcoming, favoriteSchoolId, (a, b) => gameStartTime(a) - gameStartTime(b))
-      .slice(0, upcomingLimit)
-      .map((game) => {
-        const time = gameStartTime(game);
-        return time ? localDateKey(new Date(time)) : "";
-      })
-      .filter((key) => key && key > today);
-    if (selectedDay) keys.push(localDateKey(selectedDay));
-    return Array.from(new Set(keys));
-  }, [
-    calendarGames,
-    selectedSport,
-    selectedTeam,
-    selectedSchool,
-    favoriteSchoolId,
-    filterOn,
-    followedSchools,
-    followedSports,
-    upcomingLimit,
-    selectedDay,
-  ]);
+  // Load a scoreboard date only when the reader explicitly picks that day in
+  // the Calendar tab. Upcoming games no longer trigger extra scoreboard
+  // requests just to fetch opponent logos: the app's local logo library is
+  // used first, and today's games always load first.
+  const selectedDateKeys = useMemo(
+    () => (selectedDay ? [localDateKey(selectedDay)] : []),
+    [selectedDay],
+  );
 
   // Recent finals, live games and the upcoming games from the score feeds.
   const {
@@ -234,8 +208,9 @@ const ScoresPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
+    refreshing: scoresRefreshing,
     refetch: refetchScores,
-  } = useEspnRecentScores(selectedSport, RECENT_DAYS, upcomingDateKeys);
+  } = useEspnRecentScores(selectedSport, RECENT_DAYS, selectedDateKeys);
   const scoresCheckedAt = scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0;
   const scheduleCheckedAt = calendarUpdatedAt ? Date.parse(calendarUpdatedAt) : 0;
 
@@ -334,13 +309,21 @@ const ScoresPage = () => {
     [currentMonth],
   );
 
-  const isLoading = calendarLoading || scoresLoading;
+  // Each tab waits only for the data it shows. A slow score feed must not hide
+  // a verified calendar, and a slow calendar must not hide verified scores.
+  const calendarInitialLoading = calendarLoading && (calendarGames?.length ?? 0) === 0;
+  const scoresInitialLoading = scoresLoading && scoreGames.length === 0;
+  const isLoading = calendarInitialLoading && scoresInitialLoading;
   const activeTab: ScoreTab = chosenTab ?? (liveGames.length > 0 ? "results" : "upcoming");
 
   const shownUpcoming = upcomingGames.slice(0, upcomingLimit);
   const shownResults = resultGames.slice(0, resultsLimit);
   const moreUpcoming = upcomingGames.length - shownUpcoming.length;
   const moreResults = resultGames.length - shownResults.length;
+  const upcomingLoading = shownUpcoming.length === 0 && (calendarLoading || scoresLoading);
+  const resultsLoading =
+    liveGames.length === 0 && shownResults.length === 0 && (scoresLoading || calendarLoading);
+  const calendarLoadingPanel = calendarInitialLoading;
 
   const selectedDayGames = selectedDay ? gamesByDay[dayKey(selectedDay)] ?? [] : [];
   const emptyDayMessage =
@@ -355,14 +338,16 @@ const ScoresPage = () => {
           : calendarUnavailable
             ? "The schedule feed is unavailable right now. Showing the last verified schedule."
             : "Some data feeds did not answer. Showing the last verified data."
-      : null;
+      : !isLoading && (scoresRefreshing || calendarRefreshing)
+        ? "Checking for updated scores and schedule…"
+        : null;
   const upcomingUnavailable =
-    !isLoading &&
+    !calendarLoading &&
     calendarUnavailable &&
     (calendarGames?.length ?? 0) === 0 &&
     shownUpcoming.length === 0;
   const resultsUnavailable =
-    !isLoading &&
+    !scoresLoading &&
     scoresUnavailable &&
     scoreGames.length === 0 &&
     liveGames.length === 0 &&
@@ -497,7 +482,7 @@ const ScoresPage = () => {
         )}
 
         <TabsContent value="upcoming" className="mt-0 focus-visible:outline-none">
-          {isLoading ? (
+          {upcomingLoading ? (
             <LoadingRows />
           ) : shownUpcoming.length === 0 ? (
             <EmptyState
@@ -526,7 +511,7 @@ const ScoresPage = () => {
         </TabsContent>
 
         <TabsContent value="results" className="mt-0 focus-visible:outline-none">
-          {isLoading ? (
+          {resultsLoading ? (
             <LoadingRows />
           ) : liveGames.length === 0 && shownResults.length === 0 ? (
             <EmptyState
@@ -558,7 +543,7 @@ const ScoresPage = () => {
         </TabsContent>
 
         <TabsContent value="calendar" className="mt-0 focus-visible:outline-none">
-          {isLoading ? (
+          {calendarLoadingPanel ? (
             <LoadingRows />
           ) : (
             <div>

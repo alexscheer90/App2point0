@@ -550,6 +550,7 @@ const PodcastPage = () => {
                     alt={pageTitle}
                     fallbackKind="brand"
                     className="h-full w-full object-cover"
+                    loading="lazy"
                   />
                 ) : (
                   <Headphones className="h-7 w-7 text-white" aria-hidden="true" />

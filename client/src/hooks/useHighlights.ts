@@ -21,6 +21,7 @@ interface HighlightsPayload {
   lastSuccessAt: string | null;
   stale: boolean;
   unavailable: boolean;
+  refreshing?: boolean;
 }
 
 export const useHighlights = (options: { enabled?: boolean } = {}) => {
@@ -29,6 +30,7 @@ export const useHighlights = (options: { enabled?: boolean } = {}) => {
     cacheKey: "highlights",
     enabled: options.enabled ?? true,
     staleTime: 1000 * 60 * 30,
+    refetchInterval: (query) => (query.state.data?.refreshing ? 4000 : false),
     queryFn: async ({ signal }) => {
       const response = await fetchWithRetry(apiUrl("/api/highlights"), { credentials: "include", signal });
       if (!response.ok) {
@@ -53,6 +55,7 @@ export const useHighlights = (options: { enabled?: boolean } = {}) => {
               : null,
         stale: Boolean(payload?.stale),
         unavailable: Boolean(payload?.unavailable),
+        refreshing: Boolean(payload?.refreshing),
       };
     },
   });
@@ -62,6 +65,7 @@ export const useHighlights = (options: { enabled?: boolean } = {}) => {
     meta: query.data,
     stale: Boolean(query.data?.stale) || query.isError,
     unavailable: Boolean(query.data?.unavailable) || query.isError,
+    refreshing: Boolean(query.data?.refreshing),
     lastSuccessAt: query.data?.lastSuccessAt ?? query.data?.updatedAt ?? null,
   };
 };

@@ -205,10 +205,25 @@ function reportSportFetch(result: SportFetch): void {
   });
 }
 
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 async function loadAllStandings(force = true): Promise<void> {
   const startedAt = Date.now();
-  const results = await Promise.all(
-    STANDINGS_SPORTS.map((sportId) => fetchSportShared(sportId, force)),
+  // Bounded provider concurrency keeps the single Render CPU and the MAC site
+  // from being hit by all 14 tables at the same instant.
+  const results = await mapLimit(STANDINGS_SPORTS, 4, (sportId) =>
+    fetchSportShared(sportId, force),
   );
   const current = ensureState();
   const data = { ...current.data };
@@ -336,7 +351,18 @@ router.get("/standings", async (_req: Request, res: Response) => {
           ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}),
         });
       }
-      await warmStandingsCache({ force: true });
+      // No verified tables yet. Give the provider at most 4.5 seconds on this
+      // foreground request; the refresh continues in the background so a
+      // later request can serve the result.
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        warmStandingsCache({ force: true }),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 4500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
     } else if (
       Date.now() - (state?.lastAttemptAt ?? 0) > ALL_STANDINGS_TTL_MS &&
       Date.now() >= nextAllRefreshAt
@@ -373,6 +399,7 @@ router.get("/standings", async (_req: Request, res: Response) => {
       stale: verified.staleSports.length > 0,
       staleSports: verified.staleSports,
       unavailableSports: verified.unavailableSports,
+      refreshing: Boolean(standingsRefresh),
     });
   } catch (error) {
     console.error("Error fetching all standings:", error);
@@ -405,8 +432,32 @@ router.get("/standings/:sportId", async (req: Request, res: Response) => {
   const startedAt = Date.now();
   try {
     await hydrateStandingsState();
-    const result = await fetchSportShared(sportId, false);
-    reportSportFetch(result);
+    let timer: NodeJS.Timeout | undefined;
+    let timedOut = false;
+    const result = await Promise.race([
+      fetchSportShared(sportId, false),
+      new Promise<SportFetch>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve({
+            sportId,
+            entries: null,
+            error: "The MAC standings page is still loading.",
+            retryAfterMs: 15000,
+          });
+        }, 4500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (timedOut) {
+      recordFeedResult("standings", "MAC standings", false, {
+        startedAt,
+        error: "The MAC standings page is still loading.",
+      });
+    } else {
+      reportSportFetch(result);
+    }
     const entries = result.entries;
     const ok = Boolean(entries && entries.length > 0);
     const current = ensureState();

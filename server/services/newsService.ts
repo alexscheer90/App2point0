@@ -89,6 +89,28 @@ function activeFailure(key: string): FailureEntry | null {
   return failure && Date.now() < failure.retryAfter ? failure : null;
 }
 
+/** True when a provider call for this feed is running in the background. */
+export function isNewsRefreshing(schoolId?: string): boolean {
+  if (schoolId === "bythebelt") return Boolean(byTheBeltInFlight);
+  if (schoolId && schoolId !== "all" && schoolId !== "national") {
+    return inFlight.has(schoolId);
+  }
+  return inFlight.size > 0 || Boolean(byTheBeltInFlight);
+}
+
+/** Time of the last verified provider read, when a saved copy exists. */
+export function getNewsLastSuccessAt(schoolId?: string): string | null {
+  const timestamps: number[] = [];
+  if (schoolId && schoolId !== "all" && schoolId !== "national") {
+    const entry = cache.get(schoolId);
+    if (entry) timestamps.push(entry.fetchedAt);
+  } else {
+    cache.forEach((entry) => timestamps.push(entry.fetchedAt));
+  }
+  if (timestamps.length === 0) return null;
+  return new Date(Math.max(...timestamps)).toISOString();
+}
+
 /** True when saved news is not verified yet, or the last try failed. */
 export function isNewsStale(schoolId?: string): boolean {
   if (schoolId === "national") return isNationalNewsStale();
@@ -488,9 +510,10 @@ export async function fetchSchoolNews(schoolId: string): Promise<NewsItem[]> {
     throw new Error(failure.message);
   }
 
-  if (cached && hydratedKeys.has(schoolId)) {
-    // Saved stories from an earlier run: show them at once, marked stale in
-    // the response header, and verify with the provider in the background.
+  if (cached) {
+    // Verified stories are returned immediately. Saved copies from an earlier
+    // run are marked stale; expired copies are refreshed in the background.
+    // A failed refresh keeps the last good stories on screen.
     if (!inFlight.has(schoolId)) {
       void runSchoolNewsFetch(schoolId, site, cached).catch(() => {
         // The failure is remembered and reported by the next request.
@@ -607,9 +630,10 @@ export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
     throw new Error(failure.message);
   }
 
-  if (cached && hydratedKeys.has(key)) {
-    // Saved stories from an earlier run: show them at once, marked stale in
-    // the response header, and verify with the provider in the background.
+  if (cached) {
+    // Show the last verified stories at once. Fresh, saved and expired copies
+    // all refresh in the background when needed, and a failure never clears
+    // the list. The client sees stale/refreshing metadata from the route.
     if (!byTheBeltInFlight) {
       void runByTheBeltFetch(key, cached).catch(() => {
         // The failure is remembered and reported by the next request.

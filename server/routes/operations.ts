@@ -3,7 +3,8 @@ import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getRequestMetrics } from "../lib/requestMetrics";
-import { getDatabasePath, isDatabaseAvailable } from "../lib/sqliteDb";
+import { getDatabaseMetrics, getDatabasePath, isDatabaseAvailable } from "../lib/sqliteDb";
+import { getBackgroundRefreshStatus } from "../services/backgroundRefresh";
 import { getKnownFeedHealth } from "../services/feedHealth";
 import { getErrorCount, getRecentErrors } from "../services/errorMonitor";
 import {
@@ -148,6 +149,8 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         backups: backupStatus(),
       },
       api: getRequestMetrics(30),
+      database: getDatabaseMetrics(),
+      backgroundRefresh: getBackgroundRefreshStatus(),
       errors: {
         count: errorCount,
         recent: recentErrors.map((error) => ({

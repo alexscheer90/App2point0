@@ -13,6 +13,7 @@ export function useAllStandings(options: { enabled?: boolean } = {}) {
     enabled: options.enabled ?? true,
     queryFn: getStandingsSnapshot,
     staleTime: 1000 * 60 * 5,
+    refetchInterval: (query) => (query.state.data?.refreshing ? 4000 : false),
   });
 
   return {
@@ -21,6 +22,7 @@ export function useAllStandings(options: { enabled?: boolean } = {}) {
     isError: query.isError,
     error: query.error,
     stale: Boolean(query.data?.stale) || query.isError,
+    refreshing: Boolean(query.data?.refreshing),
     staleSports: query.data?.staleSports ?? [],
     unavailableSports: query.data?.unavailableSports ?? [],
     updatedAt: query.data?.updatedAt ?? null,
@@ -41,6 +43,7 @@ export function useSchoolStandings(schoolId: string, options: { enabled?: boolea
     cacheKey: `school-standings:${schoolId}`,
     enabled: (options.enabled ?? true) && Boolean(schoolId),
     queryFn: () => getSchoolStandings(schoolId),
+    refetchInterval: (query) => (query.state.data?.refreshing ? 4000 : false),
   });
 
   return {
@@ -49,6 +52,7 @@ export function useSchoolStandings(schoolId: string, options: { enabled?: boolea
     isError: query.isError,
     error: query.error,
     stale: Boolean(query.data?.stale) || query.isError,
+    refreshing: Boolean(query.data?.refreshing),
     staleSports: query.data?.staleSports ?? [],
     unavailableSports: query.data?.unavailableSports ?? [],
     updatedAt: query.data?.updatedAt ?? null,

@@ -26,6 +26,7 @@ const CHANNEL_ID = 'UCpiOTTxIB7VvB4N4LIYMhVw';
 const FEED_URL = `https://youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
 const CACHE_MS = 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8_000;
+const FOREGROUND_BUDGET_MS = 4500;
 const FAILURE_BASE_MS = 15_000;
 const FAILURE_MAX_MS = 5 * 60 * 1000;
 
@@ -46,6 +47,8 @@ export interface HighlightsSnapshot {
   retryAfterSeconds?: number;
   /** True when this request tried the provider (for feed health). */
   attempted: boolean;
+  /** True when an expired or saved list is being verified in the background. */
+  refreshing?: boolean;
 }
 
 let cached: { fetchedAt: number; videos: HighlightVideo[] } | null = null;
@@ -147,6 +150,7 @@ function failureSnapshot(): HighlightsSnapshot {
     lastSuccessAt,
     ...(retryAfterMs > 0 ? { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) } : {}),
     attempted: false,
+    refreshing: false,
   };
 }
 
@@ -166,10 +170,16 @@ export async function getHighlightsSnapshot(
       hydratedStale = true;
     }
   }
+  const startRefresh = (): Promise<void> => {
+    if (!inFlight) inFlight = refreshInFlight();
+    return inFlight;
+  };
   const now = Date.now();
-  if (!options.refresh && cached && now - cached.fetchedAt < CACHE_MS) {
-    const lastSuccessAt = iso(cached.fetchedAt);
-    if (!hydratedStale) {
+  if (!options.refresh && cached) {
+    if (failure && now < failure.retryAfter) return failureSnapshot();
+    const fresh = now - cached.fetchedAt < CACHE_MS && !hydratedStale;
+    if (fresh) {
+      const lastSuccessAt = iso(cached.fetchedAt);
       return {
         videos: cached.videos,
         stale: false,
@@ -177,31 +187,71 @@ export async function getHighlightsSnapshot(
         updatedAt: lastSuccessAt,
         lastSuccessAt,
         attempted: false,
+        refreshing: false,
       };
     }
-    // Saved list from an earlier run: show it at once, marked stale, and
-    // verify it in the background. If the verification already failed, report
-    // that saved failure (with its retry delay) instead.
-    if (failure && now < failure.retryAfter) return failureSnapshot();
-    if (!failure && !inFlight) {
-      inFlight = refreshInFlight();
-      void inFlight;
+    // Saved or expired verified list: return it at once and verify with the
+    // provider in the background. A failed verification is reported next time.
+    if (!failure || now >= failure.retryAfter) {
+      void startRefresh().catch(() => {});
     }
+    const lastSuccessAt = iso(cached.fetchedAt);
     return {
       videos: cached.videos,
-      stale: true,
+      stale: hydratedStale,
       unavailable: false,
       updatedAt: lastSuccessAt,
       lastSuccessAt,
       attempted: false,
+      refreshing: true,
     };
   }
   if (!options.refresh && failure && now < failure.retryAfter) {
     return failureSnapshot();
   }
 
-  if (!inFlight) inFlight = refreshInFlight();
-  await inFlight;
+  // No verified copy exists (or a manual refresh was requested). Keep the
+  // foreground wait short; the provider call continues after a timeout.
+  const refresh = startRefresh();
+  let timer: NodeJS.Timeout | undefined;
+  let timedOut = false;
+  await Promise.race([
+    refresh,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        resolve();
+      }, FOREGROUND_BUDGET_MS);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+
+  if (timedOut && inFlight) {
+    if (cached) {
+      const lastSuccessAt = iso(cached.fetchedAt);
+      return {
+        videos: cached.videos,
+        stale: hydratedStale,
+        unavailable: false,
+        updatedAt: lastSuccessAt,
+        lastSuccessAt,
+        attempted: true,
+        refreshing: true,
+      };
+    }
+    return {
+      videos: [],
+      stale: true,
+      unavailable: true,
+      error: "The MAC highlights feed is still loading. Cached videos will appear when ready.",
+      updatedAt: null,
+      lastSuccessAt: null,
+      retryAfterSeconds: 5,
+      attempted: true,
+      refreshing: true,
+    };
+  }
 
   if (failure) return { ...failureSnapshot(), attempted: true };
   const lastSuccessAt = iso(cached?.fetchedAt);
@@ -212,6 +262,7 @@ export async function getHighlightsSnapshot(
     updatedAt: lastSuccessAt,
     lastSuccessAt,
     attempted: true,
+    refreshing: false,
   };
 }
 

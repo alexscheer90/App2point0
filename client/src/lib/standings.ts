@@ -15,6 +15,8 @@ export interface StandingsSnapshot {
   sportUpdatedAt: Record<string, string>;
   /** True when saved tables are shown because a refresh failed. */
   stale: boolean;
+  /** True when saved or expired tables are being verified in the background. */
+  refreshing?: boolean;
   /** Sports that still show saved rows after a failed refresh. */
   staleSports: string[];
   /** Sports with no verified rows because their refresh failed. */
@@ -31,6 +33,7 @@ export interface SchoolStandingsResult {
   updatedAt: string | null;
   sportUpdatedAt: Record<string, string>;
   stale: boolean;
+  refreshing?: boolean;
   staleSports: string[];
   unavailableSports: string[];
 }
