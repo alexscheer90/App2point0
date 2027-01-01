@@ -381,20 +381,36 @@ async function fetchEspnTwinUpdate(game: Game, fresh = true): Promise<Partial<Ga
  * the ESPN game page. The details page calls this before it shows a game.
  * It stops at once when the game already has all of them.
  */
+const enrichInFlight = new Map<string, Promise<Game | null>>();
+const lastEnrichAttempt = new Map<string, number>();
+const ENRICH_MIN_MS = 10 * 60 * 1000;
+
 export async function enrichGameFromEspn(gameId: string): Promise<Game | null> {
   const game = gameScheduleService.getGameById(gameId);
   if (!game) return null;
   if (game.id.startsWith("espn-") || game.id.startsWith("ncaa-")) return game;
   if (game.homeTeamLogo && game.awayTeamLogo && game.links?.espn) return game;
 
-  try {
-    // A shared scoreboard cache is enough here: a logo never changes quickly.
-    const update = await fetchEspnTwinUpdate(game, false);
-    if (update) gameScheduleService.updateGame(gameId, update);
-  } catch (error: any) {
-    console.error(`ESPN enrichment failed for ${gameId}:`, error?.message);
-  }
-  return gameScheduleService.getGameById(gameId) ?? game;
+  const running = enrichInFlight.get(gameId);
+  if (running) return running;
+  const now = Date.now();
+  if (now - (lastEnrichAttempt.get(gameId) ?? 0) < ENRICH_MIN_MS) return game;
+  lastEnrichAttempt.set(gameId, now);
+
+  const task = (async () => {
+    try {
+      // A shared scoreboard cache is enough here: a logo never changes quickly.
+      const update = await fetchEspnTwinUpdate(game, false);
+      if (update) gameScheduleService.updateGame(gameId, update);
+    } catch (error: any) {
+      console.error(`ESPN enrichment failed for ${gameId}:`, error?.message);
+    }
+    return gameScheduleService.getGameById(gameId) ?? game;
+  })().finally(() => {
+    if (enrichInFlight.get(gameId) === task) enrichInFlight.delete(gameId);
+  });
+  enrichInFlight.set(gameId, task);
+  return task;
 }
 
 /** One provider update for any game id shape: ESPN, NCAA or MAC calendar. */

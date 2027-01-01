@@ -13,6 +13,16 @@ const AUDIO_CACHE_MS = 5 * 60 * 1000;
 const AUDIO_FAILURE_CACHE_MS = 90 * 1000;
 const MAX_AUDIO_CACHE_ENTRIES = 400;
 
+interface AudioCacheEntry {
+  at: number;
+  value: GameAudioMedia | null;
+  /** Do not start another refresh before this time (after a failed refresh). */
+  retryAfter?: number;
+}
+
+const audioCache = new Map<string, AudioCacheEntry>();
+const audioInFlight = new Map<string, Promise<GameAudioMedia | null>>();
+
 async function fetchText(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<string> {
   const response = await fetchWithTimeout(
     url,
@@ -189,13 +199,6 @@ interface CmuMediaItem {
   blackedOut?: boolean;
   formats?: Record<string, string>;
 }
-
-interface CachedAudio {
-  at: number;
-  value: GameAudioMedia;
-}
-
-const audioCache = new Map<string, CachedAudio>();
 
 /**
  * Only relay streams the browser cannot reach itself (HTTP on an HTTPS app, or
@@ -701,32 +704,125 @@ function toGameAudioMedia(resolved: ResolvedAudio): GameAudioMedia {
   return media;
 }
 
-async function resolveAudioForGame(game: Game): Promise<GameAudioMedia | null> {
+function audioKeyForGame(game: Game): { raw: string; url: URL; key: string } | null {
   const raw = game.links?.s_audio;
   const url = parseHttpUrl(raw);
   if (!raw || !url) return null;
+  return { raw, url, key: `${raw}|${game.id}` };
+}
 
-  const cacheKey = `${raw}|${game.id}`;
-  const cached = audioCache.get(cacheKey);
-  if (cached) {
-    const ttl = cached.value.available ? AUDIO_CACHE_MS : AUDIO_FAILURE_CACHE_MS;
-    if (Date.now() - cached.at < ttl) return cached.value;
-  }
+function isVerifiedAudio(value: GameAudioMedia | null | undefined): value is GameAudioMedia {
+  return Boolean(value?.available && value.streamUrl);
+}
 
-  let value: GameAudioMedia;
-  try {
-    value = toGameAudioMedia(await resolveAudioByHost(url, raw, game));
-  } catch (error) {
-    console.warn("Audio resolution failed:", error instanceof Error ? error.message : error);
-    value = toGameAudioMedia(fallbackForRaw(url, raw));
-  }
-
-  audioCache.set(cacheKey, { at: Date.now(), value });
-  if (audioCache.size > MAX_AUDIO_CACHE_ENTRIES) {
+function setAudioCache(key: string, entry: AudioCacheEntry): void {
+  // Re-insert so the oldest entry is always the first key in the map.
+  audioCache.delete(key);
+  audioCache.set(key, entry);
+  while (audioCache.size > MAX_AUDIO_CACHE_ENTRIES) {
     const oldestKey = audioCache.keys().next().value;
-    if (oldestKey) audioCache.delete(oldestKey);
+    if (!oldestKey) break;
+    audioCache.delete(oldestKey);
   }
-  return value;
+}
+
+/** Last known audio for this game, including a verified stream kept during refresh. */
+export function getCachedGameAudio(game: Game): GameAudioMedia | null {
+  const info = audioKeyForGame(game);
+  if (!info) return null;
+  return audioCache.get(info.key)?.value ?? null;
+}
+
+/** True while the server is resolving or refreshing this game's audio. */
+export function isGameMediaRefreshing(game: Game): boolean {
+  const info = audioKeyForGame(game);
+  if (!info) return false;
+  return audioInFlight.has(info.key);
+}
+
+/** Clear cached media between checks. */
+export function resetGameMediaCacheForTests(): void {
+  audioCache.clear();
+  audioInFlight.clear();
+}
+
+/** Seed one cached audio answer at a chosen age for checks. */
+export function seedGameMediaCacheForTests(
+  game: Game,
+  value: GameAudioMedia | null,
+  at = Date.now(),
+): void {
+  const info = audioKeyForGame(game);
+  if (!info) return;
+  setAudioCache(info.key, { at, value });
+}
+
+function refreshAudio(
+  info: { raw: string; url: URL; key: string },
+  game: Game,
+  previousVerified: GameAudioMedia | null,
+): Promise<GameAudioMedia | null> {
+  const running = audioInFlight.get(info.key);
+  if (running) return running;
+
+  const task = (async (): Promise<GameAudioMedia | null> => {
+    let value: GameAudioMedia;
+    try {
+      value = toGameAudioMedia(await resolveAudioByHost(info.url, info.raw, game));
+    } catch (error) {
+      console.warn("Audio resolution failed:", error instanceof Error ? error.message : error);
+      value = toGameAudioMedia(fallbackForRaw(info.url, info.raw));
+    }
+
+    const now = Date.now();
+    const existing = audioCache.get(info.key);
+    const verified = previousVerified ?? (isVerifiedAudio(existing?.value) ? existing.value : null);
+    if (verified && !isVerifiedAudio(value)) {
+      // Never replace a verified stream with a miss from a refresh. Keep the
+      // stream available and try the provider again after the short backoff.
+      setAudioCache(info.key, {
+        at: existing?.at ?? now,
+        value: verified,
+        retryAfter: now + AUDIO_FAILURE_CACHE_MS,
+      });
+      return verified;
+    }
+
+    setAudioCache(info.key, { at: now, value });
+    return value;
+  })().finally(() => {
+    if (audioInFlight.get(info.key) === task) audioInFlight.delete(info.key);
+  });
+  audioInFlight.set(info.key, task);
+  return task;
+}
+
+async function resolveAudioForGame(game: Game): Promise<GameAudioMedia | null> {
+  const info = audioKeyForGame(game);
+  if (!info) return null;
+
+  const cached = audioCache.get(info.key);
+  if (cached) {
+    const now = Date.now();
+    const ttl = isVerifiedAudio(cached.value) ? AUDIO_CACHE_MS : AUDIO_FAILURE_CACHE_MS;
+    const fresh = now - cached.at < ttl;
+    const inFlight = audioInFlight.has(info.key);
+    if (fresh && !inFlight) return cached.value;
+    const canRefresh = !cached.retryAfter || now >= cached.retryAfter;
+    if (!inFlight && canRefresh) {
+      // A cached list answers at once. A verified stream stays on screen while
+      // the provider is checked again in the background.
+      void refreshAudio(info, game, isVerifiedAudio(cached.value) ? cached.value : null).catch(
+        () => {},
+      );
+    }
+    return cached.value;
+  }
+
+  // No saved answer yet: wait for this first lookup. The route stops waiting
+  // at 4.5 seconds and the in-flight lookup still fills the cache for the next
+  // poll, so the stream appears automatically when it is ready.
+  return refreshAudio(info, game, null);
 }
 
 // ---------------------------------------------------------------------------

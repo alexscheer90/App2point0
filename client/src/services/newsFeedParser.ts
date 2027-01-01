@@ -23,14 +23,40 @@ export interface NewsPageResponse {
  * answers with only the requested headlines. The app no longer downloads
  * every story at once; older stories stay available through offset paging.
  */
-export async function fetchNewsPage(
+/** Stable query string for one news page, including server-side filters. */
+export function buildNewsPageParams(
   schoolId: string | undefined,
-  options: { limit?: number; offset?: number } = {},
-): Promise<NewsPageResponse> {
+  options: {
+    limit?: number;
+    offset?: number;
+    schools?: string[];
+    sports?: string[];
+    favoriteSchoolId?: string | null;
+  } = {},
+): URLSearchParams {
   const params = new URLSearchParams();
   if (schoolId && schoolId !== 'all') params.set('schoolId', schoolId);
   params.set('limit', String(options.limit ?? 30));
   params.set('offset', String(options.offset ?? 0));
+  const schools = (options.schools ?? []).map((id) => id.trim()).filter(Boolean);
+  const sports = (options.sports ?? []).map((id) => id.trim()).filter(Boolean);
+  if (schools.length > 0) params.set('schools', Array.from(new Set(schools)).sort().join(','));
+  if (sports.length > 0) params.set('sports', Array.from(new Set(sports)).sort().join(','));
+  if (options.favoriteSchoolId) params.set('favorite', options.favoriteSchoolId);
+  return params;
+}
+
+export async function fetchNewsPage(
+  schoolId: string | undefined,
+  options: {
+    limit?: number;
+    offset?: number;
+    schools?: string[];
+    sports?: string[];
+    favoriteSchoolId?: string | null;
+  } = {},
+): Promise<NewsPageResponse> {
+  const params = buildNewsPageParams(schoolId, options);
   const response = await fetchWithRetry(apiUrl(`/api/news?${params.toString()}`), {
     // The server has a 4.5 second foreground provider wait and the shared
     // client request has an 8 second total deadline. Do not override it here.

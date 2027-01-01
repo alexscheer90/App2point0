@@ -27,4 +27,33 @@ export interface GameMedia {
   gameId: string;
   audio: GameAudioMedia | null;
   watch: GameWatchLink[];
+  /** True while the server is still resolving the audio stream in the background. */
+  refreshing?: boolean;
+}
+
+/** True when the media payload carries a stream the app can play now. */
+export function hasPlayableGameAudio(
+  media: Pick<GameMedia, "audio"> | null | undefined,
+): boolean {
+  return Boolean(media?.audio?.available && media.audio.streamUrl);
+}
+
+/**
+ * Keep a previously verified stream on screen while a background refresh is
+ * still pending. A completed response (refreshing false) is always taken as
+ * the latest verified answer.
+ */
+export function mergeGameMedia(
+  previous: GameMedia | undefined | null,
+  next: GameMedia,
+): GameMedia {
+  if (!next.refreshing || hasPlayableGameAudio(next) || !hasPlayableGameAudio(previous)) {
+    return next;
+  }
+  const prior = previous as GameMedia;
+  return {
+    ...next,
+    audio: prior.audio,
+    watch: next.watch.length > 0 ? next.watch : prior.watch,
+  };
 }

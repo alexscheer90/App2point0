@@ -18,7 +18,8 @@ import { wsUrl, apiUrl } from '../lib/apiBase';
 import { fetchWithRetry } from '../lib/http';
 import { useCachedQuery } from '../hooks/useCachedQuery';
 import { formatDate, META_SEPARATOR } from '../lib/formatDate';
-import type { GameMedia } from '@shared/media';
+import { hasPlayableGameAudio, mergeGameMedia, type GameMedia } from '@shared/media';
+import { gameDetailsPollMs } from '@shared/gamePolling';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
 import UpdatedAt from '../components/UpdatedAt';
@@ -112,32 +113,16 @@ const GameDetails: React.FC = () => {
       }
       return response.json();
     },
-    refetchInterval: (query) => {
-      const current = query.state.data as (Game & { refreshing?: boolean }) | undefined;
-      if (!current) return false;
-      if (current.refreshing) return 2500;
-      if (current.status === 'live' || current.status === 'delayed' || current.status === 'suspended') {
-        return 15 * 1000;
-      }
-      if (current.status !== 'scheduled') return false;
-      const start = new Date(current.startTime || current.scheduledTime || '').getTime();
-      if (!Number.isFinite(start)) return false;
-      const hoursFromStart = (Date.now() - start) / (60 * 60 * 1000);
-      // Poll shortly before and after tip-off until a provider reports a status.
-      return hoursFromStart > -3 && hoursFromStart < 3 ? 60 * 1000 : false;
-    },
+    // One polling rule: faster only for live games or pending data, and never
+    // for a final, cancelled or postponed game.
+    refetchInterval: (query) =>
+      gameDetailsPollMs(query.state.data as (Game & { refreshing?: boolean }) | undefined),
   });
 
-  // The server started a background provider refresh for this game. Check once
-  // shortly after so the new score appears without waiting for the next poll.
+  // The server marks a game refreshing while it reloads the provider copy in
+  // the background. The single polling interval above handles the next check;
+  // no extra timer makes a second request for the same refresh.
   const gameRefreshing = Boolean((game as (Game & { refreshing?: boolean }) | undefined)?.refreshing);
-  useEffect(() => {
-    if (!gameRefreshing) return;
-    const timer = window.setTimeout(() => {
-      void refetchGame();
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [gameRefreshing, refetchGame]);
 
   // A score change that the server already pushed for this game needs no new
   // request. The socket reconnects with backoff after a drop.
@@ -253,7 +238,13 @@ const GameDetails: React.FC = () => {
       gameId &&
       (wantsListen || game.links?.s_audio || game.links?.s_video || game.videoUrl),
   );
-  const { data: media, isLoading: mediaLoading, isError: mediaError } = useCachedQuery<GameMedia>({
+  const {
+    data: media,
+    isLoading: mediaLoading,
+    isError: mediaError,
+    isFetching: mediaFetching,
+    refetch: refetchMedia,
+  } = useCachedQuery<GameMedia>({
     queryKey: [`/api/games/${gameId}/media`],
     cacheKey: `/api/games/${gameId}/media`,
     enabled: needsMedia,
@@ -264,7 +255,19 @@ const GameDetails: React.FC = () => {
         { credentials: 'include', signal },
       );
       if (!response.ok) throw new Error(`Game media request failed (${response.status}).`);
-      return response.json();
+      const payload = (await response.json()) as GameMedia;
+      // A pending background refresh must not wipe a verified stream that is
+      // already on screen.
+      const previous = queryClient.getQueryData<GameMedia>([`/api/games/${gameId}/media`]);
+      return mergeGameMedia(previous, payload);
+    },
+    // Stream info can arrive after the first request. Keep checking while the
+    // server is still resolving audio, or after a temporary connection error.
+    refetchInterval: (query) => {
+      const data = query.state.data as GameMedia | undefined;
+      if (data?.refreshing) return 2500;
+      if (query.state.error && !hasPlayableGameAudio(data)) return 4000;
+      return false;
     },
   });
 
@@ -276,11 +279,11 @@ const GameDetails: React.FC = () => {
   useEffect(() => {
     if (!wantsListen || autoListenTried.current) return;
     if (!game) return;
-    if (!media && !mediaError) return;
-    autoListenTried.current = true;
-
     const stream = media?.audio;
+    // Wait for real stream information. A loading, refreshing or temporarily
+    // failed response does not use up the one automatic start attempt.
     if (!stream?.available || !stream.streamUrl) return;
+    autoListenTried.current = true;
 
     const nameFor = (id: string, fallback?: string) =>
       (schools ?? []).find((school) => school.id === id)?.name || fallback || 'Team';
@@ -304,7 +307,6 @@ const GameDetails: React.FC = () => {
     wantsListen,
     game,
     media,
-    mediaError,
     schools,
     currentTrack,
     audioStatus,
@@ -487,11 +489,17 @@ const GameDetails: React.FC = () => {
   const audioIsPlaying = hasCurrentAudio && audioStatus === 'playing';
   const audioIsBusy = hasCurrentAudio && audioStatus === 'loading';
   const audioHasError = hasCurrentAudio && audioStatus === 'error';
-  const hasListenOption = Boolean(audio && audio.available && audio.streamUrl);
+  const hasListenOption = hasPlayableGameAudio(media);
+  // Loading and genuinely unavailable are different states. A cached
+  // unavailable answer that is refreshing in the background is still loading.
+  const mediaPending =
+    needsMedia &&
+    !hasListenOption &&
+    (mediaLoading || Boolean(media?.refreshing) || (mediaFetching && !mediaError));
   const showGameLinks = Boolean(
     watchLinks.length > 0 ||
       hasListenOption ||
-      (mediaLoading && game.links?.s_audio),
+      (mediaPending && (game.links?.s_audio || wantsListen)),
   );
 
   const possession = getPossessionSide(game);
@@ -571,7 +579,39 @@ const GameDetails: React.FC = () => {
         </div>
       )}
 
-      {wantsListen && !mediaLoading && (media || mediaError) && !hasListenOption && (
+      {wantsListen && mediaPending && (
+        <div className="gd-plain-card mb-3 flex items-center justify-between gap-3 p-3">
+          <div className="min-w-0">
+            <p className="gd-kicker-text mb-0.5">Radio Call</p>
+            <p className="text-xs font-semibold text-gray-600" role="status">
+              Loading radio stream…
+            </p>
+          </div>
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
+        </div>
+      )}
+
+      {wantsListen && mediaError && !mediaPending && !hasListenOption && (
+        <div className="gd-plain-card mb-3 flex items-center justify-between gap-3 p-3">
+          <div className="min-w-0">
+            <p className="gd-kicker-text mb-0.5">Radio Call</p>
+            <p className="text-xs font-semibold text-gray-600">
+              Radio stream information could not be loaded right now.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refetchMedia()}
+            disabled={mediaFetching}
+            className={`${actionClass} disabled:opacity-60`}
+          >
+            <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+            {mediaFetching ? 'Trying again…' : 'Try again'}
+          </button>
+        </div>
+      )}
+
+      {wantsListen && !mediaPending && !mediaError && media && !hasListenOption && (
         <div className="gd-plain-card mb-3 p-3 text-xs font-semibold text-gray-600">
           No radio stream is available for this game right now.
         </div>
@@ -719,14 +759,14 @@ const GameDetails: React.FC = () => {
                   );
                 })}
 
-                {mediaLoading && game.links?.s_audio && (
+                {mediaPending && (game.links?.s_audio || wantsListen) && (
                   <span className={actionClass}>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     Checking audio…
                   </span>
                 )}
 
-                {!mediaLoading && audio && audio.available && audio.streamUrl && (
+                {hasListenOption && (
                   <button
                     type="button"
                     onClick={handleListen}
@@ -758,7 +798,7 @@ const GameDetails: React.FC = () => {
 
               </div>
 
-              {!mediaLoading && audio && audio.available && audioHasError && (
+              {hasListenOption && audioHasError && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   The stream didn't start. It may not be live yet.
                 </p>

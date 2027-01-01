@@ -19,7 +19,14 @@ import securityRoutes from "./routes/security";
 import { startGameStartAlertsWatcher } from "./services/gameStartAlerts";
 import { startNotificationEngineWatcher, handleNotificationGameUpdate } from "./services/notificationEngine";
 import { startLiveActivityService } from "./services/liveActivityService";
-import { resolveGameMedia, buildWatchLinks } from "./services/gameMediaService";
+import {
+  resolveGameMedia,
+  buildWatchLinks,
+  isGameMediaRefreshing,
+  getCachedGameAudio,
+} from "./services/gameMediaService";
+import { shouldRefreshGameDetails } from "@shared/gamePolling";
+import { filterAndPrioritizeNews } from "../client/src/lib/newsFilter";
 import express from "express";
 import path from "path";
 import { gameScheduleService } from "./services/gameScheduleService";
@@ -534,24 +541,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const mediaPromise = resolveGameMedia(game);
       void mediaPromise.catch(() => {});
       let timer: NodeJS.Timeout | undefined;
-      let timedOut = false;
       const media = await Promise.race([
         mediaPromise,
         new Promise<null>((resolve) => {
           timer = setTimeout(() => {
-            timedOut = true;
             resolve(null);
           }, 4500);
         }),
       ]).finally(() => {
         if (timer) clearTimeout(timer);
       });
-      if (media) return res.json(media);
+      if (media) {
+        return res.json(isGameMediaRefreshing(game) ? { ...media, refreshing: true } : media);
+      }
       return res.json({
         gameId: game.id,
-        audio: null,
+        audio: getCachedGameAudio(game),
         watch: buildWatchLinks(game),
-        refreshing: timedOut,
+        refreshing: true,
       });
     } catch (error) {
       console.error(`Error getting media for game ${req.params.gameId}:`, error);
@@ -571,13 +578,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Game not found' });
       }
 
-      const start = new Date(game.startTime || game.scheduledTime || "").getTime();
-      const nearNow = Number.isFinite(start) && Math.abs(Date.now() - start) < 12 * 60 * 60 * 1000;
-      const shouldRefresh =
-        game.status === "live" ||
-        game.status === "delayed" ||
-        game.status === "suspended" ||
-        nearNow;
+      // Only a live, delayed, suspended or soon-to-start game asks the provider
+      // for an update. Final and cancelled games stop refreshing at once.
+      const shouldRefresh = shouldRefreshGameDetails(game);
       const needsEnrich =
         !game.id.startsWith("espn-") &&
         !game.id.startsWith("ncaa-") &&
@@ -619,6 +622,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const schoolId = typeof req.query.schoolId === "string" ? req.query.schoolId : undefined;
       if (req.query.refresh === "1") clearNewsCache();
+      const parseIdList = (value: unknown): string[] =>
+        typeof value === "string"
+          ? Array.from(
+              new Set(
+                value
+                  .split(",")
+                  .map((entry) => entry.trim())
+                  .filter(Boolean),
+              ),
+            ).slice(0, 40)
+          : [];
+      const schools = parseIdList(req.query.schools);
+      const sports = parseIdList(req.query.sports);
+      const favoriteSchoolId =
+        typeof req.query.favorite === "string" ? req.query.favorite.trim() : undefined;
 
       const wantsPage =
         req.query.limit !== undefined ||
@@ -652,6 +670,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (timer) clearTimeout(timer);
       });
 
+      // Filtering, favorite-school priority and de-duplication run on the full
+      // feed before pagination. Every matching story keeps its place on the
+      // page where it belongs instead of disappearing behind page 1.
+      const feedItems = filterAndPrioritizeNews(items, {
+        schools,
+        sports,
+        favoriteSchoolId: !schoolId || schoolId === "all" ? favoriteSchoolId || null : null,
+      });
+
       const stale = isNewsStale(schoolId);
       const refreshing = isNewsRefreshing(schoolId);
       const lastSuccessAt = getNewsLastSuccessAt(schoolId);
@@ -660,14 +687,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (stale) res.setHeader("X-Data-Stale", "1");
       if (!wantsPage) {
         // Older app builds expect a plain array from /api/news.
-        res.json(items);
+        res.json(feedItems);
         return;
       }
-      const page = items.slice(offset, offset + limit);
-      const hasMore = offset + page.length < items.length;
+      const page = feedItems.slice(offset, offset + limit);
+      const hasMore = offset + page.length < feedItems.length;
       res.json({
         items: page,
-        total: items.length,
+        total: feedItems.length,
         offset,
         limit,
         hasMore,

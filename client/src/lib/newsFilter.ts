@@ -1,6 +1,7 @@
 import type { NewsItem, Sport } from "@shared/schema";
 import { macSports } from "../data/macSports";
 import { MAC_AFFILIATE_MEMBERSHIPS } from "@shared/conferenceMembership";
+import { favoriteFirstNews } from "./favoritePriority";
 
 /**
  * Which sports the reader follows, matched against the sport label an article
@@ -73,7 +74,7 @@ export function sportIdsForNews(sportLabel?: string): string[] {
  * an article that carries no sport label cannot be shown.
  */
 export function newsMatchesFollowing(
-  item: NewsItem,
+  item: Pick<NewsItem, "schoolId" | "sport">,
   schools: string[],
   sports: string[],
 ): boolean {
@@ -90,4 +91,37 @@ export function newsMatchesFollowing(
     if (!ids.some((id) => sports.includes(id))) return false;
   }
   return true;
+}
+
+export interface NewsFeedQuery {
+  schools?: string[];
+  sports?: string[];
+  favoriteSchoolId?: string | null;
+  maxFavoriteFirst?: number;
+}
+
+/**
+ * Build the list the reader should page through: one copy of every story,
+ * newest first, matching the followed schools and sports, with the favorite
+ * school's stories first. This runs on the full feed before pagination, so a
+ * filter or priority order never hides matching stories on later pages.
+ */
+export function filterAndPrioritizeNews<T extends Pick<NewsItem, "id" | "schoolId" | "url" | "publishedAt" | "sport">>(
+  items: T[],
+  query: NewsFeedQuery = {},
+): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const item of items) {
+    const key = item.url || item.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+  }
+  unique.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  const schools = query.schools ?? [];
+  const sports = query.sports ?? [];
+  const filtered = unique.filter((item) => newsMatchesFollowing(item, schools, sports));
+  if (!query.favoriteSchoolId) return filtered;
+  return favoriteFirstNews(filtered, query.favoriteSchoolId, query.maxFavoriteFirst ?? 2);
 }

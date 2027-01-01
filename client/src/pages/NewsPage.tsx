@@ -5,10 +5,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useMacSchools } from "../hooks/useSchool";
-import { useNews } from "../hooks/useNews";
+import { useNews, type NewsFollowingFilters } from "../hooks/useNews";
 import { useFollowing } from "../hooks/useFollowing";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
-import { newsMatchesFollowing } from "../lib/newsFilter";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import PageHero from "../components/PageHero";
 import FeaturedNewsItem from "../components/FeaturedNewsItem";
@@ -30,10 +29,12 @@ const NewsPage = () => {
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
 
   // The same switch that filters Scores and Standings filters this feed.
+  // The server applies these filters before pagination, so every matching
+  // story stays reachable on its own page.
   const followingKey = `${followedSchools.join(",")}|${followedSports.join(",")}`;
-  const matches = useMemo(() => {
-    if (!filterOn) return undefined;
-    return (item: NewsItemType) => newsMatchesFollowing(item, followedSchools, followedSports);
+  const followingFilters = useMemo<NewsFollowingFilters>(() => {
+    if (!filterOn) return {};
+    return { schools: followedSchools, sports: followedSports };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterOn, followingKey]);
 
@@ -50,7 +51,7 @@ const NewsPage = () => {
     loadMoreError,
     stale: isNewsStale,
     refreshing: isNewsRefreshing,
-  } = useNews(favoriteFilter, matches, favoriteSchoolId);
+  } = useNews(favoriteFilter, undefined, favoriteSchoolId, { filters: followingFilters });
 
   const handleFilterBySchool = (value: string) => {
     setFavoriteFilter(value);
