@@ -24,7 +24,7 @@ import SafeImage from "@/components/SafeImage";
 import LogoPlate from "@/components/LogoPlate";
 import RivalryCard from "@/components/RivalryCard";
 import LiveGameCard from "@/components/LiveGameCard";
-import UpdatedAt from "@/components/UpdatedAt";
+import { DelayedDataNote } from "@/components/UpdatedAt";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores } from "../hooks/useEspnDailyScores";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
@@ -257,10 +257,7 @@ const TodayPage = () => {
   const {
     data: calendarGames = [],
     isLoading: calendarLoading,
-    updatedAt: calendarUpdatedAt,
-    stale: calendarStale,
     unavailable: calendarUnavailable,
-    refreshing: calendarRefreshing,
     refreshCalendar,
   } = useMacCalendar();
   const {
@@ -269,7 +266,6 @@ const TodayPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
-    refreshing: scoresRefreshing,
     refetch: refetchScores,
   } = useEspnRecentScores("all", 2);
   // Sections load only when the reader opens them (or when the hero needs
@@ -538,16 +534,6 @@ const TodayPage = () => {
       : scoreTab === "upcoming"
         ? upcomingPanelLoading
         : resultsPanelLoading;
-  const dataNotice =
-    !(scoresInitialLoading && calendarInitialLoading) &&
-    (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
-      ? scoresUnavailable && calendarUnavailable
-        ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
-        : "Some data feeds did not answer. Showing the last verified scores and schedule."
-      : !(scoresInitialLoading && calendarInitialLoading) && (scoresRefreshing || calendarRefreshing)
-        ? "Checking for updated scores and schedule…"
-        : null;
-
   const menuMeta: Record<SectionId, string> = {
     live: liveGames.length > 0 ? `${liveGames.length} live` : "Scores",
     rivalries: favoriteSchoolId
@@ -705,25 +691,6 @@ const TodayPage = () => {
           {nextStrip}
         </section>
 
-        {dataNotice && (
-          <div
-            className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2"
-            role="status"
-          >
-            <p className="text-[11px] font-medium leading-4 text-amber-900">{dataNotice}</p>
-            <button
-              type="button"
-              onClick={() => {
-                void refreshCalendar();
-                void refetchScores();
-              }}
-              className="shrink-0 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-            >
-              Try again
-            </button>
-          </div>
-        )}
-
         {/* Game day menu deck */}
         <section className="gd-deck" aria-label="Game day menu">
           <div className="gd-deck-head">
@@ -785,12 +752,15 @@ const TodayPage = () => {
                 <h2 className="gd-board-title">Live Now</h2>
               </div>
               <div className="gd-spot-head-right">
-                {liveGames.length > 0 && (
-                  <span className="gd-live-chip">
-                    <span className="gd-live-dot" aria-hidden="true" />
-                    {liveGames.length} live
-                  </span>
-                )}
+                {liveGames.length > 0 &&
+                  (scoresStale ? (
+                    <span className="gd-status-tag text-amber-700">Scores delayed</span>
+                  ) : (
+                    <span className="gd-live-chip">
+                      <span className="gd-live-dot" aria-hidden="true" />
+                      {liveGames.length} live
+                    </span>
+                  ))}
                 <Link href="/scores" className="gd-head-link">
                   All scores
                   <ChevronRight className="h-3 w-3" aria-hidden="true" />
@@ -832,93 +802,107 @@ const TodayPage = () => {
                 </div>
               ) : scoreTab === "live" ? (
                 <div className="gd-seg-panel">
-                  {scoresStale && (
-                    <p className="gd-live-note" role="status">
-                      The live score feed did not answer. Showing the last verified scores. These
-                      games may not reflect the current score.
-                    </p>
-                  )}
                   {liveGames.length > 0 ? (
-                    liveGames.map((game) => <LiveGameCard key={game.id} game={game} />)
+                    <>
+                      {scoresStale && (
+                        <DelayedDataNote timestamp={scoresUpdatedAt} className="block pb-1" />
+                      )}
+                      {liveGames.map((game) => (
+                        <LiveGameCard
+                          key={game.id}
+                          game={scoresStale && !game.stale ? { ...game, stale: true } : game}
+                        />
+                      ))}
+                    </>
+                  ) : scoresUnavailable ? (
+                    <div className="gd-empty">
+                      <strong>Live scores unavailable</strong>
+                      We couldn't load live scores right now.
+                      <div className="mt-2 flex flex-wrap justify-center gap-3">
+                        <button
+                          type="button"
+                          className="gd-btn"
+                          onClick={() => {
+                            void refetchScores();
+                            void refreshCalendar();
+                          }}
+                        >
+                          Try again
+                        </button>
+                        <Link href="/scores">Open Scores</Link>
+                      </div>
+                    </div>
                   ) : (
                     <div className="gd-empty">
-                      <strong>
-                        {scoresUnavailable ? "Live scores unavailable" : "No games are live right now"}
-                      </strong>
-                      {scoresUnavailable
-                        ? "The score feed did not answer. This is not an empty schedule. "
-                        : "Check Scores for today's schedule and recent results. "}
+                      <strong>No games are live right now</strong>
+                      Check Scores for today's schedule and recent results.{" "}
                       <Link href="/scores">Open Scores</Link>
                     </div>
                   )}
                 </div>
               ) : scoreTab === "upcoming" ? (
-                <>
-                  <div className="gd-seg-panel">
-                    {calendarStale && (
-                      <p className="gd-live-note" role="status">
-                        The schedule feed did not answer. Showing the last verified schedule.
-                      </p>
-                    )}
-                    {upcomingGames.length > 0 ? (
-                      upcomingGames
-                        .slice(0, 6)
-                        .map((game) => (
-                          <UpcomingRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
-                        ))
-                    ) : (
-                      <div className="gd-empty">
-                        <strong>
-                          {calendarUnavailable ? "Schedule unavailable" : "No upcoming games listed"}
-                        </strong>
-                        {calendarUnavailable
-                          ? "The schedule feed did not answer. This is not an empty schedule. "
-                          : "Check the full schedule in Scores. "}
+                <div className="gd-seg-panel">
+                  {upcomingGames.length > 0 ? (
+                    upcomingGames
+                      .slice(0, 6)
+                      .map((game) => (
+                        <UpcomingRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
+                      ))
+                  ) : calendarUnavailable ? (
+                    <div className="gd-empty">
+                      <strong>Schedule unavailable</strong>
+                      We couldn't load the schedule right now.
+                      <div className="mt-2 flex flex-wrap justify-center gap-3">
+                        <button
+                          type="button"
+                          className="gd-btn"
+                          onClick={() => void refreshCalendar()}
+                        >
+                          Try again
+                        </button>
                         <Link href="/scores">Open Scores</Link>
                       </div>
-                    )}
-                  </div>
-                </>
+                    </div>
+                  ) : (
+                    <div className="gd-empty">
+                      <strong>No upcoming games listed</strong>
+                      Check the full schedule in Scores. <Link href="/scores">Open Scores</Link>
+                    </div>
+                  )}
+                </div>
               ) : (
-                <>
-                  <div className="gd-seg-panel">
-                    {scoresStale && (
-                      <p className="gd-live-note" role="status">
-                        The score feed did not answer. Showing the last verified results.
-                      </p>
-                    )}
-                    {finalGames.length > 0 ? (
-                      finalGames
-                        .slice(0, 6)
-                        .map((game) => (
-                          <ResultRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
-                        ))
-                    ) : (
-                      <div className="gd-empty">
-                        <strong>
-                          {scoresUnavailable ? "Scores unavailable" : "No recent finals listed"}
-                        </strong>
-                        {scoresUnavailable
-                          ? "The score feed did not answer. This is not the same as having no games. "
-                          : "Check the Upcoming tab for the next games. "}
+                <div className="gd-seg-panel">
+                  {finalGames.length > 0 ? (
+                    finalGames
+                      .slice(0, 6)
+                      .map((game) => (
+                        <ResultRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
+                      ))
+                  ) : scoresUnavailable ? (
+                    <div className="gd-empty">
+                      <strong>Scores unavailable</strong>
+                      We couldn't load recent results right now.
+                      <div className="mt-2 flex flex-wrap justify-center gap-3">
+                        <button
+                          type="button"
+                          className="gd-btn"
+                          onClick={() => void refetchScores()}
+                        >
+                          Try again
+                        </button>
                         <Link href="/scores">Open Scores</Link>
                       </div>
-                    )}
-                  </div>
-                </>
+                    </div>
+                  ) : (
+                    <div className="gd-empty">
+                      <strong>No recent finals listed</strong>
+                      Check the Upcoming tab for the next games.{" "}
+                      <Link href="/scores">Open Scores</Link>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
-
-            {(scoresUpdatedAt || calendarUpdatedAt) && (
-              <div className="gd-updated-row">
-                {scoresUpdatedAt && (
-                  <UpdatedAt timestamp={scoresUpdatedAt} label="Scores updated" />
-                )}
-                {calendarUpdatedAt && (
-                  <UpdatedAt timestamp={calendarUpdatedAt} label="Schedule updated" />
-                )}
-              </div>
-            )}
           </>
         )}
 
@@ -1095,33 +1079,6 @@ const TodayPage = () => {
                 <Skeleton className="h-14 w-full rounded-lg" />
                 <Skeleton className="h-14 w-full rounded-lg" />
               </div>
-            ) : newsError && latestNews.length > 0 ? (
-              <div className="gd-panel gd-padded">
-                <p className="gd-live-note" role="status">
-                  The news feed did not answer. Showing saved headlines.
-                </p>
-                {latestNews.map(({ item, isFavorite }) => (
-                  <NewsRow key={item.id} item={item} highlight={isFavorite} />
-                ))}
-              </div>
-            ) : newsError && latestNews.length === 0 ? (
-              <div className="gd-panel" role="alert">
-                <div className="gd-empty">
-                  <strong>News could not be loaded right now</strong>
-                  This is a feed problem, not an empty news list.
-                  <div className="mt-2 flex justify-center">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => refetchNews()}
-                      disabled={newsFetching}
-                    >
-                      {newsFetching ? "Trying again…" : "Try again"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
             ) : latestNews.length > 0 ? (
               <div className="gd-panel">
                 {leadNews && (
@@ -1146,11 +1103,29 @@ const TodayPage = () => {
                   <NewsRow key={item.id} item={item} highlight={isFavorite} />
                 ))}
               </div>
+            ) : newsError ? (
+              <div className="gd-panel" role="alert">
+                <div className="gd-empty">
+                  <strong>News unavailable</strong>
+                  We couldn't load news right now.
+                  <div className="mt-2 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refetchNews()}
+                      disabled={newsFetching}
+                    >
+                      {newsFetching ? "Trying again…" : "Try again"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className="gd-panel">
                 <div className="gd-empty">
                   <strong>No news stories right now</strong>
-                  The feed is empty. <Link href="/news">Open the news feed</Link>
+                  Check back soon. <Link href="/news">Open the news feed</Link>
                 </div>
               </div>
             )}

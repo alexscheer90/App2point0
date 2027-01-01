@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import PageHero from "../components/PageHero";
 import SportSelector from "../components/SportSelector";
 import ScoreListRow from "../components/ScoreListRow";
-import UpdatedAt from "../components/UpdatedAt";
+import { DelayedDataNote } from "../components/UpdatedAt";
 import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
@@ -85,12 +85,16 @@ function EmptyState({
   hasFilters,
   feedUnavailable = false,
   unavailableMessage,
+  onRetry,
+  retrying = false,
 }: {
   tab: ListTab;
   filterOn: boolean;
   hasFilters: boolean;
   feedUnavailable?: boolean;
   unavailableMessage?: string;
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   if (feedUnavailable) {
     return (
@@ -100,9 +104,20 @@ function EmptyState({
             {tab === "upcoming" ? "Schedule unavailable" : "Scores unavailable"}
           </h2>
           <p className="text-sm font-medium text-amber-900">
-            {unavailableMessage ??
-              "A data feed did not answer. This is not an empty schedule. The app will try again shortly."}
+            {unavailableMessage ?? "We couldn't load this right now. Try again."}
           </p>
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-4"
+              onClick={onRetry}
+              disabled={retrying}
+            >
+              {retrying ? "Trying again…" : "Try again"}
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -159,10 +174,7 @@ const ScoresPage = () => {
   const {
     data: calendarGames,
     isLoading: calendarLoading,
-    updatedAt: calendarUpdatedAt,
-    stale: calendarStale,
     unavailable: calendarUnavailable,
-    refreshing: calendarRefreshing,
     refreshCalendar,
   } = useMacCalendar();
 
@@ -208,11 +220,8 @@ const ScoresPage = () => {
     updatedAt: scoresUpdatedAt,
     stale: scoresStale,
     unavailable: scoresUnavailable,
-    refreshing: scoresRefreshing,
     refetch: refetchScores,
   } = useEspnRecentScores(selectedSport, RECENT_DAYS, selectedDateKeys);
-  const scoresCheckedAt = scoresUpdatedAt ? Date.parse(scoresUpdatedAt) : 0;
-  const scheduleCheckedAt = calendarUpdatedAt ? Date.parse(calendarUpdatedAt) : 0;
 
   const { allGames, liveGames, upcomingGames, resultGames } = useMemo(() => {
     const providers = scoreGames.filter(matchesSelectedSport);
@@ -329,18 +338,6 @@ const ScoresPage = () => {
   const emptyDayMessage =
     filterOn || hasFilters ? "No games match these filters on this day." : "No games on this day.";
 
-  const dataNotice =
-    !isLoading && (scoresStale || scoresUnavailable || calendarStale || calendarUnavailable)
-      ? scoresUnavailable && calendarUnavailable
-        ? "The score and schedule feeds are unavailable right now. Showing the last verified data, if one is saved."
-        : scoresUnavailable
-          ? "The score feed is unavailable right now. Showing the last verified scores and schedule."
-          : calendarUnavailable
-            ? "The schedule feed is unavailable right now. Showing the last verified schedule."
-            : "Some data feeds did not answer. Showing the last verified data."
-      : !isLoading && (scoresRefreshing || calendarRefreshing)
-        ? "Checking for updated scores and schedule…"
-        : null;
   const upcomingUnavailable =
     !calendarLoading &&
     calendarUnavailable &&
@@ -412,13 +409,25 @@ const ScoresPage = () => {
           </TabsTrigger>
           <TabsTrigger
             value="results"
-            aria-label={liveGames.length > 0 ? "Results, live games in progress" : undefined}
+            aria-label={
+              liveGames.length > 0
+                ? scoresStale
+                  ? "Results, live scores delayed"
+                  : "Results, live games in progress"
+                : undefined
+            }
             className={TAB_CLASS}
           >
             <span className="inline-flex items-center gap-1.5">
               Results
               {liveGames.length > 0 && (
-                <span className="h-2 w-2 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    scoresStale ? "bg-amber-500" : "animate-pulse bg-macgreen",
+                  )}
+                  aria-hidden="true"
+                />
               )}
             </span>
           </TabsTrigger>
@@ -451,36 +460,6 @@ const ScoresPage = () => {
           </Select>
         </div>
 
-        {(scoresCheckedAt > 0 || scheduleCheckedAt > 0) && (
-          <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-2">
-            {scoresCheckedAt > 0 && <UpdatedAt timestamp={scoresCheckedAt} label="Scores updated" />}
-            {scheduleCheckedAt > 0 && (
-              <UpdatedAt timestamp={scheduleCheckedAt} label="Schedule updated" />
-            )}
-          </div>
-        )}
-
-        {dataNotice && (
-          <div className="px-4 pt-2">
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
-              role="status"
-            >
-              <p className="text-xs font-medium text-amber-900">{dataNotice}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  void refreshCalendar();
-                  void refetchScores();
-                }}
-                className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-              >
-                Try again
-              </button>
-            </div>
-          </div>
-        )}
-
         <TabsContent value="upcoming" className="mt-0 focus-visible:outline-none">
           {upcomingLoading ? (
             <LoadingRows />
@@ -490,7 +469,12 @@ const ScoresPage = () => {
               filterOn={filterOn}
               hasFilters={hasFilters}
               feedUnavailable={upcomingUnavailable}
-              unavailableMessage="The MAC schedule feed did not answer. This is not an empty schedule. The app will try again shortly."
+              unavailableMessage="We couldn't load the schedule right now."
+              onRetry={() => {
+                void refreshCalendar();
+                void refetchScores();
+              }}
+              retrying={calendarLoading || scoresLoading}
             />
           ) : (
             <div className="px-4 pt-1">
@@ -519,12 +503,26 @@ const ScoresPage = () => {
               filterOn={filterOn}
               hasFilters={hasFilters}
               feedUnavailable={resultsUnavailable}
-              unavailableMessage="The score feed did not answer. The app cannot confirm results right now. This is not the same as having no games."
+              unavailableMessage="We couldn't load scores right now."
+              onRetry={() => {
+                void refetchScores();
+                void refreshCalendar();
+              }}
+              retrying={calendarLoading || scoresLoading}
             />
           ) : (
             <div className="px-4 pt-1">
+              {liveGames.length > 0 && scoresStale && (
+                <div className="pb-1">
+                  <DelayedDataNote timestamp={scoresUpdatedAt} />
+                </div>
+              )}
               {liveGames.map((game) => (
-                <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
+                <ScoreListRow
+                  key={game.id}
+                  game={scoresStale && !game.stale ? { ...game, stale: true } : game}
+                  favoriteSchoolId={favoriteSchoolId}
+                />
               ))}
               {shownResults.map((game) => (
                 <ScoreListRow key={game.id} game={game} favoriteSchoolId={favoriteSchoolId} />
@@ -545,6 +543,16 @@ const ScoresPage = () => {
         <TabsContent value="calendar" className="mt-0 focus-visible:outline-none">
           {calendarLoadingPanel ? (
             <LoadingRows />
+          ) : calendarUnavailable && (calendarGames?.length ?? 0) === 0 ? (
+            <EmptyState
+              tab="upcoming"
+              filterOn={filterOn}
+              hasFilters={hasFilters}
+              feedUnavailable
+              unavailableMessage="We couldn't load the schedule right now."
+              onRetry={() => void refreshCalendar()}
+              retrying={calendarLoading}
+            />
           ) : (
             <div>
               <div className="flex items-center justify-between gap-2 px-4 pt-4">

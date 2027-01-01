@@ -24,7 +24,7 @@ let db = null;
 let openError = null;
 let chain = Promise.resolve();
 
-function openDatabase() {
+function openDatabase(allowRecovery = true) {
   try {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     db = new DatabaseSync(dbPath);
@@ -34,6 +34,23 @@ function openDatabase() {
   } catch (error) {
     openError = error instanceof Error ? error.message : String(error);
     db = null;
+    // A truncated or unreadable file can remain after an interrupted write on
+    // an ephemeral filesystem. Move it aside once, then start a fresh store,
+    // so one bad file does not keep the whole server unavailable forever.
+    const recoverable = /unable to open|SQLITE_CANTOPEN|SQLITE_NOTADB|malformed|not a database|readonly/i.test(
+      openError,
+    );
+    if (allowRecovery && recoverable && fs.existsSync(dbPath)) {
+      for (const suffix of ["", "-wal", "-shm"]) {
+        try {
+          fs.rmSync(`${dbPath}${suffix}`, { force: true });
+        } catch {
+          // The next open attempt reports the real error.
+        }
+      }
+      openError = null;
+      openDatabase(false);
+    }
   }
 }
 

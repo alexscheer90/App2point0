@@ -248,7 +248,11 @@ const PodcastPage = () => {
     );
   }
 
-  if (isLoading) {
+  const hasPodcastContent = Boolean(
+    info || featuredEpisode || regularEpisodes.length > 0 || totalEpisodes > 0,
+  );
+
+  if (isLoading && !hasPodcastContent) {
     return (
       <div className="pb-6 page-enter">
         {top}
@@ -265,15 +269,15 @@ const PodcastPage = () => {
     );
   }
 
-  if (error) {
+  if (error && !hasPodcastContent) {
     return (
       <div className="pb-6 page-enter">
         {top}
         <div className="p-4">
           <div className="gd-plain-card gd-empty">
             <Info className="mx-auto mb-2 h-9 w-9 text-red-500" aria-hidden="true" />
-            <strong>Unable to Load Podcast</strong>
-            <p>We couldn't load this show's episodes. Please try again later.</p>
+            <strong>Podcast unavailable</strong>
+            <p>We couldn't load this show's episodes right now.</p>
             <button
               type="button"
               onClick={() => void refetch()}
@@ -281,7 +285,7 @@ const PodcastPage = () => {
               className="gd-btn gd-btn--primary disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
-              Retry
+              {isFetching ? "Trying again…" : "Try again"}
             </button>
           </div>
         </div>

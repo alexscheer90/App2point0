@@ -50,11 +50,10 @@ export default function ExternalFanBlogPostPage() {
   const {
     data: post,
     isLoading,
-    isError,
     refetch,
   } = useFanBlogPost(source?.id, params.slug);
 
-  if (isLoading) {
+  if (isLoading && !post) {
     return (
       <div className="pb-6 page-enter" aria-label="Loading fan blog post">
         <PageHero
@@ -78,7 +77,7 @@ export default function ExternalFanBlogPostPage() {
     );
   }
 
-  if (isError || !post) {
+  if (!post) {
     return (
       <div className="pb-6 page-enter">
         <PageHero
@@ -91,7 +90,7 @@ export default function ExternalFanBlogPostPage() {
             <strong>Fan blog post not available</strong>
             <p>
               {source
-                ? `${source.name} did not send this post right now. You can try again or open the original blog.`
+                ? "We couldn't load this post right now. Try again, or open the original blog."
                 : "This fan blog is not available."}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">

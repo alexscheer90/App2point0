@@ -43,6 +43,8 @@ import {
 import { getScoreboard } from "./services/scoreboardService";
 import { getRecentErrors, getErrorCount, recordError } from "./services/errorMonitor";
 import { initDatabase, isDatabaseAvailable } from "./lib/sqliteDb";
+import { recordStartupPhase } from "./lib/startupStatus";
+import { getCurrentBoot, recordBoot } from "./services/bootHistoryStore";
 import { createRateLimiter } from "./lib/rateLimit";
 import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
@@ -85,9 +87,15 @@ const BOXSCORE_CACHE_MS = 5 * 60 * 1000;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Open the durable store in its worker and restore saved games before any
-  // route reads the cache. Neither call blocks the event loop.
-  await initDatabase();
+  // route reads the cache. Neither call blocks the event loop. Startup time
+  // is measured per step so cold-start diagnostics show the real bottleneck.
+  const databaseStartedAt = Date.now();
+  const dbReady = await initDatabase();
+  recordStartupPhase("databaseOpenMs", databaseStartedAt);
+  const hydrationStartedAt = Date.now();
   await gameScheduleService.initialize();
+  recordStartupPhase("gameCacheHydrationMs", hydrationStartedAt);
+  if (dbReady) await recordBoot(APP_VERSION);
 
   // Public store-listing pages. They load without the app bundle and must be
   // registered before the app's catch-all route.
@@ -98,11 +106,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // lets the uptime check alert when the durable database is unavailable even
   // though this endpoint still answers HTTP 200.
   app.get("/api/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     res.json({
       ok: true,
       uptime: Math.round(process.uptime()),
       version: APP_VERSION,
       storage: { durable: isDatabaseAvailable() },
+      bootCount: getCurrentBoot()?.bootCount ?? null,
     });
   });
 

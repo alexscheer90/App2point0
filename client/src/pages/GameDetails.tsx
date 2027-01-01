@@ -22,7 +22,7 @@ import { hasPlayableGameAudio, mergeGameMedia, type GameMedia } from '@shared/me
 import { gameDetailsPollMs } from '@shared/gamePolling';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import PossessionFootball from '../components/PossessionFootball';
-import UpdatedAt from '../components/UpdatedAt';
+import { DelayedDataNote } from '../components/UpdatedAt';
 import PageHero from '../components/PageHero';
 import { getPossessionSide, isFootballGame } from '../utils/footballPossession';
 import { resolveExactTeamLogo, resolveEspnTeamLogo } from '../utils/teamLogo';
@@ -118,11 +118,6 @@ const GameDetails: React.FC = () => {
     refetchInterval: (query) =>
       gameDetailsPollMs(query.state.data as (Game & { refreshing?: boolean }) | undefined),
   });
-
-  // The server marks a game refreshing while it reloads the provider copy in
-  // the background. The single polling interval above handles the next check;
-  // no extra timer makes a second request for the same refresh.
-  const gameRefreshing = Boolean((game as (Game & { refreshing?: boolean }) | undefined)?.refreshing);
 
   // A score change that the server already pushed for this game needs no new
   // request. The socket reconnects with backoff after a drop.
@@ -354,9 +349,7 @@ const GameDetails: React.FC = () => {
             <div className="flex justify-center py-8">
               <Spinner size="large" />
             </div>
-            <p className="text-center text-sm text-muted-foreground">
-              Checking the score and game details. This page has a time limit and will offer a retry if the feed does not answer.
-            </p>
+            <p className="text-center text-sm text-muted-foreground">Loading game details…</p>
           </div>
         </div>
       </div>
@@ -375,8 +368,8 @@ const GameDetails: React.FC = () => {
         />
         <div className="p-4">
           <div className="gd-plain-card gd-empty" role="alert">
-            <strong>We couldn't load this game from the data feed.</strong>
-            <p>This is a connection or feed problem, not an empty game.</p>
+            <strong>We couldn't load this game right now.</strong>
+            <p>Try again in a moment.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
@@ -404,11 +397,8 @@ const GameDetails: React.FC = () => {
         <PageHero kicker="Game Center" title="Game Not Available" watermark="GAME DAY" />
         <div className="p-4">
           <div className="gd-plain-card gd-empty">
-            <strong>No game details are available for this ID</strong>
-            <p>
-              The game may not be published yet, or the link may be out of date. Scores and the
-              calendar list every game that is currently available.
-            </p>
+            <strong>This game isn't available right now</strong>
+            <p>Try again, or check Scores for every game that is listed.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
@@ -429,6 +419,9 @@ const GameDetails: React.FC = () => {
   }
   
   const staleData = Boolean(game.stale) || Boolean(error);
+  const liveTimeSensitive =
+    game.status === 'live' || game.status === 'delayed' || game.status === 'suspended';
+  const liveDelayed = staleData && liveTimeSensitive;
   const abnormal = isAbnormalStatus(game.status);
   const scheduledStart = new Date(game.startTime || game.scheduledTime || '').getTime();
   const startPassedUnverified =
@@ -540,12 +533,7 @@ const GameDetails: React.FC = () => {
       <div className="px-4 pt-3">
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <GameStatusBadge status={game.status} startPassed={startPassedUnverified} />
-          <UpdatedAt timestamp={game.lastUpdated || undefined} label="Game data updated" className="block" />
-          {gameRefreshing && (
-            <span className="text-xs text-muted-foreground" role="status">
-              Checking for updated score…
-            </span>
-          )}
+          {liveDelayed && <DelayedDataNote timestamp={game.lastUpdated || undefined} />}
         </div>
 
       {!isLiveActivityFinished(game.status) && (
@@ -584,7 +572,7 @@ const GameDetails: React.FC = () => {
           <div className="min-w-0">
             <p className="gd-kicker-text mb-0.5">Radio Call</p>
             <p className="text-xs font-semibold text-gray-600" role="status">
-              Loading radio stream…
+              Loading radio…
             </p>
           </div>
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
@@ -596,7 +584,7 @@ const GameDetails: React.FC = () => {
           <div className="min-w-0">
             <p className="gd-kicker-text mb-0.5">Radio Call</p>
             <p className="text-xs font-semibold text-gray-600">
-              Radio stream information could not be loaded right now.
+              Radio isn't available right now.
             </p>
           </div>
           <button
@@ -661,23 +649,33 @@ const GameDetails: React.FC = () => {
               </div>
               
               <div className="text-lg font-extrabold italic">
-                {game.status === 'live' && (
-                  <div className="flex flex-col items-center">
-                    <span
-                      className="mb-1 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider"
-                      style={{ color: "var(--team-primary)" }}
-                    >
-                      Live
-                      <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: "var(--team-primary)" }}></span>
-                    </span>
-                    {game.period && (
-                      <span className="text-md font-normal">{formatGamePeriod(game)}</span>
-                    )}
-                    {game.clock && (
-                      <span className="text-md font-normal">{game.clock}</span>
-                    )}
-                  </div>
-                )}
+                {game.status === 'live' &&
+                  (liveDelayed ? (
+                    <div className="flex flex-col items-center">
+                      <span className="mb-1 text-[11px] font-black uppercase tracking-wider text-amber-800">
+                        Delayed
+                      </span>
+                      <span className="text-center text-xs font-medium text-amber-800">
+                        Score may be out of date
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center">
+                      <span
+                        className="mb-1 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider"
+                        style={{ color: "var(--team-primary)" }}
+                      >
+                        Live
+                        <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: "var(--team-primary)" }}></span>
+                      </span>
+                      {game.period && (
+                        <span className="text-md font-normal">{formatGamePeriod(game)}</span>
+                      )}
+                      {game.clock && (
+                        <span className="text-md font-normal">{game.clock}</span>
+                      )}
+                    </div>
+                  ))}
                 {game.status === 'final' && (
                   <span>Final</span>
                 )}
@@ -762,7 +760,7 @@ const GameDetails: React.FC = () => {
                 {mediaPending && (game.links?.s_audio || wantsListen) && (
                   <span className={actionClass}>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Checking audio…
+                    Loading audio…
                   </span>
                 )}
 
@@ -811,15 +809,14 @@ const GameDetails: React.FC = () => {
           <div className="gd-panel p-4">
             <h3 className="mb-4 text-lg font-extrabold italic">Game Statistics</h3>
 
-            {statsLoading && <Skeleton className="h-40 w-full" />}
+            {statsLoading && !gameStats && playerStats.length === 0 && (
+              <Skeleton className="h-40 w-full" />
+            )}
 
             {!statsLoading && statsError && !gameStats && playerStats.length === 0 && (
               <div className="gd-plain-card p-3" role="alert">
                 <p className="text-sm font-semibold text-gray-800">
-                  Game statistics could not be loaded right now.
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  This is a feed or connection problem. It does not mean the teams had zero statistics.
+                  Stats aren't available right now.
                 </p>
                 <button
                   type="button"
@@ -837,39 +834,33 @@ const GameDetails: React.FC = () => {
                 <p className="text-center text-muted-foreground mb-4">
                   {game.status === 'scheduled'
                     ? startPassedUnverified
-                      ? 'The start time has passed and no verified status or statistics are available yet.'
-                      : 'This game has not started. Box score and player statistics will appear after play begins.'
+                      ? 'The start time has passed. No verified status or stats are available yet.'
+                      : 'This game has not started. Stats will appear after play begins.'
                     : game.status === 'live'
-                      ? 'Live statistics are not available yet. The statistics provider has not published a box score for this game.'
+                      ? 'Live stats are not available yet.'
                       : game.status === 'final'
-                        ? 'Box score and player statistics have not been published for this game.'
+                        ? 'Stats are not available for this game.'
                         : isAbnormalStatus(game.status)
-                          ? `Statistics are not available because this game is ${gameStatusLabel(game.status).toLowerCase()}.`
-                          : 'No box score or player statistics are available for this game.'}
+                          ? 'Stats are not available for this game.'
+                          : 'Stats are not available for this game.'}
                 </p>
-                <div className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => void refetchStats()}
-                    disabled={statsFetching || game.status === 'scheduled'}
-                    className="gd-btn disabled:opacity-60"
-                  >
-                    {statsFetching ? 'Checking…' : 'Check again'}
-                  </button>
-                </div>
+                {!(game.status === 'scheduled' && !startPassedUnverified) && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => void refetchStats()}
+                      disabled={statsFetching}
+                      className="gd-btn disabled:opacity-60"
+                    >
+                      {statsFetching ? 'Trying again…' : 'Try again'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
             {!statsLoading && (gameStats || playerStats.length > 0) && (
               <>
-                {statsError && (
-                  <p
-                    className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-                    role="status"
-                  >
-                    The statistics feed did not answer. Showing saved statistics.
-                  </p>
-                )}
                 {gameStats && <GameStatsComparison teams={gameStats} sportId={game.sportId} />}
                 <PlayerStats groups={playerStats} />
               </>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ChevronRight, Clock, Headphones, PenLine, School } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
@@ -65,9 +66,8 @@ const schoolCards: HubCardProps[] = [
 ];
 
 export default function MediaPage() {
-  const { data: feed, isLoading, isError } = useFanBlogs();
+  const { data: feed, isLoading, isError, isFetching, refetch } = useFanBlogs();
   const livePosts = (feed?.posts ?? []).slice(0, 3);
-  const feedNotices = (feed?.sourceStatus ?? []).filter((status) => status.state !== "live");
 
   return (
     <div className="pb-6 page-enter">
@@ -131,22 +131,6 @@ export default function MediaPage() {
           </Link>
         </div>
 
-        {feedNotices.length > 0 && (
-          <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            {feedNotices
-              .map((status) =>
-                status.state === "stale"
-                  ? `${status.name}: showing saved posts${
-                      status.lastSuccessAt
-                        ? ` from ${formatDate(status.lastSuccessAt)}`
-                        : ""
-                    }`
-                  : `${status.name}: feed unavailable`,
-              )
-              .join(" · ")}
-          </p>
-        )}
-
         <div className="space-y-3">
           {livePosts.length > 0
             ? livePosts.map((post) => (
@@ -184,7 +168,7 @@ export default function MediaPage() {
                   </p>
                 </Link>
               ))
-            : isLoading
+            : isLoading && livePosts.length === 0
               ? [0, 1, 2].map((item) => (
                   <div
                     key={item}
@@ -199,16 +183,29 @@ export default function MediaPage() {
                   <div className="rounded-2xl border border-gray-200 bg-white p-4 text-center shadow-sm">
                     <p className="text-sm text-muted-foreground">
                       {isError
-                        ? "Fan blog posts did not load right now."
-                        : "No fan blog posts loaded right now."}
+                        ? "Fan blog posts aren't available right now."
+                        : "No fan blog posts are listed right now."}
                     </p>
-                    <Link
-                      href="/blogs"
-                      className="mt-2 inline-flex text-sm font-semibold hover:underline"
-                      style={{ color: MAC_GREEN }}
-                    >
-                      Open Fan Blogs
-                    </Link>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+                      {isError && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void refetch()}
+                          disabled={isFetching}
+                        >
+                          {isFetching ? "Trying again…" : "Try again"}
+                        </Button>
+                      )}
+                      <Link
+                        href="/blogs"
+                        className="inline-flex text-sm font-semibold hover:underline"
+                        style={{ color: MAC_GREEN }}
+                      >
+                        Open Fan Blogs
+                      </Link>
+                    </div>
                   </div>
                 )}
         </div>

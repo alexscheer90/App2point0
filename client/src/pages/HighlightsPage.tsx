@@ -33,10 +33,6 @@ export default function HighlightsPage() {
     isLoading,
     isError,
     isFetching,
-    stale,
-    unavailable,
-    refreshing,
-    lastSuccessAt,
     refetch,
   } = useHighlights();
   const { data: schools } = useMacSchools();
@@ -78,30 +74,7 @@ export default function HighlightsPage() {
         />
       </div>
 
-      {!isLoading && (stale || refreshing) && filtered.length > 0 && (
-        <div
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-          role="status"
-        >
-          <span>
-            {refreshing && !unavailable
-              ? "Showing saved highlights while checking the YouTube feed for updates."
-              : "The highlight feed did not answer. Showing the last verified videos"}
-            {!refreshing && lastSuccessAt ? ` from ${formatDate(lastSuccessAt)}` : ""}.
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => refetch()}
-            disabled={isFetching}
-          >
-            {isFetching ? "Trying again…" : "Try again"}
-          </Button>
-        </div>
-      )}
-
-      {isLoading ? (
+      {isLoading && (videos?.length ?? 0) === 0 ? (
         <>
           <Skeleton className="h-52 w-full mb-4" />
           <Skeleton className="h-52 w-full mb-4" />
@@ -113,8 +86,7 @@ export default function HighlightsPage() {
           role="alert"
         >
           <p className="text-muted-foreground mb-3">
-            The highlight videos could not be loaded right now. This is a feed problem, not an
-            empty channel.
+            We couldn't load highlight videos right now.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Button

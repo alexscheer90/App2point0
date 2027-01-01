@@ -76,7 +76,6 @@ export default function NewsArticlePage() {
     data: article,
     isLoading,
     isError,
-    error,
     isFetching,
     refetch,
   } = useArticle(articleUrl);
@@ -90,7 +89,7 @@ export default function NewsArticlePage() {
       />
 
       <div className="p-4">
-        {isLoading ? (
+        {isLoading && !article ? (
           <div className="gd-plain-card gd-padded" aria-label="Loading story">
             <Skeleton className="h-6 w-4/5" />
             <Skeleton className="h-4 w-2/5" />
@@ -109,15 +108,6 @@ export default function NewsArticlePage() {
                 {[article.siteHost, formatDate(article.publishedAt)].filter(Boolean).join(META_SEPARATOR)}
               </p>
             </header>
-
-            {isError && (
-              <p
-                className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-                role="status"
-              >
-                The publisher did not answer. Showing the saved copy of this story.
-              </p>
-            )}
 
             {article.summaryOnly && (
               <p
@@ -166,10 +156,11 @@ export default function NewsArticlePage() {
         ) : (
           <div className="gd-plain-card gd-empty" role="alert">
             <strong>Story not available in the app</strong>
-            <p>{fallbackText}</p>
-            {isError && error instanceof Error && error.message && (
-              <p className="mt-1 text-xs text-gray-500">{error.message}</p>
-            )}
+            <p>
+              {isError
+                ? "We couldn't load this story right now. Try again, or open the original publisher."
+                : fallbackText}
+            </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {isHttpUrl(articleUrl) && (
                 <a

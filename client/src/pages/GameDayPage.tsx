@@ -39,7 +39,7 @@ const gameDayCards: HubCardProps[] = [
 ];
 
 export default function GameDayPage() {
-  const { data: schools, isLoading } = useMacSchools();
+  const { data: schools, isLoading, isError, refetch } = useMacSchools();
 
   const fullMembers = (schools ?? [])
     .filter((school) => !school.affiliate)
@@ -77,7 +77,7 @@ export default function GameDayPage() {
           parking, and campus information for game day.
         </p>
 
-        {isLoading || !schools ? (
+        {isLoading && !schools ? (
           <div className="mt-3 space-y-2">
             <Skeleton className="h-16 w-full rounded-xl" />
             <Skeleton className="h-16 w-full rounded-xl" />
@@ -85,7 +85,16 @@ export default function GameDayPage() {
           </div>
         ) : fullMembers.length === 0 ? (
           <div className="gd-plain-card mt-3 p-5 text-center text-sm text-muted-foreground">
-            School links are unavailable right now.
+            <p>School links aren't available right now.</p>
+            {isError && (
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="gd-btn mt-3"
+              >
+                Try again
+              </button>
+            )}
           </div>
         ) : (
           <div className="gd-plain-card mt-3">

@@ -6,7 +6,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarChart as ChartIcon } from "lucide-react";
 import { useSchool } from "@/hooks/useSchool";
 import {
-  formatDataUpdateTime,
   formatSeason,
   getTeamStatGroups,
   type StatEntry,
@@ -47,7 +46,6 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
   // Only categories and values this sport actually reports are shown.
   const groups = getTeamStatGroups(stats.sportId, stats.stats);
   const seasonLabel = formatSeason(stats.season);
-  const updatedLabel = formatDataUpdateTime(stats.lastUpdated);
   const primaryColor = school?.primaryColor || MAC_NAVY;
 
   return (
@@ -88,15 +86,6 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
             ))}
           </Tabs>
         )}
-
-        <div className="mt-4 space-y-0.5 text-right text-xs text-muted-foreground">
-          {seasonLabel && <div>Season: {seasonLabel}</div>}
-          <div>
-            {updatedLabel
-              ? `Last successful data update: ${updatedLabel}`
-              : "Last successful data update: not recorded"}
-          </div>
-        </div>
       </CardContent>
     </Card>
   );

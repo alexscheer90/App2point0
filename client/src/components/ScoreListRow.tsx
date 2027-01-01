@@ -185,6 +185,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
   const timeLabel = hasStart ? format(start, "h:mm a") : "";
 
   const isLive = game.status === "live";
+  const liveDelayed = isLive && Boolean(game.stale);
   const isFinal = game.status === "final";
   const abnormal = isAbnormalStatus(game.status);
   const showScores = isLive || isFinal;
@@ -219,15 +220,19 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
       : isFinal
         ? finalLabel
         : timeLabel;
-  const statusLabel = isLive ? `Live ${liveDetail}` : nonLiveStatus;
+  const statusLabel = isLive
+    ? liveDelayed
+      ? "Delayed score"
+      : `Live ${liveDetail}`
+    : nonLiveStatus;
   const metaLabel = isLive
-    ? ["Live", dateLabel].filter(Boolean).join(META_SEPARATOR)
+    ? [liveDelayed ? "Delayed" : "Live", dateLabel].filter(Boolean).join(META_SEPARATOR)
     : [dateLabel, nonLiveStatus].filter(Boolean).join(META_SEPARATOR);
 
   const scoreClass = (score: number | undefined, isLoser: boolean) =>
     cn(
       "gd-score-num",
-      isLive && "is-live",
+      isLive && !liveDelayed && "is-live",
       (score === undefined || (isFinal && isLoser)) && "is-loser",
     );
 
@@ -235,7 +240,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
     ? `, ${away.name} ${awayScore ?? "score unavailable"}, ${home.name} ${homeScore ?? "score unavailable"}`
     : "";
   const ariaLabel = `${isFavoriteGame ? "Your team. " : ""}${sportName}: ${away.name} at ${home.name}${scoreSummary}. ${statusLabel}${
-    game.stale ? ", stale data" : ""
+    liveDelayed ? ", delayed score" : ""
   }${possessionTeam ? `, ${possessionTeam} has possession` : ""}. Game details`;
   const canFollowLive = followLiveEligibility(game).eligible;
 
@@ -248,7 +253,7 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
       style={canFollowLive ? { marginBottom: 0, paddingBottom: 34 } : undefined}
     >
       <div className="gd-score-meta">
-        {isLive ? (
+        {isLive && !liveDelayed ? (
           <span className="gd-score-meta-live">
             <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-macgreen" aria-hidden="true" />
             Live
@@ -256,18 +261,17 @@ export default function ScoreListRow({ game, favoriteSchoolId }: ScoreListRowPro
               {META_SEPARATOR}{liveDetail}
             </span>
           </span>
+        ) : liveDelayed ? (
+          <span className="inline-flex min-w-0 items-center gap-1 text-[11px] font-semibold text-amber-800">
+            Delayed
+            <span className="truncate font-medium normal-case text-gray-500">
+              {META_SEPARATOR}Score may be out of date
+            </span>
+          </span>
         ) : (
           <span className="truncate font-medium">{metaLabel}</span>
         )}
         <span className="flex shrink-0 items-center gap-1.5">
-          {game.stale && (
-            <span
-              className="text-[9px] font-bold uppercase tracking-wide text-amber-700"
-              title="The live feed did not answer. This is the last verified data."
-            >
-              Stale
-            </span>
-          )}
           <ChevronRight size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
         </span>
       </div>

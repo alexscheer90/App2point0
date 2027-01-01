@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   Check,
@@ -13,7 +13,6 @@ import {
   FAN_BLOG_SOURCES,
   type FanBlogPostSummary,
   type FanBlogSource,
-  type FanBlogSourceStatus,
 } from "@shared/fanBlogs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
@@ -236,51 +235,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
   );
 }
 
-function formatUpdatedAt(value?: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${formatDate(date)}, ${date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  })}`;
-}
-
-/** One note for each blog whose live feed did not answer. */
-function SourceNotices({ statuses }: { statuses: FanBlogSourceStatus[] }) {
-  const notes = statuses.filter((status) => status.state !== "live");
-  if (notes.length === 0) return null;
-  return (
-    <div className="mb-3 space-y-2">
-      {notes.map((status) => (
-        <p
-          key={status.id}
-          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-        >
-          {status.state === "stale"
-            ? `${status.name} did not answer. Showing saved posts${
-                status.lastSuccessAt
-                  ? `, last updated ${formatUpdatedAt(status.lastSuccessAt)}`
-                  : ""
-              }.`
-            : `${status.name} could not load right now.${
-                status.lastSuccessAt
-                  ? ` Last updated ${formatUpdatedAt(status.lastSuccessAt)}.`
-                  : ""
-              }`}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function BlogSourceCard({
-  source,
-  status,
-}: {
-  source: FanBlogSource;
-  status?: FanBlogSourceStatus;
-}) {
+function BlogSourceCard({ source }: { source: FanBlogSource }) {
   return (
     <a
       href={source.siteUrl}
@@ -315,25 +270,6 @@ function BlogSourceCard({
         Open on {source.platform}
         <ExternalLink className="h-3 w-3" aria-hidden="true" />
       </span>
-      {status && status.state !== "live" ? (
-        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-900">
-          {status.state === "stale"
-            ? `Feed did not answer. Showing saved posts${
-                status.lastSuccessAt
-                  ? ` from ${formatUpdatedAt(status.lastSuccessAt)}`
-                  : ""
-              }.`
-            : `Feed unavailable right now.${
-                status.lastSuccessAt
-                  ? ` Last updated ${formatUpdatedAt(status.lastSuccessAt)}.`
-                  : ""
-              }`}
-        </p>
-      ) : status?.lastSuccessAt ? (
-        <p className="mt-2 text-[11px] text-gray-500">
-          Feed updated {formatUpdatedAt(status.lastSuccessAt)}
-        </p>
-      ) : null}
     </a>
   );
 }
@@ -358,27 +294,31 @@ function ExternalResults({
   isLoading,
   isError,
   onRetry,
-  stale,
-  staleMessage,
   emptyMessage,
-  notices,
 }: {
   posts: FanBlogPostSummary[];
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  stale: boolean;
-  staleMessage: string;
   emptyMessage: string;
-  notices?: ReactNode;
 }) {
-  if (isLoading) return <ExternalPostSkeletons />;
+  if (isLoading && posts.length === 0) return <ExternalPostSkeletons />;
+
+  if (posts.length > 0) {
+    return (
+      <div className="space-y-3">
+        {posts.map((post) => (
+          <ExternalPostCard key={post.id} post={post} />
+        ))}
+      </div>
+    );
+  }
 
   if (isError) {
     return (
       <div className="rounded-2xl border border-gray-200 bg-white p-4 text-center shadow-sm">
         <p className="text-sm text-muted-foreground">
-          Fan blogs from outside sites did not load right now.
+          We couldn't load fan blog posts right now.
         </p>
         <button
           type="button"
@@ -392,28 +332,10 @@ function ExternalResults({
     );
   }
 
-  if (posts.length === 0) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <p className="text-sm text-muted-foreground">{emptyMessage}</p>
-      </div>
-    );
-  }
-
   return (
-    <>
-      {stale && (
-        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {staleMessage}
-        </p>
-      )}
-      {notices}
-      <div className="space-y-3">
-        {posts.map((post) => (
-          <ExternalPostCard key={post.id} post={post} />
-        ))}
-      </div>
-    </>
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+      <p className="text-sm text-muted-foreground">{emptyMessage}</p>
+    </div>
   );
 }
 
@@ -424,15 +346,12 @@ export default function FanBlogsPage() {
 
   const sources = feed?.sources?.length ? feed.sources : FAN_BLOG_SOURCES;
   const externalPosts = feed?.posts ?? [];
-  const sourceStatuses = feed?.sourceStatus ?? [];
-  const statusById = new Map(sourceStatuses.map((status) => [status.id, status]));
   const requestedBlog = new URLSearchParams(search).get("blog") ?? "all";
   const validBlogIds = new Set(["all", ...sources.map((source) => source.id)]);
   const selectedBlog = validBlogIds.has(requestedBlog) ? requestedBlog : "all";
 
   const showingAll = selectedBlog === "all";
   const selectedSource = sources.find((source) => source.id === selectedBlog);
-  const selectedStatus = selectedSource ? statusById.get(selectedSource.id) : undefined;
   const visiblePosts = selectedSource
     ? externalPosts.filter((post) => post.sourceId === selectedSource.id)
     : externalPosts;
@@ -508,10 +427,7 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              stale={false}
-              staleMessage="Some blogs did not answer. Showing saved posts."
-              emptyMessage="No posts from the blogs loaded right now. Use the blog links below to open their sites."
-              notices={<SourceNotices statuses={sourceStatuses} />}
+              emptyMessage="No posts from the blogs are listed right now. Use the blog links below to open their sites."
             />
           </section>
 
@@ -525,11 +441,7 @@ export default function FanBlogsPage() {
             </h2>
             <div className="space-y-3">
               {sources.map((source) => (
-                <BlogSourceCard
-                  key={source.id}
-                  source={source}
-                  status={statusById.get(source.id)}
-                />
+                <BlogSourceCard key={source.id} source={source} />
               ))}
             </div>
           </section>
@@ -548,11 +460,11 @@ export default function FanBlogsPage() {
               From {selectedSource.name}
             </h2>
             <span className="text-xs text-muted-foreground">
-              {isLoading ? "Loading" : `${visiblePosts.length} posts`}
+              {visiblePosts.length > 0 ? `${visiblePosts.length} posts` : ""}
             </span>
           </div>
 
-          <BlogSourceCard source={selectedSource} status={selectedStatus} />
+          <BlogSourceCard source={selectedSource} />
 
           <div className="mt-3">
             <ExternalResults
@@ -560,14 +472,7 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              stale={false}
-              staleMessage="This blog did not answer. Showing saved posts."
-              emptyMessage={`No posts from ${selectedSource.name} loaded right now. Open the blog to see its latest stories.`}
-              notices={
-                <SourceNotices
-                  statuses={selectedStatus ? [selectedStatus] : []}
-                />
-              }
+              emptyMessage={`No posts from ${selectedSource.name} are listed right now. Open the blog to see its latest stories.`}
             />
           </div>
         </section>

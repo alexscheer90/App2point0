@@ -711,11 +711,10 @@ export default function ScenariosPage() {
             {standingsError ? (
               <>
                 <p className="font-semibold text-gray-900">
-                  The MAC standings did not load, so nothing can be projected right now.
+                  Standings aren't available right now.
                 </p>
                 <p className="mt-1">
-                  The scenario builder needs a current standings table and the remaining
-                  conference schedule.
+                  Scenarios need current standings and the remaining conference schedule.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
@@ -735,8 +734,7 @@ export default function ScenariosPage() {
               </>
             ) : (
               <>
-                Standings are not available right now. The scenario builder needs a current MAC
-                standings table and the remaining conference schedule.{" "}
+                Standings aren't available right now.{" "}
                 <Link href="/standings" className="font-semibold text-macgreenDark hover:underline">
                   Open Standings
                 </Link>
@@ -750,10 +748,10 @@ export default function ScenariosPage() {
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Conference game results did not load.</p>
+                <p className="font-semibold">Conference results aren't available right now.</p>
                 <p className="mt-1">
                   The official tiebreakers and projected bracket need the complete conference
-                  schedule and results. Nothing is projected without them.
+                  schedule and results.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button

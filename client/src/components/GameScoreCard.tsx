@@ -98,6 +98,7 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
   const clockLabel =
     game.status === "live" && game.clock && game.clock !== "0:00" ? game.clock : "";
   const gameSituation = [periodLabel, clockLabel].filter(Boolean).join(" · ");
+  const liveDelayed = game.status === "live" && Boolean(game.stale);
   
   return (
     <Link href={`/games/${game.id}`}>
@@ -122,13 +123,22 @@ export default function GameScoreCard({ game, isLive = false, showType = "card" 
           {/* Game header */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2 text-xs text-white/80">
             {game.status === "live" ? (
-              <>
-                <Badge variant="destructive" className="bg-red-600 animate-pulse">LIVE</Badge>
-                <div className="flex items-center min-w-0">
-                  <Play size={12} className="mr-1 shrink-0" />
-                  <span className="truncate">{gameSituation || "In progress"}</span>
-                </div>
-              </>
+              liveDelayed ? (
+                <>
+                  <Badge variant="outline" className="border-amber-200 bg-amber-100 text-amber-900">
+                    DELAYED
+                  </Badge>
+                  <span>Score may be delayed</span>
+                </>
+              ) : (
+                <>
+                  <Badge variant="destructive" className="bg-red-600 animate-pulse">LIVE</Badge>
+                  <div className="flex items-center min-w-0">
+                    <Play size={12} className="mr-1 shrink-0" />
+                    <span className="truncate">{gameSituation || "In progress"}</span>
+                  </div>
+                </>
+              )
             ) : (
               <>
                 <div className="flex items-center">

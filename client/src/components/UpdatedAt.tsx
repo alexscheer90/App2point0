@@ -48,3 +48,42 @@ export default function UpdatedAt({ timestamp, label = "Updated", className = ""
     </span>
   );
 }
+
+interface DelayedDataNoteProps {
+  timestamp?: number | string | null;
+  label?: string;
+  className?: string;
+}
+
+/**
+ * A discreet note for time-sensitive data that could not be verified just now.
+ * The score stays usable, but it is never shown as confirmed real-time data.
+ */
+export function DelayedDataNote({
+  timestamp,
+  label = "Delayed",
+  className = "",
+}: DelayedDataNoteProps) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const ago = formatTimeAgo(timestamp, now);
+  const full =
+    typeof timestamp === "string" || typeof timestamp === "number"
+      ? new Date(timestamp).toLocaleString()
+      : undefined;
+
+  return (
+    <span
+      className={`text-[11px] font-medium text-amber-800 ${className}`}
+      title={full}
+    >
+      {label}
+      {ago ? ` · Last updated ${ago}` : ""}
+    </span>
+  );
+}

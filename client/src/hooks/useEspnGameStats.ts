@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "../lib/apiBase";
 import { fetchWithRetry } from "../lib/http";
+import { useCachedQuery } from "./useCachedQuery";
 
 export interface TeamGameStats {
   homeAway: "home" | "away";
@@ -46,6 +46,7 @@ interface Params {
 /**
  * Team and player box-score stats for one game. Prefers the ESPN event id; for
  * MAC games the server finds the matching ESPN game from the teams and date.
+ * The last verified box score stays on screen while a new request runs.
  */
 export function useEspnGameStats({
   sportId,
@@ -59,9 +60,12 @@ export function useEspnGameStats({
   const canFetch = Boolean(
     enabled && sportId && (eventId || (homeTeamName && awayTeamName && date)),
   );
+  const queryKey = ["espn-game-stats", sportId, eventId, homeTeamName, awayTeamName, date];
+  const cacheKey = `espn-game-stats:${sportId ?? ""}:${eventId ?? ""}:${homeTeamName ?? ""}:${awayTeamName ?? ""}:${date ?? ""}`;
 
-  return useQuery<EspnGameStats>({
-    queryKey: ["espn-game-stats", sportId, eventId, homeTeamName, awayTeamName, date],
+  return useCachedQuery<EspnGameStats>({
+    queryKey,
+    cacheKey,
     enabled: canFetch,
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams();

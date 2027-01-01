@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import LogoPlate from "@/components/LogoPlate";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ExternalLink,
   Headphones,
@@ -11,9 +11,11 @@ import {
   RotateCw,
 } from "lucide-react";
 import type { Game } from "@shared/schema";
-import type { GameMedia } from "@shared/media";
+import { hasPlayableGameAudio, mergeGameMedia, type GameMedia } from "@shared/media";
 import { useAudioPlayer } from "../context/AudioPlayerContext";
+import { useCachedQuery } from "../hooks/useCachedQuery";
 import { apiUrl } from "../lib/apiBase";
+import { fetchWithRetry } from "../lib/http";
 import { formatGamePeriod } from "../utils/gamePeriod";
 import { getSportDisplayName, resolveGameTeam } from "./ScoreListRow";
 import {
@@ -69,22 +71,37 @@ export default function LiveGameCard({
   const home = resolveGameTeam(game, "home");
   const sport = sportLabel(game);
   const isLive = game.status === "live";
+  const liveDelayed = isLive && Boolean(game.stale);
   const isFinal = game.status === "final";
   const abnormal = isAbnormalStatus(game.status);
   const hasScores = isLive || isFinal;
   const awayScore = game.awayTeamScore ?? game.awayScore;
   const homeScore = game.homeTeamScore ?? game.homeScore;
 
-  const { data: media } = useQuery<GameMedia>({
-    queryKey: [`/api/games/${game.id}/media`],
+  const queryClient = useQueryClient();
+  const mediaUrl = `/api/games/${game.id}/media`;
+  // Only ask for media when the game carries an audio or video link. Most
+  // cards have none, so this avoids a request per card on Today and Scores.
+  const mayHaveMedia = Boolean(game.links?.s_audio || game.links?.s_video || game.videoUrl);
+  const { data: media } = useCachedQuery<GameMedia>({
+    queryKey: [mediaUrl],
+    cacheKey: mediaUrl,
+    enabled: mayHaveMedia,
     staleTime: 2 * 60 * 1000,
-    retry: 0,
+    queryFn: async ({ signal }) => {
+      const response = await fetchWithRetry(apiUrl(mediaUrl), { signal });
+      if (!response.ok) throw new Error(`Game media request failed: ${response.status}`);
+      const payload = (await response.json()) as GameMedia;
+      return mergeGameMedia(queryClient.getQueryData<GameMedia>([mediaUrl]), payload);
+    },
+    refetchInterval: (query) =>
+      (query.state.data as GameMedia | undefined)?.refreshing ? 2500 : false,
   });
 
   const { currentTrack, status: audioStatus, play, pause, resume } = useAudioPlayer();
   const audio = media?.audio ?? null;
   const watchLinks = media?.watch ?? [];
-  const hasListen = Boolean(audio?.available && audio.streamUrl);
+  const hasListen = hasPlayableGameAudio(media);
   const hasCurrentAudio = currentTrack?.id === game.id;
   const audioIsPlaying = hasCurrentAudio && audioStatus === "playing";
   const audioIsBusy = hasCurrentAudio && audioStatus === "loading";
@@ -127,29 +144,26 @@ export default function LiveGameCard({
       <div className="gd-live-top">
         <div className="gd-live-tags">
           <span className="gd-sport-tag">{sport}</span>
-          {isLive && (
+          {isLive && !liveDelayed && (
             <span className="gd-live-tag">
               <span className="gd-live-dot" aria-hidden="true" />
               Live
             </span>
           )}
+          {liveDelayed && (
+            <span className="gd-status-tag text-amber-700">Delayed</span>
+          )}
           {abnormal && (
             <span className="gd-status-tag text-amber-700">{gameStatusLabel(game.status)}</span>
-          )}
-          {game.stale && (
-            <span
-              className="gd-status-tag text-amber-700"
-              title="The live feed did not answer. This is the last verified data."
-            >
-              Stale data
-            </span>
           )}
           {closeLabel && <span className="gd-status-tag text-red-700">{closeLabel}</span>}
           {conferenceGame && <span className="gd-status-tag">MAC matchup</span>}
         </div>
         <span className="gd-status-tag">
           {isLive
-            ? liveDetail
+            ? liveDelayed
+              ? "Delayed"
+              : liveDetail
             : isFinal && game.periodDetail
               ? `Final ${game.periodDetail}`
               : isFinal
@@ -164,10 +178,8 @@ export default function LiveGameCard({
         <p className="gd-live-note">{game.statusDetail}</p>
       )}
 
-      {game.stale && isLive && (
-        <p className="gd-live-note">
-          The live feed did not answer. This is the last verified score. It may be out of date.
-        </p>
+      {liveDelayed && (
+        <p className="gd-live-note">Score may be delayed while the latest update arrives.</p>
       )}
 
       <div>
@@ -183,7 +195,7 @@ export default function LiveGameCard({
               <span className={cn("gd-live-team-name", lost && "is-loser")}>{team.name}</span>
             </div>
             {hasScores && (
-              <span className={cn("gd-live-score", isLive && "is-live", lost && "is-loser")}>
+              <span className={cn("gd-live-score", isLive && !liveDelayed && "is-live", lost && "is-loser")}>
                 {score ?? "–"}
               </span>
             )}

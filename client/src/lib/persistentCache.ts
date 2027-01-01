@@ -116,9 +116,10 @@ export function writeCachedData<T>(
     const serialized = JSON.stringify(entry);
     if (serialized.length > MAX_ENTRY_CHARS) return;
     const fullKey = `${PREFIX}${key}`;
-    // Keep small essentials in localStorage so they survive an app restart.
-    // Larger replies stay in sessionStorage to reduce quota pressure.
-    const primary = serialized.length <= 250_000 ? safeStorage("local") : safeStorage("session");
+    // Keep every allowed reply in localStorage so a cold start or a new tab can
+    // show the last conference calendar. If local storage is full or blocked,
+    // fall back to sessionStorage instead of losing the cached copy.
+    const primary = safeStorage("local");
     const fallback = safeStorage("session");
     try {
       if (primary) primary.setItem(fullKey, serialized);

@@ -4,6 +4,8 @@ import path from "node:path";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getRequestMetrics } from "../lib/requestMetrics";
 import { getDatabaseMetrics, getDatabasePath, isDatabaseAvailable } from "../lib/sqliteDb";
+import { getStartupStatus } from "../lib/startupStatus";
+import { getBootHistory, getCurrentBoot } from "../services/bootHistoryStore";
 import { getBackgroundRefreshStatus } from "../services/backgroundRefresh";
 import { getKnownFeedHealth } from "../services/feedHealth";
 import { getErrorCount, getRecentErrors } from "../services/errorMonitor";
@@ -11,6 +13,7 @@ import {
   getApnsConfigurationStatus,
   getPushPlatformStatus,
 } from "../services/pushService";
+import { getStoredVapidKeys } from "../services/pushStore";
 import {
   getLiveActivityStats,
   liveActivityLimits,
@@ -113,11 +116,71 @@ function backupStatus(): {
   }
 }
 
+/**
+ * Report the filesystem type under the database path without exposing paths.
+ * A Render persistent disk is a separate mount (for example ext4 at a data
+ * directory); an ephemeral container filesystem resolves to the root overlay.
+ */
+function storageMountInfo(): {
+  filesystemType: string | null;
+  dedicatedVolume: boolean;
+  dataDirectoryConfigured: boolean;
+} {
+  const dataDirectoryConfigured = Boolean(process.env.DATA_DB_PATH?.trim());
+  try {
+    let target = path.resolve(getDatabasePath());
+    while (!fs.existsSync(target)) {
+      const parent = path.dirname(target);
+      if (parent === target) break;
+      target = parent;
+    }
+    if (fs.existsSync(target) && !fs.statSync(target).isDirectory()) {
+      target = path.dirname(target);
+    }
+    const mounts = fs
+      .readFileSync("/proc/mounts", "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split(" ");
+        return {
+          mountPoint: (parts[1] ?? "").replace(/\\040/g, " "),
+          type: parts[2] ?? "",
+        };
+      })
+      .filter((mount) => {
+        if (!mount.mountPoint) return false;
+        const prefix = mount.mountPoint.endsWith("/")
+          ? mount.mountPoint
+          : `${mount.mountPoint}/`;
+        return target === mount.mountPoint || target.startsWith(prefix);
+      })
+      .sort((a, b) => b.mountPoint.length - a.mountPoint.length);
+    const mount = mounts[0];
+    if (!mount) {
+      return { filesystemType: null, dedicatedVolume: false, dataDirectoryConfigured };
+    }
+    const ephemeralType = /^(overlay|tmpfs|ramfs|devtmpfs)$/i.test(mount.type);
+    const dedicatedVolume = mount.mountPoint !== "/" && !ephemeralType;
+    return { filesystemType: mount.type || null, dedicatedVolume, dataDirectoryConfigured };
+  } catch {
+    return { filesystemType: null, dedicatedVolume: false, dataDirectoryConfigured };
+  }
+}
+
+/** Short one-way fingerprint of the Web Push public key used to detect key loss. */
+async function vapidPublicKeyFingerprint(): Promise<string | null> {
+  const stored = await getStoredVapidKeys();
+  const publicKey = stored?.publicKey || process.env.VAPID_PUBLIC_KEY?.trim();
+  if (!publicKey) return null;
+  return crypto.createHash("sha256").update(publicKey).digest("hex").slice(0, 16);
+}
+
 router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const dbPath = getDatabasePath();
-    const [platforms, liveActivities, feeds, errorCount, recentErrors, engagement] =
+    const [platforms, liveActivities, feeds, errorCount, recentErrors, engagement, bootHistory, vapidFingerprint] =
       await Promise.all([
         getPushPlatformStatus(),
         getLiveActivityStats(),
@@ -125,6 +188,8 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         getErrorCount(),
         getRecentErrors(5),
         getEngagementSnapshot(),
+        getBootHistory(10),
+        vapidPublicKeyFingerprint(),
       ]);
     const memory = process.memoryUsage();
     res.json({
@@ -135,7 +200,10 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         node: process.version,
         environment: process.env.NODE_ENV || "development",
         uptimeSeconds: Math.round(process.uptime()),
+        boot: getCurrentBoot(),
       },
+      startup: getStartupStatus(),
+      bootHistory,
       memory: {
         rssBytes: memory.rss,
         heapUsedBytes: memory.heapUsed,
@@ -147,6 +215,7 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         databaseSizeBytes: fileSize(dbPath),
         databaseWalSizeBytes: fileSize(`${dbPath}-wal`),
         backups: backupStatus(),
+        mount: storageMountInfo(),
       },
       api: getRequestMetrics(30),
       database: getDatabaseMetrics(),
@@ -170,6 +239,7 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         platforms,
         apns: getApnsConfigurationStatus(),
         fcm: { configured: Boolean(platforms.android) },
+        vapidPublicKeyFingerprint: vapidFingerprint,
       },
       liveActivities: {
         counts: liveActivities,

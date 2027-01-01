@@ -2,7 +2,8 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { createRateLimiter } from "./lib/rateLimit";
-import { startBackupScheduler } from "./lib/sqliteDb";
+import { closeDatabase, startBackupScheduler } from "./lib/sqliteDb";
+import { markServerReady, recordStartupPhase } from "./lib/startupStatus";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
@@ -70,7 +71,9 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  const registrationStartedAt = Date.now();
   const server = await registerRoutes(app);
+  recordStartupPhase("routeRegistrationMs", registrationStartedAt);
   void logPushConfigurationSummary();
 
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
@@ -94,11 +97,13 @@ app.use((req, res, next) => {
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
+  const staticSetupStartedAt = Date.now();
   if (app.get("env") === "development") {
     await setupVite(app, server);
   } else {
     serveStatic(app);
   }
+  recordStartupPhase("staticSetupMs", staticSetupStartedAt);
 
   // Daily backup of the durable store (subscriptions, alert records, feed
   // health, error log). The first copy runs shortly after startup.
@@ -130,6 +135,27 @@ app.use((req, res, next) => {
   const host = process.env.HOST ?? "0.0.0.0";
   const reusePort = process.platform !== "win32";
 
+  // Close the HTTP server and flush SQLite (including the WAL) on platform
+  // stop signals so a deployment or restart does not cut off the last writes.
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log(`${signal} received; closing server`);
+    const forceExit = setTimeout(() => {
+      console.error("Forced shutdown after 8 seconds");
+      process.exit(1);
+    }, 8000);
+    forceExit.unref?.();
+    server.close(() => {
+      void closeDatabase().finally(() => process.exit(0));
+    });
+    server.closeIdleConnections?.();
+    setTimeout(() => server.closeAllConnections?.(), 2000).unref?.();
+  };
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+
   server.listen(
     {
       port,
@@ -137,6 +163,7 @@ app.use((req, res, next) => {
       reusePort,
     },
     () => {
+      markServerReady();
       log(`serving on ${host}:${port}`);
     }
   );

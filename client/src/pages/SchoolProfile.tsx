@@ -46,7 +46,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
-import { formatDataUpdateTime } from "@shared/statPresentation";
 import { MAC_AFFILIATE_MEMBERSHIPS, isAffiliateMembershipActive } from "@shared/conferenceMembership";
 import { Fragment, useState } from "react";
 import { mergeSchoolSchedule } from "../lib/schoolSchedule";
@@ -187,39 +186,8 @@ const SchoolProfile = () => {
     data: standings,
     isLoading: isStandingsLoading,
     isError: isStandingsError,
-    stale: isStandingsStale,
-    refreshing: isStandingsRefreshing,
-    staleSports: standingsStaleSports,
-    updatedAt: standingsUpdatedAt,
-    sportUpdatedAt: standingsSportUpdatedAt,
     refetch: refetchStandings,
   } = useSchoolStandings(schoolId, { enabled: activeTab === "standings" });
-  const standingsLatestUpdate = (() => {
-    const times = standings
-      .map((group) => standingsSportUpdatedAt[group.sportId])
-      .filter((value): value is string => Boolean(value));
-    if (times.length > 0) {
-      return times.reduce((latest, value) =>
-        Date.parse(value) > Date.parse(latest) ? value : latest,
-      );
-    }
-    return standingsUpdatedAt;
-  })();
-  const showStandingsStale = isStandingsStale || (isStandingsError && standings.length > 0);
-  const formatStandingsTime = (value?: string | null) => {
-    // Standings can arrive from a saved copy. Show the server's verification
-    // time when one exists; never invent a time from the device clock.
-    if (!value) return "";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? ""
-      : date.toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
-  };
   const { data: rivalries, isLoading: isRivalriesLoading } = useSchoolRivalries(schoolId, {
     enabled: activeTab === "rivalries",
   });
@@ -234,12 +202,16 @@ const SchoolProfile = () => {
   const { data: teamStats, isLoading: isTeamStatsLoading } = useTeamStats(
     activeTab === "stats" ? schoolId : "",
   );
-  const { data: playersResult, isLoading: isPlayersLoading } = usePlayers(schoolId, "all", {
+  const {
+    data: playersResult,
+    isLoading: isPlayersLoading,
+    isError: isPlayersError,
+    isFetching: isPlayersFetching,
+    refetch: refetchPlayers,
+  } = usePlayers(schoolId, "all", {
     enabled: activeTab === "players",
   });
   const players = playersResult?.players;
-  const playersUpdatedAt = playersResult?.updatedAt ?? null;
-  const playersRefreshedAt = playersResult?.refreshedAt ?? null;
   const statsSportId =
     teamStats && teamStats.length > 0
       ? selectedSportForStats && teamStats.some((stat) => stat.sportId === selectedSportForStats)
@@ -257,15 +229,11 @@ const SchoolProfile = () => {
     data: siteSeason,
     isLoading: isSiteScheduleLoading,
     isError: isSiteScheduleError,
-    error: siteScheduleError,
     isFetching: isSiteScheduleFetching,
     refetch: refetchSiteSchedule,
   } = useSchoolSiteSchedule(schoolId, siteSportId, {
     enabled: activeTab === "schedule" && Boolean(siteSportId),
   });
-  const siteScheduleStale = Boolean(siteSeason?.stale);
-  const siteScheduleRefreshing = Boolean(siteSeason?.refreshing);
-  const siteScheduleLastSuccessAt = siteSeason?.lastSuccessAt ?? null;
   const siteSchedule = siteSeason?.games ?? [];
   const siteSeasonLabel = siteSeason?.season ?? "";
   
@@ -350,8 +318,8 @@ const SchoolProfile = () => {
           <div className="gd-plain-card gd-empty" role={isSchoolError ? "alert" : undefined}>
             {isSchoolError ? (
               <>
-                <strong>This school profile could not be loaded right now</strong>
-                <p>Check your connection and try again. Saved data is shown when available.</p>
+                <strong>We couldn't load this school profile right now</strong>
+                <p>Try again in a moment.</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
@@ -439,8 +407,6 @@ const SchoolProfile = () => {
   const siteScheduleUnavailable =
     selectedSportForSchedule !== "all" &&
     (isSiteScheduleError || Boolean(siteSeason?.unavailable));
-  const siteScheduleWarning = selectedSportForSchedule !== "all" &&
-    (siteScheduleUnavailable || siteScheduleStale || siteScheduleRefreshing);
   
   return (
     <div className="pb-6 page-enter">
@@ -509,7 +475,7 @@ const SchoolProfile = () => {
         </TabsList>
         
         <TabsContent value="schedule">
-          {isGamesLoading && scheduleGroups.length === 0 ? (
+          {isGamesLoading && scheduleGroups.length === 0 && !siteScheduleUnavailable ? (
             <>
               <Skeleton className="h-32 w-full mb-3" />
               <Skeleton className="h-32 w-full mb-3" />
@@ -551,32 +517,6 @@ const SchoolProfile = () => {
                 </Select>
               </div>
 
-              {siteScheduleWarning && (
-                <div
-                  className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-                  role="status"
-                >
-                  <span>
-                    {siteScheduleUnavailable
-                      ? "The school athletics site did not answer. Showing MAC calendar games and any saved school results."
-                      : siteScheduleRefreshing
-                        ? "Showing the saved school schedule while checking the school athletics site for updates."
-                        : "The school athletics site did not answer fully. Showing the last verified school schedule."}
-                    {siteScheduleLastSuccessAt
-                      ? ` Last verified ${format(new Date(siteScheduleLastSuccessAt), "MMM d, yyyy")}.`
-                      : ""}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => refetchSiteSchedule()}
-                    disabled={isSiteScheduleFetching}
-                    className="gd-btn disabled:opacity-60"
-                  >
-                    {isSiteScheduleFetching ? "Trying again…" : "Try again"}
-                  </button>
-                </div>
-              )}
-
               {selectedSportForSchedule !== "all" && scheduleGroups.length > 0 && (
                 <p className="gd-article-meta mb-2">
                   {siteSeasonLabel ? `${siteSeasonLabel} season` : "Season"} schedule combining the MAC calendar
@@ -614,13 +554,8 @@ const SchoolProfile = () => {
                 <Skeleton className="h-32 w-full" />
               ) : selectedSportForSchedule !== "all" && siteScheduleUnavailable ? (
                 <div className="gd-plain-card gd-empty" role="alert">
-                  <strong>The school schedule could not be loaded right now.</strong>
-                  <p>
-                    This is a feed problem, not an empty season.
-                    {siteScheduleError instanceof Error && siteScheduleError.message
-                      ? ` (${siteScheduleError.message})`
-                      : ""}
-                  </p>
+                  <strong>We couldn't load the school schedule right now.</strong>
+                  <p>Try again in a moment.</p>
                   <button
                     type="button"
                     onClick={() => refetchSiteSchedule()}
@@ -645,7 +580,7 @@ const SchoolProfile = () => {
         </TabsContent>
         
         <TabsContent value="news">
-          {isNewsLoading ? (
+          {isNewsLoading && news.length === 0 ? (
             <>
               <Skeleton className="h-28 w-full mb-3" />
               <Skeleton className="h-28 w-full mb-3" />
@@ -653,8 +588,8 @@ const SchoolProfile = () => {
             </>
           ) : newsError && news.length === 0 ? (
             <div className="gd-plain-card gd-empty" role="alert">
-              <strong>News could not be loaded right now</strong>
-              <p>This is a feed problem, not an empty news list.</p>
+              <strong>News unavailable</strong>
+              <p>We couldn't load news right now.</p>
               <button
                 type="button"
                 onClick={() => refetchNews()}
@@ -666,11 +601,6 @@ const SchoolProfile = () => {
             </div>
           ) : news && news.length > 0 ? (
             <>
-              {newsError && (
-                <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-                  The news feed did not answer. Showing saved stories.
-                </p>
-              )}
               {news.map((item: NewsItemType) => (
                 <NewsItem key={item.id} news={item} onClick={handleNewsClick} />
               ))}
@@ -683,12 +613,12 @@ const SchoolProfile = () => {
         </TabsContent>
         
         <TabsContent value="standings">
-          {isStandingsLoading ? (
+          {isStandingsLoading && standings.length === 0 ? (
             <Skeleton className="h-72 w-full" />
           ) : isStandingsError && standings.length === 0 ? (
             <div className="gd-plain-card gd-empty">
               <p className="text-muted-foreground">
-                Standings could not be loaded right now. Check your connection and try again.
+                We couldn't load standings right now. Try again.
               </p>
               <button
                 type="button"
@@ -702,28 +632,6 @@ const SchoolProfile = () => {
             </div>
           ) : standings && standings.length > 0 ? (
             <>
-              {showStandingsStale && (
-                <div
-                  className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900"
-                  role="status"
-                >
-                  The MAC standings page did not fully answer, so some tables show the last
-                  verified data.
-                  {standingsLatestUpdate
-                    ? ` Last updated ${formatStandingsTime(standingsLatestUpdate)}.`
-                    : ""}
-                </div>
-              )}
-              {!showStandingsStale && isStandingsRefreshing && (
-                <p className="mb-3 text-[11px] text-gray-500" role="status">
-                  Checking for updated standings…
-                </p>
-              )}
-              {!showStandingsStale && !isStandingsRefreshing && standingsLatestUpdate && (
-                <p className="mb-3 text-[11px] text-gray-500">
-                  Standings last verified {formatStandingsTime(standingsLatestUpdate)}.
-                </p>
-              )}
               {standings.map((standingGroup) => {
                 const sport = macSports.find((item) => item.id === standingGroup.sportId);
                 const label =
@@ -731,16 +639,10 @@ const SchoolProfile = () => {
                   sport?.name ||
                   standingGroup.sportId.charAt(0).toUpperCase() +
                     standingGroup.sportId.slice(1);
-                const groupStale = standingsStaleSports.includes(standingGroup.sportId);
                 return (
                   <div key={standingGroup.sportId} className="mb-4">
                     <h3 className="mb-2 flex items-center gap-2 font-semibold">
                       {label}
-                      {groupStale && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
-                          Stale
-                        </span>
-                      )}
                     </h3>
                     <StandingsTable
                       sport={standingGroup.sportId}
@@ -805,11 +707,24 @@ const SchoolProfile = () => {
         </TabsContent>
         
         <TabsContent value="players">
-          {isPlayersLoading ? (
+          {isPlayersLoading && !players?.length ? (
             <>
               <Skeleton className="h-48 w-full mb-3" />
               <Skeleton className="h-48 w-full mb-3" />
             </>
+          ) : isPlayersError && !players?.length ? (
+            <div className="gd-plain-card gd-empty" role="alert">
+              <strong>Players aren't available right now</strong>
+              <p>Try again in a moment.</p>
+              <button
+                type="button"
+                onClick={() => void refetchPlayers()}
+                disabled={isPlayersFetching}
+                className="gd-btn mt-3 disabled:opacity-60"
+              >
+                {isPlayersFetching ? "Trying again…" : "Try again"}
+              </button>
+            </div>
           ) : players && players.length > 0 ? (
             <>
               {/* Sport filter for players */}
@@ -848,18 +763,6 @@ const SchoolProfile = () => {
                 } 
                 title={`${school.name} ${selectedSportForPlayers && selectedSportForPlayers !== "all" ? sportLabel(selectedSportForPlayers) : ""} Players`}
               />
-              <div className="mt-3 text-right text-xs text-muted-foreground">
-                <p>
-                  {playersUpdatedAt
-                    ? `Last successful data update: ${formatDataUpdateTime(playersUpdatedAt)}`
-                    : "Last successful data update: not recorded"}
-                </p>
-                <p>
-                  {playersRefreshedAt
-                    ? `Last refresh attempt: ${formatDataUpdateTime(playersRefreshedAt)}`
-                    : "Last refresh attempt: not recorded"}
-                </p>
-              </div>
             </>
           ) : (
             <div className="gd-plain-card gd-empty">

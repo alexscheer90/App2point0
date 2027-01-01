@@ -486,6 +486,36 @@ try {
   client?.clear();
   console.log("ok - news feed switching drops old pages and background refreshes fill automatically");
 
+  // A large conference calendar must stay in local storage so a new tab or a
+  // cold start can show it before fresh data arrives, without an API wait.
+  const { writeCachedData, readCachedData } = await import("../client/src/lib/persistentCache");
+  dom.window.localStorage.clear();
+  dom.window.sessionStorage.clear();
+  const largeCalendar = {
+    games: Array.from({ length: 2600 }, (_, index) => ({
+      id: `game-${index}`,
+      description: "x".repeat(100),
+    })),
+  };
+  writeCachedData("calendar:all", largeCalendar, { staleAfterMs: 300_000 });
+  const storedLocal = dom.window.localStorage.getItem("mac-cache:v3:calendar:all");
+  assert.ok(
+    storedLocal && storedLocal.length > 250_000 && storedLocal.length <= 450_000,
+    "the large calendar uses the allowed persistent cache size",
+  );
+  assert.equal(
+    dom.window.sessionStorage.getItem("mac-cache:v3:calendar:all"),
+    null,
+    "the large calendar is saved in local storage, not only the current tab",
+  );
+  dom.window.sessionStorage.clear();
+  assert.deepEqual(
+    readCachedData<typeof largeCalendar>("calendar:all")?.data,
+    largeCalendar,
+    "a new tab can read the large calendar from local storage",
+  );
+  console.log("ok - large cached feeds stay available across tabs in local storage");
+
   console.log("All stabilization regression checks passed.");
   dom.window.close();
   process.exit(0);
