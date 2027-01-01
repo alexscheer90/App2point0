@@ -67,6 +67,7 @@ import {
 import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
 import { isMacMemberForSport } from "./lib/macSportMembership.mjs";
 import { parseTennisSeason } from "./lib/tennisStatsParsing.mjs";
+import { importSupplementalSports } from "./lib/supplementalStats.mjs";
 import {
   parseWrestlingPdf,
   wrestlingSeasonFromFileName,
@@ -103,6 +104,128 @@ const SCHOOLS = [
     roster: "hornetsports.com",
     sports: ["football"],
   },
+  // Affiliate members. Each entry lists only the sports the school currently
+  // competes in as a MAC affiliate (future sports are added when active).
+  {
+    id: "appstate",
+    names: ["app state", "appalachian st", "appalachian state"],
+    roster: "appstatesports.com",
+    sports: ["fhockey"],
+  },
+  {
+    id: "bellarmine",
+    names: ["bellarmine"],
+    roster: "athletics.bellarmine.edu",
+    sports: ["fhockey"],
+  },
+  {
+    id: "jmu",
+    names: ["james madison", "jmu"],
+    roster: "jmusports.com",
+    sports: ["fhockey"],
+  },
+  {
+    id: "longwood",
+    names: ["longwood"],
+    roster: "longwoodlancers.com",
+    sports: ["fhockey"],
+  },
+  {
+    id: "delaware",
+    names: ["delaware"],
+    roster: "bluehens.com",
+    sports: ["rowing"],
+  },
+  {
+    id: "highpoint",
+    names: ["high point", "high point university"],
+    roster: "highpointpanthers.com",
+    sports: ["rowing"],
+  },
+  {
+    id: "temple",
+    names: ["temple"],
+    roster: "owlsports.com",
+    sports: ["rowing"],
+  },
+  {
+    id: "bloomsburg",
+    names: ["bloomsburg"],
+    roster: "bloomsburgathletics.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "clarion",
+    names: ["clarion"],
+    roster: "clariongoldeneagles.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "edinboro",
+    names: ["edinboro"],
+    roster: "gofightingscots.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "georgemason",
+    names: ["george mason"],
+    roster: "gomason.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "lockhaven",
+    names: ["lock haven"],
+    roster: "lockhavenathletics.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "rider",
+    names: ["rider"],
+    roster: "gobroncs.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "siuedwardsville",
+    names: ["siue", "siu edwardsville", "siu-edwardsville"],
+    roster: "siuecougars.com",
+    sports: ["wrestling"],
+  },
+  {
+    id: "detroitmercy",
+    names: ["detroit mercy", "detroit", "university of detroit mercy"],
+    roster: "detroittitans.com",
+    sports: ["wlax"],
+  },
+  {
+    id: "robertmorris",
+    names: ["robert morris", "rmu"],
+    roster: "rmucolonials.com",
+    sports: ["wlax"],
+  },
+  {
+    id: "youngstownstate",
+    names: ["youngstown st", "youngstown state"],
+    roster: "ysusports.com",
+    sports: ["wlax"],
+  },
+  {
+    id: "drake",
+    names: ["drake"],
+    roster: "godrakebulldogs.com",
+    sports: ["mten"],
+  },
+  {
+    id: "omaha",
+    names: ["omaha", "nebraska omaha"],
+    roster: "omahamavs.com",
+    sports: ["mten"],
+  },
+  {
+    id: "uic",
+    names: ["uic", "illinois chicago"],
+    roster: "uicflames.com",
+    sports: ["mten"],
+  },
 ];
 
 const ROSTER_PATHS = {
@@ -128,6 +251,7 @@ const ROSTER_PATHS = {
   wtennis: "womens-tennis",
   crosscountry: "cross-country",
   track: "track-and-field",
+  rowing: "womens-rowing",
 };
 
 // Some schools use short Sidearm sport paths. Ohio's long basketball,
@@ -139,6 +263,9 @@ const SPORT_PATH_OVERRIDES = {
     wvball: "wvball",
     fhockey: "fhockey",
     wswim: "wswim",
+    mgolf: "mgolf",
+    wgolf: "wgolf",
+    rowing: "rowing",
   },
 };
 
@@ -1731,6 +1858,16 @@ async function main() {
 
     console.log(`   roster details for ${playerMap.size} players`);
   }
+
+  await importSupplementalSports({
+    players,
+    teamStats,
+    schools: SCHOOLS,
+    previousIndex,
+    updated,
+    previousPlayersUpdatedAt,
+    fetchRosterFor: (host, sportId, season) => fetchRoster(host, sportId, season),
+  });
 
   teamStats.sort((a, b) => a.schoolId.localeCompare(b.schoolId) || a.sportId.localeCompare(b.sportId));
   players.sort((a, b) => a.schoolId.localeCompare(b.schoolId) || a.name.localeCompare(b.name));

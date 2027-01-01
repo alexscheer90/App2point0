@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarChart as ChartIcon } from "lucide-react";
 import { useSchool } from "@/hooks/useSchool";
 import {
+  formatDataUpdateTime,
   formatSeason,
   getTeamStatGroups,
   type StatEntry,
@@ -64,9 +65,14 @@ const TeamStatsCard: React.FC<TeamStatsCardProps> = ({ stats }) => {
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-4">
+        {formatDataUpdateTime(stats.lastUpdated) && (
+          <p className="mb-2 text-xs text-muted-foreground">
+            Last updated {formatDataUpdateTime(stats.lastUpdated)}
+          </p>
+        )}
         {groups.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">
-            No statistics have been reported for this season yet.
+            Statistics not yet available.
           </p>
         ) : groups.length === 1 ? (
           <StatRows entries={groups[0].entries} />

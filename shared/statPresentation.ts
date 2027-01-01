@@ -335,6 +335,106 @@ const COMMON_LABELS: Record<string, string> = {
   doublesConferenceLosses: "Doubles Conference Losses",
   doublesTournamentWins: "Doubles Tournament Wins",
   doublesTournamentLosses: "Doubles Tournament Losses",
+  // Swimming & diving (SwimCloud)
+  swim50FreeSeconds: "50 Free",
+  swim100FreeSeconds: "100 Free",
+  swim200FreeSeconds: "200 Free",
+  swim500FreeSeconds: "500 Free",
+  swim1000FreeSeconds: "1000 Free",
+  swim1650FreeSeconds: "1650 Free",
+  swim50BackSeconds: "50 Back",
+  swim100BackSeconds: "100 Back",
+  swim200BackSeconds: "200 Back",
+  swim50BreastSeconds: "50 Breast",
+  swim100BreastSeconds: "100 Breast",
+  swim200BreastSeconds: "200 Breast",
+  swim50FlySeconds: "50 Fly",
+  swim100FlySeconds: "100 Fly",
+  swim200FlySeconds: "200 Fly",
+  swim100IMSeconds: "100 IM",
+  swim200IMSeconds: "200 IM",
+  swim400IMSeconds: "400 IM",
+  swim1MeterDivingPoints: "1-Meter Diving",
+  swim3MeterDivingPoints: "3-Meter Diving",
+  swim200FreeRelaySeconds: "200 Free Relay",
+  swim400FreeRelaySeconds: "400 Free Relay",
+  swim800FreeRelaySeconds: "800 Free Relay",
+  swim200MedleyRelaySeconds: "200 Medley Relay",
+  swim400MedleyRelaySeconds: "400 Medley Relay",
+
+  // Track & field (TFRRS)
+  track60mSeconds: "60 Meters",
+  track60mHurdlesSeconds: "60m Hurdles",
+  track100mSeconds: "100 Meters",
+  track200mSeconds: "200 Meters",
+  track400mSeconds: "400 Meters",
+  track800mSeconds: "800 Meters",
+  track1000mSeconds: "1000 Meters",
+  track1500mSeconds: "1500 Meters",
+  trackMileSeconds: "Mile",
+  track3000mSeconds: "3000 Meters",
+  track3000mSteeplechaseSeconds: "3000m Steeplechase",
+  track5000mSeconds: "5000 Meters",
+  track10000mSeconds: "10000 Meters",
+  trackHighJumpMeters: "High Jump",
+  trackPoleVaultMeters: "Pole Vault",
+  trackLongJumpMeters: "Long Jump",
+  trackTripleJumpMeters: "Triple Jump",
+  trackShotPutMeters: "Shot Put",
+  trackWeightThrowMeters: "Weight Throw",
+  trackDiscusThrowMeters: "Discus",
+  trackHammerThrowMeters: "Hammer Throw",
+  trackJavelinThrowMeters: "Javelin",
+  trackHeptathlonPoints: "Heptathlon",
+  trackPentathlonPoints: "Pentathlon",
+  trackDecathlonPoints: "Decathlon",
+
+  // Cross country (TFRRS)
+  xc6kSeconds: "6K Time",
+  xc6kPlace: "6K Finish",
+  xc6kScore: "6K Team Score",
+  xc8kSeconds: "8K Time",
+  xc8kPlace: "8K Finish",
+  xc8kScore: "8K Team Score",
+  xcWomen6kTeamPlace: "Women's Team Finish",
+  xcWomen6kTeamScore: "Women's Team Score",
+  xcWomen6kTeamTotalTimeSeconds: "Women's Total Time",
+  xcWomen6kTeamAvgTimeSeconds: "Women's Average Time",
+  xcMen8kTeamPlace: "Men's Team Finish",
+  xcMen8kTeamScore: "Men's Team Score",
+  xcMen8kTeamTotalTimeSeconds: "Men's Total Time",
+  xcMen8kTeamAvgTimeSeconds: "Men's Average Time",
+
+  // Golf
+  golfEvents: "Tournaments",
+  golfBestFinish: "Best Team Finish",
+  golfWins: "Team Wins",
+  golfTopFiveFinishes: "Top-Five Finishes",
+  golfRoundsPlayed: "Rounds Played",
+  golfScoringAverage: "Scoring Average",
+  golfLowRound: "Low Round",
+  golfEventsPlayed: "Events Played",
+
+  // Gymnastics
+  gymTeamAverage: "Team Average",
+  gymTeamHigh: "Team High",
+  gymTeamRank: "Team Rank",
+  gymVaultRank: "Vault Rank",
+  gymBarsRank: "Bars Rank",
+  gymBeamRank: "Beam Rank",
+  gymFloorRank: "Floor Rank",
+  gymMeets: "Meets Scored",
+  gymVaultAverage: "Vault Average",
+  gymVaultHigh: "Vault High",
+  gymBarsAverage: "Bars Average",
+  gymBarsHigh: "Bars High",
+  gymBeamAverage: "Beam Average",
+  gymBeamHigh: "Beam High",
+  gymFloorAverage: "Floor Average",
+  gymFloorHigh: "Floor High",
+  gymAllAroundAverage: "All-Around Average",
+  gymAllAroundHigh: "All-Around High",
+
 };
 
 const ACRONYMS: Record<string, string> = {
@@ -355,6 +455,7 @@ const ACRONYMS: Record<string, string> = {
   fg2: "2FG",
   fg3a: "3FGA",
   yards: "Yards",
+
 };
 
 /** Readable label for a stat key. Known keys keep sport wording; others become words. */
@@ -372,9 +473,39 @@ export function statLabel(key: string): string {
 }
 
 /** Format one finite number for its stat key. Returns null when there is no number. */
+function formatRaceTime(seconds: number, minuteDigits = false): string {
+  const safe = Math.max(0, seconds);
+  if (safe >= 60) {
+    const minutes = Math.floor(safe / 60);
+    const rest = safe - minutes * 60;
+    return `${minutes}:${rest.toFixed(2).padStart(5, "0")}`;
+  }
+  return minuteDigits ? `0:${safe.toFixed(2).padStart(5, "0")}` : safe.toFixed(2);
+}
+
+/** Format one finite number for its stat key. Returns null when there is no number. */
 export function formatStatValue(key: string, value: unknown): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const lower = key.toLowerCase();
+  if (lower.startsWith("swim")) {
+    if (lower.endsWith("seconds")) return formatRaceTime(value);
+    if (lower.endsWith("points")) return value.toFixed(2);
+  }
+  if (lower.startsWith("track")) {
+    if (lower.endsWith("seconds")) return formatRaceTime(value);
+    if (lower.endsWith("meters")) return `${value.toFixed(2)} m`;
+    if (lower.endsWith("points")) return `${Math.round(value)} pts`;
+  }
+  if (lower.startsWith("xc")) {
+    if (lower.endsWith("seconds")) return formatRaceTime(value, true);
+    if (lower.endsWith("place") || lower.endsWith("score")) return String(Math.round(value));
+  }
+  if (lower.startsWith("gym")) {
+    if (lower.endsWith("average") || lower.endsWith("high")) return value.toFixed(3);
+    if (lower.endsWith("rank") || lower === "gymmeets") return String(Math.round(value));
+  }
+  if (lower === "golfscoringaverage") return value.toFixed(2);
+  if (lower.startsWith("golf")) return String(Math.round(value));
   if (lower.includes("percentage") || lower.includes("pct")) {
     return `${value.toFixed(1)}%`;
   }
@@ -604,6 +735,61 @@ const LACROSSE_GROUPS = [
 
 const RECORD_ONLY_GROUPS = [{ id: "record", label: "Record", keys: RECORD_KEYS }];
 
+const WSWIM_TEAM_GROUPS = [
+  { id: "record", label: "Record", keys: RECORD_KEYS },
+  {
+    id: "relays",
+    label: "Relays",
+    keys: [
+      "swim200FreeRelaySeconds",
+      "swim400FreeRelaySeconds",
+      "swim800FreeRelaySeconds",
+      "swim200MedleyRelaySeconds",
+      "swim400MedleyRelaySeconds",
+    ],
+  },
+];
+
+const GYM_TEAM_GROUPS = [
+  { id: "record", label: "Record", keys: RECORD_KEYS },
+  {
+    id: "totals",
+    label: "Season Totals",
+    keys: ["gymTeamAverage", "gymTeamHigh", "gymMeets"],
+  },
+  {
+    id: "rankings",
+    label: "Rankings",
+    keys: ["gymTeamRank", "gymVaultRank", "gymBarsRank", "gymBeamRank", "gymFloorRank"],
+  },
+];
+
+const GOLF_TEAM_GROUPS = [
+  { id: "results", label: "Tournament Results", keys: ["golfEvents", "golfBestFinish", "golfWins", "golfTopFiveFinishes"] },
+];
+
+const XC_TEAM_GROUPS = [
+  {
+    id: "xc",
+    label: "Championship Results",
+    keys: [
+      "xcWomen6kTeamPlace",
+      "xcWomen6kTeamScore",
+      "xcWomen6kTeamTotalTimeSeconds",
+      "xcWomen6kTeamAvgTimeSeconds",
+      "xcMen8kTeamPlace",
+      "xcMen8kTeamScore",
+      "xcMen8kTeamTotalTimeSeconds",
+      "xcMen8kTeamAvgTimeSeconds",
+    ],
+  },
+];
+
+const RECORD_WITH_STATS_GROUPS = [
+  { id: "record", label: "Record", keys: RECORD_KEYS },
+  { id: "statistics", label: "Statistics", keys: [] },
+];
+
 const SPORT_CATEGORIES: Record<string, SportCategoryConfig> = {
   football: { groups: FOOTBALL_GROUPS },
   mbball: { groups: BASKETBALL_GROUPS },
@@ -616,10 +802,13 @@ const SPORT_CATEGORIES: Record<string, SportCategoryConfig> = {
   fhockey: { groups: FIELD_HOCKEY_GROUPS },
   wlax: { groups: LACROSSE_GROUPS },
   wrestling: { groups: RECORD_ONLY_GROUPS },
-  gym: { groups: RECORD_ONLY_GROUPS },
-  mten: { groups: RECORD_ONLY_GROUPS },
-  wten: { groups: RECORD_ONLY_GROUPS },
-  wswim: { groups: RECORD_ONLY_GROUPS },
+  gym: { groups: GYM_TEAM_GROUPS },
+  mten: { groups: RECORD_WITH_STATS_GROUPS },
+  wten: { groups: RECORD_WITH_STATS_GROUPS },
+  wswim: { groups: WSWIM_TEAM_GROUPS },
+  mgolf: { groups: GOLF_TEAM_GROUPS },
+  wgolf: { groups: GOLF_TEAM_GROUPS },
+  xc: { groups: XC_TEAM_GROUPS },
   mswim: { groups: RECORD_ONLY_GROUPS },
 };
 
@@ -730,6 +919,118 @@ const TENNIS_PLAYER_GROUPS: PlayerGroupConfig[] = [
     ],
     prefixes: ["doubles"],
   },
+];
+
+const SWIM_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  {
+    id: "freestyle",
+    label: "Freestyle",
+    keys: [
+      "swim50FreeSeconds",
+      "swim100FreeSeconds",
+      "swim200FreeSeconds",
+      "swim500FreeSeconds",
+      "swim1000FreeSeconds",
+      "swim1650FreeSeconds",
+    ],
+  },
+  {
+    id: "backstroke",
+    label: "Backstroke",
+    keys: ["swim50BackSeconds", "swim100BackSeconds", "swim200BackSeconds"],
+  },
+  {
+    id: "breaststroke",
+    label: "Breaststroke",
+    keys: ["swim50BreastSeconds", "swim100BreastSeconds", "swim200BreastSeconds"],
+  },
+  {
+    id: "butterfly-im",
+    label: "Butterfly & IM",
+    keys: [
+      "swim50FlySeconds",
+      "swim100FlySeconds",
+      "swim200FlySeconds",
+      "swim100IMSeconds",
+      "swim200IMSeconds",
+      "swim400IMSeconds",
+    ],
+  },
+  {
+    id: "diving",
+    label: "Diving",
+    keys: ["swim1MeterDivingPoints", "swim3MeterDivingPoints"],
+  },
+];
+
+const TRACK_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  {
+    id: "track-events",
+    label: "Track Events",
+    keys: [
+      "track60mSeconds",
+      "track60mHurdlesSeconds",
+      "track100mSeconds",
+      "track200mSeconds",
+      "track400mSeconds",
+      "track800mSeconds",
+      "track1000mSeconds",
+      "track1500mSeconds",
+      "trackMileSeconds",
+      "track3000mSeconds",
+      "track3000mSteeplechaseSeconds",
+      "track5000mSeconds",
+      "track10000mSeconds",
+    ],
+  },
+  {
+    id: "field-events",
+    label: "Field Events",
+    keys: [
+      "trackHighJumpMeters",
+      "trackPoleVaultMeters",
+      "trackLongJumpMeters",
+      "trackTripleJumpMeters",
+      "trackShotPutMeters",
+      "trackWeightThrowMeters",
+      "trackDiscusThrowMeters",
+      "trackHammerThrowMeters",
+      "trackJavelinThrowMeters",
+    ],
+  },
+  {
+    id: "combined-events",
+    label: "Combined Events",
+    keys: ["trackHeptathlonPoints", "trackPentathlonPoints", "trackDecathlonPoints"],
+  },
+];
+
+const XC_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  { id: "xc6k", label: "6K", prefixes: ["xc6k"] },
+  { id: "xc8k", label: "8K", prefixes: ["xc8k"] },
+];
+
+const GOLF_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  {
+    id: "scoring",
+    label: "Scoring",
+    keys: [
+      "golfScoringAverage",
+      "golfRoundsPlayed",
+      "golfLowRound",
+      "golfBestFinish",
+      "golfEventsPlayed",
+    ],
+  },
+];
+
+const GYM_PLAYER_GROUPS: PlayerGroupConfig[] = [
+  { id: "vault", label: "Vault", keys: ["gymVaultAverage", "gymVaultHigh"], prefixes: ["gymvault"] },
+  { id: "bars", label: "Uneven Bars", keys: ["gymBarsAverage", "gymBarsHigh"], prefixes: ["gymbars"] },
+  { id: "beam", label: "Balance Beam", keys: ["gymBeamAverage", "gymBeamHigh"], prefixes: ["gymbeam"] },
+  { id: "floor", label: "Floor Exercise", keys: ["gymFloorAverage", "gymFloorHigh"], prefixes: ["gymfloor"] },
+  { id: "all-around", label: "All-Around", keys: ["gymAllAroundAverage", "gymAllAroundHigh"], prefixes: ["gymallaround"] },
+  { id: "meets", label: "Meets", keys: ["gymMeets"] },
 ];
 
 // Player stat categories follow the school cumulative stat pages. Explicit
@@ -900,6 +1201,12 @@ const PLAYER_GROUPS: Record<string, PlayerGroupConfig[]> = {
   wrestling: WRESTLING_PLAYER_GROUPS,
   mten: TENNIS_PLAYER_GROUPS,
   wten: TENNIS_PLAYER_GROUPS,
+  wswim: SWIM_PLAYER_GROUPS,
+  track: TRACK_PLAYER_GROUPS,
+  xc: XC_PLAYER_GROUPS,
+  mgolf: GOLF_PLAYER_GROUPS,
+  wgolf: GOLF_PLAYER_GROUPS,
+  gym: GYM_PLAYER_GROUPS,
 };
 
 /** True when a stat key belongs to one player group config. */

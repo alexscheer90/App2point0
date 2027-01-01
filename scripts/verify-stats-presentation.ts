@@ -188,8 +188,75 @@ const unknownPlayerGroup = getPlayerStatGroups("wsoc", { goals: 2, newThing: 4 }
 assert.deepEqual(unknownPlayerGroup.map((group) => group.label), ["Attack", "Other"]);
 assert.equal(unknownPlayerGroup[1].entries[0].key, "newThing");
 assert.deepEqual(getPlayerStatGroups("gym", { wins: 3 }), [
-  { id: "statistics", label: "Statistics", entries: [{ key: "wins", label: "Wins", value: 3, formatted: "3" }] },
-]);
+  { id: "other", label: "Other", entries: [{ key: "wins", label: "Wins", value: 3, formatted: "3" }] },
+], "unknown gymnastics keys stay under Other");
+
+// New non-revenue sports: formatting, labels and groups.
+assert.equal(formatStatValue("swim100FreeSeconds", 52.346), "52.35");
+assert.equal(formatStatValue("swim400FreeRelaySeconds", 212.37), "3:32.37");
+assert.equal(formatStatValue("swim1MeterDivingPoints", 245.305), "245.31");
+assert.equal(formatStatValue("track60mSeconds", 6.85), "6.85");
+assert.equal(formatStatValue("track800mSeconds", 125.678), "2:05.68");
+assert.equal(formatStatValue("trackHighJumpMeters", 1.93), "1.93 m");
+assert.equal(formatStatValue("trackHeptathlonPoints", 5123.4), "5123 pts");
+assert.equal(formatStatValue("xc6kSeconds", 1230.5), "20:30.50");
+assert.equal(formatStatValue("golfScoringAverage", 71.236), "71.24");
+assert.equal(formatStatValue("golfLowRound", 68), "68");
+assert.equal(formatStatValue("gymVaultAverage", 9.71234), "9.712");
+assert.equal(formatStatValue("gymTeamHigh", 195.975), "195.975");
+assert.equal(statLabel("swim100BackSeconds"), "100 Back");
+assert.equal(statLabel("golfScoringAverage"), "Scoring Average");
+assert.equal(statLabel("gymBarsHigh"), "Bars High");
+assert.deepEqual(
+  getPlayerStatGroups("wswim", {
+    swim50FreeSeconds: 23.4,
+    swim100BackSeconds: 55.1,
+    swim100BreastSeconds: 62.3,
+    swim100FlySeconds: 54.2,
+    swim1MeterDivingPoints: 250.1,
+  }).map((group) => group.label),
+  ["Freestyle", "Backstroke", "Breaststroke", "Butterfly & IM", "Diving"],
+);
+assert.deepEqual(
+  getPlayerStatGroups("track", {
+    track60mSeconds: 6.8,
+    trackHighJumpMeters: 2.1,
+    trackHeptathlonPoints: 5000,
+  }).map((group) => group.label),
+  ["Track Events", "Field Events", "Combined Events"],
+);
+assert.deepEqual(
+  getPlayerStatGroups("gym", { gymVaultAverage: 9.8, gymBarsHigh: 9.9, gymMeets: 5 }).map(
+    (group) => group.label,
+  ),
+  ["Vault", "Uneven Bars", "Meets"],
+);
+assert.deepEqual(
+  getPlayerStatGroups("mgolf", { golfScoringAverage: 72.1, golfLowRound: 68 }).map(
+    (group) => group.label,
+  ),
+  ["Scoring"],
+);
+assert.deepEqual(
+  getTeamStatGroups("wswim", {
+    conferenceWins: 2,
+    conferenceLosses: 1,
+    swim200FreeRelaySeconds: 101.2,
+  }).map((group) => group.label),
+  ["Record", "Relays"],
+);
+assert.deepEqual(
+  getTeamStatGroups("gym", { gymTeamAverage: 195.2, gymTeamRank: 12 }).map(
+    (group) => group.label,
+  ),
+  ["Season Totals", "Rankings"],
+);
+assert.deepEqual(
+  getTeamStatGroups("xc", { xcMen8kTeamPlace: 3, xcMen8kTeamScore: 88 }).map(
+    (group) => group.label,
+  ),
+  ["Championship Results"],
+);
 
 // Wrestling PDF stats and tennis cumulative stats have their own groups and labels.
 const wrestlingGroups = getPlayerStatGroups("wrestling", {

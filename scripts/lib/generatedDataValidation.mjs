@@ -19,8 +19,8 @@ import { buildStatsCoverage } from "./statsCoverage.mjs";
 import { hasRecordedPlayerStats } from "./playerHistory.mjs";
 import { isMacMemberForSport } from "./macSportMembership.mjs";
 
-/** The 13 football/basketball/etc. members the fetch script reads. */
-export const EXPECTED_SCHOOLS = [
+/** Core full members that must always have team blocks and players. */
+export const CORE_SCHOOLS = [
   "akron",
   "ballstate",
   "bowlinggreen",
@@ -36,7 +36,34 @@ export const EXPECTED_SCHOOLS = [
   "westernmichigan",
 ];
 
-/** Sports with a team stat block. Golf, cross country, track and rowing are meet-scored and have none. */
+/** Affiliate members that may appear with MAC data. */
+export const AFFILIATE_SCHOOLS = [
+  "appstate",
+  "bellarmine",
+  "bloomsburg",
+  "clarion",
+  "delaware",
+  "detroitmercy",
+  "drake",
+  "edinboro",
+  "georgemason",
+  "highpoint",
+  "jmu",
+  "lockhaven",
+  "longwood",
+  "omaha",
+  "rider",
+  "robertmorris",
+  "siuedwardsville",
+  "temple",
+  "uic",
+  "youngstownstate",
+];
+
+/** All schools allowed in generated data (core + active affiliates). */
+export const EXPECTED_SCHOOLS = [...CORE_SCHOOLS, ...AFFILIATE_SCHOOLS];
+
+/** Sports that must have a team stat block in the verified set. */
 export const EXPECTED_TEAM_STAT_SPORTS = [
   "baseball",
   "fhockey",
@@ -52,24 +79,27 @@ export const EXPECTED_TEAM_STAT_SPORTS = [
   "wswim",
   "wten",
   "wvball",
+  "xc",
+  "mgolf",
+  "wgolf",
 ];
 
-/** Sports that have at least one player in the verified set. */
-export const EXPECTED_PLAYER_SPORTS = EXPECTED_TEAM_STAT_SPORTS;
+/** Sports that have at least one player in the verified set (all 19 MAC sports). */
+export const EXPECTED_PLAYER_SPORTS = [...EXPECTED_TEAM_STAT_SPORTS, "track", "rowing"];
 
 // Absolute floors. The current verified counts are 124 team stat blocks and
 // about 3,700 athletes, so these block an empty or badly broken run.
-export const MIN_TEAM_STAT_COUNT = 90;
-export const MIN_PLAYER_COUNT = 2500;
+export const MIN_TEAM_STAT_COUNT = 160;
+export const MIN_PLAYER_COUNT = 4800;
 export const MIN_PLAYERS_PER_SCHOOL = 25;
 
 // Individual statistics floors. The school cumulative pages cover most fall and
 // spring rosters; the current basketball season comes from NCAA leaderboards
 // until the schools publish their cumulative pages. Update these floors with
 // the measured coverage when a new season is verified.
-export const MIN_PLAYERS_WITH_CURRENT_STATS = 1500;
-export const MIN_PLAYERS_WITH_ANY_STATS = 1800;
-export const MIN_STATS_SPORTS = 9;
+export const MIN_PLAYERS_WITH_CURRENT_STATS = 2900;
+export const MIN_PLAYERS_WITH_ANY_STATS = 3400;
+export const MIN_STATS_SPORTS = 17;
 
 // Roster staff who were previously stored as athletes. They must never come
 // back; the roster parser rejects staff cards by their bio link.
@@ -229,7 +259,7 @@ function checkTeamStats(teamStats, errors, warnings) {
     if (!bySport.has(sport)) errors.push(`macTeamStats has no blocks for ${sport}.`);
   }
   const bySchool = countBy(teamStats, "schoolId");
-  for (const school of EXPECTED_SCHOOLS) {
+  for (const school of CORE_SCHOOLS) {
     if (!bySchool.has(school)) errors.push(`macTeamStats has no blocks for ${school}.`);
   }
 
@@ -406,7 +436,7 @@ function checkPlayers(players, errors, warnings) {
   });
 
   const bySchool = countBy(players, "schoolId");
-  for (const school of EXPECTED_SCHOOLS) {
+  for (const school of CORE_SCHOOLS) {
     const count = bySchool.get(school) ?? 0;
     if (count === 0) errors.push(`macPlayers has no players for ${school}.`);
     else if (count < MIN_PLAYERS_PER_SCHOOL) {

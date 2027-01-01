@@ -34,6 +34,20 @@ import {
   parseTeamStatsFile,
   validateGeneratedData,
 } from "./lib/generatedDataValidation.mjs";
+import {
+  SWIM_EVENTS,
+  mergeSwimcloudEntries,
+  parseSwimcloudTopTimes,
+  swimStatKeyForEvent,
+} from "./lib/swimcloudParsing.mjs";
+import {
+  summarizeGymnastMeets,
+  summarizeTeamDashboard,
+} from "./lib/gymnasticsParsing.mjs";
+import {
+  golfPlayerStatsToStatKeys,
+  summarizeGolfTeamSchedule,
+} from "./lib/golfParsing.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -893,6 +907,95 @@ const hasError = (result, fragment) =>
     "a large drop for one school/sport must be rejected against previous data",
   );
 }
+
+// --- Supplemental sports: SwimCloud, Road to Nationals, golf -------------
+// A missing swim time is absent; a real time is kept and improved on merge.
+assert.equal(swimStatKeyForEvent(100, 1, "Y"), "swim100FreeSeconds");
+assert.equal(swimStatKeyForEvent(100, 1, "M"), null, "meter times are not mixed into yard stats");
+const swimEvent = SWIM_EVENTS.find((entry) => entry.key === "swim100FreeSeconds");
+const swimFirst = parseSwimcloudTopTimes(
+  [
+    {
+      swimmer_id: 7,
+      swimmer: { display_name: "Jane Doe" },
+      eventtime: "52.34",
+      eventdistance: 100,
+      eventstroke: 1,
+      eventcourse: "Y",
+    },
+  ],
+  swimEvent,
+);
+assert.equal(swimFirst.get("swimmer:7").stats.swim100FreeSeconds, 52.34);
+const swimMerged = mergeSwimcloudEntries(
+  swimFirst,
+  parseSwimcloudTopTimes(
+    [
+      {
+        swimmer_id: 7,
+        swimmer: { display_name: "Jane Doe" },
+        eventtime: "51.90",
+        eventdistance: 100,
+        eventstroke: 1,
+        eventcourse: "Y",
+      },
+      {
+        swimmer_id: 8,
+        swimmer: { display_name: "No Time" },
+        eventtime: "-",
+        eventdistance: 100,
+        eventstroke: 1,
+        eventcourse: "Y",
+      },
+    ],
+    swimEvent,
+  ),
+);
+assert.equal(swimMerged.get("swimmer:7").stats.swim100FreeSeconds, 51.9);
+assert.equal(swimMerged.has("swimmer:8"), false, "missing swim time is not a zero");
+
+// Gymnastics: null routines are omitted, a reported 0 stays 0, and team score
+// placeholders before the season do not become averages.
+const gymStats = summarizeGymnastMeets([
+  { vault: 9.8, bars: null, beam: 0, floor: 9.7, all_around: null },
+]);
+assert.equal(gymStats.gymVaultAverage, 9.8);
+assert.equal(gymStats.gymBeamAverage, 0, "a real zero is preserved");
+assert.equal("gymBarsAverage" in gymStats, false, "a null routine is missing, not zero");
+assert.equal("gymAllAroundAverage" in gymStats, false);
+assert.equal(gymStats.gymMeets, 1);
+const gymTeam = summarizeTeamDashboard({
+  meets: [{ team_score: "195.2250" }, { team_score: "0" }],
+  ranks: { team: "12", vault: "0" },
+});
+assert.equal(gymTeam.gymTeamAverage, 195.225);
+assert.equal(gymTeam.gymMeets, 1, "zero team-score placeholders do not count as meets");
+assert.equal(gymTeam.gymTeamRank, 12);
+assert.equal("gymVaultRank" in gymTeam, false, "rank 0 is a placeholder, not a real rank");
+
+// Golf: scheduled events do not count; completed events with no team score
+// keep their finish only when printed.
+assert.deepEqual(
+  summarizeGolfTeamSchedule([
+    { date: "2026-09-14", eventName: "Fall Classic", status: "scheduled", teamPlace: null },
+  ]),
+  {},
+  "unplayed tournaments are not counted",
+);
+const golfTeam = summarizeGolfTeamSchedule([
+  { date: "2026-09-14", eventName: "Fall Classic", status: "completed", teamPlace: 2, teamScore: 850 },
+  { date: "2026-09-15", eventName: "Fall Classic", status: "completed", teamPlace: 2, teamScore: 850 },
+  { date: "2026-10-01", eventName: "No Score Event", status: "completed", teamPlace: null, teamScore: null },
+]);
+assert.equal(golfTeam.golfEvents, 2, "multi-day tournament rows merge into one event");
+assert.equal(golfTeam.golfBestFinish, 2);
+assert.equal(golfTeam.golfTopFiveFinishes, 1);
+assert.equal(golfTeam.golfWins, 0, "no win is counted when the best finish is second");
+assert.deepEqual(golfPlayerStatsToStatKeys({ roundsPlayed: 3, scoringAverage: 72, lowRound: 71 }), {
+  golfRoundsPlayed: 3,
+  golfScoringAverage: 72,
+  golfLowRound: 71,
+});
 
 const summary = buildStatsCoverage(players);
 console.log(

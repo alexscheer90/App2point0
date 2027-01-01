@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2027-01-01T14:46:18.000Z
-Last successful statistical update: 2027-01-01T14:28:01.089Z
+Generated: 2027-01-01T18:13:32.225Z
+Last successful statistical update: 2027-01-01T18:13:14.790Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
@@ -9,14 +9,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Measure | Count |
 | --- | ---: |
-| Players | 3721 |
-| Players with current-season stats | 2453 (66%) |
-| Players with stats in any season | 2639 (71%) |
-| Players with no reported stats | 1082 |
-| Player-season lines | 5956 |
-| Player-season lines with stats | 4688 |
-| Reported stat values | 126949 |
-| Reported zero values | 43059 |
+| Players | 5642 |
+| Players with current-season stats | 3141 (56%) |
+| Players with stats in any season | 3701 (66%) |
+| Players with no reported stats | 1941 |
+| Player-season lines | 8507 |
+| Player-season lines with stats | 6006 |
+| Reported stat values | 133434 |
+| Reported zero values | 43298 |
 
 ## Coverage by school and sport
 
@@ -26,145 +26,212 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Football | 105 | 64 | 69 | 2026, 2025, 2024 |
 | Akron | Men's Basketball | 16 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Akron | Softball | 23 | 22 | 23 | 2026, 2025, 2024, 2023 |
+| Akron | Track & Field | 81 | 52 | 52 | 2026-27 |
 | Akron | Women's Basketball | 15 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Akron | Women's Golf | 6 | 0 | 0 | — |
 | Akron | Women's Lacrosse | 33 | 30 | 30 | 2026, 2025, 2024, 2023 |
 | Akron | Women's Soccer | 28 | 24 | 27 | 2026, 2025, 2024, 2023 |
-| Akron | Women's Swimming & Diving | 29 | 0 | 0 | — |
+| Akron | Women's Swimming & Diving | 40 | 21 | 32 | 2026-27, 2025-26 |
 | Akron | Women's Volleyball | 17 | 17 | 17 | 2026, 2025, 2024, 2023 |
+| Akron | Cross Country | 26 | 16 | 20 | 2026, 2025 |
+| App State | Field Hockey | 20 | 0 | 0 | — |
 | Ball State | Baseball | 38 | 35 | 36 | 2026, 2025, 2024, 2023 |
 | Ball State | Field Hockey | 23 | 19 | 21 | 2026, 2025, 2024, 2023 |
 | Ball State | Football | 115 | 61 | 64 | 2026, 2025, 2024 |
-| Ball State | Gymnastics | 19 | 0 | 0 | — |
+| Ball State | Gymnastics | 24 | 0 | 15 | 2026 |
 | Ball State | Men's Basketball | 14 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
-| Ball State | Men's Tennis | 9 | 0 | 1 | 2023-24 |
+| Ball State | Men's Golf | 9 | 3 | 3 | 2026-27 |
+| Ball State | Men's Tennis | 18 | 0 | 10 | 2023-24 |
 | Ball State | Softball | 25 | 24 | 24 | 2026, 2025, 2024, 2023 |
+| Ball State | Track & Field | 40 | 24 | 24 | 2026-27 |
 | Ball State | Women's Basketball | 10 | 10 | 10 | 2026-27, 2025-26, 2024-25, 2023-24 |
+| Ball State | Women's Golf | 8 | 7 | 7 | 2026-27 |
 | Ball State | Women's Soccer | 27 | 21 | 22 | 2026, 2025, 2024, 2023 |
-| Ball State | Women's Swimming & Diving | 30 | 0 | 0 | — |
+| Ball State | Women's Swimming & Diving | 37 | 30 | 37 | 2026-27, 2025-26 |
 | Ball State | Women's Tennis | 9 | 0 | 0 | — |
 | Ball State | Women's Volleyball | 17 | 17 | 17 | 2026, 2025, 2024, 2023, 2022 |
+| Ball State | Cross Country | 15 | 8 | 12 | 2026, 2025 |
+| Bellarmine | Field Hockey | 24 | 0 | 0 | — |
+| Bloomsburg | Wrestling | 33 | 0 | 0 | — |
 | Bowling Green | Baseball | 36 | 18 | 27 | 2026, 2025, 2024, 2023, 2022 |
 | Bowling Green | Football | 105 | 56 | 61 | 2026, 2025, 2024, 2023 |
-| Bowling Green | Gymnastics | 17 | 0 | 0 | — |
+| Bowling Green | Gymnastics | 23 | 0 | 14 | 2026 |
 | Bowling Green | Men's Basketball | 15 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24 |
+| Bowling Green | Men's Golf | 9 | 0 | 0 | — |
 | Bowling Green | Softball | 23 | 14 | 23 | 2026, 2025, 2024, 2023 |
+| Bowling Green | Track & Field | 37 | 22 | 22 | 2026-27 |
 | Bowling Green | Women's Basketball | 13 | 11 | 12 | 2026-27, 2025-26, 2024-25, 2023-24 |
+| Bowling Green | Women's Golf | 6 | 0 | 0 | — |
 | Bowling Green | Women's Soccer | 30 | 23 | 23 | 2026, 2025, 2024, 2023, 2022 |
-| Bowling Green | Women's Swimming & Diving | 28 | 0 | 0 | — |
-| Bowling Green | Women's Tennis | 7 | 0 | 3 | 2024-25 |
+| Bowling Green | Women's Swimming & Diving | 43 | 29 | 42 | 2026-27, 2025-26 |
+| Bowling Green | Women's Tennis | 10 | 0 | 6 | 2024-25 |
 | Bowling Green | Women's Volleyball | 20 | 18 | 18 | 2026, 2025, 2024, 2023 |
+| Bowling Green | Cross Country | 32 | 19 | 29 | 2026, 2025 |
 | Buffalo | Football | 118 | 57 | 58 | 2026, 2025, 2024, 2023 |
 | Buffalo | Men's Basketball | 16 | 15 | 15 | 2026-27, 2025-26, 2024-25 |
-| Buffalo | Men's Tennis | 8 | 0 | 3 | 2025-26, 2024-25, 2023-24 |
+| Buffalo | Men's Tennis | 18 | 0 | 13 | 2025-26, 2024-25, 2023-24 |
 | Buffalo | Softball | 19 | 18 | 18 | 2026, 2025, 2024, 2023 |
+| Buffalo | Track & Field | 80 | 9 | 9 | 2026-27 |
 | Buffalo | Women's Basketball | 15 | 13 | 14 | 2026-27, 2025-26, 2024-25 |
 | Buffalo | Wrestling | 33 | 31 | 31 | 2026-27 |
 | Buffalo | Women's Soccer | 23 | 22 | 22 | 2026, 2025, 2024, 2023 |
-| Buffalo | Women's Swimming & Diving | 29 | 0 | 0 | — |
-| Buffalo | Women's Tennis | 8 | 0 | 6 | 2025-26, 2024-25 |
+| Buffalo | Women's Swimming & Diving | 37 | 21 | 35 | 2026-27, 2025-26 |
+| Buffalo | Women's Tennis | 16 | 0 | 14 | 2025-26, 2024-25, 2023-24 |
 | Buffalo | Women's Volleyball | 17 | 16 | 16 | 2026, 2025, 2024, 2023 |
+| Buffalo | Cross Country | 55 | 15 | 32 | 2026, 2025 |
 | Central Michigan | Baseball | 38 | 32 | 34 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Field Hockey | 26 | 26 | 26 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Football | 85 | 57 | 61 | 2026, 2025, 2024, 2023 |
-| Central Michigan | Gymnastics | 20 | 0 | 0 | — |
+| Central Michigan | Gymnastics | 24 | 0 | 15 | 2026 |
 | Central Michigan | Men's Basketball | 15 | 14 | 14 | 2026-27, 2025-26, 2024-25 |
+| Central Michigan | Men's Golf | 8 | 0 | 0 | — |
 | Central Michigan | Softball | 19 | 18 | 18 | 2026, 2025, 2024, 2023 |
+| Central Michigan | Track & Field | 41 | 24 | 24 | 2026-27 |
 | Central Michigan | Women's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24 |
+| Central Michigan | Women's Golf | 8 | 0 | 0 | — |
 | Central Michigan | Women's Lacrosse | 33 | 3 | 19 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Wrestling | 28 | 24 | 24 | 2026-27 |
 | Central Michigan | Women's Soccer | 27 | 1 | 12 | 2026, 2025, 2024, 2023 |
 | Central Michigan | Women's Volleyball | 15 | 14 | 14 | 2026, 2025 |
+| Central Michigan | Cross Country | 41 | 20 | 30 | 2026, 2025 |
+| Clarion | Wrestling | 43 | 0 | 0 | — |
+| Detroit Mercy | Women's Lacrosse | 20 | 0 | 0 | — |
+| Drake | Men's Tennis | 10 | 0 | 0 | — |
 | Eastern Michigan | Baseball | 40 | 35 | 38 | 2026, 2025, 2024 |
 | Eastern Michigan | Football | 113 | 61 | 66 | 2026, 2025, 2024, 2023 |
-| Eastern Michigan | Gymnastics | 22 | 0 | 0 | — |
+| Eastern Michigan | Gymnastics | 26 | 0 | 16 | 2026 |
 | Eastern Michigan | Men's Basketball | 14 | 13 | 13 | 2026-27, 2025-26, 2024-25 |
+| Eastern Michigan | Men's Golf | 8 | 0 | 0 | — |
+| Eastern Michigan | Women's Rowing | 37 | 0 | 0 | — |
+| Eastern Michigan | Track & Field | 89 | 45 | 45 | 2026-27 |
 | Eastern Michigan | Women's Basketball | 14 | 12 | 13 | 2026-27, 2025-26, 2024-25 |
+| Eastern Michigan | Women's Golf | 9 | 6 | 6 | 2026-27 |
 | Eastern Michigan | Women's Lacrosse | 5 | 5 | 5 | 2026 |
 | Eastern Michigan | Women's Soccer | 30 | 27 | 27 | 2026, 2025, 2024, 2023 |
-| Eastern Michigan | Women's Swimming & Diving | 26 | 0 | 0 | — |
-| Eastern Michigan | Women's Tennis | 8 | 8 | 8 | 2026-27, 2025-26, 2024-25, 2023-24 |
+| Eastern Michigan | Women's Swimming & Diving | 38 | 26 | 34 | 2026-27, 2025-26 |
+| Eastern Michigan | Women's Tennis | 22 | 8 | 22 | 2026-27, 2025-26, 2024-25, 2023-24 |
 | Eastern Michigan | Women's Volleyball | 20 | 18 | 18 | 2026, 2025, 2024, 2023 |
+| Eastern Michigan | Cross Country | 38 | 19 | 23 | 2026, 2025 |
+| Edinboro | Wrestling | 38 | 0 | 0 | — |
+| High Point | Women's Rowing | 41 | 0 | 0 | — |
+| James Madison | Field Hockey | 21 | 0 | 0 | — |
 | Kent State | Baseball | 37 | 32 | 33 | 2026, 2025, 2024, 2023, 2022 |
 | Kent State | Field Hockey | 23 | 21 | 22 | 2026, 2025, 2024, 2023 |
 | Kent State | Football | 108 | 67 | 72 | 2026, 2025, 2024, 2023, 2022, 2021 |
-| Kent State | Gymnastics | 22 | 0 | 0 | — |
+| Kent State | Gymnastics | 30 | 0 | 18 | 2026 |
 | Kent State | Men's Basketball | 15 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Kent State | Men's Golf | 9 | 0 | 0 | — |
 | Kent State | Softball | 20 | 19 | 20 | 2026, 2025, 2024, 2023 |
 | Kent State | Women's Basketball | 13 | 11 | 12 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23, 2021-22 |
+| Kent State | Women's Golf | 8 | 0 | 0 | — |
 | Kent State | Women's Lacrosse | 34 | 29 | 30 | 2026, 2025, 2024, 2023 |
 | Kent State | Wrestling | 38 | 37 | 37 | 2026-27 |
 | Kent State | Women's Soccer | 25 | 22 | 22 | 2026, 2025, 2024, 2023, 2022 |
 | Kent State | Women's Volleyball | 16 | 15 | 16 | 2026, 2025, 2024 |
+| Kent State | Cross Country | 25 | 12 | 20 | 2026, 2025 |
+| Lock Haven | Wrestling | 39 | 0 | 0 | — |
+| Longwood | Field Hockey | 22 | 0 | 0 | — |
 | Massachusetts | Baseball | 34 | 33 | 33 | 2026, 2025, 2024, 2023 |
 | Massachusetts | Field Hockey | 26 | 26 | 26 | 2026, 2025, 2024, 2023, 2022, 2021 |
 | Massachusetts | Football | 101 | 60 | 67 | 2026, 2025, 2024, 2023, 2022 |
 | Massachusetts | Men's Basketball | 14 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Massachusetts | Women's Rowing | 45 | 0 | 0 | — |
 | Massachusetts | Softball | 19 | 18 | 19 | 2026, 2025, 2024, 2023 |
+| Massachusetts | Track & Field | 86 | 39 | 39 | 2026-27 |
 | Massachusetts | Women's Basketball | 15 | 15 | 15 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Massachusetts | Women's Lacrosse | 36 | 32 | 34 | 2026, 2025, 2024, 2023, 2022 |
 | Massachusetts | Women's Soccer | 29 | 27 | 27 | 2026, 2025, 2024, 2023, 2022 |
-| Massachusetts | Women's Swimming & Diving | 24 | 0 | 0 | — |
-| Massachusetts | Women's Tennis | 10 | 0 | 6 | 2025-26 |
+| Massachusetts | Women's Swimming & Diving | 29 | 20 | 24 | 2026-27, 2025-26 |
+| Massachusetts | Women's Tennis | 12 | 0 | 9 | 2025-26 |
+| Massachusetts | Cross Country | 35 | 19 | 26 | 2026, 2025 |
 | Miami (OH) | Baseball | 38 | 35 | 36 | 2026, 2025, 2024, 2023 |
 | Miami (OH) | Field Hockey | 29 | 28 | 28 | 2026, 2025, 2024, 2023 |
 | Miami (OH) | Football | 108 | 57 | 60 | 2026, 2025, 2024, 2023 |
 | Miami (OH) | Men's Basketball | 16 | 16 | 16 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Miami (OH) | Men's Golf | 10 | 0 | 0 | — |
 | Miami (OH) | Softball | 23 | 22 | 22 | 2026, 2025, 2024 |
+| Miami (OH) | Track & Field | 49 | 13 | 13 | 2026-27 |
 | Miami (OH) | Women's Basketball | 14 | 14 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
 | Miami (OH) | Women's Soccer | 30 | 24 | 26 | 2026, 2025, 2024, 2023 |
+| Miami (OH) | Women's Swimming & Diving | 18 | 11 | 18 | 2026-27, 2025-26 |
 | Miami (OH) | Women's Tennis | 9 | 0 | 0 | — |
 | Miami (OH) | Women's Volleyball | 15 | 14 | 15 | 2026, 2025, 2024, 2023, 2022 |
+| Miami (OH) | Cross Country | 37 | 18 | 27 | 2026, 2025 |
 | Ohio | Baseball | 40 | 33 | 33 | 2026, 2025, 2024, 2023 |
 | Ohio | Field Hockey | 23 | 23 | 23 | 2026, 2025, 2024, 2023 |
 | Ohio | Football | 104 | 61 | 62 | 2026, 2025, 2024, 2023 |
 | Ohio | Men's Basketball | 15 | 15 | 15 | 2026-27, 2025-26 |
+| Ohio | Men's Golf | 8 | 0 | 0 | — |
 | Ohio | Softball | 24 | 22 | 22 | 2026, 2025, 2024, 2023 |
+| Ohio | Track & Field | 52 | 40 | 40 | 2026-27 |
 | Ohio | Women's Basketball | 16 | 13 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Ohio | Women's Golf | 7 | 0 | 0 | — |
 | Ohio | Wrestling | 30 | 0 | 16 | 2025-26 |
-| Ohio | Women's Swimming & Diving | 26 | 0 | 0 | — |
+| Ohio | Women's Swimming & Diving | 28 | 19 | 19 | 2026-27 |
 | Ohio | Women's Volleyball | 16 | 15 | 15 | 2026, 2025, 2024, 2023 |
+| Ohio | Cross Country | 38 | 18 | 28 | 2026, 2025 |
+| Omaha | Men's Tennis | 19 | 0 | 16 | 2025-26, 2024-25, 2023-24 |
+| Rider | Wrestling | 38 | 0 | 0 | — |
+| Robert Morris | Women's Lacrosse | 33 | 0 | 0 | — |
 | Sacramento State | Football | 116 | 72 | 73 | 2026, 2025, 2024, 2023, 2022 |
+| SIUE | Wrestling | 29 | 0 | 0 | — |
 | Toledo | Baseball | 34 | 33 | 34 | 2026, 2025, 2024, 2023 |
 | Toledo | Football | 103 | 64 | 70 | 2026, 2025, 2024, 2023 |
 | Toledo | Men's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24 |
-| Toledo | Men's Tennis | 8 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
+| Toledo | Men's Golf | 9 | 0 | 0 | — |
+| Toledo | Men's Tennis | 18 | 0 | 14 | 2025-26, 2024-25, 2023-24 |
 | Toledo | Softball | 25 | 24 | 25 | 2026, 2025, 2024, 2023 |
+| Toledo | Track & Field | 42 | 20 | 20 | 2026-27 |
 | Toledo | Women's Basketball | 14 | 13 | 14 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Toledo | Women's Golf | 6 | 0 | 0 | — |
 | Toledo | Women's Soccer | 32 | 25 | 27 | 2026, 2025, 2024, 2023, 2022, 2021 |
-| Toledo | Women's Swimming & Diving | 20 | 0 | 0 | — |
-| Toledo | Women's Tennis | 9 | 0 | 7 | 2025-26, 2024-25, 2023-24 |
+| Toledo | Women's Swimming & Diving | 21 | 6 | 6 | 2026-27 |
+| Toledo | Women's Tennis | 18 | 0 | 16 | 2025-26, 2024-25, 2023-24 |
 | Toledo | Women's Volleyball | 20 | 19 | 19 | 2026, 2025, 2024, 2023 |
+| Toledo | Cross Country | 41 | 20 | 26 | 2026, 2025 |
+| UIC | Men's Tennis | 24 | 0 | 18 | 2025-26, 2024-25, 2023-24 |
 | Western Michigan | Baseball | 30 | 28 | 28 | 2026, 2025, 2024, 2023 |
 | Western Michigan | Football | 104 | 65 | 67 | 2026, 2025, 2024, 2023 |
-| Western Michigan | Gymnastics | 20 | 0 | 0 | — |
+| Western Michigan | Gymnastics | 21 | 0 | 15 | 2026 |
 | Western Michigan | Men's Basketball | 14 | 13 | 13 | 2026-27 |
-| Western Michigan | Men's Tennis | 10 | 0 | 6 | 2025-26, 2024-25, 2023-24 |
+| Western Michigan | Men's Tennis | 21 | 0 | 17 | 2025-26, 2024-25, 2023-24 |
 | Western Michigan | Softball | 21 | 20 | 21 | 2026, 2025, 2024, 2023 |
+| Western Michigan | Track & Field | 25 | 8 | 8 | 2026-27 |
 | Western Michigan | Women's Basketball | 13 | 13 | 13 | 2026-27, 2025-26, 2024-25, 2023-24, 2022-23 |
+| Western Michigan | Women's Golf | 9 | 0 | 0 | — |
 | Western Michigan | Women's Soccer | 29 | 27 | 27 | 2026, 2025, 2024, 2023, 2022, 2021 |
-| Western Michigan | Women's Tennis | 10 | 0 | 4 | 2025-26, 2024-25, 2023-24 |
+| Western Michigan | Women's Tennis | 22 | 0 | 16 | 2025-26, 2024-25, 2023-24 |
 | Western Michigan | Women's Volleyball | 13 | 13 | 13 | 2026, 2025, 2024 |
+| Western Michigan | Cross Country | 15 | 9 | 14 | 2026, 2025 |
+| Youngstown State | Women's Lacrosse | 33 | 0 | 0 | — |
 
 ## Coverage by season and sport
 
 | Season | Sport | Players with stats | Stat lines | Stat values |
 | --- | --- | ---: | ---: | ---: |
 | 2026-27 | Men's Basketball | 170 | 170 | 6621 |
+| 2026-27 | Men's Golf | 3 | 3 | 15 |
+| 2026-27 | Track & Field | 296 | 296 | 427 |
 | 2026-27 | Women's Basketball | 153 | 153 | 5977 |
+| 2026-27 | Women's Golf | 13 | 13 | 65 |
 | 2026-27 | Wrestling | 92 | 92 | 1103 |
+| 2026-27 | Women's Swimming & Diving | 183 | 183 | 1005 |
 | 2026-27 | Women's Tennis | 8 | 8 | 80 |
 | 2026 | Baseball | 346 | 346 | 12903 |
 | 2026 | Field Hockey | 143 | 143 | 1892 |
 | 2026 | Football | 802 | 802 | 17386 |
+| 2026 | Gymnastics | 93 | 93 | 497 |
 | 2026 | Softball | 221 | 221 | 8111 |
 | 2026 | Women's Lacrosse | 99 | 99 | 3308 |
 | 2026 | Women's Soccer | 243 | 243 | 2811 |
 | 2026 | Women's Volleyball | 176 | 176 | 5243 |
+| 2026 | Cross Country | 193 | 193 | 538 |
 | 2025-26 | Men's Basketball | 142 | 142 | 5680 |
-| 2025-26 | Men's Tennis | 13 | 13 | 154 |
+| 2025-26 | Men's Tennis | 46 | 46 | 581 |
 | 2025-26 | Women's Basketball | 147 | 147 | 5836 |
 | 2025-26 | Wrestling | 16 | 16 | 131 |
-| 2025-26 | Women's Tennis | 29 | 29 | 387 |
+| 2025-26 | Women's Swimming & Diving | 168 | 168 | 1088 |
+| 2025-26 | Women's Tennis | 41 | 41 | 567 |
 | 2025 | Baseball | 163 | 163 | 6102 |
 | 2025 | Field Hockey | 95 | 95 | 1189 |
 | 2025 | Football | 292 | 292 | 5742 |
@@ -172,10 +239,11 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2025 | Women's Lacrosse | 76 | 76 | 2686 |
 | 2025 | Women's Soccer | 160 | 160 | 1880 |
 | 2025 | Women's Volleyball | 96 | 96 | 2843 |
+| 2025 | Cross Country | 189 | 189 | 531 |
 | 2024-25 | Men's Basketball | 45 | 45 | 1800 |
-| 2024-25 | Men's Tennis | 8 | 8 | 96 |
+| 2024-25 | Men's Tennis | 42 | 42 | 520 |
 | 2024-25 | Women's Basketball | 66 | 66 | 2618 |
-| 2024-25 | Women's Tennis | 16 | 16 | 205 |
+| 2024-25 | Women's Tennis | 40 | 40 | 544 |
 | 2024 | Baseball | 65 | 65 | 2478 |
 | 2024 | Field Hockey | 46 | 46 | 568 |
 | 2024 | Football | 105 | 105 | 1945 |
@@ -184,9 +252,9 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | 2024 | Women's Soccer | 79 | 79 | 945 |
 | 2024 | Women's Volleyball | 48 | 48 | 1420 |
 | 2023-24 | Men's Basketball | 13 | 13 | 520 |
-| 2023-24 | Men's Tennis | 6 | 6 | 69 |
+| 2023-24 | Men's Tennis | 52 | 52 | 607 |
 | 2023-24 | Women's Basketball | 28 | 28 | 1098 |
-| 2023-24 | Women's Tennis | 4 | 4 | 51 |
+| 2023-24 | Women's Tennis | 35 | 35 | 462 |
 | 2023 | Baseball | 29 | 29 | 1049 |
 | 2023 | Field Hockey | 25 | 25 | 307 |
 | 2023 | Football | 24 | 24 | 342 |
@@ -226,6 +294,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Softball | 2025 | 16 | 16 | 629 |
 | Akron | Softball | 2024 | 10 | 10 | 382 |
 | Akron | Softball | 2023 | 2 | 2 | 73 |
+| Akron | Track & Field | 2026-27 | 52 | 52 | 87 |
 | Akron | Women's Basketball | 2026-27 | 15 | 15 | 600 |
 | Akron | Women's Basketball | 2025-26 | 15 | 15 | 600 |
 | Akron | Women's Basketball | 2024-25 | 3 | 3 | 120 |
@@ -239,10 +308,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Women's Soccer | 2025 | 14 | 14 | 174 |
 | Akron | Women's Soccer | 2024 | 7 | 7 | 87 |
 | Akron | Women's Soccer | 2023 | 3 | 3 | 43 |
+| Akron | Women's Swimming & Diving | 2026-27 | 21 | 21 | 195 |
+| Akron | Women's Swimming & Diving | 2025-26 | 25 | 25 | 220 |
 | Akron | Women's Volleyball | 2026 | 17 | 17 | 510 |
 | Akron | Women's Volleyball | 2025 | 8 | 8 | 240 |
 | Akron | Women's Volleyball | 2024 | 3 | 3 | 90 |
 | Akron | Women's Volleyball | 2023 | 2 | 2 | 60 |
+| Akron | Cross Country | 2026 | 16 | 16 | 46 |
+| Akron | Cross Country | 2025 | 13 | 13 | 39 |
 | Ball State | Baseball | 2026 | 35 | 35 | 1332 |
 | Ball State | Baseball | 2025 | 12 | 12 | 473 |
 | Ball State | Baseball | 2024 | 4 | 4 | 174 |
@@ -254,29 +327,37 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ball State | Football | 2026 | 61 | 61 | 1365 |
 | Ball State | Football | 2025 | 14 | 14 | 291 |
 | Ball State | Football | 2024 | 8 | 8 | 165 |
+| Ball State | Gymnastics | 2026 | 15 | 15 | 77 |
 | Ball State | Men's Basketball | 2026-27 | 13 | 13 | 520 |
 | Ball State | Men's Basketball | 2025-26 | 13 | 13 | 520 |
 | Ball State | Men's Basketball | 2024-25 | 2 | 2 | 80 |
 | Ball State | Men's Basketball | 2023-24 | 2 | 2 | 80 |
 | Ball State | Men's Basketball | 2022-23 | 1 | 1 | 40 |
-| Ball State | Men's Tennis | 2023-24 | 1 | 1 | 10 |
+| Ball State | Men's Golf | 2026-27 | 3 | 3 | 15 |
+| Ball State | Men's Tennis | 2023-24 | 10 | 10 | 85 |
 | Ball State | Softball | 2026 | 24 | 24 | 924 |
 | Ball State | Softball | 2025 | 13 | 13 | 541 |
 | Ball State | Softball | 2024 | 6 | 6 | 244 |
 | Ball State | Softball | 2023 | 5 | 5 | 166 |
+| Ball State | Track & Field | 2026-27 | 24 | 24 | 45 |
 | Ball State | Women's Basketball | 2026-27 | 10 | 10 | 400 |
 | Ball State | Women's Basketball | 2025-26 | 10 | 10 | 400 |
 | Ball State | Women's Basketball | 2024-25 | 6 | 6 | 240 |
 | Ball State | Women's Basketball | 2023-24 | 2 | 2 | 80 |
+| Ball State | Women's Golf | 2026-27 | 7 | 7 | 35 |
 | Ball State | Women's Soccer | 2026 | 21 | 21 | 241 |
 | Ball State | Women's Soccer | 2025 | 13 | 13 | 153 |
 | Ball State | Women's Soccer | 2024 | 5 | 5 | 65 |
 | Ball State | Women's Soccer | 2023 | 3 | 3 | 33 |
+| Ball State | Women's Swimming & Diving | 2026-27 | 30 | 30 | 165 |
+| Ball State | Women's Swimming & Diving | 2025-26 | 30 | 30 | 196 |
 | Ball State | Women's Volleyball | 2026 | 17 | 17 | 510 |
 | Ball State | Women's Volleyball | 2025 | 9 | 9 | 270 |
 | Ball State | Women's Volleyball | 2024 | 7 | 7 | 208 |
 | Ball State | Women's Volleyball | 2023 | 3 | 3 | 90 |
 | Ball State | Women's Volleyball | 2022 | 1 | 1 | 30 |
+| Ball State | Cross Country | 2026 | 8 | 8 | 23 |
+| Ball State | Cross Country | 2025 | 7 | 7 | 21 |
 | Bowling Green | Baseball | 2026 | 18 | 18 | 619 |
 | Bowling Green | Baseball | 2025 | 19 | 19 | 704 |
 | Bowling Green | Baseball | 2024 | 10 | 10 | 368 |
@@ -286,6 +367,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Bowling Green | Football | 2025 | 22 | 22 | 412 |
 | Bowling Green | Football | 2024 | 6 | 6 | 83 |
 | Bowling Green | Football | 2023 | 1 | 1 | 4 |
+| Bowling Green | Gymnastics | 2026 | 14 | 14 | 84 |
 | Bowling Green | Men's Basketball | 2026-27 | 15 | 15 | 600 |
 | Bowling Green | Men's Basketball | 2025-26 | 15 | 15 | 600 |
 | Bowling Green | Men's Basketball | 2024-25 | 5 | 5 | 200 |
@@ -294,6 +376,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Bowling Green | Softball | 2025 | 15 | 15 | 538 |
 | Bowling Green | Softball | 2024 | 8 | 8 | 292 |
 | Bowling Green | Softball | 2023 | 3 | 3 | 134 |
+| Bowling Green | Track & Field | 2026-27 | 22 | 22 | 41 |
 | Bowling Green | Women's Basketball | 2026-27 | 11 | 11 | 440 |
 | Bowling Green | Women's Basketball | 2025-26 | 12 | 12 | 480 |
 | Bowling Green | Women's Basketball | 2024-25 | 4 | 4 | 160 |
@@ -303,11 +386,15 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Bowling Green | Women's Soccer | 2024 | 9 | 9 | 109 |
 | Bowling Green | Women's Soccer | 2023 | 5 | 5 | 55 |
 | Bowling Green | Women's Soccer | 2022 | 1 | 1 | 11 |
-| Bowling Green | Women's Tennis | 2024-25 | 3 | 3 | 30 |
+| Bowling Green | Women's Swimming & Diving | 2026-27 | 29 | 29 | 176 |
+| Bowling Green | Women's Swimming & Diving | 2025-26 | 30 | 30 | 217 |
+| Bowling Green | Women's Tennis | 2024-25 | 6 | 6 | 60 |
 | Bowling Green | Women's Volleyball | 2026 | 18 | 18 | 540 |
 | Bowling Green | Women's Volleyball | 2025 | 12 | 12 | 360 |
 | Bowling Green | Women's Volleyball | 2024 | 5 | 5 | 150 |
 | Bowling Green | Women's Volleyball | 2023 | 2 | 2 | 60 |
+| Bowling Green | Cross Country | 2026 | 19 | 19 | 52 |
+| Bowling Green | Cross Country | 2025 | 18 | 18 | 50 |
 | Buffalo | Football | 2026 | 57 | 57 | 1200 |
 | Buffalo | Football | 2025 | 16 | 16 | 335 |
 | Buffalo | Football | 2024 | 10 | 10 | 181 |
@@ -315,13 +402,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Buffalo | Men's Basketball | 2026-27 | 15 | 15 | 564 |
 | Buffalo | Men's Basketball | 2025-26 | 14 | 14 | 560 |
 | Buffalo | Men's Basketball | 2024-25 | 3 | 3 | 120 |
-| Buffalo | Men's Tennis | 2025-26 | 3 | 3 | 25 |
-| Buffalo | Men's Tennis | 2024-25 | 1 | 1 | 14 |
-| Buffalo | Men's Tennis | 2023-24 | 1 | 1 | 12 |
+| Buffalo | Men's Tennis | 2025-26 | 7 | 7 | 65 |
+| Buffalo | Men's Tennis | 2024-25 | 8 | 8 | 94 |
+| Buffalo | Men's Tennis | 2023-24 | 8 | 8 | 98 |
 | Buffalo | Softball | 2026 | 18 | 18 | 606 |
 | Buffalo | Softball | 2025 | 11 | 11 | 398 |
 | Buffalo | Softball | 2024 | 4 | 4 | 171 |
 | Buffalo | Softball | 2023 | 3 | 3 | 134 |
+| Buffalo | Track & Field | 2026-27 | 9 | 9 | 9 |
 | Buffalo | Women's Basketball | 2026-27 | 13 | 13 | 520 |
 | Buffalo | Women's Basketball | 2025-26 | 14 | 14 | 560 |
 | Buffalo | Women's Basketball | 2024-25 | 5 | 5 | 200 |
@@ -330,12 +418,17 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Buffalo | Women's Soccer | 2025 | 12 | 12 | 142 |
 | Buffalo | Women's Soccer | 2024 | 6 | 6 | 76 |
 | Buffalo | Women's Soccer | 2023 | 6 | 6 | 76 |
-| Buffalo | Women's Tennis | 2025-26 | 6 | 6 | 75 |
-| Buffalo | Women's Tennis | 2024-25 | 4 | 4 | 47 |
+| Buffalo | Women's Swimming & Diving | 2026-27 | 21 | 21 | 145 |
+| Buffalo | Women's Swimming & Diving | 2025-26 | 28 | 28 | 162 |
+| Buffalo | Women's Tennis | 2025-26 | 7 | 7 | 89 |
+| Buffalo | Women's Tennis | 2024-25 | 8 | 8 | 96 |
+| Buffalo | Women's Tennis | 2023-24 | 7 | 7 | 65 |
 | Buffalo | Women's Volleyball | 2026 | 16 | 16 | 480 |
 | Buffalo | Women's Volleyball | 2025 | 9 | 9 | 270 |
 | Buffalo | Women's Volleyball | 2024 | 6 | 6 | 180 |
 | Buffalo | Women's Volleyball | 2023 | 3 | 3 | 90 |
+| Buffalo | Cross Country | 2026 | 15 | 15 | 44 |
+| Buffalo | Cross Country | 2025 | 20 | 20 | 54 |
 | Central Michigan | Baseball | 2026 | 32 | 32 | 1208 |
 | Central Michigan | Baseball | 2025 | 17 | 17 | 676 |
 | Central Michigan | Baseball | 2024 | 7 | 7 | 282 |
@@ -348,6 +441,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Central Michigan | Football | 2025 | 16 | 16 | 304 |
 | Central Michigan | Football | 2024 | 4 | 4 | 60 |
 | Central Michigan | Football | 2023 | 1 | 1 | 17 |
+| Central Michigan | Gymnastics | 2026 | 15 | 15 | 79 |
 | Central Michigan | Men's Basketball | 2026-27 | 14 | 14 | 560 |
 | Central Michigan | Men's Basketball | 2025-26 | 14 | 14 | 560 |
 | Central Michigan | Men's Basketball | 2024-25 | 4 | 4 | 160 |
@@ -355,6 +449,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Central Michigan | Softball | 2025 | 13 | 13 | 483 |
 | Central Michigan | Softball | 2024 | 7 | 7 | 250 |
 | Central Michigan | Softball | 2023 | 1 | 1 | 24 |
+| Central Michigan | Track & Field | 2026-27 | 24 | 24 | 27 |
 | Central Michigan | Women's Basketball | 2026-27 | 13 | 13 | 520 |
 | Central Michigan | Women's Basketball | 2025-26 | 13 | 13 | 520 |
 | Central Michigan | Women's Basketball | 2024-25 | 5 | 5 | 200 |
@@ -370,6 +465,8 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Central Michigan | Women's Soccer | 2023 | 1 | 1 | 11 |
 | Central Michigan | Women's Volleyball | 2026 | 14 | 14 | 420 |
 | Central Michigan | Women's Volleyball | 2025 | 3 | 3 | 90 |
+| Central Michigan | Cross Country | 2026 | 20 | 20 | 54 |
+| Central Michigan | Cross Country | 2025 | 20 | 20 | 54 |
 | Eastern Michigan | Baseball | 2026 | 35 | 35 | 1288 |
 | Eastern Michigan | Baseball | 2025 | 16 | 16 | 616 |
 | Eastern Michigan | Baseball | 2024 | 2 | 2 | 100 |
@@ -377,25 +474,32 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Eastern Michigan | Football | 2025 | 28 | 28 | 547 |
 | Eastern Michigan | Football | 2024 | 7 | 7 | 152 |
 | Eastern Michigan | Football | 2023 | 2 | 2 | 38 |
+| Eastern Michigan | Gymnastics | 2026 | 16 | 16 | 82 |
 | Eastern Michigan | Men's Basketball | 2026-27 | 13 | 13 | 520 |
 | Eastern Michigan | Men's Basketball | 2025-26 | 13 | 13 | 520 |
 | Eastern Michigan | Men's Basketball | 2024-25 | 3 | 3 | 120 |
+| Eastern Michigan | Track & Field | 2026-27 | 45 | 45 | 48 |
 | Eastern Michigan | Women's Basketball | 2026-27 | 12 | 12 | 480 |
 | Eastern Michigan | Women's Basketball | 2025-26 | 13 | 13 | 520 |
 | Eastern Michigan | Women's Basketball | 2024-25 | 8 | 8 | 320 |
+| Eastern Michigan | Women's Golf | 2026-27 | 6 | 6 | 30 |
 | Eastern Michigan | Women's Lacrosse | 2026 | 5 | 5 | 8 |
 | Eastern Michigan | Women's Soccer | 2026 | 27 | 27 | 307 |
 | Eastern Michigan | Women's Soccer | 2025 | 16 | 16 | 186 |
 | Eastern Michigan | Women's Soccer | 2024 | 7 | 7 | 87 |
 | Eastern Michigan | Women's Soccer | 2023 | 5 | 5 | 65 |
+| Eastern Michigan | Women's Swimming & Diving | 2026-27 | 26 | 26 | 139 |
+| Eastern Michigan | Women's Swimming & Diving | 2025-26 | 25 | 25 | 124 |
 | Eastern Michigan | Women's Tennis | 2026-27 | 8 | 8 | 80 |
-| Eastern Michigan | Women's Tennis | 2025-26 | 6 | 6 | 94 |
-| Eastern Michigan | Women's Tennis | 2024-25 | 3 | 3 | 50 |
-| Eastern Michigan | Women's Tennis | 2023-24 | 1 | 1 | 18 |
+| Eastern Michigan | Women's Tennis | 2025-26 | 9 | 9 | 148 |
+| Eastern Michigan | Women's Tennis | 2024-25 | 11 | 11 | 186 |
+| Eastern Michigan | Women's Tennis | 2023-24 | 10 | 10 | 162 |
 | Eastern Michigan | Women's Volleyball | 2026 | 18 | 18 | 539 |
 | Eastern Michigan | Women's Volleyball | 2025 | 5 | 5 | 150 |
 | Eastern Michigan | Women's Volleyball | 2024 | 2 | 2 | 60 |
 | Eastern Michigan | Women's Volleyball | 2023 | 1 | 1 | 26 |
+| Eastern Michigan | Cross Country | 2026 | 19 | 19 | 52 |
+| Eastern Michigan | Cross Country | 2025 | 15 | 15 | 44 |
 | Kent State | Baseball | 2026 | 32 | 32 | 1190 |
 | Kent State | Baseball | 2025 | 22 | 22 | 815 |
 | Kent State | Baseball | 2024 | 11 | 11 | 409 |
@@ -411,6 +515,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Kent State | Football | 2023 | 1 | 1 | 6 |
 | Kent State | Football | 2022 | 1 | 1 | 6 |
 | Kent State | Football | 2021 | 1 | 1 | 24 |
+| Kent State | Gymnastics | 2026 | 18 | 18 | 92 |
 | Kent State | Men's Basketball | 2026-27 | 15 | 15 | 600 |
 | Kent State | Men's Basketball | 2025-26 | 15 | 15 | 600 |
 | Kent State | Men's Basketball | 2024-25 | 5 | 5 | 200 |
@@ -439,6 +544,8 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Kent State | Women's Volleyball | 2026 | 15 | 15 | 450 |
 | Kent State | Women's Volleyball | 2025 | 11 | 11 | 330 |
 | Kent State | Women's Volleyball | 2024 | 5 | 5 | 150 |
+| Kent State | Cross Country | 2026 | 12 | 12 | 36 |
+| Kent State | Cross Country | 2025 | 15 | 15 | 44 |
 | Massachusetts | Baseball | 2026 | 33 | 33 | 1218 |
 | Massachusetts | Baseball | 2025 | 13 | 13 | 483 |
 | Massachusetts | Baseball | 2024 | 5 | 5 | 177 |
@@ -463,6 +570,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Massachusetts | Softball | 2025 | 13 | 13 | 499 |
 | Massachusetts | Softball | 2024 | 8 | 8 | 286 |
 | Massachusetts | Softball | 2023 | 3 | 3 | 110 |
+| Massachusetts | Track & Field | 2026-27 | 39 | 39 | 62 |
 | Massachusetts | Women's Basketball | 2026-27 | 15 | 15 | 600 |
 | Massachusetts | Women's Basketball | 2025-26 | 15 | 15 | 600 |
 | Massachusetts | Women's Basketball | 2024-25 | 7 | 7 | 280 |
@@ -478,7 +586,11 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Massachusetts | Women's Soccer | 2024 | 8 | 8 | 88 |
 | Massachusetts | Women's Soccer | 2023 | 3 | 3 | 33 |
 | Massachusetts | Women's Soccer | 2022 | 2 | 2 | 22 |
-| Massachusetts | Women's Tennis | 2025-26 | 6 | 6 | 66 |
+| Massachusetts | Women's Swimming & Diving | 2026-27 | 20 | 20 | 148 |
+| Massachusetts | Women's Swimming & Diving | 2025-26 | 18 | 18 | 157 |
+| Massachusetts | Women's Tennis | 2025-26 | 9 | 9 | 108 |
+| Massachusetts | Cross Country | 2026 | 19 | 19 | 52 |
+| Massachusetts | Cross Country | 2025 | 17 | 17 | 48 |
 | Miami (OH) | Baseball | 2026 | 35 | 35 | 1284 |
 | Miami (OH) | Baseball | 2025 | 17 | 17 | 616 |
 | Miami (OH) | Baseball | 2024 | 5 | 5 | 214 |
@@ -499,6 +611,7 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Miami (OH) | Softball | 2026 | 22 | 22 | 760 |
 | Miami (OH) | Softball | 2025 | 8 | 8 | 293 |
 | Miami (OH) | Softball | 2024 | 3 | 3 | 92 |
+| Miami (OH) | Track & Field | 2026-27 | 13 | 13 | 21 |
 | Miami (OH) | Women's Basketball | 2026-27 | 14 | 14 | 560 |
 | Miami (OH) | Women's Basketball | 2025-26 | 14 | 14 | 560 |
 | Miami (OH) | Women's Basketball | 2024-25 | 4 | 4 | 160 |
@@ -508,11 +621,15 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Miami (OH) | Women's Soccer | 2025 | 14 | 14 | 164 |
 | Miami (OH) | Women's Soccer | 2024 | 11 | 11 | 131 |
 | Miami (OH) | Women's Soccer | 2023 | 5 | 5 | 65 |
+| Miami (OH) | Women's Swimming & Diving | 2026-27 | 11 | 11 | 11 |
+| Miami (OH) | Women's Swimming & Diving | 2025-26 | 12 | 12 | 12 |
 | Miami (OH) | Women's Volleyball | 2026 | 14 | 14 | 422 |
 | Miami (OH) | Women's Volleyball | 2025 | 10 | 10 | 287 |
 | Miami (OH) | Women's Volleyball | 2024 | 5 | 5 | 141 |
 | Miami (OH) | Women's Volleyball | 2023 | 3 | 3 | 80 |
 | Miami (OH) | Women's Volleyball | 2022 | 1 | 1 | 20 |
+| Miami (OH) | Cross Country | 2026 | 18 | 18 | 50 |
+| Miami (OH) | Cross Country | 2025 | 19 | 19 | 52 |
 | Ohio | Baseball | 2026 | 33 | 33 | 1240 |
 | Ohio | Baseball | 2025 | 9 | 9 | 334 |
 | Ohio | Baseball | 2024 | 1 | 1 | 38 |
@@ -531,16 +648,23 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Ohio | Softball | 2025 | 15 | 15 | 551 |
 | Ohio | Softball | 2024 | 8 | 8 | 298 |
 | Ohio | Softball | 2023 | 4 | 4 | 151 |
+| Ohio | Track & Field | 2026-27 | 40 | 40 | 46 |
 | Ohio | Women's Basketball | 2026-27 | 13 | 13 | 520 |
 | Ohio | Women's Basketball | 2025-26 | 11 | 11 | 440 |
 | Ohio | Women's Basketball | 2024-25 | 7 | 7 | 280 |
 | Ohio | Women's Basketball | 2023-24 | 4 | 4 | 160 |
 | Ohio | Women's Basketball | 2022-23 | 1 | 1 | 40 |
 | Ohio | Wrestling | 2025-26 | 16 | 16 | 131 |
+| Ohio | Women's Swimming & Diving | 2026-27 | 19 | 19 | 20 |
 | Ohio | Women's Volleyball | 2026 | 15 | 15 | 450 |
 | Ohio | Women's Volleyball | 2025 | 10 | 10 | 300 |
 | Ohio | Women's Volleyball | 2024 | 6 | 6 | 180 |
 | Ohio | Women's Volleyball | 2023 | 3 | 3 | 90 |
+| Ohio | Cross Country | 2026 | 18 | 18 | 50 |
+| Ohio | Cross Country | 2025 | 18 | 18 | 50 |
+| Omaha | Men's Tennis | 2025-26 | 10 | 10 | 125 |
+| Omaha | Men's Tennis | 2024-25 | 8 | 8 | 108 |
+| Omaha | Men's Tennis | 2023-24 | 8 | 8 | 80 |
 | Sacramento State | Football | 2026 | 72 | 72 | 1425 |
 | Sacramento State | Football | 2025 | 16 | 16 | 345 |
 | Sacramento State | Football | 2024 | 6 | 6 | 174 |
@@ -558,13 +682,14 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Men's Basketball | 2025-26 | 13 | 13 | 520 |
 | Toledo | Men's Basketball | 2024-25 | 6 | 6 | 240 |
 | Toledo | Men's Basketball | 2023-24 | 1 | 1 | 40 |
-| Toledo | Men's Tennis | 2025-26 | 4 | 4 | 52 |
-| Toledo | Men's Tennis | 2024-25 | 2 | 2 | 28 |
-| Toledo | Men's Tennis | 2023-24 | 2 | 2 | 28 |
+| Toledo | Men's Tennis | 2025-26 | 10 | 10 | 136 |
+| Toledo | Men's Tennis | 2024-25 | 8 | 8 | 105 |
+| Toledo | Men's Tennis | 2023-24 | 8 | 8 | 112 |
 | Toledo | Softball | 2026 | 24 | 24 | 874 |
 | Toledo | Softball | 2025 | 17 | 17 | 611 |
 | Toledo | Softball | 2024 | 10 | 10 | 358 |
 | Toledo | Softball | 2023 | 1 | 1 | 38 |
+| Toledo | Track & Field | 2026-27 | 20 | 20 | 30 |
 | Toledo | Women's Basketball | 2026-27 | 13 | 13 | 520 |
 | Toledo | Women's Basketball | 2025-26 | 14 | 14 | 560 |
 | Toledo | Women's Basketball | 2024-25 | 8 | 8 | 320 |
@@ -576,13 +701,19 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Toledo | Women's Soccer | 2023 | 4 | 4 | 44 |
 | Toledo | Women's Soccer | 2022 | 1 | 1 | 11 |
 | Toledo | Women's Soccer | 2021 | 1 | 1 | 11 |
-| Toledo | Women's Tennis | 2025-26 | 7 | 7 | 96 |
-| Toledo | Women's Tennis | 2024-25 | 3 | 3 | 42 |
-| Toledo | Women's Tennis | 2023-24 | 2 | 2 | 19 |
+| Toledo | Women's Swimming & Diving | 2026-27 | 6 | 6 | 6 |
+| Toledo | Women's Tennis | 2025-26 | 8 | 8 | 110 |
+| Toledo | Women's Tennis | 2024-25 | 7 | 7 | 96 |
+| Toledo | Women's Tennis | 2023-24 | 8 | 8 | 103 |
 | Toledo | Women's Volleyball | 2026 | 19 | 19 | 571 |
 | Toledo | Women's Volleyball | 2025 | 11 | 11 | 330 |
 | Toledo | Women's Volleyball | 2024 | 6 | 6 | 180 |
 | Toledo | Women's Volleyball | 2023 | 2 | 2 | 60 |
+| Toledo | Cross Country | 2026 | 20 | 20 | 54 |
+| Toledo | Cross Country | 2025 | 17 | 17 | 48 |
+| UIC | Men's Tennis | 2025-26 | 8 | 8 | 112 |
+| UIC | Men's Tennis | 2024-25 | 9 | 9 | 110 |
+| UIC | Men's Tennis | 2023-24 | 9 | 9 | 122 |
 | Western Michigan | Baseball | 2026 | 28 | 28 | 1082 |
 | Western Michigan | Baseball | 2025 | 17 | 17 | 610 |
 | Western Michigan | Baseball | 2024 | 11 | 11 | 381 |
@@ -591,14 +722,16 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Western Michigan | Football | 2025 | 26 | 26 | 523 |
 | Western Michigan | Football | 2024 | 7 | 7 | 140 |
 | Western Michigan | Football | 2023 | 2 | 2 | 30 |
+| Western Michigan | Gymnastics | 2026 | 15 | 15 | 83 |
 | Western Michigan | Men's Basketball | 2026-27 | 13 | 13 | 377 |
-| Western Michigan | Men's Tennis | 2025-26 | 6 | 6 | 77 |
-| Western Michigan | Men's Tennis | 2024-25 | 5 | 5 | 54 |
-| Western Michigan | Men's Tennis | 2023-24 | 2 | 2 | 19 |
+| Western Michigan | Men's Tennis | 2025-26 | 11 | 11 | 143 |
+| Western Michigan | Men's Tennis | 2024-25 | 9 | 9 | 103 |
+| Western Michigan | Men's Tennis | 2023-24 | 9 | 9 | 110 |
 | Western Michigan | Softball | 2026 | 20 | 20 | 768 |
 | Western Michigan | Softball | 2025 | 13 | 13 | 507 |
 | Western Michigan | Softball | 2024 | 6 | 6 | 248 |
 | Western Michigan | Softball | 2023 | 1 | 1 | 33 |
+| Western Michigan | Track & Field | 2026-27 | 8 | 8 | 11 |
 | Western Michigan | Women's Basketball | 2026-27 | 13 | 13 | 377 |
 | Western Michigan | Women's Basketball | 2025-26 | 4 | 4 | 116 |
 | Western Michigan | Women's Basketball | 2024-25 | 2 | 2 | 58 |
@@ -610,9 +743,11 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Western Michigan | Women's Soccer | 2023 | 1 | 1 | 10 |
 | Western Michigan | Women's Soccer | 2022 | 1 | 1 | 10 |
 | Western Michigan | Women's Soccer | 2021 | 1 | 1 | 10 |
-| Western Michigan | Women's Tennis | 2025-26 | 4 | 4 | 56 |
-| Western Michigan | Women's Tennis | 2024-25 | 3 | 3 | 36 |
-| Western Michigan | Women's Tennis | 2023-24 | 1 | 1 | 14 |
+| Western Michigan | Women's Tennis | 2025-26 | 8 | 8 | 112 |
+| Western Michigan | Women's Tennis | 2024-25 | 8 | 8 | 106 |
+| Western Michigan | Women's Tennis | 2023-24 | 10 | 10 | 132 |
 | Western Michigan | Women's Volleyball | 2026 | 13 | 13 | 351 |
 | Western Michigan | Women's Volleyball | 2025 | 8 | 8 | 216 |
 | Western Michigan | Women's Volleyball | 2024 | 3 | 3 | 81 |
+| Western Michigan | Cross Country | 2026 | 9 | 9 | 25 |
+| Western Michigan | Cross Country | 2025 | 10 | 10 | 27 |

@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
 import { isMacMemberForSport, standingsMembershipDate } from "@shared/conferenceMembership";
+import { rankStandings } from "@shared/standingsDisplay";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useMacSchools } from "../hooks/useSchool";
 
@@ -56,10 +57,17 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
 
   // The MAC site publishes one conference table for every sport here; it does
   // not split wrestling or women's tennis into East/West divisions. Keep the
-  // official order for teams with equal winning percentage.
-  const processedEntries: StandingsEntry[] = [...memberEntries].sort(
-    (a, b) => b.conference.winningPercentage - a.conference.winningPercentage,
-  );
+  // official order for teams with equal winning percentage and show shared
+  // ranks (T1) for ties. Before conference play, no leader is shown.
+  const processedEntries = rankStandings(memberEntries);
+
+  if (processedEntries.length > 0 && processedEntries[0].rank === 0) {
+    return (
+      <div className="gd-plain-card p-4 text-sm text-muted-foreground">
+        Conference play has not started yet. Standings will appear after the first conference contest.
+      </div>
+    );
+  }
 
   const renderTeamRow = (entry: StandingsEntry) => {
     const school = schools.find(s => s.id === entry.schoolId) ?? (() => {
@@ -80,7 +88,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
     if (!school) return null;
 
     const isFavorite = favoriteSchoolId === school.id;
-    const rank = processedEntries.indexOf(entry) + 1;
+    const rankLabel = (entry as ReturnType<typeof rankStandings>[number]).rankLabel ?? "";
 
     return (
       <tr
@@ -91,7 +99,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
       >
         <td className="py-2 pl-1.5 pr-1">
           <div className="gd-team-cell">
-            <span className="gd-rank">{rank}</span>
+            <span className="gd-rank">{rankLabel}</span>
             <LogoPlate
               size="xs"
               src={school.logoUrl}

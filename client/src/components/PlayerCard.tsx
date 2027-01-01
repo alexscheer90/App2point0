@@ -105,7 +105,7 @@ const SeasonBreakdown: React.FC<{ player: Player }> = ({ player }) => {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">No statistics reported for this season.</p>
+                <p className="text-xs text-muted-foreground">Statistics not yet available.</p>
               )}
             </div>
           );
@@ -259,7 +259,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false, highli
                     </div>
                   ) : (
                     <p className="mt-4 text-xs text-muted-foreground">
-                      No statistics reported for this season by the school.
+                      Statistics not yet available.
                     </p>
                   )}
 
@@ -361,7 +361,12 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false, highli
               <PlayerStatGroups sportId={player.sportId} stats={player.stats} />
             </>
           ) : (
-            <p className="mb-2 text-sm text-muted-foreground">No statistics reported for this season by the school.</p>
+            <p className="mb-2 text-sm text-muted-foreground">
+              Statistics not yet available.
+              {player.seasonStats?.[0]?.updatedAt && formatDataUpdateTime(player.seasonStats[0].updatedAt) && (
+                <span className="ml-1 text-xs">Last updated {formatDataUpdateTime(player.seasonStats[0].updatedAt)}.</span>
+              )}
+            </p>
           )}
         </div>
 

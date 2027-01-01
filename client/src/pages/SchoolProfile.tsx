@@ -701,7 +701,7 @@ const SchoolProfile = () => {
             </div>
           ) : (
             <div className="gd-plain-card gd-empty">
-              <p className="text-muted-foreground">No team statistics available for {school.name}.</p>
+              <p className="text-muted-foreground">Statistics not yet available.</p>
             </div>
           )}
         </TabsContent>

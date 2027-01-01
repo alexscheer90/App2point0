@@ -262,10 +262,23 @@ for (const player of players) {
 }
 assert.equal(invalidYears, 0, "eligibility years must be FR, SO, JR, SR or GR");
 assert.equal(nonFiniteStats, 0, "player statistics must be finite numbers");
-const pct = (count) => Math.round((count / players.length) * 100);
+const pct = (count, total = players.length) => Math.round((count / total) * 100);
 assert.ok(pct(withPosition) >= 80, `position coverage is too low: ${pct(withPosition)}%`);
 assert.ok(pct(withYear) >= 80, `eligibility year coverage is too low: ${pct(withYear)}%`);
-assert.ok(pct(withNumber) >= 75, `uniform number coverage is too low: ${pct(withNumber)}%`);
+// Sports such as track, cross country, swimming, golf and rowing do not use
+// uniform numbers. Check number coverage on the jersey sports only.
+const JERSEY_SPORTS = new Set([
+  "baseball", "fhockey", "football", "mbball", "softball", "wbball", "wlax",
+  "wrestling", "wsoc", "wvball",
+]);
+const jerseyPlayers = players.filter((player) => JERSEY_SPORTS.has(player.sportId));
+const jerseyWithNumber = jerseyPlayers.filter(
+  (player) => player.number !== undefined && player.number !== null && String(player.number).trim(),
+).length;
+assert.ok(
+  pct(jerseyWithNumber, jerseyPlayers.length) >= 75,
+  `uniform number coverage is too low: ${pct(jerseyWithNumber, jerseyPlayers.length)}%`,
+);
 assert.ok(withStats >= 1500, `only ${withStats} players have reported statistics`);
 
 console.log(

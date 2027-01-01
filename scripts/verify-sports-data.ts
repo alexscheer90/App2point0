@@ -26,6 +26,11 @@ import {
 } from "@shared/conferenceMembership";
 import { dedupeGames, gamesDescribeSameEvent } from "@shared/gameMatching";
 import {
+  conferencePlayStarted,
+  rankStandings,
+  standingsLeaders,
+} from "@shared/standingsDisplay";
+import {
   compareStandingsWithResults,
   findGameDataIssues,
 } from "@shared/sportsDataQuality";
@@ -385,26 +390,99 @@ for (const player of players) {
 assert.ok(missingValues > 0, "empty stat lines remain present for unpublished statistics");
 assert.ok(realZeroValues > 0, "reported zeroes stay as numbers, separate from missing stats");
 assert.ok(historicalLines > 0, "historical season statistics are preserved");
-assert.ok(players.length >= 2500, "player snapshot stays above its coverage floor");
-assert.ok(teamStats.length >= 90, "team stat snapshot stays above its coverage floor");
+assert.ok(players.length >= 4800, "player snapshot stays above its coverage floor");
+assert.ok(teamStats.length >= 160, "team stat snapshot stays above its coverage floor");
 const coverage = buildStatsCoverage(players);
 assert.equal(coverage.totals.players, players.length);
 assert.ok(
-  coverage.totals.playersWithCurrentStats / coverage.totals.players >= 0.65,
-  "current-season individual coverage stays at or above 65%",
+  coverage.totals.playersWithCurrentStats >= 3000,
+  "current-season individual statistics stay above 3,000 players",
 );
 assert.ok(
-  coverage.totals.playersWithAnyStats / coverage.totals.players >= 0.70,
-  "any-season individual coverage stays at or above 70%",
+  coverage.totals.playersWithAnyStats >= 3500,
+  "any-season individual statistics stay above 3,500 players",
 );
-const zeroCoverageSports = coverage.bySport
-  .filter((sport) => sport.players > 0 && sport.currentWithStats === 0)
-  .map((sport) => sport.sportId)
-  .sort();
 assert.ok(
-  ["gym", "mten", "wswim"].every((sportId) => zeroCoverageSports.includes(sportId)),
-  `non-revenue coverage gaps must stay visible (found ${zeroCoverageSports.join(", ")})`,
+  coverage.totals.playersWithCurrentStats / coverage.totals.players >= 0.55,
+  "current-season individual coverage stays at or above 55% with full non-revenue and affiliate rosters",
 );
+assert.ok(
+  coverage.totals.playersWithAnyStats / coverage.totals.players >= 0.64,
+  "any-season individual coverage stays at or above 64% with full non-revenue and affiliate rosters",
+);
+const bySport = new Map(coverage.bySport.map((sport) => [sport.sportId, sport]));
+// Non-revenue sports are no longer allowed to sit at zero coverage. These
+// guards replace the old test that required gymnastics, men's tennis and
+// women's swimming to have no statistics.
+for (const sportId of ["wswim", "mten", "track", "xc", "mgolf", "wgolf"]) {
+  const sport = bySport.get(sportId);
+  assert.ok(sport && sport.players > 0, `${sportId} has rosters`);
+  assert.ok(sport.anyWithStats > 0, `${sportId} has individual statistics`);
+}
+assert.ok(bySport.get("wswim").currentWithStats > 0, "women's swimming has current-season statistics");
+assert.ok(bySport.get("wten").currentWithStats > 0, "women's tennis has current-season statistics");
+// Men's tennis spring 2027 dual matches have not started; fall/archive seasons
+// are imported and no current-season numbers are invented.
+assert.ok(bySport.get("mten")?.anyWithStats > 0, "men's tennis archive statistics are present");
+// Gymnastics 2027 competition starts in January; its current roster is present
+// and the 2026 season is preserved as history.
+assert.ok(bySport.get("gym")?.players > 0, "gymnastics roster is present");
+assert.ok(bySport.get("gym")?.anyWithStats > 0, "gymnastics historical statistics are preserved");
+const gymHistorical = players.filter(
+  (player) =>
+    player.sportId === "gym" &&
+    player.seasonStats.some(
+      (line) => line.season === "2026" && Object.keys(line.stats ?? {}).length > 0,
+    ),
+);
+assert.ok(gymHistorical.length > 0, "2026 gymnastics scores remain in season history");
+const swimHistorical = players.filter(
+  (player) =>
+    player.sportId === "wswim" &&
+    player.seasonStats.some(
+      (line) => line.season === "2025-26" && Object.keys(line.stats ?? {}).length > 0,
+    ),
+);
+assert.ok(swimHistorical.length > 0, "2025-26 swimming stats remain in season history");
+const xcHistorical = players.filter(
+  (player) =>
+    player.sportId === "xc" &&
+    player.seasonStats.some(
+      (line) => line.season === "2025" && Object.keys(line.stats ?? {}).length > 0,
+    ),
+);
+assert.ok(xcHistorical.length > 0, "2025 cross country results remain in season history");
+// Rowing has rosters even though no reliable race-result feed exists yet.
+assert.ok(bySport.get("rowing")?.players > 0, "rowing rosters are imported");
+assert.ok(bySport.get("rowing").currentWithStats === 0, "rowing never receives fabricated statistics");
+
+// Standings display: no leader before conference play, shared ranks for ties.
+const standingsEntry = (
+  schoolId: string,
+  confWins: number,
+  confLosses: number,
+  confPct: number,
+): StandingsEntry => ({
+  id: `${schoolId}-test`,
+  schoolId,
+  sportId: "gym",
+  season: "2027",
+  conference: { wins: confWins, losses: confLosses, winningPercentage: confPct },
+  overall: { wins: confWins, losses: confLosses, winningPercentage: confPct },
+});
+const prePlay = [standingsEntry("akron", 0, 0, 0), standingsEntry("toledo", 0, 0, 0)];
+assert.equal(conferencePlayStarted(prePlay), false, "0-0 rows mean conference play has not started");
+assert.deepEqual(standingsLeaders(prePlay), [], "no leader is named before conference play");
+assert.equal(rankStandings(prePlay)[0].rankLabel, "—", "pre-play rows carry no rank");
+const tiedTable = [
+  standingsEntry("toledo", 3, 1, 0.75),
+  standingsEntry("kentstate", 3, 1, 0.75),
+  standingsEntry("akron", 2, 2, 0.5),
+];
+const rankedTies = rankStandings(tiedTable);
+assert.deepEqual(rankedTies.map((row) => row.rankLabel), ["T1", "T1", "3"], "tied teams share a rank");
+assert.equal(standingsLeaders(tiedTable).length, 2, "both tied leaders are returned");
+assert.equal(rankedTies[0].schoolId, "toledo", "official table order is kept for ties");
 
 // ---------------------------------------------------------------------------
 // 4. Game data diagnostics: missing/impossible scores, duplicates, provider

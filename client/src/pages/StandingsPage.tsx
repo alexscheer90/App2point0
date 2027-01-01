@@ -13,6 +13,7 @@ import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Sport } from "@shared/schema";
+import { conferencePlayStarted, standingsLeaders } from "@shared/standingsDisplay";
 import macLogo from "@assets/IMG_0693.png";
 
 const SPORT_DISPLAY_NAMES: Record<string, string> = {
@@ -212,7 +213,8 @@ const StandingsPage = () => {
               <div className="gd-plain-card">
                 {standingsSports.map((sport: Sport) => {
                   const entries = allStandings?.[sport.id] ?? [];
-                  const rows = entries.slice(0, 1);
+                  const conferenceStarted = conferencePlayStarted(entries);
+                  const leaders = standingsLeaders(entries);
                   const champion = championBySport.get(sport.id);
 
                   // Out-of-season sports show the current champion instead of a
@@ -257,7 +259,7 @@ const StandingsPage = () => {
                     );
                   }
 
-                  if (rows.length === 0) {
+                  if (entries.length === 0) {
                     return (
                       <button
                         key={sport.id}
@@ -276,48 +278,80 @@ const StandingsPage = () => {
                     );
                   }
 
-                  return rows.map((row) => {
-                    const school = schools?.find((sc) => sc.id === row.schoolId);
-                    const favoriteLeader = Boolean(
-                      favoriteSchoolId && row.schoolId === favoriteSchoolId,
-                    );
+                  // Before the first conference contest there is no leader.
+                  if (!conferenceStarted) {
                     return (
                       <button
-                        key={`${sport.id}-${row.schoolId}`}
+                        key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className={cn("gd-plain-row", favoriteLeader && "is-favorite")}
+                        className="gd-plain-row"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="text-sm font-medium text-gray-900 truncate">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        {school ? (
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            {school.logoUrl ? <LogoPlate size="xs" src={school.logoUrl} teamName={school.name} /> : null}
-                            <span className="text-sm font-semibold text-gray-800">{school.name}</span>
-                            {favoriteLeader && (
-                              <Star
-                                role="img"
-                                aria-label="Your favorite team"
-                                size={13}
-                                className="shrink-0 fill-current text-macgreenDark"
-                              />
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              {row.conference.wins}-{row.conference.losses}
-                              {row.conference.ties ? `-${row.conference.ties}` : ""}
-                              {" / "}
-                              {row.overall.wins}-{row.overall.losses}
-                              {row.overall.ties ? `-${row.overall.ties}` : ""}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-gray-400">Not listed</span>
-                        )}
+                        <span className="text-xs text-gray-400">Conference play not started</span>
                       </button>
                     );
-                  });
+                  }
+
+                  const row = leaders[0];
+                  if (!row) return null;
+                  const leaderEntries = leaders.map((leader) => ({
+                    leader,
+                    school: schools?.find((sc) => sc.id === leader.schoolId),
+                  }));
+                  const favoriteLeader = leaderEntries.some(
+                    ({ school }) => school && favoriteSchoolId === school.id,
+                  );
+                  const tiedLeaders = leaderEntries.length > 1;
+                  return (
+                    <button
+                      key={`${sport.id}-${row.schoolId}`}
+                      onClick={() => selectSport(sport.id)}
+                      className={cn("gd-plain-row", favoriteLeader && "is-favorite")}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-sm font-medium text-gray-900 truncate">
+                          {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
+                          {tiedLeaders && (
+                            <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                              Tied
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {leaderEntries.every(({ school }) => Boolean(school)) ? (
+                        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+                          {leaderEntries.map(({ leader, school }) => (
+                            <span key={leader.schoolId} className="inline-flex items-center gap-1.5">
+                              {school?.logoUrl ? (
+                                <LogoPlate size="xs" src={school.logoUrl} teamName={school.name!} />
+                              ) : null}
+                              <span className="text-sm font-semibold text-gray-800">{school!.name}</span>
+                            </span>
+                          ))}
+                          {favoriteLeader && (
+                            <Star
+                              role="img"
+                              aria-label="Your favorite team"
+                              size={13}
+                              className="shrink-0 fill-current text-macgreenDark"
+                            />
+                          )}
+                          <span className="text-xs text-muted-foreground">
+                            {row.conference.winningPercentage.toFixed(3).replace(/^0+/, "")}
+                            {" · "}
+                            {row.overall.wins}-{row.overall.losses}
+                            {row.overall.ties ? `-${row.overall.ties}` : ""}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">Not listed</span>
+                      )}
+                    </button>
+                  );
                 })}
               </div>
             )}

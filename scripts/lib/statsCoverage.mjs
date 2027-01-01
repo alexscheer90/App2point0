@@ -192,6 +192,11 @@ const SPORT_NAMES = {
   wswim: "Women's Swimming & Diving",
   wten: "Women's Tennis",
   wvball: "Women's Volleyball",
+  xc: "Cross Country",
+  track: "Track & Field",
+  mgolf: "Men's Golf",
+  wgolf: "Women's Golf",
+  rowing: "Women's Rowing",
 };
 
 const SCHOOL_NAMES = {
@@ -208,6 +213,26 @@ const SCHOOL_NAMES = {
   sacramentostate: "Sacramento State",
   toledo: "Toledo",
   westernmichigan: "Western Michigan",
+  appstate: "App State",
+  bellarmine: "Bellarmine",
+  bloomsburg: "Bloomsburg",
+  clarion: "Clarion",
+  delaware: "Delaware",
+  detroitmercy: "Detroit Mercy",
+  drake: "Drake",
+  edinboro: "Edinboro",
+  georgemason: "George Mason",
+  highpoint: "High Point",
+  jmu: "James Madison",
+  lockhaven: "Lock Haven",
+  longwood: "Longwood",
+  omaha: "Omaha",
+  rider: "Rider",
+  robertmorris: "Robert Morris",
+  siuedwardsville: "SIUE",
+  temple: "Temple",
+  uic: "UIC",
+  youngstownstate: "Youngstown State",
 };
 
 function pct(part, total) {
