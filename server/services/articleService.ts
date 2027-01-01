@@ -22,7 +22,13 @@ export interface FullArticle {
   url: string;
   title: string;
   siteHost: string;
+  /** Site name the publisher gives (og:site_name or schema.org publisher). */
+  siteName?: string;
+  /** Original author or byline, when the publisher page gives one. */
+  author?: string;
   publishedAt?: string;
+  /** Lead image from the publisher page, when it gives one. */
+  imageUrl?: string;
   blocks: ArticleBlock[];
   /** True when NEWS_READER_MODE=summary reduced the story to a publisher summary. */
   summaryOnly?: boolean;
@@ -57,6 +63,26 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const SUMMARY_MAX_BLOCKS = 2;
 const SUMMARY_MAX_CHARS = 480;
+/** Game-note pages often open with tiny table fragments; skip them when fuller text exists. */
+const PREVIEW_MIN_BLOCK_CHARS = 60;
+
+/** Publisher names for sites that do not send og:site_name or schema publisher. */
+const SOURCE_NAMES: Record<string, string> = {
+  "getsomemaction.com": "Mid-American Conference",
+  "gozips.com": "University of Akron Athletics",
+  "ballstatesports.com": "Ball State University Athletics",
+  "bgsufalcons.com": "Bowling Green State University Athletics",
+  "ubbulls.com": "University at Buffalo",
+  "cmuchippewas.com": "Central Michigan University Athletics",
+  "emueagles.com": "Eastern Michigan University Athletics",
+  "kentstatesports.com": "Kent State Golden Flashes",
+  "umassathletics.com": "University of Massachusetts Athletics",
+  "miamiredhawks.com": "Miami University RedHawks",
+  "ohiobobcats.com": "Ohio University",
+  "utrockets.com": "University of Toledo Athletics",
+  "wmubroncos.com": "Western Michigan University Athletics",
+  "bythebelt.com": "By The Belt",
+};
 
 /**
  * Publisher-preview reader. From 2.2.0 the default keeps only a short
@@ -87,12 +113,19 @@ function blockText(block: ArticleBlock): string {
  * falling back to the complete article.
  */
 export function buildPublisherPreview(blocks: ArticleBlock[]): ArticleBlock[] | null {
+  const entries = blocks
+    .map((block) => ({ block, text: blockText(block).replace(/\s+/g, " ").trim() }))
+    .filter((entry) => entry.text.length > 0);
+  if (entries.length === 0) return null;
+  // Prefer full sentences over the short scoreboard/table fragments that open
+  // some game notes. If a story only has short blocks, keep them all as before.
+  const substantial = entries.filter((entry) => entry.text.length >= PREVIEW_MIN_BLOCK_CHARS);
+  const selected = substantial.length > 0 ? substantial : entries;
   const preview: ArticleBlock[] = [];
   let used = 0;
-  for (const block of blocks) {
+  for (const entry of selected) {
     if (preview.length >= SUMMARY_MAX_BLOCKS || used >= SUMMARY_MAX_CHARS) break;
-    let text = blockText(block).replace(/\s+/g, " ").trim();
-    if (!text) continue;
+    let text = entry.text;
     const remaining = SUMMARY_MAX_CHARS - used;
     if (text.length > remaining) {
       text = `${text.slice(0, Math.max(0, remaining)).replace(/\s+\S*$/, "").trim()}…`;
@@ -220,8 +253,13 @@ function htmlToBlocks(html: string, baseUrl: string): ArticleBlock[] {
 
 
     if (tag === "img") {
+      const srcset = $(node).attr("srcset") ?? $(node).attr("data-srcset");
+      const firstSrcset = srcset?.split(",")[0]?.trim().split(/\s+/)[0];
       const src = absoluteImage(
-        $(node).attr("src") ?? $(node).attr("data-src") ?? $(node).attr("data-lazy-src"),
+        $(node).attr("src") ??
+          $(node).attr("data-src") ??
+          $(node).attr("data-lazy-src") ??
+          firstSrcset,
         baseUrl,
       );
       flush();
@@ -308,17 +346,251 @@ function readTitle($: cheerio.CheerioAPI): string {
   return cleanText($("title").text());
 }
 
-function readPublishedAt($: cheerio.CheerioAPI): string | undefined {
-  const candidates = [
-    $('meta[property="article:published_time"]').attr("content"),
-    $("time[datetime]").first().attr("datetime"),
-  ];
-  for (const value of candidates) {
-    if (!value) continue;
-    const date = new Date(value);
-    if (!Number.isNaN(date.getTime())) return date.toISOString();
+function cleanByline(value: string | null | undefined): string {
+  let text = cleanText(value);
+  if (!text || /^https?:\/\//i.test(text)) return "";
+  for (let index = 0; index < 3; index += 1) {
+    const next = text
+      .replace(/^(?:written\s+by|story\s+by|by|author)\s*:?\s+/i, "")
+      .trim();
+    if (next === text) break;
+    text = next;
   }
-  return undefined;
+  return text.slice(0, 120);
+}
+
+function metaContent($: cheerio.CheerioAPI, selectors: string[]): string {
+  for (const selector of selectors) {
+    const node = $(selector).first();
+    if (node.length === 0) continue;
+    const value = cleanText(
+      node.attr("content") ?? node.attr("datetime") ?? node.attr("href") ?? node.text(),
+    );
+    if (value) return value;
+  }
+  return "";
+}
+
+/** Turn a date value from the page into an ISO string, if it is valid. */
+function parsePublishedDate(value: string | null | undefined): string | undefined {
+  const text = cleanText(value);
+  if (!text) return undefined;
+  let date: Date;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    date = new Date(`${text}T12:00:00.000Z`);
+  } else {
+    const dotted = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (dotted) {
+      date = new Date(
+        Date.UTC(Number(dotted[3]), Number(dotted[2]) - 1, Number(dotted[1]), 12),
+      );
+    } else {
+      date = new Date(text);
+    }
+  }
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+/** SIDEARM story addresses include the publication date: /news/YYYY/M/D/slug. */
+function dateFromNewsUrl(url: string): string | undefined {
+  try {
+    const match = new URL(url).pathname.match(/\/news\/(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\/|$)/i);
+    if (!match) return undefined;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day, 12));
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      return undefined;
+    }
+    return date.toISOString();
+  } catch {
+    return undefined;
+  }
+}
+
+function nameFromValue(value: unknown): string {
+  if (typeof value === "string") return cleanText(value);
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const name = nameFromValue(entry);
+      if (name) return name;
+    }
+    return "";
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (typeof record.name === "string") return cleanText(record.name);
+    if (record.name !== undefined) return nameFromValue(record.name);
+  }
+  return "";
+}
+
+function authorFromValue(value: unknown): string {
+  if (typeof value === "string") return cleanByline(value);
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => authorFromValue(entry))
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return cleanByline(nameFromValue(record.name));
+  }
+  return "";
+}
+
+function imageFromValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const image = imageFromValue(entry);
+      if (image) return image;
+    }
+    return "";
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (typeof record.url === "string") return record.url;
+    if (record.url !== undefined) return imageFromValue(record.url);
+    if (typeof record.contentUrl === "string") return record.contentUrl;
+  }
+  return "";
+}
+
+interface ArticleSchemaMeta {
+  author?: string;
+  datePublished?: string;
+  image?: string;
+  siteName?: string;
+}
+
+/** Read author, date, image and publisher from schema.org JSON-LD blocks. */
+function readSchemaMeta($: cheerio.CheerioAPI): ArticleSchemaMeta {
+  const found: ArticleSchemaMeta = {};
+  const visit = (value: unknown, depth = 0) => {
+    if (!value || depth > 6) return;
+    if (Array.isArray(value)) {
+      for (const entry of value) visit(entry, depth + 1);
+      return;
+    }
+    if (typeof value !== "object") return;
+    const record = value as Record<string, unknown>;
+    if (!found.datePublished && typeof record.datePublished === "string") {
+      found.datePublished = record.datePublished;
+    }
+    if (!found.author && record.author !== undefined) {
+      found.author = authorFromValue(record.author) || undefined;
+    }
+    if (!found.image && record.image !== undefined) {
+      found.image = imageFromValue(record.image) || undefined;
+    }
+    if (!found.siteName) {
+      const publisher = nameFromValue(record.publisher);
+      if (publisher) found.siteName = publisher;
+    }
+    for (const key of ["@graph", "mainEntity", "mainEntityOfPage"]) {
+      if (record[key]) visit(record[key], depth + 1);
+    }
+  };
+  $('script[type="application/ld+json"]').each((_index, node) => {
+    const raw = $(node).contents().text().trim();
+    if (!raw) return;
+    try {
+      visit(JSON.parse(raw));
+    } catch {
+      // A malformed schema block is skipped. Other metadata still applies.
+    }
+  });
+  return found;
+}
+
+function readArticleMetadata(
+  $: cheerio.CheerioAPI,
+  pageUrl: string,
+): Pick<FullArticle, "author" | "siteName" | "imageUrl" | "publishedAt"> {
+  const schema = readSchemaMeta($);
+  const metaSiteName = metaContent($, [
+    'meta[property="og:site_name"]',
+    'meta[name="application-name"]',
+  ]);
+  const metaImage = metaContent($, [
+    'meta[property="og:image"]',
+    'meta[property="og:image:secure_url"]',
+    'meta[name="twitter:image"]',
+    'meta[name="twitter:image:src"]',
+    'link[rel="image_src"]',
+  ]);
+  const metaAuthor = metaContent($, [
+    'meta[name="author"]',
+    'meta[property="article:author"]',
+    'meta[name="parsely-author"]',
+  ]);
+  const domByline = metaContent($, [
+    ".story-page__content__byline",
+    ".sidearm-story-template-byline",
+    ".sidearm-story-template-meta__byline",
+    ".sidearm-story-template-author",
+    ".gh-article-author-name",
+    ".gh-article-author h4 a",
+    ".gh-article-author a",
+    ".post-author",
+    ".article-author",
+    "[rel='author']",
+    ".byline",
+  ]);
+  // Never take a scoreboard <time> as the publication date. Prefer publisher
+  // metadata and schema.org, then story-scoped dates and the /news/ URL date.
+  const metaPublished = metaContent($, [
+    'meta[property="article:published_time"]',
+    'meta[property="og:published_time"]',
+    'meta[name="article:published_time"]',
+    'meta[name="pubdate"]',
+    'meta[name="publish-date"]',
+    'meta[name="publish_date"]',
+    'meta[name="date"]',
+    'meta[itemprop="datePublished"]',
+    'meta[name="datePublished"]',
+  ]);
+  const scopedTime = metaContent($, [
+    "time[pubdate][datetime]",
+    "time[pubdate]",
+    ".sidearm-story-template-date time[datetime]",
+    ".sidearm-story-template-date",
+    ".story-page__content__date time[datetime]",
+    ".story-page__content__date",
+    ".story-page__content time[datetime]",
+    ".gh-article-meta time[datetime]",
+    ".gh-article time[datetime]",
+  ]);
+  const publishedAt =
+    parsePublishedDate(metaPublished) ||
+    parsePublishedDate(schema.datePublished) ||
+    parsePublishedDate(scopedTime) ||
+    dateFromNewsUrl(pageUrl);
+  const imageCandidate = metaImage || schema.image;
+  let host = "";
+  try {
+    host = normalizeHost(new URL(pageUrl).host);
+  } catch {
+    host = "";
+  }
+  const siteName = metaSiteName || schema.siteName || SOURCE_NAMES[host] || undefined;
+  let author = schema.author || cleanByline(domByline) || cleanByline(metaAuthor) || undefined;
+  // Some sites put the publication name in meta author. Keep the byline line
+  // for a person, not a duplicate of the source name.
+  if (author && siteName && author.toLowerCase() === siteName.toLowerCase()) author = undefined;
+  return {
+    author,
+    siteName,
+    imageUrl: imageCandidate ? absoluteImage(imageCandidate, pageUrl) : undefined,
+    publishedAt,
+  };
 }
 
 const MAX_ARTICLE_REDIRECTS = 3;
@@ -379,7 +651,7 @@ async function loadArticle(url: string): Promise<FullArticle | null> {
       url,
       title: readTitle($) || "News",
       siteHost: new URL(finalUrl).host.replace(/^www\./, ""),
-      publishedAt: readPublishedAt($),
+      ...readArticleMetadata($, finalUrl),
       blocks,
     };
   }

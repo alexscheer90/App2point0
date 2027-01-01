@@ -26,6 +26,7 @@ import {
  */
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const FAILURE_RETRY_MS = 60 * 1000;
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_FEED_BYTES = 2 * 1024 * 1024;
 const MAX_POSTS_PER_SOURCE = 6;
@@ -51,6 +52,7 @@ interface SourceCache {
 interface SourceState {
   lastSuccessAt: string | null;
   lastError?: string;
+  lastErrorAt?: number;
 }
 
 interface SourceLoad {
@@ -71,6 +73,7 @@ const defaultFetcher: FeedFetcher = (input, init) => fetch(input, init);
 const sourceCache = new Map<string, SourceCache>();
 const sourceState = new Map<string, SourceState>();
 const inFlight = new Map<string, Promise<SourceLoad>>();
+let loadGeneration = 0;
 let feedFetcher: FeedFetcher = defaultFetcher;
 
 // Saved posts stay in memory only when the durable store is not available.
@@ -369,8 +372,6 @@ export function parseFeed(xml: string, source: FanBlogSourceConfig): FanBlogPost
   const usedSlugs = new Set<string>();
 
   for (const item of items) {
-    if (posts.length >= MAX_POSTS_PER_SOURCE) break;
-
     const rawTitle = item.title;
     const title = cleanText(typeof rawTitle === "string" ? rawTitle : "");
     if (!title) continue;
@@ -389,7 +390,9 @@ export function parseFeed(xml: string, source: FanBlogSourceConfig): FanBlogPost
         : typeof item.description === "string"
           ? item.description
           : "";
-    const rawAuthor = typeof item["dc:creator"] === "string" ? item["dc:creator"] : "";
+    const rawAuthor = [item["dc:creator"], item.author, item["itunes:author"]].find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    );
     const author = cleanText(rawAuthor) || source.name;
 
     const blocks = htmlToBlocks(rawContent, title, source);
@@ -422,7 +425,9 @@ export function parseFeed(xml: string, source: FanBlogSourceConfig): FanBlogPost
     });
   }
 
-  return posts;
+  // Always sort by publication date, then keep the newest posts for the list.
+  posts.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return posts.slice(0, MAX_POSTS_PER_SOURCE);
 }
 
 /** Read a response body and stop if it grows past the limit. */
@@ -684,7 +689,90 @@ async function loadArchivedSource(
 // Feed loading
 // ---------------------------------------------------------------------------
 
-async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
+function isRecentFailure(state: SourceState | undefined): boolean {
+  return Boolean(
+    state?.lastError &&
+      state.lastErrorAt &&
+      Date.now() - state.lastErrorAt < FAILURE_RETRY_MS,
+  );
+}
+
+function refreshSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
+  const pending = inFlight.get(source.id);
+  if (pending) return pending;
+
+  const generation = loadGeneration;
+  let task!: Promise<SourceLoad>;
+  task = (async (): Promise<SourceLoad> => {
+    try {
+      const posts = await fetchSourcePosts(source);
+      const fetchedAt = Date.now();
+      const lastSuccessAt = new Date(fetchedAt).toISOString();
+      if (generation === loadGeneration) {
+        sourceCache.set(source.id, { fetchedAt, posts });
+        sourceState.set(source.id, { lastSuccessAt });
+      }
+      if (generation === loadGeneration) await savePostsToArchive(posts);
+      return { posts, state: "live", lastSuccessAt };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The feed did not answer.";
+      console.error(`Fan blog feed failed (${source.id}):`, message);
+      const previous = generation === loadGeneration ? sourceState.get(source.id) : undefined;
+      const cached = generation === loadGeneration ? sourceCache.get(source.id) : undefined;
+      if (cached) {
+        const lastSuccessAt =
+          previous?.lastSuccessAt ?? new Date(cached.fetchedAt).toISOString();
+        if (generation === loadGeneration) {
+          sourceState.set(source.id, { lastSuccessAt, lastError: message, lastErrorAt: Date.now() });
+        }
+        return { posts: cached.posts, state: "stale", lastSuccessAt, message };
+      }
+      const archived = await loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
+      if (archived.length > 0) {
+        const posts = archived.map((entry) => entry.post);
+        const lastSuccessAt = previous?.lastSuccessAt ?? archived[0].savedAt;
+        if (generation === loadGeneration) {
+          sourceCache.set(source.id, {
+            fetchedAt: Date.parse(archived[0].savedAt) || Date.now(),
+            posts,
+          });
+          sourceState.set(source.id, { lastSuccessAt, lastError: message, lastErrorAt: Date.now() });
+        }
+        return { posts, state: "stale", lastSuccessAt, message };
+      }
+      if (generation === loadGeneration) {
+        sourceState.set(source.id, {
+          lastSuccessAt: previous?.lastSuccessAt ?? null,
+          lastError: message,
+          lastErrorAt: Date.now(),
+        });
+      }
+      return {
+        posts: [],
+        state: "unavailable",
+        lastSuccessAt: previous?.lastSuccessAt ?? null,
+        message,
+      };
+    } finally {
+      if (inFlight.get(source.id) === task) inFlight.delete(source.id);
+    }
+  })();
+
+  inFlight.set(source.id, task);
+  return task;
+}
+
+function triggerRefresh(source: FanBlogSourceConfig): void {
+  if (inFlight.has(source.id)) return;
+  void refreshSource(source).catch(() => {
+    // The failure is stored in the source state for the next request.
+  });
+}
+
+async function loadSource(
+  source: FanBlogSourceConfig,
+  options: { force?: boolean } = {},
+): Promise<SourceLoad> {
   if (!source.feedUrl) {
     return {
       posts: [],
@@ -693,65 +781,49 @@ async function loadSource(source: FanBlogSourceConfig): Promise<SourceLoad> {
       message: "No feed address is set.",
     };
   }
+  const previous = sourceState.get(source.id);
   const cached = sourceCache.get(source.id);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return {
-      posts: cached.posts,
-      state: "live",
-      lastSuccessAt: new Date(cached.fetchedAt).toISOString(),
-    };
+
+  if (cached && !options.force && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    const lastSuccessAt = new Date(cached.fetchedAt).toISOString();
+    if (previous?.lastError) {
+      return { posts: cached.posts, state: "stale", lastSuccessAt, message: previous.lastError };
+    }
+    return { posts: cached.posts, state: "live", lastSuccessAt };
   }
 
-  const pending = inFlight.get(source.id);
-  if (pending) return pending;
-
-  const task = (async (): Promise<SourceLoad> => {
-    try {
-      const posts = await fetchSourcePosts(source);
-      const fetchedAt = Date.now();
-      sourceCache.set(source.id, { fetchedAt, posts });
-      sourceState.set(source.id, { lastSuccessAt: new Date(fetchedAt).toISOString() });
-      await savePostsToArchive(posts);
-      return {
-        posts,
-        state: "live",
-        lastSuccessAt: new Date(fetchedAt).toISOString(),
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "The feed did not answer.";
-      console.error(`Fan blog feed failed (${source.id}):`, message);
-      const previous = sourceState.get(source.id);
-      if (cached) {
-        const lastSuccessAt =
-          previous?.lastSuccessAt ?? new Date(cached.fetchedAt).toISOString();
-        sourceState.set(source.id, { lastSuccessAt, lastError: message });
-        return { posts: cached.posts, state: "stale", lastSuccessAt, message };
-      }
-      const archived = await loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
-      if (archived.length > 0) {
-        const lastSuccessAt = previous?.lastSuccessAt ?? archived[0].savedAt;
-        sourceState.set(source.id, { lastSuccessAt, lastError: message });
-        return {
-          posts: archived.map((entry) => entry.post),
-          state: "stale",
-          lastSuccessAt,
-          message,
-        };
-      }
-      sourceState.set(source.id, { lastSuccessAt: previous?.lastSuccessAt ?? null, lastError: message });
-      return {
-        posts: [],
-        state: "unavailable",
-        lastSuccessAt: previous?.lastSuccessAt ?? null,
-        message,
-      };
-    } finally {
-      inFlight.delete(source.id);
+  if (cached) {
+    if (options.force) return refreshSource(source);
+    // Expired cache: return it at once and refresh in the background. After a
+    // failed try, wait for the short retry window before trying again.
+    const lastSuccessAt =
+      previous?.lastSuccessAt ?? new Date(cached.fetchedAt).toISOString();
+    if (previous?.lastError) {
+      if (!isRecentFailure(previous)) triggerRefresh(source);
+      return { posts: cached.posts, state: "stale", lastSuccessAt, message: previous.lastError };
     }
-  })();
+    triggerRefresh(source);
+    return { posts: cached.posts, state: "live", lastSuccessAt };
+  }
 
-  inFlight.set(source.id, task);
-  return task;
+  // No memory cache yet: use the durable archive first on a cold start, then
+  // refresh from the feed in the background.
+  const archived = await loadArchivedSource(source.id, MAX_POSTS_PER_SOURCE);
+  if (archived.length > 0) {
+    const posts = archived.map((entry) => entry.post);
+    const archivedAt = Date.parse(archived[0].savedAt) || Date.now();
+    const lastSuccessAt = previous?.lastSuccessAt ?? archived[0].savedAt;
+    if (options.force) return refreshSource(source);
+    sourceCache.set(source.id, { fetchedAt: archivedAt, posts });
+    if (previous?.lastError) {
+      if (!isRecentFailure(previous)) triggerRefresh(source);
+      return { posts, state: "stale", lastSuccessAt, message: previous.lastError };
+    }
+    triggerRefresh(source);
+    return { posts, state: "stale", lastSuccessAt };
+  }
+
+  return refreshSource(source);
 }
 
 function toSummary(post: FanBlogPost): FanBlogPostSummary {
@@ -759,11 +831,13 @@ function toSummary(post: FanBlogPost): FanBlogPostSummary {
   return summary;
 }
 
-export async function getFanBlogsFeed(): Promise<FanBlogFeedResponse> {
+export async function getFanBlogsFeed(
+  options: { force?: boolean } = {},
+): Promise<FanBlogFeedResponse> {
   const results = await Promise.all(
     FAN_BLOG_SOURCE_CONFIGS.map(async (source) => ({
       source,
-      load: await loadSource(source),
+      load: await loadSource(source, options),
     })),
   );
 
@@ -797,7 +871,12 @@ export async function getFanBlogPost(sourceId: string, slug: string): Promise<Fa
   const current = posts.find((post) => post.slug === slug);
   if (current) return current;
   // The post rotated out of the feed (or the feed is down): open the saved copy.
-  return await getArchivedPost(`${sourceId}/${slug}`);
+  const archived = await getArchivedPost(`${sourceId}/${slug}`);
+  if (archived) return archived;
+  // On a cold start the saved archive may be older than the live feed. A new
+  // shared link that is in neither copy gets one forced refresh before giving up.
+  const refreshed = await loadSource(source, { force: true });
+  return refreshed.posts.find((post) => post.slug === slug) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -815,6 +894,7 @@ export function setFanBlogFetcher(fetcher: FeedFetcher | null): void {
  * separate and is not touched here).
  */
 export function resetFanBlogMemoryForTests(options: { archive?: boolean } = {}): void {
+  loadGeneration += 1;
   sourceCache.clear();
   sourceState.clear();
   inFlight.clear();

@@ -48,8 +48,9 @@ const NewsPage = () => {
     loadMore,
     hasMore,
     isLoadingMore,
-    // stale/refreshing stay internal: saved stories remain on screen while a
-    // refresh runs, without showing a technical status banner.
+    stale,
+    refreshing,
+    updatedAt,
   } = useNews(favoriteFilter, undefined, favoriteSchoolId, { filters: followingFilters });
 
   const handleFilterBySchool = (value: string) => {
@@ -86,6 +87,7 @@ const NewsPage = () => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All News</SelectItem>
+            <SelectItem value="conference">Mid-American Conference</SelectItem>
             <SelectItem value="bythebelt">By The Belt</SelectItem>
             <SelectItem value="national">National Media</SelectItem>
             {schools?.filter((school) => !school.affiliate).map((school) => (
@@ -103,6 +105,18 @@ const NewsPage = () => {
           </p>
         )}
       </div>
+
+      {stale &&
+        !refreshing &&
+        !isNewsLoading &&
+        (featuredNews.length > 0 || regularNews.length > 0) && (
+          <div className="px-4 mb-4">
+            <p className="text-xs text-muted-foreground" role="status">
+              Some news sources did not refresh. Showing saved stories
+              {updatedAt ? ` from ${formatDate(updatedAt)}` : ""}.
+            </p>
+          </div>
+        )}
 
       {/* Featured News */}
       <div className="px-4 mb-6">
@@ -198,6 +212,7 @@ const NewsPage = () => {
                   fallbackKind="brand"
                   className="w-full h-48 object-cover rounded-md mb-4"
                   loading="lazy"
+                  referrerPolicy="no-referrer"
                 />
               )}
 
@@ -216,7 +231,11 @@ const NewsPage = () => {
                   </div>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  {[selectedNews.source ?? newsSchool?.name, formatDate(selectedNews.publishedAt)]
+                  {[
+                    selectedNews.author ? `By ${selectedNews.author}` : null,
+                    selectedNews.source ?? newsSchool?.name,
+                    formatDate(selectedNews.publishedAt),
+                  ]
                     .filter(Boolean)
                     .join(META_SEPARATOR)}
                 </span>
@@ -232,7 +251,8 @@ const NewsPage = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Read full story on {selectedNews.source ?? "the outlet's site"}
+                      Read full story on{" "}
+                      {selectedNews.source ?? newsSchool?.name ?? "the original site"}
                     </a>
                   </Button>
                 ) : (

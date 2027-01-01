@@ -808,7 +808,10 @@ function newsEventFor(
   const schools =
     category === "conference_news"
       ? []
-      : item.schoolId && !item.schoolId.startsWith("national") && item.schoolId !== "bythebelt"
+      : item.schoolId &&
+          !item.schoolId.startsWith("national") &&
+          item.schoolId !== "bythebelt" &&
+          item.schoolId !== "conference"
         ? [item.schoolId]
         : [];
   const source = item.source || (category === "conference_news" ? "By The Belt" : "School news");
@@ -861,7 +864,9 @@ async function pollNews(
         const seen = state.seenNews;
         for (const item of items) {
           const category =
-            item.schoolId === "bythebelt" ? "conference_news" : "team_news";
+            item.schoolId === "bythebelt" || item.schoolId === "conference"
+              ? "conference_news"
+              : "team_news";
           const event = newsEventFor(item, category);
           if (!event) continue;
           // Baseline every fetched item, including a category that is off now,

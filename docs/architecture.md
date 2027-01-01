@@ -120,19 +120,32 @@ Express server (single Node 24 process)
 ### News and national media
 
 - `server/services/newsService.ts` reads each school's Sidearm news feed, with
-  fallback feeds and snapshots. Partial or empty refreshes merge with the last
-  good list via `server/lib/newsMerge.ts`; cached stories are kept when a
-  provider fails.
+  fallback feeds and snapshots, plus the official Mid-American Conference
+  homepage story component and By The Belt's Ghost RSS feed. Western Michigan's
+  RSS paths include `all`, hockey and soccer. Sidearm promos that redirect to
+  non-news pages are skipped, and same-site `/news/` redirects are kept. Bylines
+  are stored on each item. Partial or empty refreshes merge with the last good
+  list via `server/lib/newsMerge.ts`; cached stories are kept when a provider
+  fails. News is sorted by publication date and shared story keys live in
+  `shared/newsIdentity.ts`.
 - `server/services/nationalNewsService.ts` reads fixed outlet RSS feeds and
   fixed Google News searches defined in `shared/nationalNews.ts`. Every story
   passes `matchMacStory()` for conference words, school names and active
   affiliate rules. Unavailable providers are merged with the last good list;
-  one provider failure does not disable the feed.
-- `server/services/articleService.ts` reads allowed MAC school and By The Belt
-  story pages for the in-app reader. `server/lib/urlAllowlist.ts` limits which
-  URLs can be fetched. When full text is not available, the client shows a
-  fallback with a link to the source.
-- Fan blogs come from `shared/fanBlogs.ts` through `fanBlogService.ts`.
+  one provider failure does not disable the feed. Expired and saved snapshots
+  are served at once while refreshing in the background.
+- `server/services/articleService.ts` reads allowed MAC school, conference and
+  By The Belt story pages for the in-app reader. It keeps byline, publisher,
+  lead image and publication date from meta tags, schema.org JSON-LD, story
+  date elements and the `/news/YYYY/M/D/` URL; scoreboard times are ignored.
+  `server/lib/urlAllowlist.ts` limits which URLs can be fetched. The reader
+  shows the lead image and a share button, and falls back with a link to the
+  source when no preview is available.
+- Fan blogs come from `shared/fanBlogs.ts` through `fanBlogService.ts`. Saved
+  posts are shown first on a cold start and refreshed in the background; old
+  shared links open from the archive.
+- `server/services/backgroundRefresh.ts` includes `news` (schools, conference,
+  By The Belt), `national-news` and `fan-blogs` tasks with forced refreshes.
 
 ### Highlights, podcasts and audio
 

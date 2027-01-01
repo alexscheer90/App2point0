@@ -235,7 +235,19 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
   );
 }
 
-function BlogSourceCard({ source }: { source: FanBlogSource }) {
+const OUTDATED_POST_MS = 60 * 24 * 60 * 60 * 1000;
+
+function BlogSourceCard({
+  source,
+  latestPostAt,
+  unavailable,
+}: {
+  source: FanBlogSource;
+  latestPostAt?: string;
+  unavailable?: boolean;
+}) {
+  const latestTime = latestPostAt ? Date.parse(latestPostAt) : NaN;
+  const outdated = Number.isFinite(latestTime) && Date.now() - latestTime > OUTDATED_POST_MS;
   return (
     <a
       href={source.siteUrl}
@@ -260,6 +272,17 @@ function BlogSourceCard({ source }: { source: FanBlogSource }) {
             {source.name}
           </h3>
           <p className="mt-1 text-sm leading-relaxed text-gray-600">{source.description}</p>
+          {unavailable ? (
+            <p className="mt-2 text-xs font-medium text-gray-500">
+              Feed unavailable right now. Open the site for posts.
+            </p>
+          ) : latestPostAt ? (
+            <p className="mt-2 text-xs text-gray-500">
+              {outdated
+                ? `No new posts since ${formatDate(latestPostAt)}`
+                : `Latest post ${formatDate(latestPostAt)}`}
+            </p>
+          ) : null}
         </div>
         <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
       </div>
@@ -355,6 +378,19 @@ export default function FanBlogsPage() {
   const visiblePosts = selectedSource
     ? externalPosts.filter((post) => post.sourceId === selectedSource.id)
     : externalPosts;
+  const unavailableSources = feed?.unavailableSources ?? [];
+  const unavailableSet = new Set(unavailableSources);
+  const entryStatus = feed?.sourceStatus ?? [];
+  const latestBySource = new Map<string, string>();
+  for (const post of externalPosts) {
+    const current = latestBySource.get(post.sourceId);
+    if (!current || Date.parse(post.publishedAt) > Date.parse(current)) {
+      latestBySource.set(post.sourceId, post.publishedAt);
+    }
+  }
+  const selectedStatus = selectedSource
+    ? entryStatus.find((status) => status.id === selectedSource.id)
+    : undefined;
 
   const chooseBlog = (value: string) => {
     setLocation(value === "all" ? "/blogs" : `/blogs?blog=${encodeURIComponent(value)}`, {
@@ -427,7 +463,11 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              emptyMessage="No posts from the blogs are listed right now. Use the blog links below to open their sites."
+              emptyMessage={
+                unavailableSources.length > 0
+                  ? "Fan blog feeds are unavailable right now. Use the blog links below to open their sites."
+                  : "No posts from the blogs are listed right now. Use the blog links below to open their sites."
+              }
             />
           </section>
 
@@ -441,7 +481,12 @@ export default function FanBlogsPage() {
             </h2>
             <div className="space-y-3">
               {sources.map((source) => (
-                <BlogSourceCard key={source.id} source={source} />
+                <BlogSourceCard
+                  key={source.id}
+                  source={source}
+                  latestPostAt={latestBySource.get(source.id)}
+                  unavailable={unavailableSet.has(source.name)}
+                />
               ))}
             </div>
           </section>
@@ -464,7 +509,11 @@ export default function FanBlogsPage() {
             </span>
           </div>
 
-          <BlogSourceCard source={selectedSource} />
+          <BlogSourceCard
+            source={selectedSource}
+            latestPostAt={latestBySource.get(selectedSource.id)}
+            unavailable={unavailableSet.has(selectedSource.name)}
+          />
 
           <div className="mt-3">
             <ExternalResults
@@ -472,7 +521,11 @@ export default function FanBlogsPage() {
               isLoading={isLoading}
               isError={isError}
               onRetry={() => refetch()}
-              emptyMessage={`No posts from ${selectedSource.name} are listed right now. Open the blog to see its latest stories.`}
+              emptyMessage={
+                selectedStatus?.state === "unavailable" || unavailableSet.has(selectedSource.name)
+                  ? `Posts from ${selectedSource.name} are unavailable right now. Open the blog to see its latest stories.`
+                  : `No posts from ${selectedSource.name} are listed right now. Open the blog to see its latest stories.`
+              }
             />
           </div>
         </section>

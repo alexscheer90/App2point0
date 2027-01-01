@@ -63,7 +63,7 @@ export const NATIONAL_NEWS_OUTLETS: NationalNewsOutlet[] = [
     id: "athlon",
     name: "Athlon Sports",
     googleNames: ["Athlon Sports", "AthlonSports.com"],
-    feedUrls: ["https://athlonsports.com/rss"],
+    feedUrls: ["https://athlonsports.com/.rss/feed/9db4117d-e675-45b8-9cc8-fc643d436321.xml"],
   },
   {
     id: "footballscoop",
@@ -219,10 +219,12 @@ const SCHOOL_RULES: SchoolRule[] = [
   {
     schoolId: "massachusetts",
     always: [
-      /\bumass\b/i,
+      // UMass Lowell, Boston, Dartmouth and the medical school are separate
+      // universities. Only UMass Amherst is a MAC member.
+      /\bumass\b(?!\s+(?:lowell|boston|dartmouth|medical|worcester|global)\b)/i,
       /\bminutemen\b/i,
       /\bminutewomen\b/i,
-      /\buniversity\s+of\s+massachusetts\b/i,
+      /\buniversity\s+of\s+massachusetts(?!\s+(?:lowell|boston|dartmouth|medical|worcester)\b)/i,
       /\bmassachusetts\s+(?:football|basketball|hoops|athletics|minutemen|minutewomen|field\s+hockey|hockey|soccer|lacrosse|softball|baseball|tennis|golf|swimming|track|cross[- ]country|rowing|mac)\b/i,
     ],
   },

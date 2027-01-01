@@ -15,7 +15,13 @@ export interface FullArticle {
   url: string;
   title: string;
   siteHost: string;
+  /** Site name from the publisher, e.g. "By The Belt". */
+  siteName?: string;
+  /** Original author or byline, when available. */
+  author?: string;
   publishedAt?: string;
+  /** Lead image from the publisher page, when available. */
+  imageUrl?: string;
   blocks: ArticleBlock[];
   summaryOnly?: boolean;
 }

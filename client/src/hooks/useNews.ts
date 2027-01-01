@@ -1,4 +1,5 @@
 import { NewsItem } from '@shared/schema';
+import { newsStoryKey } from '@shared/newsIdentity';
 import { fetchNewsPage, type NewsPageResponse } from '../services/newsFeedParser';
 import { favoriteFirstNews } from '../lib/favoritePriority';
 import { useState, useCallback, useMemo, useRef } from 'react';
@@ -103,7 +104,7 @@ export function useNews(
     const seen = new Set<string>();
     const result: NewsItem[] = [];
     for (const item of [...(firstItems ?? []), ...activeExtra.items]) {
-      const key = item.url || item.id;
+      const key = newsStoryKey(item);
       if (seen.has(key)) continue;
       seen.add(key);
       result.push(item);

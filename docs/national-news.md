@@ -15,7 +15,7 @@ The outlets are listed in `shared/nationalNews.ts`:
 | AP News | Google News search |
 | CBS Sports | Direct RSS: college football and college basketball |
 | Yahoo Sports | Direct RSS: college football |
-| Athlon Sports | Direct RSS: all sports |
+| Athlon Sports | Direct RSS: all sports (uses the current `/.rss/feed/...xml` path; the old `/rss` path redirects there) |
 | FootballScoop | Direct RSS and Google News (coaching hires and staff changes) |
 | 247Sports | Google News (coaching hires, recruiting and transfers) |
 | On3 | Google News (coaching hires, recruiting and transfers) |
@@ -53,7 +53,9 @@ stories, its summary). The rules live in `matchMacStory()` in
 - Short place names ("Buffalo", "Toledo", "Bowling Green") count only when the
   same story has a sport word such as football, basketball, coach, coordinator,
   hire or MAC. "Buffalo Bills", "Buffalo Sabres", "Toledo Blade" and
-  "Bowling Green High School" never match.
+  "Bowling Green High School" never match. "UMass Lowell", "UMass Boston",
+  "UMass Dartmouth" and the UMass medical school are separate universities and
+  never match UMass Amherst.
 - **Affiliates:** active MAC affiliates are recognised in the sport where they
   compete in the MAC, using `MAC_AFFILIATE_MEMBERSHIPS` and its dates:
   Sacramento State (football), field hockey affiliates (App State, Bellarmine,
@@ -83,7 +85,9 @@ men's and women's sport ids. Cross country maps to `xc`, track and field to
 ## Display
 
 - National cards show the outlet name and outlet initials. The source line
-  reads the outlet name, not a school name.
+  reads the outlet name, not a school name. The original author is kept when
+  the outlet feed supplies one (`dc:creator` or `author`); Google News items
+  do not include an author.
 - Every national item has `external: true`. The story dialog shows a button
   to read the full story on the outlet's site. The in-app article reader only
   reads MAC school sites and By The Belt, so it is not used here.
@@ -95,14 +99,25 @@ men's and women's sport ids. Cross country maps to `xc`, track and field to
 ## Cache, status and tests
 
 The feed is cached for 10 minutes, saved as the `news:national` snapshot, and
-keeps the last good list if the outlets fail. A partial refresh (one or more
+keeps the last good list if the outlets fail. A fresh cache is returned
+without a network call. An expired cache or a saved snapshot from an earlier
+run is returned at once while a refresh runs in the background, so a slow or
+failed provider never blocks saved stories. A partial refresh (one or more
 sources failing) merges fresh stories with the previous list so stories from
 the failed sources stay visible. An empty refresh never overwrites saved
 stories. A full outage returns the same 503 answer as the school news feed.
 
+The stale flag stays true after a failed refresh until a later refresh works.
+The `national-news` background task checks all providers every 15 minutes with
+a forced refresh. Each outlet feed and Google News search has its own status
+entry, so a failing CBS feed cannot hide a working Yahoo feed. The status
+endpoint is `GET /api/national-news/providers`.
+
 `scripts/verify-national-news.ts` checks the keyword filter (kept and dropped
-stories, short place names, outlet allowlist), affiliate recognition and
-membership dates, non-revenue and gender-specific sport classification, RSS
-parsing, Google News parsing, repeat removal, a failing outlet, partial and
-empty refresh preservation, and the `fetchNews("national")` route. It needs no
+stories, short place names, UMass Lowell exclusion, outlet allowlist),
+affiliate recognition and membership dates, non-revenue and gender-specific
+sport classification, RSS parsing with bylines, Google News parsing, repeat
+removal, a failing outlet, partial and empty refresh preservation, and the
+`fetchNews("national")` route. `scripts/verify-news-experience.ts` also checks
+that a fresh national cache answers without provider calls. Both need no
 external network.

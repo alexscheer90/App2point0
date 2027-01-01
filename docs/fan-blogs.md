@@ -22,6 +22,13 @@ Only real blogs with public RSS feeds are listed in
 There is no placeholder or starter blog. To add a blog, add its public feed
 address, post link hosts and image hosts to `FAN_BLOG_SOURCE_CONFIGS`.
 
+A live check on January 1, 2027 found both feeds answering HTTP 200 but
+currently dormant: the latest Ball State of the Union post was September 29,
+2026 and the latest BG Football Talk post was November 19, 2026. The blog
+cards show the latest post date, and a source with no new post for more than
+60 days is marked **No new posts since `<date>`** so readers know it is
+outdated rather than broken.
+
 ### How posts are read
 
 - The server reads only the public RSS feed each blog publishes. It does not
@@ -32,7 +39,11 @@ address, post link hosts and image hosts to `FAN_BLOG_SOURCE_CONFIGS`.
 - The in-app reader shows a preview, not a full copy of the post. The preview
   stops at about 1,200 words and every post shows the author, the source, the
   publish time and a **Read on `<platform>`** button that opens the original
-  post.
+  post. The author comes from `dc:creator`, `author` or `itunes:author` when
+  present, and falls back to the blog name.
+- Posts are sorted by publication date and only the newest six per blog are
+  listed. The shared post page has a share button for the in-app
+  `/blogs/<source>/<slug>` link.
 - Images must use HTTPS and come from the source's allowed image hosts
   (`imageHosts`). Other images are dropped. Substack CDN images and Medium
   images are allowed; tracking pixels such as Medium's `/_/` paths are
@@ -62,15 +73,24 @@ address, post link hosts and image hosts to `FAN_BLOG_SOURCE_CONFIGS`.
 
 - `live` — the post list came from a fresh feed read. `lastSuccessAt` is the
   read time.
-- `stale` — the feed did not answer, so saved posts are shown. The app names
-  the blog that failed and shows when it last updated.
+- `stale` — saved posts are shown while the feed is being checked or after a
+  failed refresh. The app names the blog that failed and shows when it last
+  updated.
 - `unavailable` — the feed did not answer and no saved posts exist. The blog
   is named in `unavailableSources` too.
 
 The older feed fields (`sources`, `posts`, `stale`, `unavailableSources`)
 stay the same. `sourceStatus` is added beside them. A blog's cached posts are
-kept for 10 minutes before the next feed read, and the last good copy stays
-in memory until a new read works.
+kept for 10 minutes before the next feed read. When the memory cache expires,
+requests return the saved posts at once and refresh in the background. On a
+cold start, saved posts from the archive appear first and the feed refreshes
+in the background. A failed refresh waits 60 seconds before the next try and
+keeps the last good posts. The `fan-blogs` background task forces a refresh
+every 15 minutes.
+
+On the page, a source with no posts and an unavailable feed says so in plain
+language. When saved posts remain available, no technical error is shown; the
+post dates and latest-post line identify old content.
 
 ### Saved posts and old links
 
@@ -95,8 +115,9 @@ as it came from the feed, its original URL, the source and the saved time.
 
 `npx tsx scripts/verify-fan-blogs.ts` checks RSS parsing, block cleaning,
 the preview limit, allowed image hosts, per-source status, archive fallback
-with the database and with the memory fallback, the two API routes, and the
-podcast list data. It needs no external network.
+with the database and with the memory fallback, cache-first cold starts, the
+two API routes, and the podcast list data. `scripts/verify-news-experience.ts`
+also checks the standard RSS author fallback. Both need no external network.
 
 For the API route checks, the test starts the real server on port 3112 with a
 temporary database. It uses a dev-only test setting,

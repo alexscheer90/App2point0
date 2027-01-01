@@ -41,16 +41,19 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
   }
 
   // Short badge for a story with no school logo: "BTB" for By The Belt,
-  // otherwise the outlet initials (ESPN -> ESP, CBS Sports -> CS).
+  // "MAC" for the conference, otherwise the outlet initials (ESPN -> ESP,
+  // CBS Sports -> CS).
   const sourceBadge =
     label === "By The Belt"
       ? "BTB"
-      : label
-          .split(/\s+/)
-          .map((part) => part.charAt(0))
-          .join("")
-          .slice(0, 3)
-          .toUpperCase();
+      : label === "Mid-American Conference"
+        ? "MAC"
+        : label
+            .split(/\s+/)
+            .map((part) => part.charAt(0))
+            .join("")
+            .slice(0, 3)
+            .toUpperCase();
   
   const timeAgo = formatDistanceToNow(new Date(news.publishedAt), { addSuffix: true });
   
@@ -77,6 +80,7 @@ const NewsItem = ({ news, onClick, isFavorite = false }: NewsItemProps) => {
             fallbackKind="brand"
             className="w-20 h-20 shrink-0 rounded object-cover mr-3"
             loading="lazy"
+            referrerPolicy="no-referrer"
           />
         ) : school ? (
           <div className="w-20 h-20 rounded mr-3 flex items-center justify-center bg-white">

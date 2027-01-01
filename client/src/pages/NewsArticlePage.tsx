@@ -3,8 +3,10 @@ import { useMemo } from "react";
 import { Link, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHero from "../components/PageHero";
+import ShareButton from "../components/ShareButton";
 import { useArticle, type ArticleBlock } from "../hooks/useArticle";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
+import { newsShareTarget } from "../lib/newsShare";
 
 function Block({ block }: { block: ArticleBlock }) {
   switch (block.type) {
@@ -28,6 +30,7 @@ function Block({ block }: { block: ArticleBlock }) {
             alt={block.alt ?? ""}
             fallbackKind="brand"
             loading="lazy"
+            referrerPolicy="no-referrer"
             className="gd-article-img"
           />
         </figure>
@@ -48,6 +51,11 @@ function sourceHost(url: string | null): string {
 
 function isHttpUrl(url: string | null): url is string {
   return Boolean(url && /^https?:\/\//i.test(url));
+}
+
+function firstParagraph(blocks: ArticleBlock[]): string | undefined {
+  const block = blocks.find((entry) => entry.type === "paragraph");
+  return block && block.type === "paragraph" ? block.text : undefined;
 }
 
 /**
@@ -79,6 +87,14 @@ export default function NewsArticlePage() {
     isFetching,
     refetch,
   } = useArticle(articleUrl);
+  const shareUrl = newsShareTarget({ url: article?.url || articleUrl || "", external: false });
+  const contentBlocks = article
+    ? article.imageUrl &&
+      article.blocks[0]?.type === "image" &&
+      article.blocks[0].src === article.imageUrl
+      ? article.blocks.slice(1)
+      : article.blocks
+    : [];
 
   return (
     <div className="pb-6 page-enter">
@@ -105,9 +121,28 @@ export default function NewsArticlePage() {
               {fromChampionships && <p className="gd-article-kicker">Source</p>}
               <h1 className="gd-article-title">{article.title}</h1>
               <p className="gd-article-meta">
-                {[article.siteHost, formatDate(article.publishedAt)].filter(Boolean).join(META_SEPARATOR)}
+                {[
+                  article.author ? `By ${article.author}` : null,
+                  article.siteName || article.siteHost,
+                  formatDate(article.publishedAt),
+                ]
+                  .filter(Boolean)
+                  .join(META_SEPARATOR)}
               </p>
             </header>
+
+            {article.imageUrl && (
+              <div className="px-3 pt-3">
+                <SafeImage
+                  src={article.imageUrl}
+                  alt={article.title}
+                  fallbackKind="brand"
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                  className="gd-article-img"
+                />
+              </div>
+            )}
 
             {article.summaryOnly && (
               <p
@@ -122,22 +157,29 @@ export default function NewsArticlePage() {
                     rel="noopener noreferrer"
                     className="font-semibold underline"
                   >
-                    {article.siteHost || publisher}
+                    {article.siteName || article.siteHost || publisher}
                   </a>
                 ) : (
-                  <span className="font-semibold">{article.siteHost || publisher}</span>
+                  <span className="font-semibold">
+                    {article.siteName || article.siteHost || publisher}
+                  </span>
                 )}
                 .
               </p>
             )}
 
             <div className="gd-article-body">
-              {article.blocks.map((block, index) => (
+              {contentBlocks.map((block, index) => (
                 <Block key={index} block={block} />
               ))}
             </div>
 
             <div className="gd-article-foot flex flex-wrap gap-2">
+              <ShareButton
+                url={shareUrl}
+                title={`${article.title} - Mobile #MACtion`}
+                description={firstParagraph(article.blocks) || article.title}
+              />
               {isHttpUrl(article.url || articleUrl) && (
                 <a
                   href={(article.url || articleUrl) as string}

@@ -4,6 +4,7 @@ import { ExternalLink, RefreshCw } from "lucide-react";
 import { FAN_BLOG_SOURCES, type FanBlogBlock } from "@shared/fanBlogs";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHero from "../components/PageHero";
+import ShareButton from "../components/ShareButton";
 import { useFanBlogPost } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 
@@ -176,6 +177,13 @@ export default function ExternalFanBlogPostPage() {
               This post was written by {post.author} and comes from {post.sourceName} on{" "}
               {post.platform}.
             </p>
+            <div className="mb-2 flex justify-center">
+              <ShareButton
+                url={`/blogs/${post.sourceId}/${post.slug}`}
+                title={`${post.title} - Mobile #MACtion`}
+                description={post.excerpt}
+              />
+            </div>
             <a
               href={post.url}
               target="_blank"

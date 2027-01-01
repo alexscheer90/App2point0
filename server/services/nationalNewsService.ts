@@ -10,6 +10,7 @@ import {
   outletForGoogleSource,
   type NationalNewsOutlet,
 } from "@shared/nationalNews";
+import { canonicalNewsUrl, compareNewsNewestFirst } from "@shared/newsIdentity";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { mergePreservedNewsItems } from "../lib/newsMerge";
 
@@ -69,7 +70,17 @@ export function getNationalNewsProviderStatus(): NationalNewsProviderStatus[] {
 
 /** True when saved national stories are not verified yet, or the last try failed. */
 export function isNationalNewsStale(): boolean {
-  return hydrated || Boolean(failure && Date.now() < failure.retryAfter);
+  return hydrated || Boolean(failure);
+}
+
+/** True when a national refresh is running in the background. */
+export function isNationalNewsRefreshing(): boolean {
+  return Boolean(inFlight);
+}
+
+/** Time of the last verified national refresh, when saved stories exist. */
+export function getNationalNewsLastSuccessAt(): string | null {
+  return cache ? new Date(cache.fetchedAt).toISOString() : null;
 }
 
 async function getXml(url: string): Promise<string> {
@@ -108,6 +119,21 @@ function pickTag(block: string, tag: string): string {
 function clip(text: string, max = 200): string {
   const clean = text.trim();
   return clean.length > max ? `${clean.slice(0, max - 3)}...` : clean;
+}
+
+/** Read and clean a byline from a feed item, when it has one. */
+function readAuthor(block: string): string | undefined {
+  const raw = plainText(pickTag(block, "dc:creator") || pickTag(block, "author"));
+  if (!raw) return undefined;
+  let author = raw;
+  const emailName = author.match(/^\S+@\S+\s*\((.+)\)$/);
+  if (emailName) author = emailName[1].trim();
+  for (let index = 0; index < 3; index += 1) {
+    const stripped = author.replace(/^(?:by|author|story\s+by)\s*:?\s+/i, "").trim();
+    if (stripped === author) break;
+    author = stripped;
+  }
+  return author ? author.slice(0, 120) : undefined;
 }
 
 /** True when the story is recent enough for the National Media feed. */
@@ -170,6 +196,7 @@ export function parseNationalFeed(xml: string, outlet: NationalNewsOutlet): News
           : `National college sports story from ${outlet.name}.`,
       publishedAt: published.toISOString(),
       url,
+      author: readAuthor(block),
       imageUrl: findImage(block, rawDescription),
       sport: match.sport,
     });
@@ -216,6 +243,7 @@ export function parseGoogleNewsFeed(xml: string): NewsItem[] {
       summary: `National college sports coverage from ${outlet.name}.`,
       publishedAt: published.toISOString(),
       url,
+      author: readAuthor(block),
       sport: match.sport,
     });
   }
@@ -235,14 +263,13 @@ function dedupeAndSort(items: NewsItem[]): NewsItem[] {
     const title = feedKey(item.title);
     if (!title) continue;
     if (seenTitle.has(title)) continue;
-    if (item.url && seenUrl.has(item.url)) continue;
+    const urlKey = canonicalNewsUrl(item.url);
+    if (urlKey && seenUrl.has(urlKey)) continue;
     seenTitle.add(title);
-    if (item.url) seenUrl.add(item.url);
+    if (urlKey) seenUrl.add(urlKey);
     unique.push(item);
   }
-  unique.sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  unique.sort(compareNewsNewestFirst);
   return unique.slice(0, NATIONAL_NEWS_MAX_ITEMS);
 }
 
@@ -265,8 +292,11 @@ interface NationalFeedTask {
 async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: boolean }> {
   const tasks: NationalFeedTask[] = [
     ...NATIONAL_NEWS_OUTLETS.flatMap((outlet) =>
-      outlet.feedUrls.map((url) => ({
-        id: `${outlet.id}:rss`,
+      outlet.feedUrls.map((url, index) => ({
+        id:
+          outlet.feedUrls.length > 1
+            ? `${outlet.id}:rss:${index + 1}`
+            : `${outlet.id}:rss`,
         name: outlet.name,
         run: fetchOutletFeed(outlet, url),
       })),
@@ -368,18 +398,28 @@ export async function fetchNationalNews(options: { force?: boolean } = {}): Prom
       hydrated = true;
     }
   }
-  if (cache && !hydrated && !options.force && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
+
+  // Fresh memory cache: return it without touching the network.
+  if (
+    cache &&
+    !options.force &&
+    !hydrated &&
+    Date.now() - cache.fetchedAt < CACHE_TTL_MS
+  ) {
     return cache.items;
   }
 
-  if (failure && Date.now() < failure.retryAfter) {
+  const failureActive = Boolean(failure && Date.now() < failure.retryAfter);
+  if (failureActive && !options.force) {
     if (cache) return cache.items;
-    throw new Error(failure.message);
+    throw new Error(failure?.message ?? "The national media feeds did not answer.");
   }
 
-  if (cache && hydrated) {
-    // Saved stories from an earlier run: show them at once and check the feeds.
-    if (!inFlight) {
+  // Show saved stories at once and refresh in the background. This covers both
+  // a saved snapshot from an earlier run and an expired memory cache, so a
+  // provider outage never blocks or replaces good stories.
+  if (cache && !options.force) {
+    if (!inFlight && !failureActive) {
       void runFetch().catch(() => {
         // The failure is remembered and reported by the next request.
       });
@@ -387,5 +427,8 @@ export async function fetchNationalNews(options: { force?: boolean } = {}): Prom
     return cache.items;
   }
 
+  // A forced refresh waits for the providers so the background task can see
+  // the real result, and a cold start with no saved stories waits for the first
+  // answer.
   return runFetch();
 }

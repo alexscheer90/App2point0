@@ -66,6 +66,7 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
           fallbackKind="brand"
           className="w-full h-48 object-cover"
           loading="lazy"
+          referrerPolicy="no-referrer"
         />
       ) : (
         <div 

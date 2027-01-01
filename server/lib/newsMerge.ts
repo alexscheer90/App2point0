@@ -1,4 +1,5 @@
 import type { NewsItem } from "@shared/schema";
+import { compareNewsNewestFirst, newsStoryKey } from "@shared/newsIdentity";
 
 /**
  * Keep earlier good stories when a fetch is degraded.
@@ -13,13 +14,13 @@ export function mergePreservedNewsItems(
   limit: number,
 ): NewsItem[] {
   const byKey = new Map<string, NewsItem>();
-  const keyOf = (item: NewsItem) => item.url || item.id;
+  const keyOf = (item: NewsItem) => newsStoryKey(item);
   for (const item of [...fresh, ...previous]) {
     const key = keyOf(item);
     if (!key || byKey.has(key)) continue;
     byKey.set(key, item);
   }
   return Array.from(byKey.values())
-    .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+    .sort(compareNewsNewestFirst)
     .slice(0, limit);
 }

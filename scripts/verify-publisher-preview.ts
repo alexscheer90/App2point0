@@ -76,6 +76,41 @@ try {
   assert.equal(missing, null, "a missing story container returns null, not full text");
   console.log("ok - a page without a valid story returns null");
 
+  // Publisher metadata and story-scoped dates: a scoreboard time must never
+  // become the article date, and the /news/ URL date is the last fallback.
+  const metaHtml = `<html><head>
+    <meta property="og:title" content="Falcons Win Late - Bowling Green State University Athletics">
+    <meta property="og:site_name" content="Bowling Green State University Athletics">
+    <meta property="og:image" content="https://images.sidearmdev.com/photo.jpg?x=1&amp;y=2">
+  </head><body>
+    <div class="c-scoreboard"><time datetime="2027-02-19">Feb 19</time></div>
+    <p class="story-page__content__byline"> By: <span>by Sam Hughes, BGSU Athletics</span></p>
+    <div class="story-page__content__body">
+      <p>Bowling Green scored in the final minute to win its conference opener on the road.</p>
+      <p>The Falcons return home for their next game with a full week to prepare and a short ride across the conference.</p>
+      <p>Ticket information for the next home game is available through the athletics office.</p>
+    </div>
+  </body></html>`;
+  globalThis.fetch = (async () =>
+    new Response(metaHtml, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    })) as typeof fetch;
+  const metaArticle = await service.fetchArticle(
+    "https://bgsufalcons.com/news/2026/12/31/falcons-win-late",
+  );
+  assert.ok(metaArticle);
+  assert.equal(metaArticle.author, "Sam Hughes, BGSU Athletics", "the article keeps its original byline");
+  assert.equal(metaArticle.siteName, "Bowling Green State University Athletics");
+  assert.equal(metaArticle.publishedAt, "2026-12-31T12:00:00.000Z", "the URL date is used, not the scoreboard time");
+  assert.equal(
+    metaArticle.imageUrl,
+    "https://images.sidearmdev.com/photo.jpg?x=1&y=2",
+    "the lead image is read from og:image and decoded",
+  );
+  assert.equal(metaArticle.summaryOnly, true, "metadata is kept in preview mode");
+  console.log("ok - article byline, publisher, image and publication date are retained");
+
   // A valid article in full mode still returns complete blocks when the owner
   // explicitly enables that mode.
   process.env.NEWS_READER_MODE = "full";

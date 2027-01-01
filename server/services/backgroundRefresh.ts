@@ -174,10 +174,44 @@ function buildTasks(initialDelayMs: number): RefreshTask[] {
       10 * 60_000,
       30_000,
       async () => {
-        const { fetchNews } = await import("./newsService");
-        const items = await fetchNews();
+        const { fetchNews, isNewsStale } = await import("./newsService");
+        // Force skips the 10-minute foreground cache so the timer actually
+        // verifies every school, the conference and By The Belt.
+        const items = await fetchNews(undefined, { force: true });
         if (!Array.isArray(items) || items.length === 0) {
           throw new Error("No news stories came back.");
+        }
+        if (isNewsStale()) {
+          throw new Error("One or more news feeds did not refresh.");
+        }
+      },
+      initialDelayMs,
+    ),
+    createTask(
+      "national-news",
+      15 * 60_000,
+      60_000,
+      async () => {
+        const { fetchNationalNews, isNationalNewsStale } = await import("./nationalNewsService");
+        const items = await fetchNationalNews({ force: true });
+        if (!Array.isArray(items) || items.length === 0) {
+          throw new Error("No national news stories came back.");
+        }
+        if (isNationalNewsStale()) {
+          throw new Error("One or more national news providers did not refresh.");
+        }
+      },
+      initialDelayMs,
+    ),
+    createTask(
+      "fan-blogs",
+      15 * 60_000,
+      60_000,
+      async () => {
+        const { getFanBlogsFeed } = await import("./fanBlogService");
+        const feed = await getFanBlogsFeed({ force: true });
+        if (feed.stale || feed.posts.length === 0) {
+          throw new Error("One or more fan blog feeds did not refresh.");
         }
       },
       initialDelayMs,

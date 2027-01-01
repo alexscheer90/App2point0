@@ -158,6 +158,8 @@ export const newsItemSchema = z.object({
   imageUrl: z.string().optional(),
   publishedAt: z.string(),
   url: z.string().optional(),
+  /** Original author or byline, when the provider gives one. */
+  author: z.string().optional(),
   /** Sport or category the school filed the article under, e.g. "Football". */
   sport: z.string().optional(),
   /** Set when a site other than a MAC school wrote the article, e.g. "By The Belt". */

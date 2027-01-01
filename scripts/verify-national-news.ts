@@ -80,6 +80,9 @@ async function run(): Promise<void> {
     "Wild weekend across college football",
     "Illinois vs. Seattle Preview: Illini, Redhawks Put Win Streaks on Line Tuesday",
     "Broncos Won't Mind their Slide in NFL Power Ranking Roundup, They Are in the Playoffs",
+    "UAlbany Great Danes vs. UMass Lowell River Hawks: Game Highlights",
+    "UMass Lowell men's basketball wins America East opener",
+    "University of Massachusetts Boston hockey wins",
   ];
   for (const title of drop) {
     const result = shared.matchMacStory(title);
@@ -117,6 +120,7 @@ async function run(): Promise<void> {
   <link>https://www.cbssports.com/college-football/news/ball-state-hire/</link>
   <description><![CDATA[<p>Ball State named a new head football coach on Tuesday.</p>]]></description>
   <pubDate>${rfcDaysAgo(0)}</pubDate>
+  <dc:creator><![CDATA[By Sam Hughes]]></dc:creator>
   <media:content url="https://sports.cbsimg.net/images/ball-state.jpg" />
 </item>
 <item>
@@ -144,6 +148,7 @@ async function run(): Promise<void> {
   assert.equal(direct[0].schoolId, "ballstate");
   assert.equal(direct[0].external, true);
   assert.equal(direct[0].sport, "Football");
+  assert.equal(direct[0].author, "Sam Hughes", "a feed byline is kept for the article card");
   assert.equal(direct[0].imageUrl, "https://sports.cbsimg.net/images/ball-state.jpg");
   assert.match(direct[0].summary, /named a new head football coach/);
   assert.equal(direct[1].schoolId, "toledo");

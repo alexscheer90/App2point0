@@ -1,4 +1,5 @@
 import type { NewsItem, Sport } from "@shared/schema";
+import { compareNewsNewestFirst, newsStoryKey } from "@shared/newsIdentity";
 import { macSports } from "../data/macSports";
 import { MAC_AFFILIATE_MEMBERSHIPS } from "@shared/conferenceMembership";
 import { favoriteFirstNews } from "./favoritePriority";
@@ -79,11 +80,11 @@ export function newsMatchesFollowing(
   sports: string[],
 ): boolean {
   if (schools.length === 0 && sports.length === 0) return true;
-  // "national" is a conference-wide story (no single school), and affiliate
-  // schools cannot be followed in the app. Keep both visible when the reader
-  // follows any school.
+  // The conference feed, National Media, and affiliate schools have no single
+  // full-member school. Keep them visible when the reader follows any school.
   const isConferenceWide =
     item.schoolId === "national" ||
+    item.schoolId === "conference" ||
     MAC_AFFILIATE_MEMBERSHIPS.some((membership) => membership.schoolId === item.schoolId);
   if (schools.length > 0 && !isConferenceWide && !schools.includes(item.schoolId)) return false;
   if (sports.length > 0) {
@@ -113,12 +114,12 @@ export function filterAndPrioritizeNews<T extends Pick<NewsItem, "id" | "schoolI
   const seen = new Set<string>();
   const unique: T[] = [];
   for (const item of items) {
-    const key = item.url || item.id;
-    if (seen.has(key)) continue;
+    const key = newsStoryKey(item);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
   }
-  unique.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  unique.sort(compareNewsNewestFirst);
   const schools = query.schools ?? [];
   const sports = query.sports ?? [];
   const filtered = unique.filter((item) => newsMatchesFollowing(item, schools, sports));

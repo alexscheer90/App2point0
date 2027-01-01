@@ -239,11 +239,29 @@ async function run(): Promise<void> {
   // The old post rotates out of the RSS feed.
   feedXmls.set(substackSource.feedUrl, substackBetaXml);
   fanBlogs.resetFanBlogMemoryForTests();
+  // A cold start serves the saved archive at once and refreshes in the background.
   feed = await fanBlogs.getFanBlogsFeed();
+  assert.ok(
+    feed.posts.some((item) => item.slug === "cardinals-win-opener"),
+    "saved posts appear immediately while the feed refreshes in the background",
+  );
+  assert.equal(
+    feed.sourceStatus.find((status) => status.id === substackSource.id)?.state,
+    "stale",
+    "saved posts are marked stale until the background refresh finishes",
+  );
+  const coldStartNewPost = await fanBlogs.getFanBlogPost(
+    substackSource.id,
+    "cardinals-add-transfer",
+  );
+  assert.ok(coldStartNewPost, "a new shared post opens on a cold start after one refresh");
+  assert.notEqual(coldStartNewPost?.archived, true, "the new shared post comes from the live feed");
+  // Wait for the forced refresh, which joins any refresh already running.
+  feed = await fanBlogs.getFanBlogsFeed({ force: true });
   assert.equal(
     feed.posts.some((item) => item.slug === "cardinals-win-opener"),
     false,
-    "the rotated post leaves the latest list",
+    "the rotated post leaves the latest list after the refresh",
   );
   const oldPost = await fanBlogs.getFanBlogPost(substackSource.id, "cardinals-win-opener");
   assert.ok(oldPost, "a post that rotated out of the feed still opens");
@@ -261,7 +279,7 @@ async function run(): Promise<void> {
   // -------------------------------------------------------------------------
   fanBlogs.resetFanBlogMemoryForTests();
   failing.add(mediumSource.feedUrl);
-  feed = await fanBlogs.getFanBlogsFeed();
+  feed = await fanBlogs.getFanBlogsFeed({ force: true });
   const mediumStatus = feed.sourceStatus.find((status) => status.id === mediumSource.id);
   const substackStatus = feed.sourceStatus.find((status) => status.id === substackSource.id);
   assert.equal(substackStatus?.state, "live");
@@ -275,7 +293,7 @@ async function run(): Promise<void> {
 
   await sqlite.dbRun("DELETE FROM fan_blog_posts WHERE source_id = ?", [mediumSource.id]);
   fanBlogs.resetFanBlogMemoryForTests();
-  feed = await fanBlogs.getFanBlogsFeed();
+  feed = await fanBlogs.getFanBlogsFeed({ force: true });
   const goneStatus = feed.sourceStatus.find((status) => status.id === mediumSource.id);
   assert.equal(goneStatus?.state, "unavailable", "a failed feed with no saved posts is unavailable");
   assert.deepEqual(feed.unavailableSources, [mediumSource.name]);

@@ -1,10 +1,13 @@
 import type { NewsItem } from "@shared/schema";
+import { compareNewsNewestFirst, newsStoryKey } from "@shared/newsIdentity";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { recordFeedResult } from "./feedHealth";
 import { mergePreservedNewsItems } from "../lib/newsMerge";
 import {
   clearNationalNewsCache,
   fetchNationalNews,
+  getNationalNewsLastSuccessAt,
+  isNationalNewsRefreshing,
   isNationalNewsStale,
 } from "./nationalNewsService";
 
@@ -38,7 +41,9 @@ const SCHOOL_SITES: Record<string, SchoolSite> = {
   toledo: { baseUrl: "https://utrockets.com" },
   westernmichigan: {
     baseUrl: "https://wmubroncos.com",
-    rssPaths: ["general", "football", "mbball", "wbball", "baseball", "softball"],
+    // "all" carries every sport, including hockey and soccer, and stays
+    // current. The sport paths add depth for the teams fans check most.
+    rssPaths: ["all", "general", "football", "mbball", "wbball", "baseball", "softball", "mhockey", "wsoc"],
   },
 };
 
@@ -70,6 +75,7 @@ const failures = new Map<string, FailureEntry>();
 /** Keys restored from the saved snapshot and not verified in this process yet. */
 const hydratedKeys = new Set<string>();
 let byTheBeltInFlight: Promise<NewsItem[]> | null = null;
+let conferenceInFlight: Promise<NewsItem[]> | null = null;
 
 function newsBackoff(attempts: number): number {
   return Math.min(FAILURE_BASE_MS * Math.pow(2, Math.max(0, attempts - 1)), FAILURE_MAX_MS);
@@ -91,17 +97,20 @@ function activeFailure(key: string): FailureEntry | null {
 
 /** True when a provider call for this feed is running in the background. */
 export function isNewsRefreshing(schoolId?: string): boolean {
+  if (schoolId === "national") return isNationalNewsRefreshing();
   if (schoolId === "bythebelt") return Boolean(byTheBeltInFlight);
-  if (schoolId && schoolId !== "all" && schoolId !== "national") {
+  if (schoolId === "conference") return Boolean(conferenceInFlight);
+  if (schoolId && schoolId !== "all") {
     return inFlight.has(schoolId);
   }
-  return inFlight.size > 0 || Boolean(byTheBeltInFlight);
+  return inFlight.size > 0 || Boolean(byTheBeltInFlight) || Boolean(conferenceInFlight);
 }
 
 /** Time of the last verified provider read, when a saved copy exists. */
 export function getNewsLastSuccessAt(schoolId?: string): string | null {
+  if (schoolId === "national") return getNationalNewsLastSuccessAt();
   const timestamps: number[] = [];
-  if (schoolId && schoolId !== "all" && schoolId !== "national") {
+  if (schoolId && schoolId !== "all") {
     const entry = cache.get(schoolId);
     if (entry) timestamps.push(entry.fetchedAt);
   } else {
@@ -115,11 +124,11 @@ export function getNewsLastSuccessAt(schoolId?: string): string | null {
 export function isNewsStale(schoolId?: string): boolean {
   if (schoolId === "national") return isNationalNewsStale();
   if (schoolId && schoolId !== "all") {
-    return hydratedKeys.has(schoolId) || Boolean(activeFailure(schoolId));
+    // A failed try stays visible until a later try succeeds, not only during
+    // the short retry backoff.
+    return hydratedKeys.has(schoolId) || failures.has(schoolId);
   }
-  return (
-    hydratedKeys.size > 0 || Array.from(failures.keys()).some((key) => Boolean(activeFailure(key)))
-  );
+  return hydratedKeys.size > 0 || failures.size > 0;
 }
 
 /** Record one news feed attempt for the aggregate news-health entry. */
@@ -166,7 +175,53 @@ function toPlainText(value: string | undefined | null): string {
 function absoluteUrl(baseUrl: string, value: string | undefined | null): string | undefined {
   if (!value) return undefined;
   if (/^https?:\/\//i.test(value)) return value;
-  return `${baseUrl}${value.startsWith("/") ? "" : "/"}${value}`;
+  try {
+    const origin = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+    const resolved = new URL(value, origin).toString();
+    return /^https?:\/\//i.test(resolved) ? resolved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Clean a byline from any feed and remove a repeated "by" prefix. */
+function cleanAuthor(value: string | undefined | null): string {
+  let text = toPlainText(value);
+  const emailName = text.match(/^\S+@\S+\s*\((.+)\)$/);
+  if (emailName) text = emailName[1].trim();
+  for (let index = 0; index < 3; index += 1) {
+    const stripped = text.replace(/^(?:by|author|story\s+by)\s*:?\s+/i, "").trim();
+    if (stripped === text) break;
+    text = stripped;
+  }
+  return text.slice(0, 120);
+}
+
+/** Small stable id suffix for feed items that have no content id. */
+function hashText(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function sameHost(a: string, b: string): boolean {
+  try {
+    const host = (value: string) => new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+    return host(a) === host(b);
+  } catch {
+    return false;
+  }
+}
+
+function isNewsPath(url: string): boolean {
+  try {
+    return /^\/news\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
 }
 
 function requestSignal(timeoutMs: number, outerSignal?: AbortSignal): AbortSignal {
@@ -237,6 +292,25 @@ interface SidearmStory {
   imageSourceFullUrl?: string;
   imageSource?: string;
   contentImageUrl?: string;
+  byline?: string;
+  redirectAbsoluteUrl?: string;
+}
+
+/**
+ * Stable publication URL for a Sidearm story. Promo stories redirect to
+ * tickets, gameday, giving pages or other non-article pages; those are left
+ * out so every story in the feed opens in the reader. A same-site /news/
+ * redirect is kept as the article address.
+ */
+function articleUrlForStory(baseUrl: string, story: SidearmStory): string | null {
+  const redirectUrl = absoluteUrl(baseUrl, story.redirectAbsoluteUrl);
+  if (redirectUrl) {
+    return sameHost(baseUrl, redirectUrl) && isNewsPath(redirectUrl) ? redirectUrl : null;
+  }
+  const contentUrl = absoluteUrl(baseUrl, story.contentUrl);
+  if (!contentUrl) return null;
+  if (!sameHost(baseUrl, contentUrl) || !isNewsPath(contentUrl)) return null;
+  return contentUrl;
 }
 
 function storyToNewsItem(schoolId: string, baseUrl: string, story: SidearmStory): NewsItem | null {
@@ -247,11 +321,12 @@ function storyToNewsItem(schoolId: string, baseUrl: string, story: SidearmStory)
   const published = new Date(publishedRaw);
   if (Number.isNaN(published.getTime())) return null;
 
-  const url = absoluteUrl(baseUrl, story.contentUrl);
+  const url = articleUrlForStory(baseUrl, story);
   if (!url) return null;
 
   const summary =
     toPlainText(story.teaser) || toPlainText(story.subHeadline) || "Read more from the athletics site.";
+  const author = cleanAuthor(story.byline);
 
   return {
     id: `${schoolId}-${story.contentId}`,
@@ -264,21 +339,38 @@ function storyToNewsItem(schoolId: string, baseUrl: string, story: SidearmStory)
       story.imageSourceFullUrl ||
       absoluteUrl(baseUrl, story.imageSource) ||
       absoluteUrl(baseUrl, story.contentImageUrl),
+    author: author || undefined,
     sport: story.sportDisplay || story.sport?.title || undefined,
   };
 }
 
-function dedupeAndSort(items: NewsItem[]): NewsItem[] {
+/** Turn raw SIDEARM story records into news items. Exported for tests. */
+export function parseSidearmStories(
+  schoolId: string,
+  baseUrl: string,
+  stories: SidearmStory[],
+): NewsItem[] {
+  const items = stories
+    .map((story) => storyToNewsItem(schoolId, baseUrl, story))
+    .filter((item): item is NewsItem => item !== null);
+  return dedupeAndSort(items);
+}
+
+function uniqueAndSortNews(items: NewsItem[], limit: number = Number.POSITIVE_INFINITY): NewsItem[] {
   const seen = new Set<string>();
   const unique: NewsItem[] = [];
   for (const item of items) {
-    const key = item.url || item.id;
-    if (seen.has(key)) continue;
+    const key = newsStoryKey(item);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
   }
-  unique.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-  return unique.slice(0, MAX_ITEMS_PER_SCHOOL);
+  unique.sort(compareNewsNewestFirst);
+  return Number.isFinite(limit) ? unique.slice(0, limit) : unique;
+}
+
+function dedupeAndSort(items: NewsItem[]): NewsItem[] {
+  return uniqueAndSortNews(items, MAX_ITEMS_PER_SCHOOL);
 }
 
 async function fetchSidearmSchoolNews(
@@ -313,13 +405,8 @@ async function fetchSidearmSchoolNews(
     throw new Error(`News stories did not answer for ${schoolId}.`);
   }
 
-  const items = lists
-    .flat()
-    .map((story) => storyToNewsItem(schoolId, baseUrl, story))
-    .filter((item): item is NewsItem => item !== null);
-
   return {
-    items: dedupeAndSort(items),
+    items: parseSidearmStories(schoolId, baseUrl, lists.flat()),
     complete: sports.length > 0 && !anyFailed,
   };
 }
@@ -331,9 +418,38 @@ const RSS_PATH_LABELS: Record<string, string> = {
   wbball: "Women's Basketball",
   baseball: "Baseball",
   softball: "Softball",
+  mhockey: "Men's Ice Hockey",
+  wsoc: "Women's Soccer",
 };
 
-function parseRssItems(xml: string, schoolId: string, baseUrl: string, sport?: string): NewsItem[] {
+function decodeFeedUrl(value: string): string {
+  return value
+    .trim()
+    .replace(/&amp;/gi, "&")
+    .replace(/&#0*38;/g, "&")
+    .replace(/&quot;|&#34;/gi, '"');
+}
+
+function findFeedImage(block: string, description: string, baseUrl: string): string | undefined {
+  const media = block.match(/<(?:media:content|media:thumbnail)\b[^>]*\burl=["']([^"']+)["']/i);
+  if (media) return absoluteUrl(baseUrl, decodeFeedUrl(media[1]));
+  const enclosure = block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["']/i);
+  if (enclosure) {
+    const isImageType = /<enclosure\b[^>]*\btype=["']image\//i.test(block);
+    const isImageFile = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i.test(enclosure[1]);
+    if (isImageType || isImageFile) return absoluteUrl(baseUrl, decodeFeedUrl(enclosure[1]));
+  }
+  const inline = description.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return inline ? absoluteUrl(baseUrl, decodeFeedUrl(inline[1])) : undefined;
+}
+
+/** Parse one school RSS feed. Exported for tests. */
+export function parseSchoolRssFeed(
+  xml: string,
+  schoolId: string,
+  baseUrl: string,
+  sport?: string,
+): NewsItem[] {
   const items: NewsItem[] = [];
   const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
 
@@ -344,26 +460,29 @@ function parseRssItems(xml: string, schoolId: string, baseUrl: string, sport?: s
     };
 
     const title = toPlainText(pick("title"));
-    const link = absoluteUrl(baseUrl, pick("link"));
+    const link = absoluteUrl(baseUrl, pick("link").trim());
     const published = new Date(pick("pubDate"));
     if (!title || !link || Number.isNaN(published.getTime())) continue;
 
-    const summary = toPlainText(pick("description")) || "Read more from the athletics site.";
-    const imageMatch = pick("description").match(/<img[^>]+src=["']([^"']+)["']/i);
+    const description = pick("description");
+    const summary = toPlainText(description) || "Read more from the athletics site.";
+    const category = toPlainText(pick("category"));
+    const author = cleanAuthor(pick("dc:creator") || pick("author"));
 
     items.push({
-      id: `${schoolId}-rss-${published.getTime()}-${items.length}`,
+      id: `${schoolId}-rss-${hashText(link)}`,
       schoolId,
       title,
       summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
       publishedAt: published.toISOString(),
       url: link,
-      imageUrl: imageMatch ? absoluteUrl(baseUrl, imageMatch[1]) : undefined,
-      sport,
+      imageUrl: findFeedImage(block, description, baseUrl),
+      author: author || undefined,
+      sport: category || sport,
     });
   }
 
-  return items;
+  return dedupeAndSort(items);
 }
 
 async function fetchRssSchoolNews(
@@ -379,7 +498,7 @@ async function fetchRssSchoolNews(
     try {
       const xml = await getText(`${site.baseUrl}/rss?path=${path}`, timeoutMs, outerSignal);
       anySucceeded = true;
-      return parseRssItems(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path] ?? path);
+      return parseSchoolRssFeed(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path]);
     } catch {
       anyFailed = true;
       return [];
@@ -438,7 +557,14 @@ function runSchoolNewsFetch(
             schoolId,
             {
               ...site,
-              rssPaths: site.rssPaths ?? ["general"],
+              rssPaths: site.rssPaths ?? [
+                "general",
+                "football",
+                "mbball",
+                "wbball",
+                "baseball",
+                "softball",
+              ],
             },
             NEWS_FALLBACK_TIMEOUT_MS,
             controller.signal,
@@ -488,7 +614,10 @@ function runSchoolNewsFetch(
   return promise;
 }
 
-export async function fetchSchoolNews(schoolId: string): Promise<NewsItem[]> {
+export async function fetchSchoolNews(
+  schoolId: string,
+  options: { force?: boolean } = {},
+): Promise<NewsItem[]> {
   const site = SCHOOL_SITES[schoolId];
   if (!site) return [];
 
@@ -500,17 +629,22 @@ export async function fetchSchoolNews(schoolId: string): Promise<NewsItem[]> {
     }
   }
   const cached = cache.get(schoolId);
-  if (cached && !hydratedKeys.has(schoolId) && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+  if (
+    cached &&
+    !options.force &&
+    !hydratedKeys.has(schoolId) &&
+    Date.now() - cached.fetchedAt < CACHE_TTL_MS
+  ) {
     return cached.items;
   }
 
-  const failure = activeFailure(schoolId);
+  const failure = !options.force ? activeFailure(schoolId) : null;
   if (failure) {
     if (cached) return cached.items;
     throw new Error(failure.message);
   }
 
-  if (cached) {
+  if (cached && !options.force) {
     // Verified stories are returned immediately. Saved copies from an earlier
     // run are marked stale; expired copies are refreshed in the background.
     // A failed refresh keeps the last good stories on screen.
@@ -522,6 +656,8 @@ export async function fetchSchoolNews(schoolId: string): Promise<NewsItem[]> {
     return cached.items;
   }
 
+  // A forced refresh (background refresh task) waits for the provider so the
+  // task can record the real outcome.
   return runSchoolNewsFetch(schoolId, site, cached);
 }
 
@@ -543,7 +679,8 @@ function pickTag(block: string, tag: string): string {
   return block.slice(openEnd + 1, close);
 }
 
-function parseByTheBeltFeed(xml: string): NewsItem[] {
+/** Parse By The Belt's Ghost RSS feed. Exported for tests. */
+export function parseByTheBeltFeed(xml: string): NewsItem[] {
   const items: NewsItem[] = [];
   const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
 
@@ -551,32 +688,34 @@ function parseByTheBeltFeed(xml: string): NewsItem[] {
     const pick = (tag: string) => pickTag(block, tag);
 
     const title = toPlainText(pick("title"));
-    const url = pick("link").trim();
+    const url = decodeFeedUrl(pick("link"));
     const published = new Date(pick("pubDate"));
-    if (!title || !url || Number.isNaN(published.getTime())) continue;
+    if (!title || !url || !/^https?:\/\//i.test(url) || Number.isNaN(published.getTime())) continue;
 
     const description = toPlainText(pick("description"));
     const body = toPlainText(pick("content:encoded"));
     const summary = (description.length > 20 ? description : body) || "Read more at By The Belt.";
+    const author = cleanAuthor(pick("dc:creator") || pick("author"));
 
-    const mediaImage = block.match(/<media:content[^>]+url=["']([^"']+)["']/i);
-    const inlineImage = pick("content:encoded").match(/<img[^>]+src=["']([^"']+)["']/i);
+    const mediaImage =
+      block.match(/<(?:media:content|media:thumbnail)\b[^>]*\burl=["']([^"']+)["']/i)?.[1] ??
+      block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["']/i)?.[1] ??
+      pick("content:encoded").match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
 
     items.push({
-      id: `bythebelt-${published.getTime()}-${items.length}`,
+      id: `bythebelt-${hashText(url)}`,
       schoolId: "bythebelt",
       source: BY_THE_BELT_SOURCE,
       title,
       summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
       publishedAt: published.toISOString(),
       url,
-      imageUrl: mediaImage?.[1] ?? inlineImage?.[1],
+      imageUrl: mediaImage ? decodeFeedUrl(mediaImage) : undefined,
+      author: author || undefined,
     });
   }
 
-  return items.sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  return dedupeAndSort(items);
 }
 
 function runByTheBeltFetch(key: string, cached: CacheEntry | undefined): Promise<NewsItem[]> {
@@ -610,7 +749,9 @@ function runByTheBeltFetch(key: string, cached: CacheEntry | undefined): Promise
 }
 
 /** Every article from By The Belt, newest first. Keeps the last good list. */
-export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
+export async function fetchByTheBeltNews(
+  options: { force?: boolean } = {},
+): Promise<NewsItem[]> {
   const key = "bythebelt";
   if (!cache.has(key)) {
     const saved = await getFeedSnapshot<NewsItem[]>("news:bythebelt");
@@ -620,17 +761,22 @@ export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
     }
   }
   const cached = cache.get(key);
-  if (cached && !hydratedKeys.has(key) && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+  if (
+    cached &&
+    !options.force &&
+    !hydratedKeys.has(key) &&
+    Date.now() - cached.fetchedAt < CACHE_TTL_MS
+  ) {
     return cached.items;
   }
 
-  const failure = activeFailure(key);
+  const failure = !options.force ? activeFailure(key) : null;
   if (failure) {
     if (cached) return cached.items;
     throw new Error(failure.message);
   }
 
-  if (cached) {
+  if (cached && !options.force) {
     // Show the last verified stories at once. Fresh, saved and expired copies
     // all refresh in the background when needed, and a failure never clears
     // the list. The client sees stale/refreshing metadata from the route.
@@ -645,19 +791,207 @@ export async function fetchByTheBeltNews(): Promise<NewsItem[]> {
   return runByTheBeltFetch(key, cached);
 }
 
-/**
- * News for one school, for By The Belt, for National Media, or for everyone
- * sorted newest first. National Media stays out of the school and All News
- * lists, so it only loads when the reader picks it.
+/*
+ * The Mid-American Conference homepage embeds its own top-story list in the
+ * same SIDEARM component JSON that renders the page. Those stories are the
+ * conference's official releases and include every sport, including sports
+ * the school feeds cover less often.
  */
-export async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
-  if (schoolId === "bythebelt") return fetchByTheBeltNews();
-  if (schoolId === "national") return fetchNationalNews();
-  if (schoolId && schoolId !== "all") return fetchSchoolNews(schoolId);
+const CONFERENCE_SOURCE_ID = "conference";
+const CONFERENCE_SOURCE = "Mid-American Conference";
+const CONFERENCE_HOME = "https://getsomemaction.com/";
+
+interface EmbeddedStory {
+  id?: number | string;
+  headline?: string;
+  title?: string;
+  teaser?: string;
+  sub_headline?: string;
+  byline?: string;
+  date?: string;
+  url?: string;
+  image?: { url?: string; path?: string };
+  sport?: { title?: string };
+}
+
+/** Read one balanced JSON object that starts at the opening brace. */
+function readEmbeddedJson(text: string, start: number): string | null {
+  if (text[start] !== "{") return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let quote = "";
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      quote = char;
+      continue;
+    }
+    if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, index + 1);
+    }
+  }
+  return null;
+}
+
+/** Parse conference homepage story components. Exported for tests. */
+export function parseConferenceHome(html: string): NewsItem[] {
+  const stories: EmbeddedStory[] = [];
+  const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
+  for (const script of scripts) {
+    if (!script.includes("var component =") || !/"type"\s*:\s*"stories"/.test(script)) continue;
+    let cursor = 0;
+    while (cursor < script.length) {
+      const marker = script.indexOf("var component =", cursor);
+      if (marker === -1) break;
+      const start = script.indexOf("{", marker + "var component =".length);
+      if (start === -1) break;
+      const json = readEmbeddedJson(script, start);
+      if (!json) break;
+      cursor = start + json.length;
+      try {
+        const component = JSON.parse(json) as { type?: string; data?: EmbeddedStory[] };
+        if (component.type === "stories" && Array.isArray(component.data)) {
+          stories.push(...component.data);
+        }
+      } catch {
+        // Ignore a component that is not plain JSON.
+      }
+    }
+  }
+
+  const items: NewsItem[] = [];
+  for (const story of stories) {
+    const title = toPlainText(story.headline || story.title);
+    const rawUrl = String(story.url ?? "").trim();
+    const dateRaw = String(story.date ?? "").trim();
+    if (!title || !rawUrl || !dateRaw) continue;
+    const url = absoluteUrl(CONFERENCE_HOME, rawUrl);
+    if (!url || !sameHost(CONFERENCE_HOME, url) || !isNewsPath(url)) continue;
+    const published = new Date(dateRaw);
+    if (Number.isNaN(published.getTime())) continue;
+
+    const summary =
+      toPlainText(story.teaser) ||
+      toPlainText(story.sub_headline) ||
+      "Read more from the Mid-American Conference.";
+    const image = story.image?.url || story.image?.path;
+    const author = cleanAuthor(story.byline);
+
+    items.push({
+      id: `conference-${story.id ?? hashText(url)}`,
+      schoolId: CONFERENCE_SOURCE_ID,
+      source: CONFERENCE_SOURCE,
+      title,
+      summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
+      publishedAt: published.toISOString(),
+      url,
+      imageUrl: image ? absoluteUrl(CONFERENCE_HOME, image) : undefined,
+      author: author || undefined,
+      sport: story.sport?.title || undefined,
+    });
+  }
+  return dedupeAndSort(items);
+}
+
+function runConferenceFetch(key: string, cached: CacheEntry | undefined): Promise<NewsItem[]> {
+  if (conferenceInFlight) return conferenceInFlight;
+  const startedAt = Date.now();
+  const promise = (async () => {
+    try {
+      const html = await getText(CONFERENCE_HOME);
+      const items = parseConferenceHome(html);
+      if (items.length === 0) throw new Error("The conference site returned no stories.");
+      const fetchedAt = Date.now();
+      cache.set(key, { items, fetchedAt });
+      failures.delete(key);
+      hydratedKeys.delete(key);
+      void saveFeedSnapshot("news:conference", items, fetchedAt);
+      recordNewsHealth(true, startedAt);
+      return items;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "The conference site did not answer.";
+      noteNewsFailure(key, message);
+      console.error("Conference news fetch failed:", message);
+      recordNewsHealth(false, startedAt, message);
+      if (cached) return cached.items;
+      throw new Error(message);
+    }
+  })().finally(() => {
+    conferenceInFlight = null;
+  });
+  conferenceInFlight = promise;
+  return promise;
+}
+
+/** Official Mid-American Conference stories, newest first. */
+export async function fetchConferenceNews(
+  options: { force?: boolean } = {},
+): Promise<NewsItem[]> {
+  const key = CONFERENCE_SOURCE_ID;
+  if (!cache.has(key)) {
+    const saved = await getFeedSnapshot<NewsItem[]>("news:conference");
+    if (saved) {
+      cache.set(key, { items: saved.data, fetchedAt: saved.fetchedAt });
+      hydratedKeys.add(key);
+    }
+  }
+  const cached = cache.get(key);
+  if (
+    cached &&
+    !options.force &&
+    !hydratedKeys.has(key) &&
+    Date.now() - cached.fetchedAt < CACHE_TTL_MS
+  ) {
+    return cached.items;
+  }
+
+  const failure = !options.force ? activeFailure(key) : null;
+  if (failure) {
+    if (cached) return cached.items;
+    throw new Error(failure.message);
+  }
+
+  if (cached && !options.force) {
+    if (!conferenceInFlight) {
+      void runConferenceFetch(key, cached).catch(() => {
+        // The failure is remembered and reported by the next request.
+      });
+    }
+    return cached.items;
+  }
+
+  return runConferenceFetch(key, cached);
+}
+
+/**
+ * News for one school, for the conference, for By The Belt, for National
+ * Media, or for everyone sorted newest first. National Media stays out of the
+ * school and All News lists, so it only loads when the reader picks it.
+ */
+export async function fetchNews(
+  schoolId?: string,
+  options: { force?: boolean } = {},
+): Promise<NewsItem[]> {
+  if (schoolId === "bythebelt") return fetchByTheBeltNews(options);
+  if (schoolId === "conference") return fetchConferenceNews(options);
+  if (schoolId === "national") return fetchNationalNews(options);
+  if (schoolId && schoolId !== "all") return fetchSchoolNews(schoolId, options);
 
   const settled = await Promise.allSettled([
-    ...Object.keys(SCHOOL_SITES).map((id) => fetchSchoolNews(id)),
-    fetchByTheBeltNews(),
+    ...Object.keys(SCHOOL_SITES).map((id) => fetchSchoolNews(id, options)),
+    fetchByTheBeltNews(options),
+    fetchConferenceNews(options),
   ]);
   const lists = settled
     .filter((result): result is PromiseFulfilledResult<NewsItem[]> => result.status === "fulfilled")
@@ -668,7 +1002,5 @@ export async function fetchNews(schoolId?: string): Promise<NewsItem[]> {
       first?.reason instanceof Error ? first.reason.message : "The news feeds did not answer.",
     );
   }
-  return lists
-    .flat()
-    .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  return uniqueAndSortNews(lists.flat());
 }
