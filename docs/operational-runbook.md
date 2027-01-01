@@ -322,8 +322,14 @@ so Android Live Activities stay disabled with an explanation.
 ## 7. Troubleshooting
 
 - **`storage.durable: false`:** the SQLite worker could not open the database.
-  Check disk mount, permissions, `DATA_DB_PATH`, disk space and Render logs for
-  `Durable store unavailable`.
+  The server preserves the existing database and journal files and disables
+  automatic recovery. Check `/api/health` `storage.failureKind` or diagnostics
+  `storage.openFailure.kind`: `permission`, `filesystem` and `connectivity`
+  failures are temporary and retry after a 2-second cooldown; `corruption` is
+  not retried automatically and needs the administrator-authorized restore in
+  section 8. Render logs show one `[ADMIN ALERT] Durable store unavailable`
+  line per distinct failure signature. Do not delete or move database files by
+  hand.
 - **Web Push key changes after deploy:** fix the persistent disk and env as in
   section 4; existing browser subscriptions are invalid until re-registered.
 - **APNs `ios: false`:** missing `APNS_KEY*`, `APNS_KEY_ID` or `APNS_TEAM_ID`;
@@ -352,10 +358,17 @@ so Android Live Activities stay disabled with an explanation.
 ## 8. Backup, restore and deployment recovery
 
 - **On-demand backup:** `DATA_DB_PATH=/var/data/mobile-maction.sqlite DATA_BACKUP_DIR=/var/data/backups npm run backup:data`.
-- **Restore:** stop/suspend the service, download the chosen backup, replace
-  the live SQLite file, remove stale `-wal`/`-shm` files, start the service,
-  then check `/api/health`, `/api/status`, diagnostics counts, saved snapshots,
-  push subscriptions, Live Activity rows and security flag counts. Keep the
+- **Restore (administrator-authorized only):** stop/suspend the service.
+  Verify the chosen single-file backup read-only:
+  `npm run recover:data -- --verify-backup /var/data/backups/<backup>.sqlite`.
+  Then restore with `IMPORT_API_KEY=<admin-key> npm run recover:data --
+  --database /var/data/mobile-maction.sqlite --backup
+  /var/data/backups/<backup>.sqlite --confirm RESTORE_WITH_VERIFIED_BACKUP`.
+  The script stages and verifies the backup, moves the existing database, WAL
+  and SHM into a timestamped `recovery/` folder with a SHA-256 manifest, and
+  never deletes them; it restores atomically. Start the service, then check
+  `/api/health`, `/api/status`, diagnostics counts, saved snapshots, push
+  subscriptions, Live Activity rows and security flag counts. Keep the
   `installation-deletions.jsonl` sidecar file in the database directory; it
   holds the 120-day deletion markers outside the backed-up SQLite file. On
   startup, reconciliation removes restored push, Live Activity and beta usage

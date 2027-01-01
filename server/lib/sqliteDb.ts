@@ -40,6 +40,33 @@ export interface BackupResult {
   createdAt: string;
 }
 
+export type SqliteOpenFailureKind =
+  | "corruption"
+  | "permission"
+  | "filesystem"
+  | "connectivity"
+  | "unknown";
+
+export interface SqliteOpenFailure {
+  kind: SqliteOpenFailureKind;
+  code: string | null;
+  errcode: number | null;
+  codeName: string;
+  /** Permission, filesystem and connectivity failures may clear on retry. */
+  temporary: boolean;
+  /** Corruption requires an administrator and a verified backup. */
+  requiresAdminAuthorization: boolean;
+  automaticRecovery: false;
+  originalFilesPreserved: true;
+  message: string;
+  notice: string;
+  detectedAt: string;
+  attempts: number;
+}
+
+const RECOVERY_NOTICE =
+  "Existing database and journal files were preserved. Automatic recovery is disabled. Explicit administrator authorization and a verified backup are required before any database replacement or restoration.";
+
 interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -57,6 +84,10 @@ let unavailableReason = "";
 let closing = false;
 let nextRequestId = 1;
 let generation = 0;
+let openFailure: SqliteOpenFailure | null = null;
+let openFailureAttempts = 0;
+let openFailureLastAttemptAt = 0;
+let loggedFailureKey = "";
 const pending = new Map<number, PendingRequest>();
 
 // Lightweight timing for the diagnostics endpoint. Database work runs in a
@@ -134,6 +165,64 @@ function resetWorkerState(): void {
   closing = false;
 }
 
+function recordOpenFailure(
+  raw: Partial<SqliteOpenFailure> | null | undefined,
+  fallbackMessage: string,
+): SqliteOpenFailure {
+  openFailureAttempts += 1;
+  openFailureLastAttemptAt = Date.now();
+  const kind: SqliteOpenFailureKind =
+    raw?.kind === "corruption" ||
+    raw?.kind === "permission" ||
+    raw?.kind === "filesystem" ||
+    raw?.kind === "connectivity" ||
+    raw?.kind === "unknown"
+      ? raw.kind
+      : "unknown";
+  const failure: SqliteOpenFailure = {
+    kind,
+    code: typeof raw?.code === "string" ? raw.code : null,
+    errcode: typeof raw?.errcode === "number" ? raw.errcode : null,
+    codeName: typeof raw?.codeName === "string" ? raw.codeName : "UNKNOWN_ERROR",
+    temporary:
+      typeof raw?.temporary === "boolean"
+        ? raw.temporary
+        : kind === "permission" || kind === "filesystem" || kind === "connectivity",
+    requiresAdminAuthorization:
+      typeof raw?.requiresAdminAuthorization === "boolean"
+        ? raw.requiresAdminAuthorization
+        : kind === "corruption",
+    automaticRecovery: false,
+    originalFilesPreserved: true,
+    message: String(raw?.message || fallbackMessage || "The durable store did not open."),
+    notice: typeof raw?.notice === "string" && raw.notice ? raw.notice : RECOVERY_NOTICE,
+    detectedAt:
+      typeof raw?.detectedAt === "string" && raw.detectedAt
+        ? raw.detectedAt
+        : new Date().toISOString(),
+    attempts: openFailureAttempts,
+  };
+  openFailure = failure;
+  return failure;
+}
+
+function logOpenFailureAlert(failure: SqliteOpenFailure): void {
+  const key = `${failure.kind}|${failure.codeName}|${failure.message}`;
+  if (loggedFailureKey === key) return;
+  loggedFailureKey = key;
+  console.error(
+    `[ADMIN ALERT] Durable store unavailable (${failure.kind}/${failure.codeName}). ` +
+      `${failure.message} ${failure.notice}`,
+  );
+}
+
+function clearOpenFailure(): void {
+  openFailure = null;
+  openFailureAttempts = 0;
+  openFailureLastAttemptAt = 0;
+  loggedFailureKey = "";
+}
+
 function rejectPending(error: Error): void {
   for (const [id, request] of Array.from(pending.entries())) {
     clearTimeout(request.timer);
@@ -181,6 +270,12 @@ async function startWorker(): Promise<boolean> {
   if (worker && ready) return true;
   if (starting) return starting;
   if (closing) return false;
+  // A corrupt database must not be re-opened automatically on every request.
+  // An administrator must first authorize recovery with a verified backup.
+  if (openFailure?.kind === "corruption") return false;
+  if (openFailure && openFailureAttempts > 0 && Date.now() - openFailureLastAttemptAt < 2000) {
+    return false;
+  }
   starting = new Promise<boolean>((resolveStart) => {
     let settled = false;
     let startupTimer: NodeJS.Timeout | null = null;
@@ -206,7 +301,20 @@ async function startWorker(): Promise<boolean> {
       worker = child;
 
       startupTimer = setTimeout(() => {
-        unavailableReason = "The durable store did not open in time.";
+        const failure = recordOpenFailure(
+          {
+            kind: "connectivity",
+            code: "ERR_WORKER_TIMEOUT",
+            errcode: null,
+            codeName: "STARTUP_TIMEOUT",
+            temporary: true,
+            requiresAdminAuthorization: false,
+            message: "The durable store did not open in time.",
+          },
+          "The durable store did not open in time.",
+        );
+        unavailableReason = failure.message;
+        logOpenFailureAlert(failure);
         try {
           void child.terminate();
         } catch {
@@ -219,45 +327,74 @@ async function startWorker(): Promise<boolean> {
         finish(false);
       }, STARTUP_TIMEOUT_MS);
 
-      child.on("message", (message: { type?: string; ok?: boolean; error?: string } & Record<string, unknown>) => {
-        if (message?.type === "ready") {
-          if (message.ok) {
-            ready = true;
-            unavailableReason = "";
-            generation += 1;
-            if (pending.size === 0) child.unref();
-            finish(true);
-          } else {
-            unavailableReason = String(message.error || "Could not open the durable store.");
-            console.error("Durable store unavailable:", unavailableReason);
-            ready = false;
-            if (worker === child) resetWorkerState();
-            try {
-              void child.terminate();
-            } catch {
-              // Already stopped.
+      child.on(
+        "message",
+        (
+          message: {
+            type?: string;
+            ok?: boolean;
+            error?: string;
+            openFailure?: Partial<SqliteOpenFailure>;
+          } & Record<string, unknown>,
+        ) => {
+          if (message?.type === "ready") {
+            if (message.ok) {
+              ready = true;
+              unavailableReason = "";
+              clearOpenFailure();
+              generation += 1;
+              if (pending.size === 0) child.unref();
+              finish(true);
+            } else {
+              const failure = recordOpenFailure(
+                message.openFailure,
+                String(message.error || "Could not open the durable store."),
+              );
+              unavailableReason = failure.message;
+              logOpenFailureAlert(failure);
+              ready = false;
+              if (worker === child) resetWorkerState();
+              try {
+                void child.terminate();
+              } catch {
+                // Already stopped.
+              }
+              rejectPending(new SqliteUnavailableError(unavailableReason));
+              finish(false);
             }
-            rejectPending(new SqliteUnavailableError(unavailableReason));
-            finish(false);
+            return;
           }
-          return;
-        }
-        handleReply(message as Parameters<typeof handleReply>[0]);
-      });
+          handleReply(message as Parameters<typeof handleReply>[0]);
+        },
+      );
 
       child.on("error", (error) => {
         const reason = error instanceof Error ? error.message : String(error);
-        unavailableReason = reason;
+        if (!settled) {
+          const failure = recordOpenFailure(
+            {
+              kind: "unknown",
+              code: typeof (error as NodeJS.ErrnoException)?.code === "string" ? (error as NodeJS.ErrnoException).code! : null,
+              errcode: null,
+              codeName: "WORKER_ERROR",
+              temporary: true,
+              requiresAdminAuthorization: false,
+              message: reason,
+            },
+            reason,
+          );
+          unavailableReason = failure.message;
+          logOpenFailureAlert(failure);
+        } else {
+          unavailableReason = reason;
+        }
         if (worker === child) {
           ready = false;
           worker = null;
         }
         const failure = new SqliteUnavailableError(reason);
         rejectPending(failure);
-        if (!settled) {
-          console.error("Durable store unavailable:", reason);
-          finish(false);
-        }
+        if (!settled) finish(false);
       });
 
       child.on("exit", () => {
@@ -274,8 +411,21 @@ async function startWorker(): Promise<boolean> {
         if (!settled) finish(false);
       });
     } catch (error) {
-      unavailableReason = error instanceof Error ? error.message : String(error);
-      console.error("Durable store unavailable:", unavailableReason);
+      const reason = error instanceof Error ? error.message : String(error);
+      const failure = recordOpenFailure(
+        {
+          kind: "filesystem",
+          code: typeof (error as NodeJS.ErrnoException)?.code === "string" ? (error as NodeJS.ErrnoException).code : null,
+          errcode: null,
+          codeName: "WORKER_START_ERROR",
+          temporary: true,
+          requiresAdminAuthorization: false,
+          message: reason,
+        },
+        reason,
+      );
+      unavailableReason = failure.message;
+      logOpenFailureAlert(failure);
       resetWorkerState();
       finish(false);
     }
@@ -364,6 +514,11 @@ export function getDatabaseUnavailableReason(): string {
   return unavailableReason;
 }
 
+/** Details of the latest failed database open, when the store is unavailable. */
+export function getDatabaseOpenFailure(): SqliteOpenFailure | null {
+  return openFailure ? { ...openFailure } : null;
+}
+
 export async function dbExec(
   sql: string,
   options: SqliteRequestOptions = {},
@@ -407,6 +562,7 @@ export async function dbTransaction(
 export async function closeDatabase(): Promise<void> {
   if (!worker) {
     resetWorkerState();
+    clearOpenFailure();
     rejectPending(new SqliteUnavailableError("The durable store is closed."));
     return;
   }
@@ -434,6 +590,8 @@ export async function closeDatabase(): Promise<void> {
   rejectPending(new SqliteUnavailableError("The durable store is closed."));
   generation += 1;
   resetWorkerState();
+  // A clean close starts a fresh state for a later explicit open or test.
+  clearOpenFailure();
 }
 
 /** Write a consistent copy of the SQLite store and keep the last seven copies. */

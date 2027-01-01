@@ -9,7 +9,13 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  DATABASE_RECOVERY_NOTICE,
+  classifyDatabaseOpenFailure,
+} from "./databaseFailure.mjs";
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require("node:sqlite");
@@ -22,35 +28,181 @@ const defaultBackupDir = String(workerData?.defaultBackupDir ?? "");
 
 let db = null;
 let openError = null;
+let openFailure = null;
 let chain = Promise.resolve();
 
-function openDatabase(allowRecovery = true) {
+function sanitizeOpenErrorMessage(message) {
+  let text = String(message ?? "Unknown database error");
+  const resolved = path.resolve(dbPath);
+  text = text.split(resolved).join("<database>");
+  text = text.split(path.dirname(resolved)).join("<data-directory>");
+  text = text.split(dbPath).join("<database>");
+  return text.slice(0, 500);
+}
+
+function sqliteError(message, errcode, errstr) {
+  const error = new Error(message);
+  error.code = "ERR_SQLITE_ERROR";
+  error.errcode = errcode;
+  error.errstr = errstr;
+  return error;
+}
+
+function isQuickCheckOk(rows) {
+  return (
+    Array.isArray(rows) &&
+    rows.length === 1 &&
+    String(rows[0]?.quick_check ?? "").toLowerCase() === "ok"
+  );
+}
+
+function hasWalHeader(filePath) {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const header = Buffer.alloc(20);
+      const bytes = fs.readSync(fd, header, 0, 20, 0);
+      return bytes === 20 && header[18] === 2 && header[19] === 2;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Check an existing database before SQLite opens it for writing. The read-only
+ * immutable connection reads the file without creating or changing WAL/SHM
+ * files, so a corrupt database stays byte-for-byte intact on failure.
+ */
+function preflightImmutable(dbStat) {
+  if (dbStat.size === 0) return;
+  const fd = fs.openSync(dbPath, "r");
+  try {
+    const header = Buffer.alloc(16);
+    const bytes = fs.readSync(fd, header, 0, 16, 0);
+    if (bytes < 16 || header.toString("latin1") !== "SQLite format 3\0") {
+      throw sqliteError("file is not a database", 26, "file is not a database");
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  const immutableUri = `${pathToFileURL(dbPath).href}?immutable=1`;
+  let check = null;
+  try {
+    check = new DatabaseSync(immutableUri, { readOnly: true });
+    const result = check.prepare("PRAGMA quick_check").all();
+    if (!isQuickCheckOk(result)) {
+      throw sqliteError("database disk image is malformed", 11, "database disk image is malformed");
+    }
+  } finally {
+    try {
+      check?.close();
+    } catch {
+      // The read-only validation connection did not change any file.
+    }
+  }
+}
+
+function removeValidationDirectory(directory) {
+  if (!directory) return;
+  // This directory was created by this worker under the OS temporary folder.
+  // It holds validation copies only; production files are never inside it.
+  try {
+    fs.rmSync(directory, { recursive: true, force: true });
+  } catch {
+    // A leftover validation copy is harmless and can be cleaned by the host.
+  }
+}
+
+/**
+ * When a WAL file is present, validate an exact temporary copy of the database
+ * and its journal files. A corrupt WAL or database fails on the copy only.
+ */
+function preflightWalCopy(dbStat) {
+  const walPath = `${dbPath}-wal`;
+  if (!fs.existsSync(walPath)) return null;
+  const validationDir = fs.mkdtempSync(path.join(os.tmpdir(), "maction-db-preflight-"));
+  try {
+    const copyPath = path.join(validationDir, "validation.sqlite");
+    fs.copyFileSync(dbPath, copyPath);
+    for (const suffix of ["-wal", "-shm"]) {
+      if (fs.existsSync(`${dbPath}${suffix}`)) {
+        fs.copyFileSync(`${dbPath}${suffix}`, `${copyPath}${suffix}`);
+      }
+    }
+    let check = null;
+    try {
+      check = new DatabaseSync(copyPath);
+      if (!hasWalHeader(copyPath)) check.exec("PRAGMA journal_mode = WAL;");
+      const result = check.prepare("PRAGMA quick_check").all();
+      if (!isQuickCheckOk(result)) {
+        throw sqliteError("database disk image is malformed", 11, "database disk image is malformed");
+      }
+    } finally {
+      try {
+        check?.close();
+      } catch {
+        // Only the temporary validation copy is closed here.
+      }
+    }
+    return validationDir;
+  } catch (error) {
+    removeValidationDirectory(validationDir);
+    throw error;
+  }
+}
+
+function openDatabase() {
+  let candidate = null;
+  let validationDir = null;
   try {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-    db = new DatabaseSync(dbPath);
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec(`PRAGMA busy_timeout = ${Math.max(0, defaultBusyTimeoutMs)};`);
-    db.exec("PRAGMA foreign_keys = ON;");
-  } catch (error) {
-    openError = error instanceof Error ? error.message : String(error);
-    db = null;
-    // A truncated or unreadable file can remain after an interrupted write on
-    // an ephemeral filesystem. Move it aside once, then start a fresh store,
-    // so one bad file does not keep the whole server unavailable forever.
-    const recoverable = /unable to open|SQLITE_CANTOPEN|SQLITE_NOTADB|malformed|not a database|readonly/i.test(
-      openError,
-    );
-    if (allowRecovery && recoverable && fs.existsSync(dbPath)) {
-      for (const suffix of ["", "-wal", "-shm"]) {
-        try {
-          fs.rmSync(`${dbPath}${suffix}`, { force: true });
-        } catch {
-          // The next open attempt reports the real error.
-        }
-      }
-      openError = null;
-      openDatabase(false);
+    let existing = null;
+    try {
+      existing = fs.statSync(dbPath);
+    } catch (error) {
+      if (!error || error.code !== "ENOENT") throw error;
     }
+    if (existing) {
+      if (!existing.isFile()) {
+        throw sqliteError("unable to open database file", 14, "path is not a regular file");
+      }
+      if (existing.size > 0) preflightImmutable(existing);
+      validationDir = preflightWalCopy(existing);
+    }
+
+    candidate = new DatabaseSync(dbPath);
+    // An existing WAL database already has the right journal mode. Avoid an
+    // unnecessary header write; new or rollback-journal stores switch to WAL.
+    if (!existing || existing.size === 0 || !hasWalHeader(dbPath)) {
+      candidate.exec("PRAGMA journal_mode = WAL;");
+    }
+    candidate.exec(`PRAGMA busy_timeout = ${Math.max(0, defaultBusyTimeoutMs)};`);
+    candidate.exec("PRAGMA foreign_keys = ON;");
+    db = candidate;
+    candidate = null;
+    openError = null;
+    openFailure = null;
+  } catch (error) {
+    candidate = null;
+    // Do not close a failed candidate or touch production WAL/SHM files here.
+    // Explicit closes after certain SQLite failures removed WAL/SHM in testing;
+    // the worker is terminated after reporting the failure and thread exit
+    // leaves the original files intact. Recovery is always explicit and
+    // administrator-authorized.
+    db = null;
+    openError = error instanceof Error ? error.message : String(error);
+    const details = classifyDatabaseOpenFailure(error);
+    openFailure = {
+      ...details,
+      message: sanitizeOpenErrorMessage(openError),
+      notice: DATABASE_RECOVERY_NOTICE,
+      detectedAt: new Date().toISOString(),
+    };
+  } finally {
+    removeValidationDirectory(validationDir);
   }
 }
 
@@ -227,4 +379,5 @@ parentPort.postMessage({
   type: "ready",
   ok: Boolean(db),
   error: openError,
+  openFailure,
 });

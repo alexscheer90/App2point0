@@ -42,8 +42,12 @@ import {
 } from "./services/liveScoreService";
 import { getScoreboard } from "./services/scoreboardService";
 import { getRecentErrors, getErrorCount, recordError } from "./services/errorMonitor";
-import { initDatabase, isDatabaseAvailable } from "./lib/sqliteDb";
-import { recordStartupPhase } from "./lib/startupStatus";
+import {
+  getDatabaseOpenFailure,
+  initDatabase,
+  isDatabaseAvailable,
+} from "./lib/sqliteDb";
+import { getStartupStatus, recordStartupPhase } from "./lib/startupStatus";
 import { getCurrentBoot, recordBoot } from "./services/bootHistoryStore";
 import { createRateLimiter } from "./lib/rateLimit";
 import { isAllowedNewsUrl } from "./lib/urlAllowlist";
@@ -107,11 +111,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // though this endpoint still answers HTTP 200.
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const failure = getDatabaseOpenFailure();
+    const storage = isDatabaseAvailable()
+      ? { durable: true }
+      : {
+          durable: false,
+          ...(failure
+            ? {
+                failureKind: failure.kind,
+                automaticRecovery: false,
+                recoveryRequired: failure.requiresAdminAuthorization,
+              }
+            : {}),
+        };
     res.json({
       ok: true,
       uptime: Math.round(process.uptime()),
       version: APP_VERSION,
-      storage: { durable: isDatabaseAvailable() },
+      startupMs: getStartupStatus().startupToReadyMs,
+      storage,
       bootCount: getCurrentBoot()?.bootCount ?? null,
     });
   });

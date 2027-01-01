@@ -3,7 +3,12 @@ import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getRequestMetrics } from "../lib/requestMetrics";
-import { getDatabaseMetrics, getDatabasePath, isDatabaseAvailable } from "../lib/sqliteDb";
+import {
+  getDatabaseMetrics,
+  getDatabaseOpenFailure,
+  getDatabasePath,
+  isDatabaseAvailable,
+} from "../lib/sqliteDb";
 import { getStartupStatus } from "../lib/startupStatus";
 import { getBootHistory, getCurrentBoot } from "../services/bootHistoryStore";
 import { getBackgroundRefreshStatus } from "../services/backgroundRefresh";
@@ -180,17 +185,20 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const dbPath = getDatabasePath();
+    // Diagnostics must stay readable when the durable store is unavailable,
+    // so one failed section never hides the database failure notice.
     const [platforms, liveActivities, feeds, errorCount, recentErrors, engagement, bootHistory, vapidFingerprint] =
       await Promise.all([
-        getPushPlatformStatus(),
-        getLiveActivityStats(),
-        getKnownFeedHealth(),
-        getErrorCount(),
-        getRecentErrors(5),
-        getEngagementSnapshot(),
-        getBootHistory(10),
-        vapidPublicKeyFingerprint(),
+        getPushPlatformStatus().catch(() => ({ web: false, android: false, ios: false })),
+        getLiveActivityStats().catch(() => ({})),
+        getKnownFeedHealth().catch(() => []),
+        getErrorCount().catch(() => 0),
+        getRecentErrors(5).catch(() => []),
+        getEngagementSnapshot().catch(() => ({})),
+        getBootHistory(10).catch(() => ({ totalBoots: 0, recent: [] })),
+        vapidPublicKeyFingerprint().catch(() => null),
       ]);
+    const openFailure = getDatabaseOpenFailure();
     const memory = process.memoryUsage();
     res.json({
       ok: true,
@@ -216,6 +224,14 @@ router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
         databaseWalSizeBytes: fileSize(`${dbPath}-wal`),
         backups: backupStatus(),
         mount: storageMountInfo(),
+        openFailure,
+        recovery: {
+          automaticRecovery: false,
+          originalFilesPreserved: true,
+          requiresAdminAuthorization: true,
+          authorizedProcedure:
+            "Stop the service. Verify a backup with `npm run recover:data -- --verify-backup <file>`. Then restore with IMPORT_API_KEY set and `npm run recover:data -- --backup <file> --confirm RESTORE_WITH_VERIFIED_BACKUP`. Existing files are moved to a recovery folder.",
+        },
       },
       api: getRequestMetrics(30),
       database: getDatabaseMetrics(),

@@ -304,7 +304,7 @@ After each production deploy or host restart:
 5. Beta monitoring writes one test event/feedback on a temporary test install
    only if you intend to keep test rows; otherwise check metrics counts only.
 6. Admin routes reject a missing key with 403 and accept the dashboard key.
-7. Logs show no `uncaughtException` or database worker failure.
+7. Logs show no `uncaughtException` or `[ADMIN ALERT] Durable store unavailable`. If the database cannot open, `storage.openFailure` reports `corruption`, `permission`, `filesystem`, `connectivity` or `unknown`; the server preserves all database/WAL/SHM files and never recovers automatically. Follow `docs/operational-runbook.md` section 8 for an administrator-authorized restore from a verified backup.
 8. Compare `/api/push/config` `webPushPublicKey` before and after the deploy:
    it must not change. A new key means the SQLite store was recreated (check
    the persistent disk and `DATA_DB_PATH`), and existing push subscriptions
