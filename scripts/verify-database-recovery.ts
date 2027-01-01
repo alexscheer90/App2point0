@@ -109,7 +109,9 @@ interface RunningServer {
 async function startServer(dbPath: string, label: string): Promise<RunningServer> {
   const port = await getFreePort();
   const logs: string[] = [];
-  const child = spawn(tsxBin, ["server/index.ts"], {
+  // Run the server directly in Node so SIGTERM reaches its shutdown handler
+  // instead of a tsx wrapper process.
+  const child = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
     cwd: repoRoot,
     env: {
       ...process.env,
