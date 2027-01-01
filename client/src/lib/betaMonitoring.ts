@@ -23,8 +23,16 @@ import { apiUrl } from "./apiBase";
 import {
   BETA_DIAGNOSTICS_STORAGE_KEY as CONSENT_KEY,
   BETA_INSTALL_ID_STORAGE_KEY as INSTALL_ID_KEY,
+  BETA_OUTBOX_STORAGE_KEY as OUTBOX_KEY,
 } from "./storageKeys";
+import {
+  BETA_CONSENT_VERSION,
+  consentNeedsRenewal,
+  isConsentOn,
+  type ConsentRecord,
+} from "@shared/privacy";
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+const MAX_PENDING_REPORTS = 10;
 
 const trackedThisSession = new Set<string>();
 let appOpenSent = false;
@@ -51,16 +59,23 @@ function currentScreen(): BetaScreenFeature {
   return betaFeatureForPath(window.location.pathname);
 }
 
-function makeInstallId(): string {
+function makeInstallId(): string | null {
   try {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
       return crypto.randomUUID();
     }
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
   } catch {
-    // Use the fallback below.
+    // Fall through: without secure randomness no beta ID is created.
   }
-  const random = () => Math.random().toString(36).slice(2, 10);
-  return `beta-${Date.now().toString(36)}-${random()}-${random()}`;
+  return null;
 }
 
 /**
@@ -80,49 +95,143 @@ function resetSession(): void {
   appOpenSent = false;
 }
 
-function post(path: string, body: unknown, keepalive = true): Promise<Response | null> {
+interface PendingReport {
+  path: string;
+  body: unknown;
+}
+
+function readOutbox(store: Storage): PendingReport[] {
+  try {
+    const raw = store.getItem(OUTBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is PendingReport =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as PendingReport).path === "string" &&
+          ((item as PendingReport).path === "/api/beta/events" ||
+            (item as PendingReport).path === "/api/beta/crash"),
+      )
+      .slice(-MAX_PENDING_REPORTS);
+  } catch {
+    return [];
+  }
+}
+
+function writeOutbox(store: Storage, items: PendingReport[]): void {
+  try {
+    if (items.length === 0) store.removeItem(OUTBOX_KEY);
+    else store.setItem(OUTBOX_KEY, JSON.stringify(items.slice(-MAX_PENDING_REPORTS)));
+  } catch {
+    // Blocked storage: pending reports stay unsent.
+  }
+}
+
+function queuePendingReport(path: string, body: unknown): void {
+  const store = storage();
+  if (!store || !isConsentOn(store.getItem(CONSENT_KEY))) return;
+  writeOutbox(store, [...readOutbox(store), { path, body }]);
+}
+
+function post(path: string, body: unknown, keepalive = true, queueOnFailure = false): Promise<Response | null> {
+  const store = storage();
+  // Check consent again right before sending, so withdrawing consent stops
+  // future reporting at once, even if a timer or event fires later.
+  if (!store || !isConsentOn(store.getItem(CONSENT_KEY))) return Promise.resolve(null);
   try {
     return fetch(apiUrl(path), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       keepalive,
-    }).catch(() => null);
+    }).catch(() => {
+      if (queueOnFailure) queuePendingReport(path, body);
+      return null;
+    });
   } catch {
+    if (queueOnFailure) queuePendingReport(path, body);
     return Promise.resolve(null);
   }
 }
 
+/** Send queued opt-in reports, but only while consent is still on. */
+export async function flushBetaOutbox(): Promise<void> {
+  const store = storage();
+  if (!store || !isConsentOn(store.getItem(CONSENT_KEY))) return;
+  const pending = readOutbox(store);
+  if (pending.length === 0) return;
+  const remaining: PendingReport[] = [];
+  for (const item of pending) {
+    if (!isConsentOn(store.getItem(CONSENT_KEY))) return;
+    try {
+      const response = await fetch(apiUrl(item.path), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item.body),
+      });
+      if (!response.ok && response.status >= 500) remaining.push(item);
+    } catch {
+      remaining.push(item);
+    }
+  }
+  writeOutbox(store, remaining);
+}
+
+function writeConsent(store: Storage, status: "on" | "off"): void {
+  const record: ConsentRecord = {
+    status,
+    version: BETA_CONSENT_VERSION,
+    updatedAt: new Date().toISOString(),
+  };
+  store.setItem(CONSENT_KEY, JSON.stringify(record));
+}
+
 export function getBetaConsent(): boolean {
-  return storage()?.getItem(CONSENT_KEY) === "on";
+  return isConsentOn(storage()?.getItem(CONSENT_KEY));
+}
+
+/** True when a stored opt-in was made under an older disclosure version. */
+export function betaConsentNeedsRenewal(): boolean {
+  return consentNeedsRenewal(storage()?.getItem(CONSENT_KEY), BETA_CONSENT_VERSION);
 }
 
 function installId(): string | null {
   const store = storage();
-  if (!store || store.getItem(CONSENT_KEY) !== "on") return null;
+  if (!store || !isConsentOn(store.getItem(CONSENT_KEY))) return null;
   let id = store.getItem(INSTALL_ID_KEY);
   if (!id) {
-    id = makeInstallId();
+    const created = makeInstallId();
+    if (!created) return null;
+    id = created;
     store.setItem(INSTALL_ID_KEY, id);
   }
   return id;
 }
 
+/**
+ * Turn optional beta diagnostics on or off. Turning them off removes the beta
+ * ID and every pending report at once, so nothing queued can be sent later.
+ */
 export function setBetaConsent(enabled: boolean): void {
   const store = storage();
   if (!store) return;
   try {
     if (enabled) {
-      store.setItem(CONSENT_KEY, "on");
+      writeConsent(store, "on");
       installId();
       activeDay = betaDayKey(new Date());
       inBackground = false;
       resetSession();
       trackAppOpen();
       trackFeature(typeof window !== "undefined" ? window.location.pathname : "/");
+      void flushBetaOutbox();
     } else {
-      store.setItem(CONSENT_KEY, "off");
+      writeConsent(store, "off");
       store.removeItem(INSTALL_ID_KEY);
+      store.removeItem(OUTBOX_KEY);
       inBackground = false;
       resetSession();
     }
@@ -147,7 +256,8 @@ export function trackAppOpen(): void {
     platform: currentPlatform(),
     appVersion: APP_VERSION,
     event: "app_open",
-  });
+  }, true, true);
+  void flushBetaOutbox();
 }
 
 export function trackFeature(pathname: string): void {
@@ -167,7 +277,7 @@ export function trackFeature(pathname: string): void {
     appVersion: APP_VERSION,
     event: "screen_view",
     feature,
-  });
+  }, true, true);
 }
 
 /**
@@ -243,7 +353,7 @@ export function reportBetaCrash(input: { message: string; stack?: string; pathna
     // Remove emails, tokens, query strings and other sensitive text before sending.
     message: redactBetaText(input.message || "Unknown error").slice(0, 500),
     stack: input.stack ? redactBetaText(input.stack).slice(0, 4000) : undefined,
-  });
+  }, true, true);
 }
 
 export function installBetaErrorReporting(): () => void {

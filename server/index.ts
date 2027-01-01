@@ -6,7 +6,8 @@ import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
-import { recordRequestMetric } from "./lib/requestMetrics";
+import { normalizeMetricPath, recordRequestMetric } from "./lib/requestMetrics";
+import { redactLogText } from "./lib/logRedaction";
 import { logPushConfigurationSummary } from "./services/pushService";
 import { createApiCors, resolveAllowedOrigins } from "./lib/cors";
 
@@ -48,33 +49,17 @@ app.use(createApiCors(resolveAllowedOrigins()));
 
 app.use((req, res, next) => {
   const start = Date.now();
-  const path = req.path;
-  // Security routes carry device IDs, and beta routes carry feedback or crash
-  // details. Their response bodies stay out of the request log; the method,
-  // path, status and time still log.
-  const sensitiveBody = path === "/api/security" || path.startsWith("/api/security/") ||
-    path === "/api/beta" || path.startsWith("/api/beta/");
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    if (!sensitiveBody) capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
+  // Log and metric lines use a normalized route shape: no query string, no
+  // dynamic activity, game, installation or beta identifiers, and never a
+  // response or request body. Tokens, feedback and push keys cannot reach the
+  // operational log through this path.
+  const safePath = normalizeMetricPath(req.path);
 
   res.on("finish", () => {
     const duration = Date.now() - start;
-    if (path.startsWith("/api")) {
-      recordRequestMetric(req.method, path, res.statusCode, duration);
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse && !sensitiveBody) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
-
-      if (logLine.length > 80) {
-        logLine = logLine.slice(0, 79) + "…";
-      }
-
+    if (req.path.startsWith("/api")) {
+      recordRequestMetric(req.method, req.path, res.statusCode, duration);
+      const logLine = `${req.method} ${safePath} ${res.statusCode} in ${duration}ms`;
       log(logLine);
     }
   });
@@ -94,10 +79,11 @@ app.use((req, res, next) => {
     // data, so they never go to console output or the operations table.
     const safeMessage =
       status >= 500 ? "Unhandled server error." : "The request could not be processed.";
-    console.error(`[express] ${req.method} ${req.path} -> ${status}: ${safeMessage}`);
+    const safePath = normalizeMetricPath(req.path);
+    console.error(`[express] ${req.method} ${safePath} -> ${status}: ${safeMessage}`);
     void recordError("express", new Error(safeMessage), {
       method: req.method,
-      path: req.path,
+      path: safePath,
       status,
     });
     res.status(status).json({ message: safeMessage });
@@ -143,12 +129,18 @@ app.use((req, res, next) => {
 })();
 
 process.on("unhandledRejection", (reason) => {
-  console.error("[process] unhandled rejection:", reason);
+  console.error(
+    "[process] unhandled rejection:",
+    redactLogText(reason instanceof Error ? reason.message : reason),
+  );
   recordError("unhandledRejection", reason);
 });
 
 process.on("uncaughtException", (error) => {
-  console.error("[process] uncaught exception:", error);
+  console.error(
+    "[process] uncaught exception:",
+    redactLogText(error instanceof Error ? error.message : error),
+  );
   recordError("uncaughtException", error);
   process.exit(1);
 });

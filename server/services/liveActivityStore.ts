@@ -28,6 +28,8 @@ export interface LiveActivityRecord {
   pushToken: string | null;
   /** SHA-256 hex of the installation-scoped credential; null for legacy rows. */
   activitySecretHash: string | null;
+  /** One-way key of the installation that started this activity; null for legacy rows. */
+  installKey: string | null;
   state: LiveActivityContentState | null;
   lastSignature: string | null;
   status: LiveActivityStatus;
@@ -50,6 +52,7 @@ export interface NewLiveActivityRecord {
   lastSignature: string;
   startedAt?: string;
   activitySecretHash?: string | null;
+  installKey?: string | null;
 }
 
 export interface LiveActivityStats {
@@ -109,6 +112,7 @@ async function initializeStore(): Promise<boolean> {
         game_id TEXT NOT NULL,
         push_token TEXT,
         activity_secret_hash TEXT,
+        install_key TEXT,
         state TEXT,
         last_signature TEXT,
         status TEXT NOT NULL DEFAULT 'active',
@@ -132,6 +136,12 @@ async function initializeStore(): Promise<boolean> {
     if (!columns.some((column) => column.name === "activity_secret_hash")) {
       await dbExec("ALTER TABLE live_activities ADD COLUMN activity_secret_hash TEXT");
     }
+    if (!columns.some((column) => column.name === "install_key")) {
+      await dbExec("ALTER TABLE live_activities ADD COLUMN install_key TEXT");
+    }
+    await dbExec(
+      "CREATE INDEX IF NOT EXISTS idx_live_activities_install_key ON live_activities (install_key)",
+    );
     return true;
   } catch (error) {
     if (error instanceof SqliteUnavailableError) {
@@ -192,6 +202,8 @@ function rowToRecord(row: Record<string, unknown>): LiveActivityRecord | null {
       typeof row.activity_secret_hash === "string" && row.activity_secret_hash
         ? row.activity_secret_hash
         : null,
+    installKey:
+      typeof row.install_key === "string" && row.install_key ? row.install_key : null,
     state: parseState(row.state),
     lastSignature: typeof row.last_signature === "string" ? row.last_signature : null,
     status: parseStatus(row.status),
@@ -212,15 +224,16 @@ async function writeRecord(record: LiveActivityRecord): Promise<void> {
   if (!(await openStore())) return;
   await dbRun(
     `INSERT INTO live_activities
-      (activity_id, platform, game_id, push_token, activity_secret_hash, state, last_signature, status,
+      (activity_id, platform, game_id, push_token, activity_secret_hash, install_key, state, last_signature, status,
        end_reason, started_at, updated_at, ended_at, last_push_at, push_attempts,
        end_attempts, consecutive_failures, last_push_result)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(activity_id) DO UPDATE SET
        platform = excluded.platform,
        game_id = excluded.game_id,
        push_token = excluded.push_token,
        activity_secret_hash = excluded.activity_secret_hash,
+       install_key = COALESCE(excluded.install_key, live_activities.install_key),
        state = excluded.state,
        last_signature = excluded.last_signature,
        status = excluded.status,
@@ -238,6 +251,7 @@ async function writeRecord(record: LiveActivityRecord): Promise<void> {
       record.gameId,
       record.pushToken,
       record.activitySecretHash,
+      record.installKey,
       record.state ? JSON.stringify(record.state) : null,
       record.lastSignature,
       record.status,
@@ -263,6 +277,7 @@ export async function createLiveActivity(input: NewLiveActivityRecord): Promise<
     gameId: input.gameId,
     pushToken: null,
     activitySecretHash: input.activitySecretHash ?? null,
+    installKey: input.installKey ?? null,
     state: input.state,
     lastSignature: input.lastSignature,
     status: "active",
@@ -450,6 +465,36 @@ export async function deleteLiveActivity(activityId: string): Promise<boolean> {
     return result.changes > 0 || had;
   }
   return had;
+}
+
+/**
+ * Delete rows tied to one installation key plus rows whose per-activity
+ * credential the caller proved. Ids alone are never accepted.
+ */
+export async function deleteLiveActivitiesForInstallation(
+  installKey: string,
+  verifiedActivityIds: string[],
+): Promise<number> {
+  if (!/^[a-f0-9]{64}$/.test(installKey)) return 0;
+  const verified = Array.from(new Set(verifiedActivityIds));
+  let removedMemory = 0;
+  for (const [id, record] of Array.from(memory.entries())) {
+    if (record.installKey === installKey || verified.includes(id)) {
+      memory.delete(id);
+      removedMemory += 1;
+    }
+  }
+  if (await openStore()) {
+    let removed = 0;
+    const byKey = await dbRun("DELETE FROM live_activities WHERE install_key = ?", [installKey]);
+    removed += byKey.changes;
+    for (const id of verified) {
+      const byId = await dbRun("DELETE FROM live_activities WHERE activity_id = ?", [id]);
+      removed += byId.changes;
+    }
+    return removed;
+  }
+  return removedMemory;
 }
 
 /** Remove old ended rows and return how many were removed. */

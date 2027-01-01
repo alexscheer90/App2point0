@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Bell, BellOff, Loader2, Radio, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Game } from "@shared/schema";
 import { isLiveActivityFinished } from "@shared/liveActivities";
 import { toast } from "@/hooks/use-toast";
@@ -45,6 +48,7 @@ export function FollowLiveButton({
   const preferences = useNotificationPreferences();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [showDisclosure, setShowDisclosure] = useState(false);
 
   const following = native
     ? records.some((record) => record.gameId === game.id)
@@ -70,8 +74,38 @@ export function FollowLiveButton({
     }
   };
 
+  const startNow = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await startFollowingGame(game.id, { game });
+      if (result.ok) {
+        announce(result.message ?? "Following live.", true);
+      } else {
+        announce(result.message ?? "Could not start live tracking. Try again.", false);
+      }
+    } catch {
+      announce("Could not update live tracking. Check your connection and try again.", false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleToggle = async () => {
     if (busy) return;
+    if (!following) {
+      // First native Live Activity: explain what the server needs before starting.
+      let disclosed = false;
+      try {
+        disclosed = window.localStorage.getItem("mac-live-activity-disclosure-v1") === "accepted";
+      } catch {
+        disclosed = false;
+      }
+      if (native && !disclosed) {
+        setShowDisclosure(true);
+        return;
+      }
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -97,6 +131,52 @@ export function FollowLiveButton({
       setBusy(false);
     }
   };
+
+  const acceptDisclosure = () => {
+    try {
+      window.localStorage.setItem("mac-live-activity-disclosure-v1", "accepted");
+    } catch {
+      // If storage is blocked the explanation is shown again next time.
+    }
+    setShowDisclosure(false);
+    void startNow();
+  };
+
+  const disclosure = showDisclosure
+    ? createPortal(
+        <Dialog open={showDisclosure} onOpenChange={setShowDisclosure}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Before you follow live</DialogTitle>
+              <DialogDescription>
+                Live scoring on the Lock Screen, Dynamic Island or ongoing notification needs a
+                server connection while you follow this game.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <p>
+                The app sends a random activity ID, this game&apos;s ID, your platform, a separate
+                Live Activity push token and a device-held credential to our server. The server
+                stores the current score and state for this game so it can send updates while
+                the app is closed.
+              </p>
+              <p>
+                It does not send your name, email, account, phone ID or advertising ID. Stop
+                following the game at any time to remove the live registration. Apple or Google
+                may briefly keep push delivery records under their own policies.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowDisclosure(false)}>
+                Cancel
+              </Button>
+              <Button onClick={acceptDisclosure}>Start live tracking</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>,
+        document.body,
+      )
+    : null;
 
   if (!eligibility.eligible && !following) {
     if (eligibility.reason && variant === "primary" && !eligibility.opensLater) {
@@ -127,6 +207,8 @@ export function FollowLiveButton({
 
   if (variant === "compact") {
     return (
+      <>
+      {disclosure}
       <div className={cn("flex shrink-0 flex-col items-center gap-1", className)}>
         <button
           type="button"
@@ -164,10 +246,13 @@ export function FollowLiveButton({
           {busy ? "Starting…" : following ? "Following" : "Follow Live"}
         </button>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    {disclosure}
     <div className={cn("space-y-1.5", className)}>
       <button
         type="button"
@@ -204,6 +289,7 @@ export function FollowLiveButton({
         </p>
       )}
     </div>
+    </>
   );
 }
 

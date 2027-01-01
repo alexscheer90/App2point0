@@ -1,9 +1,9 @@
 # Store compliance notes
 
-Status (2.1.1): `NEWS_READER_MODE=summary` is available as an owner-controlled
-fallback that limits the in-app article reader to a short
-publisher-attributed summary plus an external link; the default stays full text
-until the owner resolves full-text rights. The privacy policy, terms, support page, app icons and draft listing
+Status (2.2.0): the default article reader is publisher-preview only (at most
+two blocks and 480 characters) with a link to the complete story on the
+publisher's site. Full text is used only when the owner sets
+`NEWS_READER_MODE=full` after written rights are established. The privacy policy, terms, support page, app icons and draft listing
 text are in the repository. The production backend is live at
 `https://mobile-maction-api.onrender.com`, so the public policy and support
 pages are available at `/privacy` and `/support` (both returned HTTP 200 on
@@ -36,10 +36,10 @@ filled accurately.
 
 | Apple data category | Collected? | When | Purpose | Linked to the user? | Used for tracking? | Retention |
 | --- | --- | --- | --- | --- | --- | --- |
-| Usage Data → Product Interaction | Yes, optional | Only when **Share anonymous beta diagnostics** is on | Analytics / App functionality | No — random beta ID, stored as a one-way hash; no account | No | Up to 120 days |
+| Usage Data → Product Interaction | Yes, optional | Only when **Share optional beta diagnostics** is on | Analytics / App functionality | No — random beta ID, stored as a one-way hash; no account | No | Up to 120 days |
 | Diagnostics → Crash Data | Yes, optional | Only when beta diagnostics is on and a script/WebView error occurs | App functionality | No — no ID attached; sensitive text redacted before storage | No | Up to 90 days |
 | User Content → Other User Content | Yes, optional | Only when the reader submits the in-app beta feedback form | App functionality / customer support | No — no ID or email stored with the form | No | Up to 90 days |
-| Identifiers → Device ID | Yes, conditional | Random app device ID only when a jailbreak/root/debugger check fails; push token only when game alerts are turned on | Security / App functionality | No — random app ID or push address, no account or advertising ID | No | Security flags up to 180 days; push data until alerts are off or the token is invalid |
+| Identifiers → Device ID | Yes, conditional | Random app device ID only when a jailbreak/root/debugger check fails; push token only when game alerts are turned on | Security / App functionality | No — random app ID or push address, no account or advertising ID | No | Security flags up to 30 days; push data until alerts are off or the token is invalid |
 | Email address | Not collected by the app | Only when the reader chooses **Send feedback** and sends from their own email app | Support | n/a — arrives by email, not from an app account | No | Handled in the support mailbox |
 
 Notes for the form:
@@ -178,12 +178,24 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 > - Football, basketball and other MAC standings and #MSCnarios projections
 > - School pages with schedules, rosters, stats and news
 > - Fan blogs, podcasts, school songs and radio links
-> - Optional game-start alerts and opt-in anonymous beta diagnostics
+> - Optional game-start alerts and opt-in optional beta diagnostics
 >
 > Scores, schedules, logos and stories come from public conference, school,
-> NCAA and ESPN sources. Mobile MACtion is not affiliated with, endorsed by or
-> sponsored by the Mid-American Conference or any school. Always check the
-> official source for the latest score, time or event detail.
+> NCAA and ESPN sources. Mobile #MACtion is an independent sports information
+> app. It is not affiliated with, sponsored by, endorsed by or operated by the
+> Mid-American Conference, the NCAA, any member institution or any third-party
+> media organization. All third-party names, logos, trademarks and branding
+> belong to their respective owners and are used for identification and
+> information. Always check the official source for the latest score, time or
+> event detail.
+
+**Store description disclaimer (use in both App Store and Google Play drafts):**
+
+> Mobile #MACtion is an independent sports information app. It is not affiliated
+> with, sponsored by, endorsed by or operated by the Mid-American Conference,
+> the NCAA, any member institution or any third-party media organization. All
+> third-party names, logos, trademarks and branding belong to their respective
+> owners and are used for identification and information.
 
 **Keywords (iOS draft):** MACtion, MAC football, MAC basketball, Mid-American Conference, college scores, MAC standings, Toledo, Ohio, Miami OH, Akron, Kent State, Buffalo
 

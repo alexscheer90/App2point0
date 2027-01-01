@@ -489,6 +489,10 @@ async function startLiveActivityInternal(
       lastSignature: liveActivitySignature(state),
       startedAt: iso(now),
       activitySecretHash: activitySecret ? hashActivitySecret(activitySecret) : null,
+      installKey:
+        typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
+          ? input.installationId
+          : null,
     });
     watchGame(game);
     const pushConfigured = await platformReady(input.platform);

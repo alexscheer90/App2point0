@@ -11,6 +11,74 @@ import {
   type NotificationPreferences,
 } from "./notificationPreferences";
 import { normalizeNotificationPreferences } from "@shared/notifications";
+import { getInstallationId } from "./installation";
+
+const PENDING_UNSUBSCRIBE_KEY = "mac-push-unsubscribe-pending-v1";
+
+interface PendingUnsubscribe {
+  platform: AlertPlatform;
+  endpoint?: string;
+  token?: string;
+}
+
+function readPendingUnsubscribes(): PendingUnsubscribe[] {
+  try {
+    const raw = window.localStorage.getItem(PENDING_UNSUBSCRIBE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingUnsubscribe =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        ((item as PendingUnsubscribe).platform === "web" ||
+          (item as PendingUnsubscribe).platform === "ios" ||
+          (item as PendingUnsubscribe).platform === "android"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writePendingUnsubscribes(items: PendingUnsubscribe[]): void {
+  try {
+    if (items.length === 0) window.localStorage.removeItem(PENDING_UNSUBSCRIBE_KEY);
+    else window.localStorage.setItem(PENDING_UNSUBSCRIBE_KEY, JSON.stringify(items.slice(-5)));
+  } catch {
+    // Blocked storage: the local opt-out still stops new syncs.
+  }
+}
+
+async function queuePendingUnsubscribe(item: PendingUnsubscribe): Promise<void> {
+  const existing = readPendingUnsubscribes().filter(
+    (pending) =>
+      !(
+        pending.platform === item.platform &&
+        pending.endpoint === item.endpoint &&
+        pending.token === item.token
+      ),
+  );
+  writePendingUnsubscribes([...existing, item]);
+}
+
+/** Retry server removals that could not reach the service while the user was offline. */
+export async function flushPendingUnsubscribes(): Promise<void> {
+  const pending = readPendingUnsubscribes();
+  if (pending.length === 0) return;
+  const remaining: PendingUnsubscribe[] = [];
+  for (const item of pending) {
+    try {
+      if (item.platform === "web" && item.endpoint) {
+        await postJson("/api/push/unsubscribe", { platform: "web", endpoint: item.endpoint });
+      } else if (item.token) {
+        await postJson("/api/push/unsubscribe", { platform: item.platform, token: item.token });
+      }
+    } catch {
+      remaining.push(item);
+    }
+  }
+  writePendingUnsubscribes(remaining);
+}
 
 /**
  * Notifications on the reader's device.
@@ -239,11 +307,13 @@ function cacheNativeToken(token: string): void {
 
 async function postNativeSubscription(token: string, preferences?: NotificationPreferences): Promise<void> {
   const prefs = preferences ?? serverPreferences(true);
+  const installationId = await getInstallationId();
   await postJson("/api/push/subscribe", {
     platform: currentPlatform(),
     token,
     schools: prefs.scope.schools,
     preferences: prefs,
+    ...(installationId ? { installationId } : {}),
   });
 }
 
@@ -347,10 +417,12 @@ async function performSync(): Promise<void> {
     const subscription = await currentWebSubscription();
     if (!subscription) return;
     const server = serverPreferences(true);
+    const installationId = await getInstallationId();
     await postJson("/api/push/subscribe", {
       ...webSubscriptionBody(subscription),
       schools: server.scope.schools,
       preferences: server,
+      ...(installationId ? { installationId } : {}),
     });
     return;
   }
@@ -394,6 +466,7 @@ export async function initGameAlertsOnLaunch(): Promise<void> {
     // Reading preferences also runs the one-time migration from 2.0.x.
     getNotificationPreferences();
     await loadNativePush();
+    await flushPendingUnsubscribes();
     if (!getNotificationPreferences().enabled) return;
     const token = await registerNativeToken(true);
     if (token) await postNativeSubscription(token);
@@ -525,10 +598,12 @@ export async function enableGameAlerts(
         });
         created = true;
       }
+      const installationId = await getInstallationId();
       await postJson("/api/push/subscribe", {
         ...webSubscriptionBody(subscription),
         schools: server.scope.schools,
         preferences: server,
+        ...(installationId ? { installationId } : {}),
       });
     } catch (error) {
       if (created && subscription) {
@@ -562,11 +637,13 @@ export async function enableGameAlerts(
       };
     }
     const token = await registerNativeToken(false);
+    const installationId = await getInstallationId();
     await postJson("/api/push/subscribe", {
       platform: target,
       token,
       schools: server.scope.schools,
       preferences: server,
+      ...(installationId ? { installationId } : {}),
     });
     saveNotificationPreferences({ ...base, enabled: true });
     return { ok: true };
@@ -592,7 +669,8 @@ export async function disableGameAlerts(): Promise<void> {
         endpoint: subscription.endpoint,
       });
     } catch {
-      // Unsubscribing below also makes the old endpoint stop working.
+      // Offline or server busy: keep the removal queued and retry when reachable.
+      await queuePendingUnsubscribe({ platform: "web", endpoint: subscription.endpoint });
     }
     try {
       await subscription.unsubscribe();
@@ -607,7 +685,8 @@ export async function disableGameAlerts(): Promise<void> {
     try {
       await postJson("/api/push/unsubscribe", { platform: target, token });
     } catch {
-      // Unregistering below also invalidates the token.
+      // Offline or server busy: keep the removal queued and retry when reachable.
+      await queuePendingUnsubscribe({ platform: target, token });
     }
   }
   try {

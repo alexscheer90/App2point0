@@ -61,7 +61,7 @@ without separate owner authorization. Never commit a keystore, passwords,
    third-party advertising/analytics SDK, no accounts, no sold data; device
    push tokens and preferences stored server-side for alerts; opt-in beta
    diagnostics with random install ID and 90/120-day retention; security flags
-   with 180-day retention; user can request deletion via support/takedown
+   with 30-day retention; user can request deletion via support/takedown
    process. Confirm disclosures match the final build and update privacy text
    if Android analytics consent changes.
 8. **Content rating:** complete the Play content rating questionnaire (news and

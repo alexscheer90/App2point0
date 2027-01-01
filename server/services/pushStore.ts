@@ -174,7 +174,8 @@ async function initializeStore(): Promise<boolean> {
         id TEXT PRIMARY KEY,
         record TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        install_key TEXT
       );
       CREATE TABLE IF NOT EXISTS alert_sent (
         game_id TEXT PRIMARY KEY,
@@ -212,6 +213,14 @@ async function initializeStore(): Promise<boolean> {
       CREATE INDEX IF NOT EXISTS idx_notification_events_processed
         ON notification_events (processed_at);
     `);
+    // Additive migration for databases created before installation-scoped deletion.
+    const columns = await dbAll<{ name?: string }>("PRAGMA table_info(push_subscriptions)");
+    if (!columns.some((column) => column.name === "install_key")) {
+      await dbExec("ALTER TABLE push_subscriptions ADD COLUMN install_key TEXT");
+    }
+    await dbExec(
+      "CREATE INDEX IF NOT EXISTS idx_push_subscriptions_install_key ON push_subscriptions (install_key)",
+    );
     await migrateLegacyJson();
     return true;
   } catch (error) {
@@ -301,6 +310,8 @@ export async function upsertSubscription(input: {
   token?: string;
   schools?: string[];
   preferences?: unknown;
+  /** One-way installation key derived from the device secret. */
+  installationId?: string;
 }): Promise<PushSubscriptionRecord | null> {
   if (!(await openStore())) return null;
   const key = input.platform === "web" ? input.web?.endpoint : input.token;
@@ -342,11 +353,16 @@ export async function upsertSubscription(input: {
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
+  const installKey =
+    typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
+      ? input.installationId
+      : null;
   await dbRun(
-    `INSERT INTO push_subscriptions (id, record, created_at, updated_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at`,
-    [id, JSON.stringify(record), record.createdAt, now],
+    `INSERT INTO push_subscriptions (id, record, created_at, updated_at, install_key)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at,
+       install_key = COALESCE(excluded.install_key, push_subscriptions.install_key)`,
+    [id, JSON.stringify(record), record.createdAt, now, installKey],
   );
   return record;
 }
@@ -362,6 +378,36 @@ export async function removeSubscription(
   key: string,
 ): Promise<boolean> {
   return await removeSubscriptionById(subscriptionId(platform, key));
+}
+
+/**
+ * Delete every push subscription registered by one installation, plus its
+ * pending notification delivery bookkeeping. Returns the number of
+ * subscriptions removed. The installation key is a one-way value, so a caller
+ * cannot remove another installation's rows by guessing a public identifier.
+ */
+export async function deleteSubscriptionsByInstallKey(
+  installKey: string,
+): Promise<{ subscriptions: number; deliveries: number }> {
+  if (!/^[a-f0-9]{64}$/.test(installKey)) return { subscriptions: 0, deliveries: 0 };
+  if (!(await openStore())) return { subscriptions: 0, deliveries: 0 };
+  const rows = await dbAll<{ id: string }>(
+    "SELECT id FROM push_subscriptions WHERE install_key = ?",
+    [installKey],
+  );
+  const ids = rows.map((row) => row.id);
+  if (ids.length === 0) return { subscriptions: 0, deliveries: 0 };
+  const placeholders = ids.map(() => "?").join(",");
+  const statements = [
+    { sql: `DELETE FROM notification_deliveries WHERE subscription_id IN (${placeholders})`, params: ids },
+    { sql: `DELETE FROM alert_deliveries WHERE subscription_id IN (${placeholders})`, params: ids },
+    { sql: "DELETE FROM push_subscriptions WHERE install_key = ?", params: [installKey] },
+  ];
+  const results = await dbTransaction(statements, { retries: 4 });
+  const deliveries =
+    Number((results[0] as { changes?: number } | null)?.changes ?? 0) +
+    Number((results[1] as { changes?: number } | null)?.changes ?? 0);
+  return { subscriptions: ids.length, deliveries };
 }
 
 export async function wasGameAlertSent(gameId: string): Promise<boolean> {

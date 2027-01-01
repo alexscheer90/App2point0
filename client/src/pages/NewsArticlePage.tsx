@@ -51,9 +51,10 @@ function isHttpUrl(url: string | null): url is string {
 }
 
 /**
- * The full news story, read inside the app. The text comes straight from the
- * school site or By The Belt. When the site does not give the story, the page
- * says so and links to the original publisher, never an empty article.
+ * Publisher preview and source link. From 2.2.0 the server returns a short
+ * publisher-attributed excerpt by default; the complete story opens on the
+ * publisher's own site. When the site does not give a preview, the page says
+ * so and links to the original publisher, never an empty article.
  */
 export default function NewsArticlePage() {
   const search = useSearch();
@@ -66,8 +67,8 @@ export default function NewsArticlePage() {
     : "Return to the news feed";
   const publisher = sourceHost(articleUrl);
   const fallbackText = fromChampionships
-    ? "The full text of this source is not available here. Open the original publisher or go back to This Year's Champions and try another source."
-    : "The full text of this story is not available here. Open the original publisher or go back to the news feed and try another story.";
+    ? "A preview of this source is not available here. Open the original publisher or go back to This Year's Champions and try another source."
+    : "A preview of this story is not available here. Open the original publisher or go back to the news feed and try another story.";
   const fallbackLabel = fromChampionships
     ? "Back to This Year's Champions"
     : "Back to News";
@@ -123,7 +124,7 @@ export default function NewsArticlePage() {
                 className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
                 role="note"
               >
-                Publisher-attributed summary. Read the complete story at{" "}
+                Publisher preview. Read the complete story on{" "}
                 {isHttpUrl(article.url || articleUrl) ? (
                   <a
                     href={(article.url || articleUrl) as string}

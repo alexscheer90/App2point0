@@ -239,6 +239,19 @@ function installHash(installId: string): string {
   return crypto.createHash("sha256").update(installId, "utf8").digest("hex").slice(0, 32);
 }
 
+/**
+ * Delete opt-in beta usage rows for one beta ID. Crash reports and feedback
+ * hold no installation identifier by design, so they cannot be matched to one
+ * installation and expire under their own retention limit.
+ */
+export async function deleteBetaActivityForInstall(betaInstallId: string): Promise<number> {
+  await ensureSchema();
+  const result = await dbRun("DELETE FROM beta_activity WHERE install_hash = ?", [
+    installHash(betaInstallId),
+  ]);
+  return Number(result.changes ?? 0);
+}
+
 export async function recordBetaEvent(input: BetaEventInput, now = new Date()): Promise<void> {
   await ensureSchema();
   const feature =

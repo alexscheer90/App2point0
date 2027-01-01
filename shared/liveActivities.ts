@@ -89,6 +89,8 @@ export interface LiveActivityStartRequest {
    * id only, so existing beta installs keep working.
    */
   activitySecret?: string;
+  /** One-way installation key derived from the device secret (64 hex chars). */
+  installationId?: string;
 }
 
 export interface LiveActivityStartResponse {

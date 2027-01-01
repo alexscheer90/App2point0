@@ -14,6 +14,7 @@ import {
   type LiveActivityStartResponse,
 } from "@shared/liveActivities";
 import { apiUrl } from "./apiBase";
+import { getInstallationId } from "./installation";
 import { LIVE_ACTIVITIES_STORAGE_KEY } from "./storageKeys";
 import {
   addNativeTokenListener,
@@ -811,9 +812,16 @@ export async function startFollowingGame(
         "Live tracking needs secure random support on this device. Update the app or device, then try again.",
     };
   }
+  const installationId = await getInstallationId();
   const started = await requestJson<LiveActivityStartResponse>("/api/live-activities/start", {
     method: "POST",
-    body: { platform, gameId: id, activityId, activitySecret },
+    body: {
+      platform,
+      gameId: id,
+      activityId,
+      activitySecret,
+      ...(installationId ? { installationId } : {}),
+    },
   });
   if (!started.ok || !started.data?.state) {
     return {

@@ -59,14 +59,20 @@ const SUMMARY_MAX_BLOCKS = 2;
 const SUMMARY_MAX_CHARS = 480;
 
 /**
- * Optional rights-safety fallback: when NEWS_READER_MODE=summary, keep only a
- * short publisher-attributed excerpt and show the external-link button in the
- * reader. The default remains "full" until the owner decides on article rights.
+ * Publisher-preview reader. From 2.2.0 the default keeps only a short
+ * publisher-attributed excerpt (at most two blocks and 480 characters) and
+ * links to the official source for the complete story. Full republication is
+ * used only when the owner sets NEWS_READER_MODE=full after written rights
+ * are established (see docs/ip-content-rights-register.md).
  */
+export function getNewsReaderMode(): "full" | "summary" {
+  return String(process.env.NEWS_READER_MODE ?? "").trim().toLowerCase() === "full"
+    ? "full"
+    : "summary";
+}
+
 function readerMode(): "full" | "summary" {
-  return String(process.env.NEWS_READER_MODE ?? "").trim().toLowerCase() === "summary"
-    ? "summary"
-    : "full";
+  return getNewsReaderMode();
 }
 
 function blockText(block: ArticleBlock): string {

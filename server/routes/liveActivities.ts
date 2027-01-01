@@ -35,6 +35,7 @@ const startSchema = z.object({
   gameId: z.string().min(1).max(128),
   activityId: z.string().min(8).max(128).refine(isValidLiveActivityId, "Invalid activity id."),
   activitySecret: z.string().trim().refine(isValidLiveActivitySecret, "Invalid Live Activity credential.").optional(),
+  installationId: z.string().regex(/^[a-f0-9]{64}$/, "Invalid installation id.").optional(),
 });
 
 const tokenSchema = z.object({

@@ -43,24 +43,29 @@ const webSubscriptionSchema = z.object({
   }),
 });
 
+const installationIdSchema = z.string().regex(/^[a-f0-9]{64}$/, "Invalid installation id.").optional();
+
 const subscribeSchema = z.discriminatedUnion("platform", [
   z.object({
     platform: z.literal("web"),
     subscription: webSubscriptionSchema,
     schools: schoolsSchema.optional(),
     preferences: z.unknown().optional(),
+    installationId: installationIdSchema,
   }),
   z.object({
     platform: z.literal("android"),
     token: z.string().min(20).max(4096),
     schools: schoolsSchema.optional(),
     preferences: z.unknown().optional(),
+    installationId: installationIdSchema,
   }),
   z.object({
     platform: z.literal("ios"),
     token: z.string().min(20).max(4096),
     schools: schoolsSchema.optional(),
     preferences: z.unknown().optional(),
+    installationId: installationIdSchema,
   }),
 ]);
 
@@ -114,12 +119,14 @@ router.post("/subscribe", async (req, res) => {
             web: input.subscription,
             schools: input.schools,
             preferences: input.preferences,
+            installationId: input.installationId,
           })
         : await upsertSubscription({
             platform: input.platform,
             token: input.token,
             schools: input.schools,
             preferences: input.preferences,
+            installationId: input.installationId,
           });
 
     if (!record) {

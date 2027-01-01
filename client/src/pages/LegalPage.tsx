@@ -5,6 +5,8 @@ import {
   PRIVACY_CLOSING,
   PRIVACY_INTRO,
   PRIVACY_SECTIONS,
+  SUPPORT_BEFORE_SEND_NOTE,
+  SUPPORT_CATEGORIES,
   SUPPORT_PARAGRAPHS,
   TERMS_SECTIONS,
   type LegalSection,
@@ -13,6 +15,22 @@ import {
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 const SUPPORT_EMAIL =
   (import.meta.env.VITE_SUPPORT_EMAIL ?? "").trim() || DEFAULT_SUPPORT_EMAIL;
+
+function supportMailto(subject: string): string {
+  const body = [
+    "Please describe your issue or request:",
+    "",
+    "",
+    "---",
+    "Diagnostics (edit or remove anything you do not want to share):",
+    `App version: ${APP_VERSION}`,
+    `Platform: ${typeof navigator !== "undefined" ? navigator.platform : "unknown"}`,
+    "Screen: /legal",
+    "",
+    "Please do not include personal information, passwords or payment details.",
+  ].join("\n");
+  return `mailto:${encodeURIComponent(SUPPORT_EMAIL)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 
 /** A titled block of legal text. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -83,6 +101,30 @@ const LegalPage = () => {
             {SUPPORT_PARAGRAPHS.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
+            <p className="text-sm text-muted-foreground">{SUPPORT_BEFORE_SEND_NOTE}</p>
+            <div className="space-y-3">
+              {SUPPORT_CATEGORIES.map((category) => (
+                <div key={category.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-macnavy">{category.title}</p>
+                      <p className="text-xs text-muted-foreground">{category.description}</p>
+                    </div>
+                    <a
+                      href={supportMailto(category.subject)}
+                      className="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-macnavy hover:bg-gray-50"
+                    >
+                      Email support
+                    </a>
+                  </div>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                    {category.tips.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
             <p>
               Contact{" "}
               <a href={`mailto:${SUPPORT_EMAIL}`} className="gd-article-link">

@@ -52,9 +52,9 @@ import {
   isPodcastFeedId,
   type PodcastFeedId,
 } from "./services/podcastFeedService";
-import { getSecurityFlagSummary } from "./services/securityFlagStore";
 import betaRoutes from "./routes/beta";
 import operationsRoutes from "./routes/operations";
+import privacyRoutes from "./routes/privacy";
 import { buildAppUpdateNotice } from "@shared/appUpdate";
 
 function readVersion(): string {
@@ -113,11 +113,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // screen reads this to show a broken feed and its last good fetch.
   app.get("/api/status", async (_req, res, next) => {
     try {
-      const [feeds, recentErrors, errorCount, securityFlags] = await Promise.all([
+      const [feeds, recentErrors, errorCount] = await Promise.all([
         getKnownFeedHealth(),
         getRecentErrors(1),
         getErrorCount(),
-        getSecurityFlagSummary(),
       ]);
       res.json({
         ok: true,
@@ -130,7 +129,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         errorCount,
         lastErrorAt: recentErrors[0]?.at ?? null,
         storage: { durable: isDatabaseAvailable() },
-        securityFlags,
       });
     } catch (error) {
       next(error);
@@ -152,6 +150,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const liveActivityLimiter = createRateLimiter({ scope: "live-activities", max: 120 });
   const securityLimiter = createRateLimiter({ scope: "security-flags", max: 30 });
   const betaLimiter = createRateLimiter({ scope: "beta-monitoring", max: 180 });
+  const privacyLimiter = createRateLimiter({ scope: "privacy", max: 20 });
   const operationsLimiter = createRateLimiter({ scope: "operations", max: 60 });
   const scenarioLimiter = createRateLimiter({ scope: "scenarios", max: 60 });
 
@@ -276,6 +275,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Opt-in beta monitoring, crash reports and in-app feedback.
   app.use('/api/beta', betaLimiter, betaRoutes);
+
+  // Installation-scoped server data deletion (no account needed).
+  app.use('/api/privacy', privacyLimiter, privacyRoutes);
 
   // Admin-only sanitized operations diagnostics (timings, storage, push, Live Activities).
   app.use('/api/operations', operationsLimiter, operationsRoutes);

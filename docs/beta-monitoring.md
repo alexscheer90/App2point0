@@ -35,7 +35,7 @@ undisclosed collection remain excluded.
 
 ### 1. Opt-in beta diagnostics
 
-Off until the reader turns on **Share anonymous beta diagnostics** in
+Off until the reader turns on **Share optional beta diagnostics** in
 **Settings → Beta Program**.
 
 When on, each app install creates a random beta ID in local storage. The app

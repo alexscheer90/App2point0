@@ -86,7 +86,7 @@ app package and can always be read.
   the random app device ID, platform, check, app version, debug flag,
   detected time and received time. When the database is not available, recent
   flags stay in memory only.
-- Expired flags (older than 180 days) are hidden from every read at once. A
+- Expired flags (older than 30 days) are hidden from every read at once. A
   maintenance task runs at server start and every six hours to delete expired
   rows and cap the table at 20,000 rows, out of the request path. The cap
   limit is intentionally high; duplicate suppression keeps normal use small.
@@ -108,7 +108,7 @@ app package and can always be read.
 
 The durable store takes a daily backup with `VACUUM INTO` and keeps the last
 seven copies (`data/backups`). Before a backup is written,
-`server/lib/sqliteDb.ts` deletes security flags older than 180 days, so an
+`server/lib/sqliteDb.ts` deletes security flags older than 30 days, so an
 expired flag cannot be copied into a new backup. Because backups are kept
 seven deep, an expired flag can remain at most about seven more days inside a
 backup taken just before it expired. Delete old files in `data/backups` to
@@ -150,7 +150,7 @@ the current policy is to flag reports for review without blocking readers.
 ## Privacy policy
 
 `shared/legal.ts` section 4 ("Device security checks") covers the checks, the
-flag contents, the purpose and the 180-day retention. The public `/privacy`
+flag contents, the purpose and the 30-day retention. The public `/privacy`
 page and the in-app Privacy & Support page both read that file. The policy
 text must also name the build type (release or development), the local retry
 copy, the 24-hour repeat limit and the 7-day database backups.

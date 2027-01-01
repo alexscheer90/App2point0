@@ -259,6 +259,28 @@ export async function recordSecurityFlags(
   }
 }
 
+/**
+ * Delete every stored flag for one hashed installation identifier. Used by the
+ * privacy deletion route. Returns the number of rows removed.
+ */
+export async function deleteSecurityFlagsForDevice(deviceId: string): Promise<number> {
+  let removedMemory = 0;
+  for (let index = memoryFallback.length - 1; index >= 0; index -= 1) {
+    if (memoryFallback[index].deviceId === deviceId) {
+      memoryFallback.splice(index, 1);
+      removedMemory += 1;
+    }
+  }
+  try {
+    await ensureSchema();
+    const result = await dbRun("DELETE FROM security_flags WHERE device_id = ?", [deviceId]);
+    return result.changes;
+  } catch (error) {
+    if (error instanceof SqliteUnavailableError) return removedMemory;
+    throw error;
+  }
+}
+
 /** Recent flags for the admin list, newest first. Expired rows are never listed. */
 export async function getRecentSecurityFlags(
   limit = 100,

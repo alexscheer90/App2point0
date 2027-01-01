@@ -1,4 +1,5 @@
 import { dbAll, dbExec, dbGet, dbRun, getDatabaseGeneration, isDatabaseAvailable } from "../lib/sqliteDb";
+import { redactLogText } from "../lib/logRedaction";
 
 /**
  * Persistent server error log. Each entry is short and never includes request
@@ -73,20 +74,21 @@ export async function recordError(
   error: unknown,
   meta?: Record<string, string | number | boolean | null | undefined>,
 ): Promise<void> {
-  const message =
-    error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
-  let detail = error instanceof Error ? error.stack : undefined;
+  const message = redactLogText(
+    error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error",
+  );
+  let detail = error instanceof Error ? redactLogText(error.stack ?? "") : undefined;
   if (meta) {
     const metaText = Object.entries(meta)
       .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => `${key}=${String(value)}`)
+      .map(([key, value]) => `${key}=${redactLogText(String(value))}`)
       .join(" ");
     if (metaText) detail = [metaText, detail].filter(Boolean).join("\n");
   }
 
   const entry: OperationalError = {
     at: new Date().toISOString(),
-    context: context.slice(0, 80),
+    context: redactLogText(context).slice(0, 80),
     message: message.slice(0, 300),
     detail: detail ? detail.slice(0, 1500) : null,
   };

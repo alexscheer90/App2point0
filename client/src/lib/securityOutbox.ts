@@ -192,6 +192,7 @@ export function removeOutboxRequest(
 export function clearOutbox(storage: SecurityStorage): void {
   try {
     storage.removeItem(SECURITY_OUTBOX_STORAGE_KEY);
+    storage.removeItem(SECURITY_SENT_STORAGE_KEY);
   } catch {
     // Nothing to clear.
   }

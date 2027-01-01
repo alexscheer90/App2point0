@@ -70,6 +70,8 @@ export function normalizeMetricPath(pathname: string): string {
   if (kept[1] === "schools" && kept[2] && kept[2] !== ":id") kept[2] = ":school";
   if (kept[1] === "games" && kept[2] && kept[2] !== ":id") kept[2] = ":game";
   if (kept[1] === "live" && kept[2] === "score" && kept[3] && kept[3] !== ":id") kept[3] = ":game";
+  if (kept[1] === "live-activities" && kept[2] && kept[2] !== ":id") kept[2] = ":id";
+  if (kept[1] === "privacy" && kept[2] && kept[2] !== ":id") kept[2] = ":action";
   if (kept[1] === "ncaa" && kept[2] === "game" && kept[3] && kept[3] !== ":id") kept[3] = ":game";
   if (kept[1] === "import" && kept[2] === "standings" && kept[3] && kept[3] !== ":id") {
     kept[3] = ":sport";

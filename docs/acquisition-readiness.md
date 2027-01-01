@@ -1,6 +1,31 @@
 # Acquisition and transfer guide
 
-## Status at 2.1.1
+## Status at 2.2.0
+
+Version 2.2.0 (December 31, 2026) is the current tree. It adds the privacy
+overhaul, Privacy & Data controls, installation-scoped server deletion, preview-
+only news default, opt-in security reporting with 30-day retention, Android
+backup exclusion, the IP and trademark disclaimer, and the commercial/IP review
+package. See:
+
+- `docs/release-readiness-action-register.md` for the Operation All Green
+  register and status values.
+- `docs/intellectual-property-audit.md` and `docs/content-rights-register.md`
+  for the third-party IP inventory and rights-holder process.
+- `docs/commercial-ownership.md` for owned assets, third-party assets,
+  operating costs, infrastructure dependencies and secure transfer steps.
+- `docs/legal-review-checklist.md` for the consistency review and attorney
+  questions.
+- `docs/v2.2.0-all-green-report.md` for the current PASS / FAIL / NOT VERIFIED
+  report and assessment.
+
+The 2.2.0 privacy and legal work is locally verified. Signed native builds,
+physical-device tests, production disk persistence, off-site backup/restore,
+store submissions and legal/IP clearance remain NOT VERIFIED or blocked on
+owner/counsel action. The tenant-critical Render disk reset issue described
+below still needs dashboard confirmation.
+
+## Historical status at 2.1.1
 
 Version 2.1.1 (December 31, 2026) is the current release on `main`.
 `package.json`, web/API build, iOS app and Live Activity widget,
@@ -364,7 +389,7 @@ the build.
   cleanup. See `docs/beta-monitoring.md`.
 - **Device security checks:** native builds check for jailbreak/root/debugger
   and send a flag only when a check fails. Flags are indicators, not blocking
-  enforcement, and expire after 180 days.
+  enforcement, and expire after 30 days.
 - **Input and abuse controls:** 100 kB JSON limit, broad and per-route rate
   limits, WebSocket message/connection/payload caps, URL allowlists for article
   fetching and audio proxy, upstream request timeouts and shared single-flight

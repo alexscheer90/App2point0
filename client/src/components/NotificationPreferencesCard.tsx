@@ -220,6 +220,12 @@ export default function NotificationPreferencesCard() {
               Get alerts for the teams, sports and games you choose. Off until you turn it on.
               Tap an alert to open the matching game, school or story.
             </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Before you turn this on: the app sends this device&apos;s notification delivery
+              token or browser push address, its platform, a one-way subscription ID and the
+              alert preferences you choose to our server. Turning notifications off removes that
+              subscription from the server. No name, email or account is sent.
+            </p>
           </div>
           <Switch
             checked={alertState.enabled}

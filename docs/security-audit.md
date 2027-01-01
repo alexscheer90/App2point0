@@ -127,7 +127,7 @@ dependency was added for 2.1.1.
 - **Sensitive data retention:** push subscriptions incl. preferences until
   unsubscribed or expired; alert delivery history 14 days; ended Live
   Activity rows 24 hours (token cleared at end); tokenless orphan rows ended
-  after 30 minutes; security flags 180 days; beta usage/crash/feedback rows
+  after 30 minutes; security flags 30 days; beta usage/crash/feedback rows
   90/120 days as documented; operational errors capped at 1,000 rows; server
   request logs omit request bodies and sensitive-route response bodies.
 - **Secrets:** only `.env.example` is tracked; `.gitignore` excludes env files,
@@ -494,7 +494,7 @@ beta, and 60 scenarios per minute (`server/routes.ts:129-142`). The limiter is
 an in-memory fixed window per IP (`server/lib/rateLimit.ts`). Limits reset on
 restart and do not coordinate across instances (the deployment uses one
 instance). Write routes store rows for 120 days (beta usage), 90 days (crash
-and feedback), 180 days (security flags), or until removed (push
+and feedback), 30 days (security flags), or until removed (push
 subscriptions, up to 50,000).
 
 Unauthenticated public endpoints can be used to add rows. The body limit is
@@ -518,7 +518,7 @@ Evidence checked: `shared/legal.ts`, `server/routes/publicPages.ts`,
 The policy accurately describes: local storage keys, opt-in beta diagnostics
 with a hashed beta ID, 120-day usage retention, 90-day crash/feedback
 retention, crash-text redaction before storage (client and server use
-`redactBetaText` in `shared/beta.ts:70-93`), 180-day security-flag retention,
+`redactBetaText` in `shared/beta.ts:70-93`), 30-day security-flag retention,
 7-day database backup rotation, removal of expired flags before backup
 (`server/lib/dbWorker.mjs:144-165`), push alerts off by default, no account, no
 advertising ID, no analytics or crash SDK, and YouTube's embedded player
@@ -567,7 +567,7 @@ collect native crashes; keep that statement accurate.
   (`server/routes.ts:714-840`, `server/routes.ts:943-975`). Prior stress test
   measurements are recorded in `docs/stress-test-report.md`.
 - Crash reports are redacted on both client and server. Security flags are
-  deduplicated for 24 hours and are deleted after 180 days.
+  deduplicated for 24 hours and are deleted after 30 days.
 - `server/routes/publicPages.ts` escapes policy and support text before HTML
   output.
 - No hardcoded private-key, cloud-key, GitHub-token, Slack-token, or live

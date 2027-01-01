@@ -213,8 +213,8 @@ async function run(): Promise<void> {
   );
   const gradle = read("android/app/build.gradle");
   assert.match(gradle, /applicationId "com\.mobilemaction\.app"/);
-  assert.match(gradle, /versionName "2\.1\.1"/);
-  assert.match(gradle, /versionCode 4/, "the Android build number is bumped for 2.1.1");
+  assert.match(gradle, /versionName "2\.2\.0"/);
+  assert.match(gradle, /versionCode 5/, "the Android build number is bumped for 2.2.0");
   const serverRouteSource = read("server/routes.ts");
   assert.match(
     serverRouteSource,

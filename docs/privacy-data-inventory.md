@@ -1,0 +1,84 @@
+# Privacy data inventory
+
+Status: Mobile #MACtion 2.2.0, December 31, 2026.
+
+This inventory records what the web, iPhone, Android and backend applications
+access, process, transmit, store or disclose. "Optional" means the feature is
+off by default and requires consent. "Necessary" means the feature cannot work
+without it. A random or hashed identifier can still distinguish an
+installation, so it is not treated as anonymous.
+
+## 1. Local preferences
+
+| # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Favorite school | Reader choice | Selecting a favorite | Necessary for that feature | No | Leading school in Today, Scores, Standings, News | No | `mac-favorite-school-v1` | None | Until changed or reset | Reset personalization | Privacy §3, §14 | `storageKeys.ts`, `favoriteSchool.ts` |
+| 2 | Followed schools and sports | Reader choice | Following teams | Necessary | No | Filter and alerts | No | `mac-following-v1` | None | Until changed or reset | Reset personalization | §3, §14 | `useFollowing.ts` |
+| 3 | Team filter setting | Reader choice | Toggle | Necessary | No | Show only followed teams | No | same | None | Until changed | Reset personalization | §3 | `useFollowing.ts` |
+| 4 | Bottom bar shortcuts | Reader choice | Edit bottom bar | Necessary | No | Navigation | No | `mac-bottom-tabs-v2` | None | Until changed | Reset personalization | §3 | `bottomTabs.ts` |
+| 5 | Notification preferences | Reader choice | Settings | Necessary for alerts | Yes, copy if alerts on | Alert types, scopes, games, frequency, quiet hours | No by itself; sent with subscription | `mac-notification-preferences-v1` | Push providers via server | Until changed or unsubscribe | Settings / server deletion | §7, §14 | `notificationPreferences.ts` |
+| 6 | Followed Live Activity records | Reader action | Follow Live | Necessary for live tracking | Yes | Lock Screen / ongoing notification state | Activity ID is random; credential stays local | `mac-live-activities-v1` | APNs/FCM via server | Until stopped or game ends | Stop Following / server deletion | §8, §14 | `liveActivities.ts` |
+| 7 | Notification device token cache | Native push registration | Enable alerts | Necessary for native alerts | Yes | Delivery address | Yes, delivery token | `mac-game-push-token-v1` | APNs/FCM | Until unregister | Disable alerts | §7 | `pushAlerts.ts` |
+| 8 | Beta consent record | Reader choice | Settings | Optional | No | Whether optional beta reports run | No | `mac-beta-diagnostics-v1` | None | Until changed | Settings | §9 | `betaMonitoring.ts` |
+| 9 | Beta install ID | Created when consent on | Opt in | Optional | Yes, hashed on server | Count beta users and usage | Yes, random ID; server keeps only hash | `mac-beta-install-id-v1` | Render (hashed) | Until opt out | Turn off beta diagnostics | §9 | `betaMonitoring.ts` |
+| 10 | Security consent record | Reader choice | Settings | Optional | No | Whether optional security reports run | No | `mac-security-consent-v1` | None | Until changed | Settings | §10 | `securityChecks.ts` |
+| 11 | Installation secret | Created on first use | First storage access | Necessary for server deletion | Only in deletion request | Derive installation key for deletion | Yes, secret is a credential | `mac-installation-secret-v1` | None in normal use | Until deletion/reset | Clear local data | §3, §13 | `installation.ts` |
+| 12 | Pending report queues | Failed send while consent on | Network fault | Optional | Yes, when sent | Retry beta/security reports | Report contents only | `mac-beta-outbox-v1`, `mac-security-outbox-v1`, `mac-security-sent-v1` | Render if sent | Until sent or consent off | Turn off consent | §9, §10 | `betaMonitoring.ts`, `securityOutbox.ts` |
+| 13 | Pending unsubscribe queue | Disable alerts while offline | Network fault | Necessary for retry | Yes, when sent | Remove server subscription | Endpoint/token | `mac-push-unsubscribe-pending-v1` | Render if sent | Until sent | Retry on launch | §7 | `pushAlerts.ts` |
+| 14 | Live Activity disclosure flag | Reader action | First Follow Live | Necessary for consent record | No | Record that disclosure was shown | No | `mac-live-activity-disclosure-v1` | None | Until cleared | Clear site data | §8 | `FollowLiveButton.tsx` |
+
+## 2. Cached public content
+
+| # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 15 | Scores, schedules, standings, champions, tracker, Hall of Fame, news previews | Public feeds | Opening screens | Necessary for offline use | Already received from server | Show last good public data | No | `mac-cache:v3:*` in local/session storage | Source providers via server | 24 hours | Clear cached content | §5, §14 | `persistentCache.ts` |
+| 16 | Full article bodies (legacy) | Old cache prefix | Pre-2.2.0 use | Legacy | Server previously returned full text | Offline reading | No | `mac-cache:v2:*` and older | Publishers | Expired/ignored | Cache prefix changed | §5, §10 | `persistentCache.ts` v3 prefix |
+
+## 3. Server-held data
+
+| # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 17 | Push subscription | Reader opts in | Enable alerts | Necessary for push | Yes | Send alerts | Yes, delivery token/address and one-way install key | `push_subscriptions` | APNs/FCM/browser push | Until unsubscribe or invalid token | Turn off alerts / server deletion | §7, §13 | `pushStore.ts` |
+| 18 | Notification delivery records | Server sends alert | Delivery attempt | Necessary | Server-side | Track delivery and retries | Subscription ID | `notification_deliveries`, `alert_deliveries` | Push providers | 14 days | Removed with subscription/deletion | §13 | `pushStore.ts` |
+| 19 | Live Activity registration | Reader follows a game | Follow Live | Necessary for live tracking | Yes | Lock Screen / ongoing notification updates | Activity ID, one-way install key, activity credential hash | `live_activities` | APNs/FCM | Active while following; ended rows removed within 24 hours | Stop Following / server deletion | §8, §13 | `liveActivityStore.ts` |
+| 20 | Live Activity delivery records | Server sends update | Update attempt | Necessary | Server-side | Track delivery and retries | Activity ID | stored in `live_activities` bookkeeping | APNs/FCM | 14 days after end | Cleanup / deletion | §8, §13 | `liveActivityStore.ts` |
+| 21 | Optional beta usage rows | Consent on | App open/screen view | Optional | Yes | Count active users and feature use | One-way hash of beta ID | `beta_usage` or equivalent | Render | 120 days | Delete when beta ID supplied / expiry | §9, §13 | `betaMonitorStore.ts` |
+| 22 | Optional beta crash reports | Consent on | Script error | Optional | Yes | Fix crashes | No install ID; platform/version/screen | `beta_crashes` | Render | 90 days | Expiry only | §9, §11 | `betaMonitorStore.ts`, `beta.ts` |
+| 23 | Optional beta feedback | Reader submits form | Submit button | Optional | Yes | Product feedback | No install ID; platform/version/screen | `beta_feedback` | Render | 90 days | Expiry only | §11 | `beta.ts`, `betaMonitorStore.ts` |
+| 24 | Optional security flags | Consent on | Failed integrity check | Optional | Yes | Detect misuse | One-way installation-derived ID | `security_flags` | Render | 30 days | Server deletion / expiry | §10, §13 | `securityFlagStore.ts` |
+| 25 | Operational error records | Server error | Unhandled exception | Necessary for operations | Server-side | Diagnose service faults | Request path only; no body | `error_monitor` or equivalent | Render | Rotated/capped | Retention cleanup | §6 | `errorMonitor.ts` |
+| 26 | Server request metrics | API request | Any API call | Necessary for operations | Server-side | Performance and health | Normalized route only | In-memory/metrics store | Render logs | Short operational window | Not user-controlled | §6 | `requestMetrics.ts` |
+| 27 | Database backups | Scheduled job | Daily | Necessary for recovery | Server-side | Restore service | Same as source rows | SQLite backup files | Render disk | 7 days | Rotation | §13 | `sqliteDb.ts` |
+
+## 4. Network and hosting data
+
+| # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 28 | HTTP method, normalized route, status, duration | API request | Any API call | Necessary | Yes | Operate and protect service | No identifiers | Request log line | Render | Provider log period | Not user-controlled | §6 | `index.ts`, `requestMetrics.ts` |
+| 29 | IP address and device/browser type | API request | Any API call | Necessary for hosting | Yes | Hosting provider standard logs | Provider may derive this | Render logs | Render | Provider period | Not user-controlled | §6, §17 | Render terms |
+| 30 | Public health/status output | Monitoring | Health check | Necessary | Yes | Public service status | No | Response only | None | Not stored | Not applicable | §6 | `operations.ts`, `publicPages.ts` |
+
+## 5. Third-party media and content
+
+| # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 31 | Publisher preview and source link | Public publisher pages | Opening a story | Necessary for feature | Server reads public page | Show publisher-attributed preview | No user data sent to publisher | Cached preview only | Publisher | 24 hours | Clear cache | §12 | `articleService.ts` |
+| 32 | YouTube embedded player data | Reader plays highlight | Play button | Provider-controlled | Browser connects to Google | Play highlight | Google may collect under its policy | Provider-side | Google/YouTube | Provider policy | Provider controls | §12 | YouTube embed |
+| 33 | Podcast/radio stream connection | Reader plays audio | Play button | Provider-controlled | Device connects to provider | Play audio | Provider may see IP/device type | Provider-side | Podcast/radio providers | Provider policy | Provider controls | §12 | Audio player |
+
+## 6. Data not requested
+
+The app does not request or create an account, and does not request name,
+email, password, phone number, contacts, photos, precise location, health data,
+advertising identifier or hardware serial number. It does not use advertising,
+profiling or cross-app/cross-site tracking. See Privacy Policy §4.
+
+## 7. Notes on anonymity
+
+- Beta install IDs are random, but they distinguish an installation over time.
+- Installation keys and security device IDs are one-way hashes, but they still
+  distinguish an installation.
+- Push tokens and Live Activity tokens are credentials and can identify a
+  device to the push provider.
+- Server logs can contain IP addresses, which can identify a person in some
+  cases. The app does not use them for that purpose.

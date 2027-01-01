@@ -5,6 +5,9 @@ import {
   PRIVACY_CLOSING,
   PRIVACY_INTRO,
   PRIVACY_SECTIONS,
+  SHORT_IP_DISCLAIMER,
+  SUPPORT_BEFORE_SEND_NOTE,
+  SUPPORT_CATEGORIES,
   SUPPORT_PARAGRAPHS,
   TERMS_SECTIONS,
   type LegalSection,
@@ -99,7 +102,7 @@ ${body}
     </main>
     <footer class="site-footer">
       <div class="wrap">
-        <p>${APP_NAME} is an independent fan app.</p>
+        <p>${escapeHtml(SHORT_IP_DISCLAIMER)}</p>
         <p><a href="/privacy">Privacy Policy</a> &middot; <a href="/support">Support</a></p>
       </div>
     </footer>
@@ -126,10 +129,20 @@ function privacyBody(): string {
 function supportBody(): string {
   const email = supportEmail();
   const contact = `<p>Contact <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a> for feedback, privacy questions, a wrong score, a missing schedule, or a content or copyright request.</p>`;
+  const categories = SUPPORT_CATEGORIES.map(
+    (category) => `<section>
+        <h3>${escapeHtml(category.title)}</h3>
+        <p>${escapeHtml(category.description)}</p>
+        <p><a href="mailto:${escapeHtml(email)}?subject=${encodeURIComponent(category.subject)}">Email support</a></p>
+        <ul>${category.tips.map((tip) => `<li>${escapeHtml(tip)}</li>`).join("")}</ul>
+      </section>`,
+  ).join("\n      ");
 
   return `      <article class="card">
         <h1>Support</h1>
         ${SUPPORT_PARAGRAPHS.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("\n        ")}
+        <p class="muted">${escapeHtml(SUPPORT_BEFORE_SEND_NOTE)}</p>
+        ${categories}
         <h2>Contact</h2>
         ${contact}
         <p class="muted">Read the <a href="/privacy">Privacy Policy</a> and <a href="/privacy#terms">Terms of Use</a>.</p>

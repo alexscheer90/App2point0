@@ -1107,7 +1107,7 @@ async function run(): Promise<void> {
   );
   const widgetPlist = read("ios/App/LiveActivityWidget/Info.plist");
   assert.match(widgetPlist, /com\.apple\.widgetkit-extension/);
-  assert.match(widgetPlist, /<string>2\.1\.1<\/string>/);
+  assert.match(widgetPlist, /<string>2\.2\.0<\/string>/);
   assert.match(widgetPlist, /\$\(CURRENT_PROJECT_VERSION\)/);
   const pbx = read("ios/App/App.xcodeproj/project.pbxproj");
   assert.match(pbx, /LiveActivityWidgetExtension/);
@@ -1185,7 +1185,7 @@ async function run(): Promise<void> {
   assert.match(mainActivity, /captureLiveLink/);
   const appGradle = read("android/app/build.gradle");
   assert.match(appGradle, /firebase-messaging/);
-  assert.match(appGradle, /versionCode 4/);
+  assert.match(appGradle, /versionCode 5/);
   assert.match(read("android/variables.gradle"), /firebaseMessagingVersion = '25\.0\.1'/);
 
   // Server APNs transport uses the Live Activity topic and push type, and the
@@ -1260,7 +1260,7 @@ async function run(): Promise<void> {
   assert.match(corsSource, /"capacitor:\/\/localhost"/);
   assert.match(corsSource, /"https:\/\/localhost"/);
   assert.doesNotMatch(corsSource, /Access-Control-Allow-Origin", "\*"/, "origins are never wildcarded");
-  assert.match(clientLive, /body: \{ platform, gameId: id, activityId, activitySecret \}/);
+  assert.match(clientLive, /body: \{\s*platform,\s*gameId: id,\s*activityId,\s*activitySecret/);
   assert.match(clientLive, /stopServerRecord\(activityId, activitySecret\)/, "a failed native start cleans up with its credential");
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");
 

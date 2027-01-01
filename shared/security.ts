@@ -18,8 +18,8 @@ export type SecurityPlatform = (typeof SECURITY_PLATFORMS)[number];
 /** Local storage key for the random app device ID (not a phone or ad ID). */
 export const SECURITY_DEVICE_ID_KEY = "mac-device-id-v1";
 
-/** How long a stored security flag is kept. */
-export const SECURITY_FLAG_RETENTION_DAYS = 180;
+/** How long a stored security flag is kept. Shortened from 180 days in 2.2.0. */
+export const SECURITY_FLAG_RETENTION_DAYS = 30;
 
 /**
  * The same failed check on the same device is reported at most once in this

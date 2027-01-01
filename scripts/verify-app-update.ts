@@ -479,7 +479,7 @@ assert.deepEqual(
   [1, 1, 1, 1],
   "the App target and Live Activity widget target share one default build number",
 );
-assert.equal(readAndroidVersionCode(), 4, "the Android versionCode is bumped for 2.1.1");
+assert.equal(readAndroidVersionCode(), 5, "the Android versionCode is bumped for 2.2.0");
 
 assert.deepEqual(
   readEmbeddedBuildTags('var build = "mobile-maction-build:42";'),

@@ -17,7 +17,7 @@ const { DatabaseSync } = require("node:sqlite");
 const dbPath = String(workerData?.dbPath ?? "");
 const defaultBusyTimeoutMs = Number(workerData?.busyTimeoutMs ?? 50);
 const defaultRetries = Number(workerData?.retries ?? 5);
-const securityFlagRetentionDays = Number(workerData?.securityFlagRetentionDays ?? 180);
+const securityFlagRetentionDays = Number(workerData?.securityFlagRetentionDays ?? 30);
 const defaultBackupDir = String(workerData?.defaultBackupDir ?? "");
 
 let db = null;

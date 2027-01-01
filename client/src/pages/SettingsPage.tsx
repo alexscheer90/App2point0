@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import FollowingEditDialog from "@/components/FollowingEditDialog";
 import BottomTabsDialog from "@/components/BottomTabsDialog";
 import NotificationPreferencesCard from "@/components/NotificationPreferencesCard";
+import PrivacyDataCard from "@/components/PrivacyDataCard";
 import DataSourceDialog from "@/components/DataSourceDialog";
 import { useFollowing } from "../hooks/useFollowing";
 import { useMacSchools } from "../hooks/useSchool";
@@ -17,7 +18,7 @@ import { useMacSports } from "../hooks/useMacSports";
 import { sportIcon } from "../data/sportIcons";
 import { setFavoriteSchool, useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { useBottomTabs } from "../lib/bottomTabs";
-import { DEFAULT_SUPPORT_EMAIL } from "@shared/legal";
+import { DEFAULT_SUPPORT_EMAIL, SHORT_IP_DISCLAIMER } from "@shared/legal";
 import { buildFeedbackMailto } from "../lib/bugReport";
 import {
   getBetaConsent,
@@ -240,6 +241,8 @@ const SettingsPage = () => {
 
       <NotificationPreferencesCard />
 
+      <PrivacyDataCard />
+
       <Card className="mb-4">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-3">
@@ -290,7 +293,7 @@ const SettingsPage = () => {
         <CardContent className="space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-medium">Share anonymous beta diagnostics</p>
+              <p className="font-medium">Share optional beta diagnostics</p>
               <p className="text-sm text-muted-foreground">
                 Off by default. When on, the app sends a random beta ID (kept only as a one-way
                 hash on the server), your platform, app version, a broad screen category and error
@@ -302,7 +305,7 @@ const SettingsPage = () => {
             <Switch
               checked={betaConsent}
               onCheckedChange={handleBetaConsent}
-              aria-label="Share anonymous beta diagnostics"
+              aria-label="Share optional beta diagnostics"
             />
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -359,6 +362,7 @@ const SettingsPage = () => {
         <CardContent className="space-y-3">
           <div>
             <p className="font-medium">Mobile MACtion</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{SHORT_IP_DISCLAIMER}</p>
             <button
               type="button"
               onClick={handleVersionTap}

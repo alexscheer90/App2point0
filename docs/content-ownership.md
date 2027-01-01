@@ -1,6 +1,15 @@
 # Content and intellectual property inventory
 
-Status: December 31, 2026. Scope: Mobile #MACtion 2.1.1 in this repository.
+Status: December 31, 2026. Scope: Mobile #MACtion 2.2.0 in this repository.
+
+2.2.0 note: the default news reader is now publisher-preview only (at most two
+blocks and 480 characters) with a link to the complete story. The full-text
+reader described in section 6 applies only if the owner sets
+`NEWS_READER_MODE=full` after written rights are established. See
+`docs/content-rights-register.md` and `docs/intellectual-property-audit.md` for
+the current consolidated review. A full IP and trademark disclaimer is now in
+`shared/legal.ts`, the About card, the public footer and the store listing
+draft.
 The 2.1.0 notification and Live Activity work and the 2.1.1 fixes do not change
 ownership or grant any new content permissions; every unresolved item below
 still needs review. Section 16 adds a consolidated rights register for the
@@ -389,8 +398,8 @@ From `package.json` and `package-lock.json` (checked December 31, 2026, 2.1.1):
     and add third-party notices. The removed `passport-local` package is no
     longer a dependency, and current lock metadata has no missing license
     field.
-11. **Privacy text accuracy:** remove or justify the TFRRS and Swimcloud
-    mention in `shared/legal.ts` because no current code reads them.
+11. **Privacy text accuracy:** the 2.2.0 policy removed the TFRRS and Swimcloud
+    mention from the source list because no current code reads them.
 12. **Support and takedown process:** confirm the support mailbox is monitored
     and record how removal requests for logos, articles, posts, podcast
     artwork and lyrics are handled.

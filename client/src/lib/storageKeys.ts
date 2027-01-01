@@ -14,5 +14,6 @@ export const LIVE_ACTIVITIES_STORAGE_KEY = "mac-live-activities-v1";
 export const GAME_PUSH_TOKEN_STORAGE_KEY = "mac-game-push-token-v1";
 export const BETA_DIAGNOSTICS_STORAGE_KEY = "mac-beta-diagnostics-v1";
 export const BETA_INSTALL_ID_STORAGE_KEY = "mac-beta-install-id-v1";
+export const BETA_OUTBOX_STORAGE_KEY = "mac-beta-outbox-v1";
 export const SECURITY_SENT_STORAGE_KEY = "mac-security-sent-v1";
 export const SECURITY_OUTBOX_STORAGE_KEY = "mac-security-outbox-v1";

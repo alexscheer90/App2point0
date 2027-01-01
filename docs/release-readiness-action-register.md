@@ -1,0 +1,89 @@
+# Release-readiness action register
+
+Status: Mobile #MACtion 2.2.0, December 31, 2026.
+
+Status values: implemented, verified, partially resolved, blocked, not started.
+"Owner" means the application owner. "Counsel" means independent legal counsel.
+
+## 1. Sports data completeness and verification
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Data coverage across schools and sports | Coverage is below 100% in some sports and seasons | Review `docs/stats-coverage.md`, fix parser gaps or label missing data clearly | Developer | Access to source pages; owner prioritizes sports | Every supported school/sport has either data or an explicit unavailable state | Updated `verify:data` output and coverage report | Partially resolved |
+| Source freshness | Some feeds can be stale or unavailable | Keep stale-state indicators and uptime alerts | Developer | Provider availability | Status API reports feed state; no invented data | `/api/status` and smoke tests | Partially resolved |
+| Data corrections | Correction flow exists through support email | Track corrections and update source notes | Owner / developer | Monitored mailbox | Each correction has a recorded source and date | Correction log | Partially resolved |
+
+## 2. Accessibility and responsive-device testing
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Automated accessibility checks | Thin browser UI coverage | Add focused checks for key routes and contrast | Developer | Test tooling | Key screens have no unnamed controls or obvious contrast failures | `docs/accessibility-qa.md` and test output | Partially resolved |
+| Screen reader and device checks | No physical VoiceOver/TalkBack run recorded | Run on real iPhone and Android device | Owner | Physical devices and signed builds | Core flows usable with screen reader | Device notes with OS and app version | Not started |
+| Responsive layouts | Desktop/mobile code checks exist; physical device not fully verified | Check common phone sizes, safe areas and landscape | Owner / developer | Devices or emulators | No clipped controls or hidden content | Screenshots or device notes | Partially resolved |
+
+## 3. Production reliability, persistent storage and disaster recovery
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Persistent Render disk | Production storage reportedly resets on deploy | Verify `/var/data` mount and `DATA_DB_PATH` in dashboard; test surviving deploy | Owner | Render dashboard access | Subscription and preference survive a deploy | `/api/health` durable true and deploy test record | Blocked on owner |
+| Off-site backups | Backups stay on the same disk | Configure Render disk snapshot or external copy | Owner | Billing/plan confirmation | Backup exists outside primary disk | Snapshot or copy record | Not started |
+| Restore test | No production restore drill recorded | Restore a backup to staging and verify health, data and subscriptions | Owner / developer | Staging service | Restored service passes health and smoke checks | Restore record with date and results | Not started |
+| Monitoring and alerts | Uptime workflow exists; Render alerts not confirmed | Configure alerts and document runbook | Owner | Render dashboard | Alert fires on outage or disk loss | Alert test record | Partially resolved |
+
+## 4. Signed native iOS and Android builds and physical-device testing
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Signed iOS TestFlight build | Latest signed build/upload not verified | Run Codemagic `ios-testflight` and confirm TestFlight build | Owner | Apple credentials and signing | Build uploads and installs | Codemagic log and TestFlight build number | Blocked on owner |
+| Signed Android release | No signed AAB or Play upload recorded | Create upload keystore outside Git, build signed AAB, upload to closed testing | Owner | Google Play Console and keystore | Build installs from Play | Play Console record and AAB checksum | Blocked on owner |
+| Physical-device push and Live Activity | Simulator/automation only | Test on physical iPhone and Android | Owner | Signed builds | Alerts, Live Activity start/update/stop work | Device test notes | Not started |
+| Upgrade preservation | Local storage key compatibility checked in code | Install old build, upgrade, confirm preferences and subscriptions | Owner | Old and new signed builds | Preferences survive update | Device test notes | Not started |
+
+## 5. Multimedia playback verification
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| YouTube highlights | Native playback not verified on physical devices | Play several highlights on iPhone and Android, including fallback | Owner | Physical devices | Playback and external fallback work | Device notes and screenshots | Not started |
+| Podcast audio | Background audio and interruptions not verified | Test play, pause, lock-screen, call interruption | Owner | Physical devices | Audio behaves correctly | Device notes | Not started |
+| Radio streams | Playback and proxy rights unverified | Test provider streams and review proxy terms | Owner / developer / counsel | Provider terms | Streams play where permitted; proxy disabled if not permitted | Test notes and terms review | Blocked on legal review |
+| Web media | Web playback needs browser spot check | Test Chrome/Safari | Developer | Browser access | Playback and links work | Test notes | Partially resolved |
+
+## 6. Security, privacy and data governance
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Privacy overhaul | Implemented in 2.2.0; production verification pending | Deploy and verify `/privacy`, `/support`, deletion route and logs | Developer / owner | Deploy access | Public pages return 200 and match shared text | Production smoke and page check | Partially resolved |
+| Consent and retention | Implemented and checked locally | Confirm cleanup jobs run after deploy | Developer | Production logs | Expired rows are removed | Sanitized retention evidence | Partially resolved |
+| Log redaction | Implemented and tested | Review any new logs | Developer | None | Synthetic sensitive values absent from logs | `verify-privacy` output | Verified locally |
+| Store privacy forms | Draft only | Submit after final build is chosen | Owner | Apple/Google accounts | Answers match shipped build | Store submission record | Not started |
+
+## 7. Reproducible infrastructure and operational handover
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Reproducible build | Local checks pass | Keep `npm ci`, build and CI green on release commit | Developer | None | Clean clone builds | CI log | Verified locally |
+| Infrastructure documentation | Existing docs are partly stale at 2.1.1 | Update deployment/runbook dates and steps for 2.2.0 | Developer / owner | Confirmed production facts | New operator can deploy from docs | Doc review and dry run | Partially resolved |
+| Handover package | Acquisition guide needs current status | Use new commercial ownership and register docs | Owner | Legal review | Buyer can identify assets and steps | Document set | Partially resolved |
+| Secrets handover | No transfer procedure exercised | Follow `docs/commercial-ownership.md` transfer steps | Owner | Provider access | Secrets rotated and access recorded | Handover checklist | Not started |
+
+## 8. Intellectual property and content permissions
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| IP and trademark disclaimer | Added to legal text, About, footer and store drafts | Maintain consistency in future edits | Developer | None | Same disclaimer everywhere | Legal text check | Implemented |
+| MAC shield and MACtion name | Used as icon and name without permission record | Present to counsel; decide licence or rename/replace | Owner / counsel | MAC contact or legal advice | Written decision on use | Counsel note or permission | Blocked on owner/counsel |
+| School and opponent logos | No local provenance records | Record source and permission position; remove if required | Owner / counsel | School or legal guidance | Logo use decision documented | Rights register update | Blocked on owner/counsel |
+| News reader | Preview-only default implemented | Keep default; do not enable full mode without rights | Owner | Written publisher permissions | No full text without permission | Config and rights record | Partially resolved |
+| Radio, lyrics, podcast art | No permission records | Review or restrict pending permission | Owner / counsel | Provider responses | Permissions recorded or content restricted | Rights register update | Blocked on owner/counsel |
+| Repository licence | MIT field conflicts with Terms and no `LICENSE` file | Owner chooses licence and adds matching file if approved | Owner / counsel | Legal decision | Licence decision documented | File and metadata match | Blocked on owner |
+| Rights-holder process | Process documented and support category exists | Confirm mailbox monitoring and log requests | Owner | Monitored mailbox | Requests receive recorded review | Request log | Partially resolved |
+
+## 9. Commercial validation and application transferability
+
+| Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Ownership separation | Original vs third-party split partly documented | Review `docs/commercial-ownership.md` and assign ownership evidence | Owner / counsel | Contributor and authorship records | Assets classified with evidence | Signed ownership record | Partially resolved |
+| Operating cost schedule | Costs listed without current amounts | Fill current provider prices and plans | Owner | Provider dashboards | Complete cost table | Cost sheet | Not started |
+| Transfer procedure | Documented but not exercised | Dry-run clean clone, staging deploy and secret handoff | Owner / developer | Buyer or staging environment | Dry run passes | Dry-run record | Not started |
+| Commercial validation | No customer or partner validation recorded | Interview potential users/partners; document findings | Owner | Time and contacts | Documented feedback and go/no-go | Validation notes | Not started |
+| Acquisition readiness score | Current assessment 69/100 | Close register items; target 81/100 with every category at least 8/10 | Owner / developer | All above | Evidence for every category | Updated assessment report | Not started |

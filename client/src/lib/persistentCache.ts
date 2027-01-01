@@ -10,7 +10,8 @@
 
 export const DATA_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_ENTRY_CHARS = 450_000;
-const PREFIX = "mac-cache:v2:";
+// v3 drops cached full article bodies from before the preview-only reader.
+const PREFIX = "mac-cache:v3:";
 
 export interface CachedData<T> {
   data: T;

@@ -2,7 +2,7 @@
  * Focused checks for the device security flag feature:
  * - POST validation, duplicate suppression, release/debug separation;
  * - admin GET access in development and production;
- * - 180-day retention, scheduled maintenance, backups without expired flags;
+ * - 30-day retention, scheduled maintenance, backups without expired flags;
  * - the client outbox and repeat-suppression helpers.
  *
  * Run with `npx tsx scripts/verify-security.ts`.
