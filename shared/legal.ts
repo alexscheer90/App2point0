@@ -200,7 +200,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     title: "2. Your licence to use the app",
     paragraphs: [
-      "We give you a personal, non-exclusive, non-transferable and revocable licence to use the app on devices you control, for your own non-commercial use. The app's original code, design, arrangement and original summaries are our proprietary functionality and are protected by applicable law. You may not copy, modify, distribute, sell or lease any part of the app, its data or its design, or reverse engineer the app except where the law says you may.",
+      "We give you a personal, non-exclusive, non-transferable and revocable licence to use the app on devices you control, for your own non-commercial use. The app's original code, design, arrangement and original news summaries are our proprietary functionality and are protected by applicable law. You may not copy, modify, distribute, sell or lease any part of the app, its data or its design, or reverse engineer the app except where the law says you may.",
       "Some components are open-source software under their own licences; those licences apply to those components and nothing in these terms overrides them. The package licence declaration and dependency information are described in docs/content-ownership.md and docs/ip-content-rights-register.md.",
     ],
   },
