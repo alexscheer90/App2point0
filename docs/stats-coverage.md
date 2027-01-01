@@ -1,7 +1,7 @@
 # Individual statistics coverage
 
-Generated: 2026-12-31T14:09:35.452Z
-Last successful statistical update: 2026-12-31T13:51:24.092Z
+Generated: 2027-01-01T14:46:18.000Z
+Last successful statistical update: 2027-01-01T14:28:01.089Z
 
 A missing stat means the school did not publish a number. A real 0 is a reported number.
 
