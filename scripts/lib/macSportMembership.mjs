@@ -23,6 +23,15 @@ export const MAC_FULL_MEMBER_IDS = [
 
 const ALL = MAC_FULL_MEMBER_IDS;
 
+/**
+ * Effective date for full-member participation when a school joined after the
+ * conference's founding. Applied automatically when a reference date is passed
+ * to isMacMemberForSport, so future seasons need no code change.
+ */
+export const MAC_FULL_MEMBERSHIP_EFFECTIVE = {
+  massachusetts: { from: "2025-07-01" },
+};
+
 export const MAC_SPORT_FULL_MEMBER_IDS = {
   baseball: [
     "akron",
@@ -165,7 +174,10 @@ export function isMacMemberForSport(schoolId, sportId, date = new Date()) {
   const sport = String(sportId ?? "").trim().toLowerCase();
   if (!id || !sport) return false;
   const full = MAC_SPORT_FULL_MEMBER_IDS[sport];
-  if (full?.includes(id)) return true;
+  if (full?.includes(id)) {
+    const effective = MAC_FULL_MEMBERSHIP_EFFECTIVE[id];
+    if (!effective || activeDate(effective, date)) return true;
+  }
   if (
     MAC_AFFILIATE_MEMBERSHIPS.some(
       (membership) =>

@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+# Prevent two scheduled refreshes from overlapping. A second run waits rather
+# than canceling the refresh in progress.
+concurrency:
+  group: refresh-mac-data
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -18,7 +24,12 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm run fetch:stats
+      # Sport-calendar-aware refresh: invokes fetch-mac-stats.mjs, which calls
+      # every supplemental importer (Road to Nationals, SwimCloud, TFRRS,
+      # Golfstat/Clippd discovery, Sidearm tennis/golf/rowing/wrestling and
+      # affiliate rosters) with the current seasons derived from the date.
+      - name: Run scheduled sports refresh
+        run: npm run refresh:sports
       - run: npm run fetch:logos
       - run: npm run fetch:content
       # The fetch script validates before writing; this checks the files on
@@ -29,7 +40,7 @@ jobs:
         run: |
           changed=$(git status --porcelain | awk '{print $2}' | sort)
           echo "$changed"
-          unexpected=$(echo "$changed" | grep -v -E '^(client/src/data/espnTeamLogos\.ts|client/src/data/macTeamStats\.ts|server/data/macPlayers\.ts|server/data/content/hallOfFame\.json|docs/stats-coverage\.md)$' || true)
+          unexpected=$(echo "$changed" | grep -v -E '^(client/src/data/espnTeamLogos\.ts|client/src/data/macTeamStats\.ts|server/data/macPlayers\.ts|server/data/content/hallOfFame\.json|docs/stats-coverage\.md|docs/data-refresh-status\.md|server/data/dataRefreshStatus\.json)$' || true)
           if [ -n "$unexpected" ]; then
             echo "Unexpected files changed by the refresh:"
             echo "$unexpected"
@@ -39,7 +50,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add client/src/data/espnTeamLogos.ts client/src/data/macTeamStats.ts server/data/macPlayers.ts server/data/content/hallOfFame.json docs/stats-coverage.md
+          git add client/src/data/espnTeamLogos.ts client/src/data/macTeamStats.ts server/data/macPlayers.ts server/data/content/hallOfFame.json docs/stats-coverage.md docs/data-refresh-status.md server/data/dataRefreshStatus.json
           if git diff --cached --quiet; then
             echo "No data changes"
             exit 0

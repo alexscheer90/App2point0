@@ -292,7 +292,158 @@ export function parseTfrrsTeamPage(html) {
     break;
   }
 
-  return { title, roster, topQualifiersUrl, xcHref, tfHref };
+  // Meet-result links from the DATE / MEET table(s) on the team page.
+  const meets = [];
+  const seenMeets = new Set();
+  for (const tableMatch of text.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    const table = tableMatch[0];
+    const rows = tableRows(table);
+    if (rows.length === 0) continue;
+    const headerIndexRow = rows.findIndex(
+      (row) =>
+        row.some((cell) => /^DATE$/i.test(cell.trim())) &&
+        row.some((cell) => /^MEET$/i.test(cell.trim())),
+    );
+    if (headerIndexRow < 0) continue;
+    const rowMatches = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
+    for (const rowMatch of rowMatches) {
+      const row = rowMatch[1];
+      const link = row.match(/href="([^"]*\/results\/(?:xc\/)?\d+\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!link) continue;
+      const url = absoluteUrl(link[1]);
+      if (!url || seenMeets.has(url)) continue;
+      const cells = tableRows(`<tr>${row}</tr>`)[0] ?? [];
+      const date = cells[0] ?? "";
+      const name = cleanText(link[2]) || cells[1] || "";
+      const kind = /\/results\/xc\//i.test(url) ? "xc" : "tf";
+      seenMeets.add(url);
+      meets.push({
+        date,
+        name,
+        url,
+        kind,
+        discipline: classifyTfrrsDiscipline(name, date, url),
+      });
+    }
+  }
+
+  return { title, roster, topQualifiersUrl, xcHref, tfHref, meets };
+}
+
+/**
+ * Classify a TFRRS meet as indoor track, outdoor track or cross country.
+ * Cross country URLs/names are definitive; indoor/outdoor use the meet name
+ * and, when absent, the month of the meet date.
+ */
+export function classifyTfrrsDiscipline(name, dateOrText = "", url = "") {
+  const text = `${name ?? ""} ${dateOrText ?? ""}`;
+  if (/\/results\/xc\//i.test(url) || /cross\s*country|xc\b/i.test(text)) return "cross_country";
+  if (/\bindoor\b|\bindoors\b/i.test(text)) return "indoor";
+  if (/\boutdoor\b|\boutdoors\b/i.test(text)) return "outdoor";
+  const monthMatch = String(dateOrText ?? "").match(
+    /\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d/i,
+  );
+  if (monthMatch) {
+    const month = MONTHS_FOR_DISCIPLINE.get(monthMatch[1].toLowerCase().replace(/\.$/, ""));
+    if (month) return month <= 3 || month === 12 ? "indoor" : month >= 4 && month <= 7 ? "outdoor" : "cross_country";
+  }
+  return "track";
+}
+
+const MONTHS_FOR_DISCIPLINE = new Map([
+  ["january", 1], ["february", 2], ["march", 3], ["april", 4], ["may", 5], ["june", 6],
+  ["july", 7], ["august", 8], ["september", 9], ["october", 10], ["november", 11], ["december", 12],
+  ["jan", 1], ["feb", 2], ["mar", 3], ["apr", 4], ["jun", 6], ["jul", 7], ["aug", 8],
+  ["sep", 9], ["sept", 9], ["oct", 10], ["nov", 11], ["dec", 12],
+]);
+
+export function tfrrsTrackEventKey(heading) {
+  const cleaned = cleanText(heading).replace(/^(mens?|women'?s?)\s+/i, "");
+  return eventKeyForHeading(cleaned);
+}
+
+export function tfrrsMarkValue(key, raw) {
+  return eventValueFor(key, raw);
+}
+
+export function betterTfrrsValue(key, previous, next) {
+  return betterValue(key, previous, next);
+}
+
+/**
+ * Parse a TFRRS track meet page: returns the meet title/date and the event
+ * result links (Compiled links are ignored).
+ */
+export function parseTfrrsMeetPage(html) {
+  const text = String(html ?? "");
+  const title = cleanTitle((text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [])[1] ?? "");
+  const meetDate = parseMeetDate(text, title);
+  const events = [];
+  const seen = new Set();
+  for (const match of text.matchAll(/href="([^"]*\/results\/\d+\/(\d+)\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const name = cleanText(match[3]);
+    if (!name || /^compiled$/i.test(name)) continue;
+    const url = absoluteUrl(match[1]);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    events.push({ name, url });
+  }
+  return { title, meetDate, discipline: classifyTfrrsDiscipline(title, meetDate), events };
+}
+
+/**
+ * Parse a single TFRRS track event result page. Returns every competing row
+ * with all time/mark cells after the team column so the caller can choose the
+ * best mark for the athlete.
+ */
+export function parseTfrrsEventResults(html) {
+  const rows = [];
+  const text = String(html ?? "");
+  const title = cleanTitle((text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [])[1] ?? "");
+  for (const tableMatch of text.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    const table = tableMatch[0];
+    const headMatch = table.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i);
+    const headers = tableRows(headMatch ? headMatch[1] : table)[0] || [];
+    const upper = headers.map((header) => cleanText(header).toUpperCase());
+    const nameIdx = upper.findIndex((h) => h === "NAME");
+    const teamIdx = upper.findIndex((h) => h === "TEAM");
+    const placeIdx = upper.findIndex((h) => h === "PL");
+    const yearIdx = upper.findIndex((h) => h === "YEAR" || h.includes("YEAR"));
+    if (nameIdx < 0 || teamIdx < 0) continue;
+    const bodyMatch = table.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i);
+    const body = bodyMatch ? bodyMatch[1] : table;
+    for (const rowMatch of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const rowHtml = rowMatch[1];
+      const cellMatches = [...rowHtml.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+      if (cellMatches.length === 0) continue;
+      const cells = cellMatches.map((cell) => cleanText(cell[1]));
+      const nameHtml = cellMatches[nameIdx]?.[1] ?? "";
+      const anchor = nameHtml.match(/<a\b[^>]*href="([^"]*\/athletes\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
+      const rosterName = cleanText(anchor ? anchor[2] : cells[nameIdx]);
+      if (!rosterName) continue;
+      const teamName = cells[teamIdx] || "";
+      const marks = [];
+      for (let i = teamIdx + 1; i < cells.length; i += 1) {
+        const value = cleanText(cells[i]);
+        if (!value) continue;
+        if (/^(DNS|DNF|NM|FOUL|DQ|NT)$/i.test(value)) continue;
+        if (!/^[+\-]?\d/.test(value)) continue;
+        marks.push(value);
+      }
+      if (marks.length === 0) continue;
+      rows.push({
+        place: parsePlace(cells[placeIdx >= 0 ? placeIdx : 0]),
+        name: displayName(rosterName),
+        rosterName,
+        athleteId: anchor ? athleteIdFromHref(anchor[1]) : null,
+        year: yearIdx >= 0 ? cells[yearIdx] || "" : "",
+        teamName,
+        marks,
+        mark: marks[0],
+      });
+    }
+  }
+  return { title, rows };
 }
 
 /**

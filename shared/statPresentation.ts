@@ -315,6 +315,10 @@ const COMMON_LABELS: Record<string, string> = {
   wrestlingReversals: "Reversals",
   wrestlingEscapes: "Escapes",
   wrestlingRidingTime: "Riding Time",
+  wrestlingDualMeets: "Dual Meets",
+  wrestlingTournaments: "Tournaments",
+  wrestlingTournamentPlacements: "Tournament Placements",
+  wrestlingBestTournamentFinish: "Best Tournament Finish",
 
   // Tennis (school cumulative pages)
   singlesOverallWins: "Singles Overall Wins",
@@ -388,6 +392,8 @@ const COMMON_LABELS: Record<string, string> = {
   trackHeptathlonPoints: "Heptathlon",
   trackPentathlonPoints: "Pentathlon",
   trackDecathlonPoints: "Decathlon",
+  trackIndoorMeets: "Indoor Meets",
+  trackOutdoorMeets: "Outdoor Meets",
 
   // Cross country (TFRRS)
   xc6kSeconds: "6K Time",
@@ -414,6 +420,12 @@ const COMMON_LABELS: Record<string, string> = {
   golfScoringAverage: "Scoring Average",
   golfLowRound: "Low Round",
   golfEventsPlayed: "Events Played",
+
+  // Rowing (official school schedule/regatta pages, team results only)
+  rowingBoatResults: "Boat Results",
+  rowingBoatWins: "Boat Wins",
+  rowingPodiumFinishes: "Podium Finishes",
+  rowingBestFinish: "Best Boat Finish",
 
   // Gymnastics
   gymTeamAverage: "Team Average",
@@ -768,6 +780,23 @@ const GOLF_TEAM_GROUPS = [
   { id: "results", label: "Tournament Results", keys: ["golfEvents", "golfBestFinish", "golfWins", "golfTopFiveFinishes"] },
 ];
 
+const ROWING_TEAM_GROUPS = [
+  {
+    id: "results",
+    label: "Regatta Results",
+    keys: ["rowingBoatResults", "rowingBoatWins", "rowingPodiumFinishes", "rowingBestFinish"],
+  },
+];
+
+const WRESTLING_TEAM_GROUPS = [
+  { id: "duals", label: "Dual Meets", keys: ["wrestlingDualWins", "wrestlingDualLosses", "wrestlingDualMeets"] },
+  {
+    id: "tournaments",
+    label: "Tournaments",
+    keys: ["wrestlingTournaments", "wrestlingTournamentPlacements", "wrestlingBestTournamentFinish"],
+  },
+];
+
 const XC_TEAM_GROUPS = [
   {
     id: "xc",
@@ -801,7 +830,7 @@ const SPORT_CATEGORIES: Record<string, SportCategoryConfig> = {
   wvball: { groups: VOLLEYBALL_GROUPS },
   fhockey: { groups: FIELD_HOCKEY_GROUPS },
   wlax: { groups: LACROSSE_GROUPS },
-  wrestling: { groups: RECORD_ONLY_GROUPS },
+  wrestling: { groups: WRESTLING_TEAM_GROUPS },
   gym: { groups: GYM_TEAM_GROUPS },
   mten: { groups: RECORD_WITH_STATS_GROUPS },
   wten: { groups: RECORD_WITH_STATS_GROUPS },
@@ -809,6 +838,7 @@ const SPORT_CATEGORIES: Record<string, SportCategoryConfig> = {
   mgolf: { groups: GOLF_TEAM_GROUPS },
   wgolf: { groups: GOLF_TEAM_GROUPS },
   xc: { groups: XC_TEAM_GROUPS },
+  rowing: { groups: ROWING_TEAM_GROUPS },
   mswim: { groups: RECORD_ONLY_GROUPS },
 };
 
@@ -1002,6 +1032,11 @@ const TRACK_PLAYER_GROUPS: PlayerGroupConfig[] = [
     id: "combined-events",
     label: "Combined Events",
     keys: ["trackHeptathlonPoints", "trackPentathlonPoints", "trackDecathlonPoints"],
+  },
+  {
+    id: "competition",
+    label: "Season Activity",
+    keys: ["trackIndoorMeets", "trackOutdoorMeets"],
   },
 ];
 

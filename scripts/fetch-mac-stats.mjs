@@ -69,10 +69,23 @@ import { isMacMemberForSport } from "./lib/macSportMembership.mjs";
 import { parseTennisSeason } from "./lib/tennisStatsParsing.mjs";
 import { importSupplementalSports } from "./lib/supplementalStats.mjs";
 import {
+  currentSeasonLabels,
+  getSportSeason,
+  recentSeasonLabels,
+  resolveReferenceDate,
+  seasonYearRange,
+} from "./lib/seasonCalendar.mjs";
+import { createRunMetrics } from "./lib/dataMonitoring.mjs";
+import {
   parseWrestlingPdf,
   wrestlingSeasonFromFileName,
 } from "./lib/wrestlingStatsParsing.mjs";
 
+const REFERENCE_DATE = resolveReferenceDate(process.env.SPORTS_REFERENCE_DATE);
+const SCHEDULED_REFRESH = process.env.SCHEDULED_REFRESH === "1";
+const DUE_FILTER = process.env.REFRESH_DUE
+  ? new Set(process.env.REFRESH_DUE.split(",").map((part) => part.trim()).filter(Boolean))
+  : null;
 const BASE = "https://ncaa-api.henrygd.me";
 const REQUEST_GAP_MS = 240;
 const ROSTER_GAP_MS = 350;
@@ -102,7 +115,7 @@ const SCHOOLS = [
     id: "sacramentostate",
     names: ["sacramento st", "sacramento state"],
     roster: "hornetsports.com",
-    sports: ["football"],
+    sports: ["football", "rowing"],
   },
   // Affiliate members. Each entry lists only the sports the school currently
   // competes in as a MAC affiliate (future sports are added when active).
@@ -134,7 +147,7 @@ const SCHOOLS = [
     id: "delaware",
     names: ["delaware"],
     roster: "bluehens.com",
-    sports: ["rowing"],
+    sports: ["rowing", "fhockey"],
   },
   {
     id: "highpoint",
@@ -307,7 +320,15 @@ const STANDINGS_ONLY_SPORTS = [
 
 // Tennis cumulative pages are addressed by season label, including the current
 // season, not by the season start year. Older seasons fill the career view.
-const TENNIS_ARCHIVE_SEASONS = ["2025-26", "2024-25", "2023-24"];
+// Seasons are derived from the reference date so rollover needs no code edits.
+for (const entry of STANDINGS_ONLY_SPORTS) {
+  entry.season = getSportSeason(entry.sportId, REFERENCE_DATE).label;
+  if (entry.sportId === "mten" || entry.sportId === "wten") {
+    const range = seasonYearRange(entry.sportId, entry.season);
+    entry.standingsSeason = String(range?.startYear ?? new Date().getFullYear());
+  }
+}
+const TENNIS_ARCHIVE_SEASONS = recentSeasonLabels("mten", REFERENCE_DATE, 4);
 
 const SPORTS = [
   {
@@ -647,6 +668,27 @@ const SPORTS = [
   },
 ];
 
+// Derive every sport's current season and archive pages from the calendar.
+// The literal season/archive values above are only historical examples; these
+// assignments replace them so 2027-28, 2028-29 and later years work unchanged.
+for (const sport of SPORTS) {
+  const current = getSportSeason(sport.sportId, REFERENCE_DATE);
+  sport.season = current.label;
+  const labels = recentSeasonLabels(sport.sportId, REFERENCE_DATE, 6);
+  const archives = labels.slice(1).map((label) => {
+    const range = seasonYearRange(sport.sportId, label);
+    const year = label.includes("-") ? String(range?.startYear ?? label.slice(0, 4)) : label;
+    return { year, label };
+  });
+  sport.archive = archives;
+  sport.pastSeasons = archives.slice(0, 3).map((entry) => entry.year);
+}
+
+const ACTIVE_SPORTS = DUE_FILTER ? SPORTS.filter((sport) => DUE_FILTER.has(sport.sportId)) : SPORTS;
+const ACTIVE_STANDINGS_ONLY_SPORTS = DUE_FILTER
+  ? STANDINGS_ONLY_SPORTS.filter((sport) => DUE_FILTER.has(sport.sportId))
+  : STANDINGS_ONLY_SPORTS;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function getJson(route) {
@@ -704,8 +746,8 @@ function schoolIdFor(rawName) {
 function schoolPlaysSport(schoolId, sportId) {
   const school = SCHOOLS.find((entry) => entry.id === schoolId);
   if (!school) return false;
-  if (school.sports) return school.sports.includes(sportId);
-  return isMacMemberForSport(schoolId, sportId);
+  if (school.sports) return school.sports.includes(sportId) && isMacMemberForSport(schoolId, sportId, REFERENCE_DATE);
+  return isMacMemberForSport(schoolId, sportId, REFERENCE_DATE);
 }
 
 const IGNORED_COLUMNS = new Set(["Rank", "Team", "School", "Cl", "Position", "Height", "Name", "G", "GM", "GP"]);
@@ -1298,6 +1340,7 @@ function findPreviousPlayer(player, index) {
 async function main() {
   const teamStats = [];
   const players = [];
+  const metrics = createRunMetrics(new Date().toISOString());
   const updated = new Date().toISOString();
   // Read the existing files first. Their verified numbers fill any season or
   // key that a failed or partial source fetch does not return this run.
@@ -1326,7 +1369,7 @@ async function main() {
     previousByGroup.get(key).push(player);
   }
 
-  for (const sport of SPORTS) {
+  for (const sport of ACTIVE_SPORTS) {
     console.log(`\n== ${sport.sportId} (${sport.api})`);
 
     // Conference records come from the MAC's own standings page, which covers
@@ -1573,6 +1616,9 @@ async function main() {
       rosterIndexes.set(school.id, createRosterIndex(schoolPlayers));
     }
     const sidearmSeasons = sidearmSeasonsForSport(sport);
+    // Scheduled refreshes skip older archive pages once the current season is
+    // read; historical lines already stored are preserved by merge logic.
+    if (SCHEDULED_REFRESH) sidearmSeasons.splice(1);
     const seasonTasks = [];
     for (const season of sidearmSeasons) {
       for (const school of rosterSchools) {
@@ -1653,7 +1699,7 @@ async function main() {
   // so they get a conference record block rather than being left out. Wrestling
   // and tennis also import the school-published individual stats described in
   // the header; gymnastics and swimming/diving keep standings and rosters only.
-  for (const sport of STANDINGS_ONLY_SPORTS) {
+  for (const sport of ACTIVE_STANDINGS_ONLY_SPORTS) {
     console.log(`\n== ${sport.sportId} (MAC standings)`);
     const mac = await fetchMacStandings(sport.path);
     const teamSeason = seasonFromTitle(mac.title, sport.standingsSeason || sport.season);
@@ -1811,9 +1857,12 @@ async function main() {
     }
 
     if (sport.importer === "tennis") {
+      const archiveLabels = SCHEDULED_REFRESH
+        ? []
+        : TENNIS_ARCHIVE_SEASONS.filter((label) => label !== playerSeason);
       const seasons = [
         playerSeason,
-        ...TENNIS_ARCHIVE_SEASONS.filter((label) => label !== playerSeason),
+        ...archiveLabels,
       ].map((label) => ({ label, current: label === playerSeason }));
       const tasks = [];
       for (const season of seasons) {
@@ -1866,6 +1915,10 @@ async function main() {
     previousIndex,
     updated,
     previousPlayersUpdatedAt,
+    referenceDate: REFERENCE_DATE,
+    seasons: currentSeasonLabels(REFERENCE_DATE),
+    dueSports: DUE_FILTER ? [...DUE_FILTER] : null,
+    metrics,
     fetchRosterFor: (host, sportId, season) => fetchRoster(host, sportId, season),
   });
 
@@ -1934,6 +1987,14 @@ async function main() {
   console.log(`  ${OUT_TEAM_STATS}`);
   console.log(`  ${OUT_PLAYERS}`);
   console.log(`  ${OUT_COVERAGE}`);
+
+  if (process.env.REFRESH_SUMMARY_PATH) {
+    metrics.finishedAt = new Date().toISOString();
+    await writeFile(
+      process.env.REFRESH_SUMMARY_PATH,
+      `${JSON.stringify({ metrics, coverage, referenceDate: REFERENCE_DATE.toISOString().slice(0, 10) }, null, 2)}\n`,
+    );
+  }
 }
 
 main().catch((error) => {

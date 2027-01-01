@@ -181,6 +181,52 @@ async function vapidPublicKeyFingerprint(): Promise<string | null> {
   return crypto.createHash("sha256").update(publicKey).digest("hex").slice(0, 16);
 }
 
+
+function readDataRefreshStatus(): Record<string, unknown> {
+  const candidates = [
+    path.join(process.cwd(), "server", "data", "dataRefreshStatus.json"),
+    path.join(process.cwd(), "dist", "dataRefreshStatus.json"),
+    path.resolve(import.meta.dirname, "..", "data", "dataRefreshStatus.json"),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(readFileSync(candidate, "utf8"));
+      if (parsed && typeof parsed === "object") return parsed as Record<string, unknown>;
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return {
+    version: 1,
+    updatedAt: null,
+    lastRun: null,
+    providers: {},
+    sports: {},
+    coverage: null,
+    alerts: {
+      coverageDrops: [],
+      missingInstitutions: [],
+      missingCategories: [],
+      duplicateConflicts: [],
+    },
+    sourceAuthorization: [],
+  };
+}
+
+router.get("/data-health", requireOperationsAdmin, (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const status = readDataRefreshStatus();
+    res.json({
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      ...status,
+    });
+  } catch {
+    res.status(503).json({ error: "Data refresh status is not available right now." });
+  }
+});
+
 router.get("/diagnostics", requireOperationsAdmin, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {

@@ -1045,12 +1045,44 @@ async function main() {
         return null;
       },
     });
+    await check("GET", "/api/operations/data-health", {
+      statuses: [403],
+      validate: expectErrorBody,
+    });
+    await check("GET", "/api/operations/data-health", {
+      statuses: [200],
+      headers: betaAdminHeaders,
+      validate: (body) => {
+        const shape =
+          expectObject(body, "body") ??
+          (body.ok === true ? null : "ok is not true") ??
+          expectObject(body.providers, "providers") ??
+          expectObject(body.sports, "sports") ??
+          expectObject(body.lastRun, "lastRun") ??
+          expectObject(body.alerts, "alerts") ??
+          expectObject(body.sourceAuthorization, "sourceAuthorization") ??
+          (body.sourceAuthorization?.flowrestling?.authorization === "restricted_not_authorized"
+            ? null
+            : "authorization status is missing") ??
+          expectArray(body.alerts?.coverageDrops, "alerts.coverageDrops") ??
+          expectArray(body.alerts?.missingInstitutions, "alerts.missingInstitutions");
+        if (shape) return shape;
+        const text = JSON.stringify(body);
+        for (const forbidden of ["/workspace", "GH_TOKEN", "SLACK", "password", "secret"]) {
+          if (text.toLowerCase().includes(forbidden.toLowerCase())) {
+            return `data health leaked ${forbidden}`;
+          }
+        }
+        return null;
+      },
+    });
   } else {
     skip("GET", "/api/beta/metrics", "set SMOKE_IMPORT_KEY to run the admin beta metrics check");
     skip("GET", "/api/beta/crashes", "set SMOKE_IMPORT_KEY to run the admin crash report check");
     skip("GET", "/api/beta/feedback", "set SMOKE_IMPORT_KEY to run the admin feedback check");
     skip("GET", "/api/beta/summary", "set SMOKE_IMPORT_KEY to run the admin beta summary check");
     skip("GET", "/api/operations/diagnostics", "set SMOKE_IMPORT_KEY to run the admin operations diagnostics check");
+    skip("GET", "/api/operations/data-health", "set SMOKE_IMPORT_KEY to run the admin data health check");
   }
 
   // --- Security flags -------------------------------------------------------

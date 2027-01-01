@@ -38,6 +38,15 @@ export const MAC_FULL_MEMBER_IDS = [
 
 const FULL_MEMBERS = new Set<string>(MAC_FULL_MEMBER_IDS);
 
+/**
+ * Effective date for full-member participation when a school joined after the
+ * conference's founding. Membership checks pass the reference date, so future
+ * seasons follow these dates without a code change.
+ */
+export const MAC_FULL_MEMBERSHIP_EFFECTIVE: Readonly<Record<string, { from: string }>> = {
+  massachusetts: { from: "2025-07-01" },
+};
+
 const ALL_FULL = MAC_FULL_MEMBER_IDS;
 
 /**
@@ -344,7 +353,10 @@ export function isMacMemberForSport(
   if (!id || !sport) return false;
   const full = MAC_SPORT_FULL_MEMBER_IDS[sport];
   if (full) {
-    if (full.includes(id)) return true;
+    if (full.includes(id)) {
+      const effective = MAC_FULL_MEMBERSHIP_EFFECTIVE[id];
+      if (!effective || date.toISOString().slice(0, 10) >= effective.from) return true;
+    }
     if (getAffiliateSchoolIdsForSport(sport, date).includes(id)) return true;
   }
   return MAC_FORMER_MEMBERSHIPS.some(

@@ -1,0 +1,2103 @@
+{
+  "version": 1,
+  "updatedAt": "2027-01-01T20:14:10.814Z",
+  "lastRun": {
+    "runAt": "2027-01-01T20:14:10.814Z",
+    "referenceDate": "2027-01-01",
+    "workflow": "supplemental",
+    "ok": true,
+    "error": null,
+    "dueSports": [
+      "track",
+      "xc"
+    ]
+  },
+  "providers": {
+    "roadtonationals": {
+      "provider": "roadtonationals",
+      "name": "Road to Nationals",
+      "authorization": "public_pages",
+      "sportId": "gym",
+      "lastAttemptAt": "2027-01-01T20:07:13.504Z",
+      "lastSuccessAt": "2027-01-01T20:07:13.504Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 246,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 0,
+      "conflicts": 0
+    },
+    "swimcloud": {
+      "provider": "swimcloud",
+      "name": "SwimCloud",
+      "authorization": "public_api",
+      "sportId": "wswim",
+      "lastAttemptAt": "2027-01-01T20:08:18.122Z",
+      "lastSuccessAt": "2027-01-01T20:08:18.122Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 275,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 29,
+      "recordsUpdated": 219,
+      "conflicts": 0
+    },
+    "tfrrs": {
+      "provider": "tfrrs",
+      "name": "TFRRS",
+      "authorization": "public_pages",
+      "sportId": "xc",
+      "lastAttemptAt": "2027-01-01T20:14:10.327Z",
+      "lastSuccessAt": "2027-01-01T20:14:10.327Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 766,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 111,
+      "recordsUpdated": 1182,
+      "conflicts": 0
+    },
+    "sidearm": {
+      "provider": "sidearm",
+      "name": "School athletics sites (Sidearm)",
+      "authorization": "school_published",
+      "sportId": "wrestling",
+      "lastAttemptAt": "2027-01-01T20:12:06.834Z",
+      "lastSuccessAt": "2027-01-01T20:12:06.834Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 103,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 117,
+      "conflicts": 0
+    },
+    "golfstat": {
+      "provider": "golfstat",
+      "name": "Golfstat",
+      "authorization": "public_pages",
+      "sportId": "wgolf",
+      "lastAttemptAt": "2027-01-01T20:11:17.951Z",
+      "lastSuccessAt": "2027-01-01T20:11:17.951Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 4,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 0,
+      "conflicts": 0
+    }
+  },
+  "sports": {
+    "gym": {
+      "sportId": "gym",
+      "provider": "roadtonationals",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 0,
+      "conflicts": 0
+    },
+    "wswim": {
+      "sportId": "wswim",
+      "provider": "swimcloud",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 29,
+      "recordsUpdated": 219,
+      "conflicts": 0
+    },
+    "track": {
+      "sportId": "track",
+      "provider": "tfrrs",
+      "lastAttemptAt": "2027-01-01T20:14:10.814Z",
+      "lastSuccessAt": "2027-01-01T20:14:10.814Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 91,
+      "recordsUpdated": 701,
+      "conflicts": 0
+    },
+    "xc": {
+      "sportId": "xc",
+      "provider": "tfrrs",
+      "lastAttemptAt": "2027-01-01T20:14:10.814Z",
+      "lastSuccessAt": "2027-01-01T20:14:10.814Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 20,
+      "recordsUpdated": 481,
+      "conflicts": 0
+    },
+    "mten": {
+      "sportId": "mten",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 0,
+      "conflicts": 0
+    },
+    "wten": {
+      "sportId": "wten",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 8,
+      "conflicts": 0
+    },
+    "mgolf": {
+      "sportId": "mgolf",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 3,
+      "conflicts": 0
+    },
+    "wgolf": {
+      "sportId": "wgolf",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 13,
+      "conflicts": 0
+    },
+    "rowing": {
+      "sportId": "rowing",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 0,
+      "conflicts": 0
+    },
+    "wrestling": {
+      "sportId": "wrestling",
+      "provider": "sidearm",
+      "lastAttemptAt": "2027-01-01T20:12:23.842Z",
+      "lastSuccessAt": "2027-01-01T20:12:23.842Z",
+      "lastFailureAt": null,
+      "lastError": null,
+      "lastStatus": "ok",
+      "requests": 0,
+      "failures": 0,
+      "rateLimitIncidents": 0,
+      "recordsAdded": 0,
+      "recordsUpdated": 93,
+      "conflicts": 0
+    }
+  },
+  "coverage": {
+    "generatedAt": "2027-01-01T20:16:04.021Z",
+    "updatedAt": null,
+    "totals": {
+      "players": 5747,
+      "playersWithCurrentStats": 3279,
+      "playersWithAnyStats": 3847,
+      "playersWithoutStats": 1900,
+      "seasonLines": 8662,
+      "seasonLinesWithStats": 6194,
+      "statValues": 134792,
+      "zeroValues": 43298
+    },
+    "bySport": [
+      {
+        "sportId": "baseball",
+        "players": 400,
+        "currentWithStats": 346,
+        "anyWithStats": 365
+      },
+      {
+        "sportId": "fhockey",
+        "players": 237,
+        "currentWithStats": 143,
+        "anyWithStats": 146
+      },
+      {
+        "sportId": "football",
+        "players": 1385,
+        "currentWithStats": 802,
+        "anyWithStats": 850
+      },
+      {
+        "sportId": "gym",
+        "players": 155,
+        "currentWithStats": 0,
+        "anyWithStats": 93
+      },
+      {
+        "sportId": "mbball",
+        "players": 177,
+        "currentWithStats": 170,
+        "anyWithStats": 170
+      },
+      {
+        "sportId": "mgolf",
+        "players": 70,
+        "currentWithStats": 3,
+        "anyWithStats": 3
+      },
+      {
+        "sportId": "mten",
+        "players": 128,
+        "currentWithStats": 0,
+        "anyWithStats": 88
+      },
+      {
+        "sportId": "rowing",
+        "players": 123,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "sportId": "softball",
+        "players": 241,
+        "currentWithStats": 221,
+        "anyWithStats": 235
+      },
+      {
+        "sportId": "track",
+        "players": 671,
+        "currentWithStats": 387,
+        "anyWithStats": 387
+      },
+      {
+        "sportId": "wbball",
+        "players": 165,
+        "currentWithStats": 153,
+        "anyWithStats": 159
+      },
+      {
+        "sportId": "wgolf",
+        "players": 67,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "sportId": "wlax",
+        "players": 255,
+        "currentWithStats": 99,
+        "anyWithStats": 118
+      },
+      {
+        "sportId": "wrestling",
+        "players": 349,
+        "currentWithStats": 92,
+        "anyWithStats": 108
+      },
+      {
+        "sportId": "wsoc",
+        "players": 310,
+        "currentWithStats": 243,
+        "anyWithStats": 262
+      },
+      {
+        "sportId": "wswim",
+        "players": 312,
+        "currentWithStats": 210,
+        "anyWithStats": 288
+      },
+      {
+        "sportId": "wten",
+        "players": 118,
+        "currentWithStats": 8,
+        "anyWithStats": 83
+      },
+      {
+        "sportId": "wvball",
+        "players": 186,
+        "currentWithStats": 176,
+        "anyWithStats": 178
+      },
+      {
+        "sportId": "xc",
+        "players": 398,
+        "currentWithStats": 213,
+        "anyWithStats": 301
+      }
+    ],
+    "bySchool": [
+      {
+        "schoolId": "akron",
+        "players": 428,
+        "currentWithStats": 315,
+        "anyWithStats": 340
+      },
+      {
+        "schoolId": "appstate",
+        "players": 20,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "ballstate",
+        "players": 431,
+        "currentWithStats": 272,
+        "anyWithStats": 315
+      },
+      {
+        "schoolId": "bellarmine",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bloomsburg",
+        "players": 33,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "players": 404,
+        "currentWithStats": 236,
+        "anyWithStats": 299
+      },
+      {
+        "schoolId": "buffalo",
+        "players": 453,
+        "currentWithStats": 231,
+        "anyWithStats": 291
+      },
+      {
+        "schoolId": "centralmichigan",
+        "players": 427,
+        "currentWithStats": 252,
+        "anyWithStats": 310
+      },
+      {
+        "schoolId": "clarion",
+        "players": 43,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "detroitmercy",
+        "players": 31,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "drake",
+        "players": 10,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "easternmichigan",
+        "players": 505,
+        "currentWithStats": 283,
+        "anyWithStats": 334
+      },
+      {
+        "schoolId": "edinboro",
+        "players": 38,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "highpoint",
+        "players": 41,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "jmu",
+        "players": 21,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "kentstate",
+        "players": 416,
+        "currentWithStats": 297,
+        "anyWithStats": 333
+      },
+      {
+        "schoolId": "lockhaven",
+        "players": 39,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "longwood",
+        "players": 22,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "massachusetts",
+        "players": 486,
+        "currentWithStats": 317,
+        "anyWithStats": 347
+      },
+      {
+        "schoolId": "miamioh",
+        "players": 407,
+        "currentWithStats": 277,
+        "anyWithStats": 297
+      },
+      {
+        "schoolId": "ohio",
+        "players": 417,
+        "currentWithStats": 270,
+        "anyWithStats": 309
+      },
+      {
+        "schoolId": "omaha",
+        "players": 19,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "rider",
+        "players": 38,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "robertmorris",
+        "players": 44,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "sacramentostate",
+        "players": 116,
+        "currentWithStats": 72,
+        "anyWithStats": 73
+      },
+      {
+        "schoolId": "siuedwardsville",
+        "players": 29,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "toledo",
+        "players": 402,
+        "currentWithStats": 261,
+        "anyWithStats": 313
+      },
+      {
+        "schoolId": "uic",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "westernmichigan",
+        "players": 340,
+        "currentWithStats": 196,
+        "anyWithStats": 252
+      },
+      {
+        "schoolId": "youngstownstate",
+        "players": 39,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      }
+    ],
+    "bySchoolSport": [
+      {
+        "schoolId": "akron",
+        "sportId": "baseball",
+        "players": 35,
+        "currentWithStats": 32,
+        "anyWithStats": 33
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "football",
+        "players": 105,
+        "currentWithStats": 64,
+        "anyWithStats": 69
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "mbball",
+        "players": 16,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "softball",
+        "players": 23,
+        "currentWithStats": 22,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "track",
+        "players": 84,
+        "currentWithStats": 57,
+        "anyWithStats": 57
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wbball",
+        "players": 15,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wgolf",
+        "players": 6,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wlax",
+        "players": 33,
+        "currentWithStats": 30,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wsoc",
+        "players": 28,
+        "currentWithStats": 24,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wswim",
+        "players": 40,
+        "currentWithStats": 21,
+        "anyWithStats": 32
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "wvball",
+        "players": 17,
+        "currentWithStats": 17,
+        "anyWithStats": 17
+      },
+      {
+        "schoolId": "akron",
+        "sportId": "xc",
+        "players": 26,
+        "currentWithStats": 18,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "appstate",
+        "sportId": "fhockey",
+        "players": 20,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "baseball",
+        "players": 38,
+        "currentWithStats": 35,
+        "anyWithStats": 36
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "fhockey",
+        "players": 23,
+        "currentWithStats": 19,
+        "anyWithStats": 21
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "football",
+        "players": 115,
+        "currentWithStats": 61,
+        "anyWithStats": 64
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "gym",
+        "players": 26,
+        "currentWithStats": 0,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "mbball",
+        "players": 14,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "mgolf",
+        "players": 9,
+        "currentWithStats": 3,
+        "anyWithStats": 3
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "mten",
+        "players": 18,
+        "currentWithStats": 0,
+        "anyWithStats": 10
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "softball",
+        "players": 25,
+        "currentWithStats": 24,
+        "anyWithStats": 24
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "track",
+        "players": 40,
+        "currentWithStats": 24,
+        "anyWithStats": 24
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wbball",
+        "players": 10,
+        "currentWithStats": 10,
+        "anyWithStats": 10
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wgolf",
+        "players": 8,
+        "currentWithStats": 7,
+        "anyWithStats": 7
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wsoc",
+        "players": 27,
+        "currentWithStats": 21,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wswim",
+        "players": 37,
+        "currentWithStats": 30,
+        "anyWithStats": 37
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wten",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "wvball",
+        "players": 17,
+        "currentWithStats": 17,
+        "anyWithStats": 17
+      },
+      {
+        "schoolId": "ballstate",
+        "sportId": "xc",
+        "players": 15,
+        "currentWithStats": 8,
+        "anyWithStats": 12
+      },
+      {
+        "schoolId": "bellarmine",
+        "sportId": "fhockey",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bloomsburg",
+        "sportId": "wrestling",
+        "players": 33,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "baseball",
+        "players": 36,
+        "currentWithStats": 18,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "football",
+        "players": 105,
+        "currentWithStats": 56,
+        "anyWithStats": 61
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "gym",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "mbball",
+        "players": 15,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "mgolf",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "softball",
+        "players": 23,
+        "currentWithStats": 14,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "track",
+        "players": 38,
+        "currentWithStats": 28,
+        "anyWithStats": 28
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wbball",
+        "players": 13,
+        "currentWithStats": 11,
+        "anyWithStats": 12
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wgolf",
+        "players": 6,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wsoc",
+        "players": 30,
+        "currentWithStats": 23,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wswim",
+        "players": 43,
+        "currentWithStats": 29,
+        "anyWithStats": 42
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wten",
+        "players": 10,
+        "currentWithStats": 0,
+        "anyWithStats": 6
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "wvball",
+        "players": 20,
+        "currentWithStats": 18,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "bowlinggreen",
+        "sportId": "xc",
+        "players": 32,
+        "currentWithStats": 24,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "football",
+        "players": 118,
+        "currentWithStats": 57,
+        "anyWithStats": 58
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "mbball",
+        "players": 16,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "mten",
+        "players": 18,
+        "currentWithStats": 0,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "softball",
+        "players": 19,
+        "currentWithStats": 18,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "track",
+        "players": 86,
+        "currentWithStats": 23,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wbball",
+        "players": 15,
+        "currentWithStats": 13,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wrestling",
+        "players": 33,
+        "currentWithStats": 31,
+        "anyWithStats": 31
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wsoc",
+        "players": 23,
+        "currentWithStats": 22,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wswim",
+        "players": 37,
+        "currentWithStats": 21,
+        "anyWithStats": 35
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wten",
+        "players": 16,
+        "currentWithStats": 0,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "wvball",
+        "players": 17,
+        "currentWithStats": 16,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "buffalo",
+        "sportId": "xc",
+        "players": 55,
+        "currentWithStats": 15,
+        "anyWithStats": 32
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "baseball",
+        "players": 38,
+        "currentWithStats": 32,
+        "anyWithStats": 34
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "fhockey",
+        "players": 26,
+        "currentWithStats": 26,
+        "anyWithStats": 26
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "football",
+        "players": 85,
+        "currentWithStats": 57,
+        "anyWithStats": 61
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "gym",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "mbball",
+        "players": 15,
+        "currentWithStats": 14,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "mgolf",
+        "players": 8,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "softball",
+        "players": 19,
+        "currentWithStats": 18,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "track",
+        "players": 47,
+        "currentWithStats": 30,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wbball",
+        "players": 13,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wgolf",
+        "players": 8,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wlax",
+        "players": 33,
+        "currentWithStats": 3,
+        "anyWithStats": 19
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wrestling",
+        "players": 28,
+        "currentWithStats": 24,
+        "anyWithStats": 24
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wsoc",
+        "players": 27,
+        "currentWithStats": 1,
+        "anyWithStats": 12
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "wvball",
+        "players": 15,
+        "currentWithStats": 14,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "centralmichigan",
+        "sportId": "xc",
+        "players": 41,
+        "currentWithStats": 20,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "clarion",
+        "sportId": "wrestling",
+        "players": 43,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "detroitmercy",
+        "sportId": "wlax",
+        "players": 31,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "drake",
+        "sportId": "mten",
+        "players": 10,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "baseball",
+        "players": 40,
+        "currentWithStats": 35,
+        "anyWithStats": 38
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "football",
+        "players": 113,
+        "currentWithStats": 61,
+        "anyWithStats": 66
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "gym",
+        "players": 26,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "mbball",
+        "players": 14,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "mgolf",
+        "players": 8,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "rowing",
+        "players": 37,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "track",
+        "players": 91,
+        "currentWithStats": 53,
+        "anyWithStats": 53
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wbball",
+        "players": 14,
+        "currentWithStats": 12,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wgolf",
+        "players": 9,
+        "currentWithStats": 6,
+        "anyWithStats": 6
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wlax",
+        "players": 5,
+        "currentWithStats": 5,
+        "anyWithStats": 5
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wsoc",
+        "players": 30,
+        "currentWithStats": 27,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wswim",
+        "players": 38,
+        "currentWithStats": 26,
+        "anyWithStats": 34
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wten",
+        "players": 22,
+        "currentWithStats": 8,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "wvball",
+        "players": 20,
+        "currentWithStats": 18,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "easternmichigan",
+        "sportId": "xc",
+        "players": 38,
+        "currentWithStats": 19,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "edinboro",
+        "sportId": "wrestling",
+        "players": 38,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "highpoint",
+        "sportId": "rowing",
+        "players": 41,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "jmu",
+        "sportId": "fhockey",
+        "players": 21,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "baseball",
+        "players": 37,
+        "currentWithStats": 32,
+        "anyWithStats": 33
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "fhockey",
+        "players": 23,
+        "currentWithStats": 21,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "football",
+        "players": 108,
+        "currentWithStats": 67,
+        "anyWithStats": 72
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "gym",
+        "players": 31,
+        "currentWithStats": 0,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "mbball",
+        "players": 15,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "mgolf",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "softball",
+        "players": 20,
+        "currentWithStats": 19,
+        "anyWithStats": 20
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "track",
+        "players": 14,
+        "currentWithStats": 14,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wbball",
+        "players": 13,
+        "currentWithStats": 11,
+        "anyWithStats": 12
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wgolf",
+        "players": 8,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wlax",
+        "players": 34,
+        "currentWithStats": 29,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wrestling",
+        "players": 38,
+        "currentWithStats": 37,
+        "anyWithStats": 37
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wsoc",
+        "players": 25,
+        "currentWithStats": 22,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "wvball",
+        "players": 16,
+        "currentWithStats": 15,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "kentstate",
+        "sportId": "xc",
+        "players": 25,
+        "currentWithStats": 15,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "lockhaven",
+        "sportId": "wrestling",
+        "players": 39,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "longwood",
+        "sportId": "fhockey",
+        "players": 22,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "baseball",
+        "players": 34,
+        "currentWithStats": 33,
+        "anyWithStats": 33
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "fhockey",
+        "players": 26,
+        "currentWithStats": 26,
+        "anyWithStats": 26
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "football",
+        "players": 101,
+        "currentWithStats": 60,
+        "anyWithStats": 67
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "mbball",
+        "players": 14,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "rowing",
+        "players": 45,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "softball",
+        "players": 19,
+        "currentWithStats": 18,
+        "anyWithStats": 19
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "track",
+        "players": 91,
+        "currentWithStats": 54,
+        "anyWithStats": 54
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "wbball",
+        "players": 15,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "wlax",
+        "players": 36,
+        "currentWithStats": 32,
+        "anyWithStats": 34
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "wsoc",
+        "players": 29,
+        "currentWithStats": 27,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "wswim",
+        "players": 29,
+        "currentWithStats": 20,
+        "anyWithStats": 24
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "wten",
+        "players": 12,
+        "currentWithStats": 0,
+        "anyWithStats": 9
+      },
+      {
+        "schoolId": "massachusetts",
+        "sportId": "xc",
+        "players": 35,
+        "currentWithStats": 19,
+        "anyWithStats": 26
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "baseball",
+        "players": 38,
+        "currentWithStats": 35,
+        "anyWithStats": 36
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "fhockey",
+        "players": 29,
+        "currentWithStats": 28,
+        "anyWithStats": 28
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "football",
+        "players": 108,
+        "currentWithStats": 57,
+        "anyWithStats": 60
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "mbball",
+        "players": 16,
+        "currentWithStats": 16,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "mgolf",
+        "players": 10,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "softball",
+        "players": 23,
+        "currentWithStats": 22,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "track",
+        "players": 55,
+        "currentWithStats": 30,
+        "anyWithStats": 30
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "wbball",
+        "players": 14,
+        "currentWithStats": 14,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "wsoc",
+        "players": 30,
+        "currentWithStats": 24,
+        "anyWithStats": 26
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "wswim",
+        "players": 23,
+        "currentWithStats": 19,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "wten",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "wvball",
+        "players": 15,
+        "currentWithStats": 14,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "miamioh",
+        "sportId": "xc",
+        "players": 37,
+        "currentWithStats": 18,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "baseball",
+        "players": 40,
+        "currentWithStats": 33,
+        "anyWithStats": 33
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "fhockey",
+        "players": 23,
+        "currentWithStats": 23,
+        "anyWithStats": 23
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "football",
+        "players": 104,
+        "currentWithStats": 61,
+        "anyWithStats": 62
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "mbball",
+        "players": 15,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "mgolf",
+        "players": 8,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "softball",
+        "players": 24,
+        "currentWithStats": 22,
+        "anyWithStats": 22
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "track",
+        "players": 57,
+        "currentWithStats": 45,
+        "anyWithStats": 45
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "wbball",
+        "players": 16,
+        "currentWithStats": 13,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "wgolf",
+        "players": 7,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "wrestling",
+        "players": 30,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "wswim",
+        "players": 39,
+        "currentWithStats": 25,
+        "anyWithStats": 36
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "wvball",
+        "players": 16,
+        "currentWithStats": 15,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "ohio",
+        "sportId": "xc",
+        "players": 38,
+        "currentWithStats": 18,
+        "anyWithStats": 28
+      },
+      {
+        "schoolId": "omaha",
+        "sportId": "mten",
+        "players": 19,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "rider",
+        "sportId": "wrestling",
+        "players": 38,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "robertmorris",
+        "sportId": "wlax",
+        "players": 44,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "sacramentostate",
+        "sportId": "football",
+        "players": 116,
+        "currentWithStats": 72,
+        "anyWithStats": 73
+      },
+      {
+        "schoolId": "siuedwardsville",
+        "sportId": "wrestling",
+        "players": 29,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "baseball",
+        "players": 34,
+        "currentWithStats": 33,
+        "anyWithStats": 34
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "football",
+        "players": 103,
+        "currentWithStats": 64,
+        "anyWithStats": 70
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "mbball",
+        "players": 13,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "mgolf",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "mten",
+        "players": 18,
+        "currentWithStats": 0,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "softball",
+        "players": 25,
+        "currentWithStats": 24,
+        "anyWithStats": 25
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "track",
+        "players": 43,
+        "currentWithStats": 21,
+        "anyWithStats": 21
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wbball",
+        "players": 14,
+        "currentWithStats": 13,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wgolf",
+        "players": 6,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wsoc",
+        "players": 32,
+        "currentWithStats": 25,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wswim",
+        "players": 26,
+        "currentWithStats": 19,
+        "anyWithStats": 25
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wten",
+        "players": 18,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "wvball",
+        "players": 20,
+        "currentWithStats": 19,
+        "anyWithStats": 19
+      },
+      {
+        "schoolId": "toledo",
+        "sportId": "xc",
+        "players": 41,
+        "currentWithStats": 30,
+        "anyWithStats": 35
+      },
+      {
+        "schoolId": "uic",
+        "sportId": "mten",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 18
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "baseball",
+        "players": 30,
+        "currentWithStats": 28,
+        "anyWithStats": 28
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "football",
+        "players": 104,
+        "currentWithStats": 65,
+        "anyWithStats": 67
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "gym",
+        "players": 24,
+        "currentWithStats": 0,
+        "anyWithStats": 15
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "mbball",
+        "players": 14,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "mten",
+        "players": 21,
+        "currentWithStats": 0,
+        "anyWithStats": 17
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "softball",
+        "players": 21,
+        "currentWithStats": 20,
+        "anyWithStats": 21
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "track",
+        "players": 25,
+        "currentWithStats": 8,
+        "anyWithStats": 8
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "wbball",
+        "players": 13,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "wgolf",
+        "players": 9,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "wsoc",
+        "players": 29,
+        "currentWithStats": 27,
+        "anyWithStats": 27
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "wten",
+        "players": 22,
+        "currentWithStats": 0,
+        "anyWithStats": 16
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "wvball",
+        "players": 13,
+        "currentWithStats": 13,
+        "anyWithStats": 13
+      },
+      {
+        "schoolId": "westernmichigan",
+        "sportId": "xc",
+        "players": 15,
+        "currentWithStats": 9,
+        "anyWithStats": 14
+      },
+      {
+        "schoolId": "youngstownstate",
+        "sportId": "wlax",
+        "players": 39,
+        "currentWithStats": 0,
+        "anyWithStats": 0
+      }
+    ]
+  },
+  "alerts": {
+    "coverageDrops": [],
+    "missingInstitutions": [
+      {
+        "sportId": "fhockey",
+        "schoolId": "appstate",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "fhockey",
+        "schoolId": "bellarmine",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "fhockey",
+        "schoolId": "jmu",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "fhockey",
+        "schoolId": "longwood",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "bowlinggreen",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "centralmichigan",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "easternmichigan",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "kentstate",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "miamioh",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "ohio",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "mgolf",
+        "schoolId": "toledo",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "akron",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "bowlinggreen",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "centralmichigan",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "kentstate",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "ohio",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "toledo",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wgolf",
+        "schoolId": "westernmichigan",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wlax",
+        "schoolId": "detroitmercy",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wlax",
+        "schoolId": "robertmorris",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wlax",
+        "schoolId": "youngstownstate",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "rowing",
+        "schoolId": "delaware",
+        "reason": "no roster rows"
+      },
+      {
+        "sportId": "rowing",
+        "schoolId": "temple",
+        "reason": "no roster rows"
+      },
+      {
+        "sportId": "rowing",
+        "schoolId": "toledo",
+        "reason": "no roster rows"
+      },
+      {
+        "sportId": "wsoc",
+        "schoolId": "ohio",
+        "reason": "no roster rows"
+      },
+      {
+        "sportId": "mten",
+        "schoolId": "drake",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wten",
+        "schoolId": "ballstate",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wten",
+        "schoolId": "miamioh",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "bloomsburg",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "clarion",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "edinboro",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "georgemason",
+        "reason": "no roster rows"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "lockhaven",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "rider",
+        "reason": "no individual statistics"
+      },
+      {
+        "sportId": "wrestling",
+        "schoolId": "siuedwardsville",
+        "reason": "no individual statistics"
+      }
+    ],
+    "missingCategories": [],
+    "duplicateConflicts": []
+  },
+  "sourceAuthorization": {
+    "roadtonationals": {
+      "name": "Road to Nationals",
+      "access": "public JSON endpoints used by the public score pages",
+      "authorization": "public_pages",
+      "redistribution": "Public meet scores; cite Road to Nationals.",
+      "restrictions": "robots.txt requests crawl-delay 30; keep requests sparse."
+    },
+    "swimcloud": {
+      "name": "SwimCloud",
+      "access": "public JSON API used by SwimCloud top-times pages",
+      "authorization": "public_api",
+      "redistribution": "Public top times; cite SwimCloud; do not bulk redistribute.",
+      "restrictions": "Rate limited (HTTP 429); exponential backoff and incremental refresh required."
+    },
+    "tfrrs": {
+      "name": "TFRRS",
+      "access": "public team, meet and performance-list pages",
+      "authorization": "public_pages",
+      "redistribution": "Public results; cite TFRRS; respect bot policy.",
+      "restrictions": "Use browser headers and sparse incremental requests; do not bypass bot protection."
+    },
+    "golfstat": {
+      "name": "Golfstat",
+      "access": "public tournament leaderboards",
+      "authorization": "public_pages",
+      "redistribution": "Public leaderboards; cite Golfstat.",
+      "restrictions": "Only events linked from official school schedules are requested."
+    },
+    "clippd": {
+      "name": "Scoreboard by Clippd",
+      "access": "public tournament leaderboards (scoreboard.clippd.com)",
+      "authorization": "public_pages",
+      "redistribution": "Public NCAA tournament results; cite Scoreboard by Clippd.",
+      "restrictions": "Do not scrape authenticated Coach Portal or Partner API without credentials."
+    },
+    "sidearm": {
+      "name": "School athletics sites (Sidearm)",
+      "access": "official institutional roster, schedule and cumulative stats pages",
+      "authorization": "school_published",
+      "redistribution": "Published by each member institution.",
+      "restrictions": "Respect school site availability; keep requests spaced."
+    },
+    "ncaa": {
+      "name": "ncaa.com data API (ncaa-api.henrygd.me)",
+      "access": "public API",
+      "authorization": "public_api",
+      "redistribution": "Public NCAA statistics; cite ncaa.com.",
+      "restrictions": "Keep requests spaced."
+    },
+    "mac": {
+      "name": "getsomemaction.com",
+      "access": "official conference standings pages",
+      "authorization": "conference_published",
+      "redistribution": "Published by the Mid-American Conference.",
+      "restrictions": "Keep requests spaced."
+    },
+    "flowrestling": {
+      "name": "FloWrestling",
+      "access": "no authorized API credentials; robots.txt restricts general crawling",
+      "authorization": "restricted_not_authorized",
+      "redistribution": "Not authorized in this round.",
+      "restrictions": "Do not scrape or bypass access controls; use official school sources instead."
+    },
+    "trackwrestling": {
+      "name": "Trackwrestling",
+      "access": "no public API; direct automated requests return HTTP 406",
+      "authorization": "restricted_not_authorized",
+      "redistribution": "Not authorized in this round.",
+      "restrictions": "Do not bypass access controls; Trackwrestling directs users to FloWrestling. Use official school sources instead."
+    }
+  }
+}

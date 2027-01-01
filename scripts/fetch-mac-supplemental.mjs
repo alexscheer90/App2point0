@@ -11,6 +11,15 @@ import {
 import { importSupplementalSports } from "./lib/supplementalStats.mjs";
 import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
 import { isMacMemberForSport } from "./lib/macSportMembership.mjs";
+import { currentSeasonLabels, resolveReferenceDate } from "./lib/seasonCalendar.mjs";
+import {
+  applyRunToState,
+  collectStatKeysBySport,
+  createRunMetrics,
+  formatDataHealthMarkdown,
+  loadMonitoringState,
+  saveMonitoringState,
+} from "./lib/dataMonitoring.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT_TEAM_STATS = path.join(ROOT, "client/src/data/macTeamStats.ts");
@@ -30,7 +39,8 @@ const SCHOOLS = [
   { id: "toledo", roster: "utrockets.com" },
   { id: "westernmichigan", roster: "wmubroncos.com" },
   { id: "massachusetts", roster: "umassathletics.com" },
-  { id: "delaware", roster: "bluehens.com", sports: ["rowing"] },
+  { id: "sacramentostate", roster: "hornetsports.com", sports: ["football", "rowing"] },
+  { id: "delaware", roster: "bluehens.com", sports: ["rowing", "fhockey"] },
   { id: "highpoint", roster: "highpointpanthers.com", sports: ["rowing"] },
   { id: "temple", roster: "owlsports.com", sports: ["rowing"] },
   { id: "drake", roster: "godrakebulldogs.com", sports: ["mten"] },
@@ -116,6 +126,12 @@ async function fetchRosterFor(host, sportId, season = "") {
   return new Map();
 }
 
+const dateArg = process.argv.find((arg) => arg.startsWith("--date="));
+if (dateArg) process.env.SPORTS_REFERENCE_DATE = dateArg.slice("--date=".length);
+const REFERENCE_DATE = resolveReferenceDate();
+const REFERENCE_ISO = REFERENCE_DATE.toISOString().slice(0, 10);
+const metrics = createRunMetrics(new Date().toISOString());
+const skipAll = process.env.SKIP_CORE === "1";
 const ctx = {
   players,
   teamStats,
@@ -124,13 +140,18 @@ const ctx = {
   updated,
   previousPlayersUpdatedAt,
   fetchRosterFor,
-  skipGymnastics: process.env.SKIP_CORE === "1" || process.env.SKIP_GYMNASTICS === "1",
-  skipSwimming: process.env.SKIP_CORE === "1" || process.env.SKIP_SWIMMING === "1",
-  skipTrack: process.env.SKIP_CORE === "1",
-  skipCrossCountry: process.env.SKIP_CORE === "1",
+  referenceDate: REFERENCE_DATE,
+  seasons: currentSeasonLabels(REFERENCE_DATE),
+  metrics,
+  forceHistory: process.env.FORCE_HISTORY === "1",
+  skipGymnastics: skipAll || process.env.SKIP_GYMNASTICS === "1",
+  skipSwimming: skipAll || process.env.SKIP_SWIMMING === "1",
+  skipTrack: skipAll || process.env.SKIP_TRACK === "1",
+  skipCrossCountry: skipAll || process.env.SKIP_XC === "1",
   skipGolf: process.env.SKIP_GOLF === "1",
   skipTennis: process.env.SKIP_TENNIS === "1",
   skipRowing: process.env.SKIP_ROWING === "1",
+  skipWrestling: skipAll || process.env.SKIP_WRESTLING === "1",
   skipAffiliateRosters: process.env.SKIP_AFFILIATES === "1",
 };
 await importSupplementalSports(ctx);
@@ -184,3 +205,32 @@ await writeFile(OUT_TEAM_STATS, teamStatsContent);
 await writeFile(OUT_PLAYERS, playersContent);
 await writeFile(OUT_COVERAGE, formatStatsCoverageMarkdown(coverage));
 console.log("Wrote generated data and docs/stats-coverage.md.");
+
+if (process.env.SKIP_MONITORING !== "1") {
+  const runAt = new Date().toISOString();
+  metrics.finishedAt = runAt;
+  const statePath = process.env.DATA_REFRESH_STATUS_PATH;
+  const state = await loadMonitoringState(statePath);
+  const next = applyRunToState(state, {
+    runAt,
+    referenceDate: REFERENCE_ISO,
+    metrics,
+    coverage,
+    statKeysBySport: collectStatKeysBySport(players),
+    workflow: "supplemental",
+    dueSports: Object.keys(metrics.sports),
+    ok: true,
+  });
+  await saveMonitoringState(next, statePath);
+  await writeFile(
+    path.resolve("docs/data-refresh-status.md"),
+    formatDataHealthMarkdown(next),
+  );
+  console.log("Updated internal refresh monitoring.");
+}
+if (process.env.REFRESH_SUMMARY_PATH) {
+  await writeFile(
+    process.env.REFRESH_SUMMARY_PATH,
+    `${JSON.stringify({ metrics, coverage, referenceDate: REFERENCE_ISO, counts: ctx._counts || {} }, null, 2)}\n`,
+  );
+}
