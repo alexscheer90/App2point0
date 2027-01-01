@@ -39,6 +39,10 @@ const installIdSchema = z.string().regex(/^[A-Za-z0-9-]{16,64}$/, "Invalid insta
 const eventSchema = z
   .object({
     installId: installIdSchema,
+    installationId: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/, "Invalid installation id.")
+      .optional(),
     platform: platformSchema,
     appVersion: appVersionSchema,
     event: z.enum(["app_open", "screen_view"]),

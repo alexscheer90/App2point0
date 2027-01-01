@@ -96,6 +96,19 @@ jobs:
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Verify the merged Android manifest keeps backups disabled
+        run: |
+          manifest=$(find android/app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f | sort | head -n 1)
+          if [ -z "$manifest" ]; then
+            echo "::error::The merged Android manifest was not found."
+            find android/app/build/intermediates -maxdepth 5 -type d | sort | head -n 80
+            exit 1
+          fi
+          echo "Merged manifest: $manifest"
+          grep -q 'android:allowBackup="false"' "$manifest"
+          ! grep -q 'android:allowBackup="true"' "$manifest"
+          grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$manifest"
+          echo "Merged manifest keeps allowBackup=false and the data extraction rules."
       - name: Verify the debug APK exists
         run: |
           apk="android/app/build/outputs/apk/debug/app-debug.apk"

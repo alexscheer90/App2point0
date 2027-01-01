@@ -96,8 +96,10 @@ app package and can always be read.
   in local development it is open when no key is set. Each flag includes
   `debugBuild`; the summary holds `total`, `devices`, `lastFlagAt`,
   `production` (release builds) and `debug` (development builds).
-- `GET /api/status` includes the same `securityFlags` counts only. It holds no
-  device IDs.
+- `GET /api/status` intentionally does not include `securityFlags` counts or
+  any security data. Public status output holds no security identifiers or
+  totals; the admin `/api/security/flags` route and the admin diagnostics view
+  are the only places that show them.
 - `server/routes.ts` mounts the routes at `/api/security` with a rate limit of
   30 requests per minute per caller.
 - The request logger in `server/index.ts` never writes the response body of
@@ -121,8 +123,9 @@ on a device". Such reports carry `debugBuild: true`, so they do not mix with
 release reports:
 
 - `GET /api/security/flags` returns every row with its `debugBuild` value.
-- `GET /api/status.securityFlags` shows `production` and `debug` counts beside
-  `total`, `devices` and `lastFlagAt`.
+- `GET /api/security/flags` shows `production` and `debug` counts beside
+  `total`, `devices` and `lastFlagAt`. The public `/api/status` route does not
+  return security flags, and the smoke test fails if `securityFlags` appears.
 
 Point test builds at a test server when possible. The server does not block
 debug builds.
@@ -181,8 +184,8 @@ VITE_API_BASE_URL=https://mobile-maction-api.onrender.com npm run cap:sync
    to attach the debugger. The app starts, the debugger check fails and the
    app sends a `debugger` flag marked `debugBuild: true`.
 4. Look for `[security-flag] platform=android checks=debugger` in the server
-   log, then open `GET /api/security/flags` (or `GET /api/status`) to see the
-   flag.
+   log, then open `GET /api/security/flags` (admin key) to see the flag. The
+   public `/api/status` route does not show security flags.
 5. For a clean run, click **Run** (no debugger attached) on a stock phone or
    emulator, or install a release build from **Build > Generate Signed App
    Bundle / APK**. No flag is sent and the counts stay the same.

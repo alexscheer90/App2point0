@@ -6,6 +6,7 @@ import { startBackupScheduler } from "./lib/sqliteDb";
 import { recordError } from "./services/errorMonitor";
 import { startSecurityFlagMaintenanceScheduler } from "./services/securityFlagStore";
 import { startBetaRetentionScheduler } from "./services/betaMonitorStore";
+import { reconcileDeletedInstallationsOnStartup } from "./lib/installationTombstone";
 import { normalizeMetricPath, recordRequestMetric } from "./lib/requestMetrics";
 import { redactLogText } from "./lib/logRedaction";
 import { logPushConfigurationSummary } from "./services/pushService";
@@ -109,6 +110,13 @@ app.use((req, res, next) => {
   // Remove expired opt-in beta usage, crash and feedback rows after startup
   // and every six hours, even when no new beta events arrive.
   startBetaRetentionScheduler();
+
+  // A restored database copy must not keep rows for an installation that was
+  // deleted after that copy was made. Sidecar markers survive a database-file
+  // restore, so remove matching rows before serving traffic.
+  void reconcileDeletedInstallationsOnStartup().catch(() => {
+    console.warn("Deleted-installation reconciliation did not finish.");
+  });
 
   // One process serves both the API and the client. The host sets PORT in
   // production; 3000 is the local default.

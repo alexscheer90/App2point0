@@ -198,7 +198,29 @@ async function run(): Promise<void> {
     /registerPluginInstance\(LiveActivityPlugin\(\)\)/,
     "the iOS bridge registers the Live Activity plugin used by Follow Live",
   );
+  const androidManifestSource = read("android/app/src/main/AndroidManifest.xml");
+  assert.match(
+    androidManifestSource,
+    /android:allowBackup="false"/,
+    "Android backups stay disabled in the app manifest",
+  );
+  assert.match(
+    androidManifestSource,
+    /tools:replace="[^"]*android:allowBackup[^"]*"/,
+    "the app manifest overrides a library allowBackup value in the manifest merger",
+  );
+  const dataExtractionRules = read("android/app/src/main/res/xml/data_extraction_rules.xml");
+  assert.equal(
+    (dataExtractionRules.match(/<exclude domain="root" path="\." \/>/g) ?? []).length,
+    2,
+    "cloud backup and device transfer both exclude the app data root",
+  );
   const nativeWorkflowSource = read(".github/workflows/native-builds.yml");
+  assert.match(
+    nativeWorkflowSource,
+    /merged Android manifest keeps backups disabled/,
+    "Android CI checks the merged manifest keeps allowBackup=false",
+  );
   assert.match(
     nativeWorkflowSource,
     /PlugIns\/LiveActivityWidgetExtension\.appex/,

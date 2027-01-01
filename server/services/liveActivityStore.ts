@@ -468,6 +468,39 @@ export async function deleteLiveActivity(activityId: string): Promise<boolean> {
 }
 
 /**
+ * All rows tied to one installation key plus rows the caller proved with a
+ * per-activity credential. Includes ended rows so deletion removes them too.
+ */
+export async function listLiveActivitiesForInstallation(
+  installKey: string,
+  verifiedActivityIds: string[] = [],
+): Promise<LiveActivityRecord[]> {
+  if (!/^[a-f0-9]{64}$/.test(installKey)) return [];
+  const verified = Array.from(
+    new Set(verifiedActivityIds.filter((id) => typeof id === "string" && id.length > 0)),
+  );
+  if (await openStore()) {
+    const clauses = ["install_key = ?"];
+    const params: unknown[] = [installKey];
+    if (verified.length > 0) {
+      clauses.push(`activity_id IN (${verified.map(() => "?").join(",")})`);
+      params.push(...verified);
+    }
+    const rows = await dbAll<Record<string, unknown>>(
+      `SELECT * FROM live_activities
+       WHERE (${clauses.join(" OR ")})
+       ORDER BY started_at ASC`,
+      params,
+    );
+    return rows.map(rowToRecord).filter((row): row is LiveActivityRecord => row !== null);
+  }
+  return Array.from(memory.values())
+    .filter((record) => record.installKey === installKey || verified.includes(record.activityId))
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .map((record) => ({ ...record }));
+}
+
+/**
  * Delete rows tied to one installation key plus rows whose per-activity
  * credential the caller proved. Ids alone are never accepted.
  */

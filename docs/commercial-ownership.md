@@ -13,7 +13,9 @@ Subject to confirming authorship and assignments:
 - #MSCnarios scenario calculations, tiebreaker model and scenario rules.
 - Original database schema, server architecture, scheduling and operational
   scripts.
-- Original summaries, Hall of Fame notes, support text and legal drafts.
+- Original news summaries, support text and legal drafts. Hall of Fame notes
+  are adapted from official MAC bios and are listed under third-party review
+  below, not claimed as original prose.
 - Generated statistics and data snapshots, subject to the rights in the
   underlying data.
 - Documentation, tests, CI workflows and build configuration.

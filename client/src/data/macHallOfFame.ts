@@ -3,8 +3,9 @@
  *
  * Source: Mid-American Conference Hall of Fame at https://getsomemaction.com/hof.aspx
  * Snapshot taken December 31, 2026. Names, induction years, schools and sports
- * come from the conference. Summaries are short app-written notes; the full
- * official bio stays on the MAC site, linked from each entry.
+ * come from the conference. Summaries are short notes adapted from the opening
+ * text of each official bio; the full bio stays on the MAC site, linked from
+ * each entry.
  */
 export interface HallOfFameMember {
   /** Official MAC Hall of Fame page id (hof.aspx?hof=ID). */
@@ -16,7 +17,7 @@ export interface HallOfFameMember {
   school: string;
   /** Sports or role for which the person was inducted. */
   sports: string[];
-  /** Short app-written note. */
+  /** Short note adapted from the official bio. */
   summary: string;
   /** Official MAC bio page. */
   url: string;

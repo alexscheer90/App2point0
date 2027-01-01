@@ -64,7 +64,10 @@ export function getInstallationSecret(): string | null {
   }
 }
 
+let cachedInstallationKey: { secret: string; id: string } | null = null;
+
 export function clearInstallationSecret(): void {
+  cachedInstallationKey = null;
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(INSTALLATION_SECRET_STORAGE_KEY);
@@ -88,7 +91,10 @@ async function sha256Hex(input: string): Promise<string | null> {
 export async function getInstallationId(): Promise<string | null> {
   const secret = getInstallationSecret();
   if (!secret) return null;
-  return await sha256Hex(`${INSTALLATION_KEY_DOMAIN}${secret}`);
+  if (cachedInstallationKey?.secret === secret) return cachedInstallationKey.id;
+  const id = await sha256Hex(`${INSTALLATION_KEY_DOMAIN}${secret}`);
+  if (id) cachedInstallationKey = { secret, id };
+  return id;
 }
 
 /** Stable, non-reversible security report ID for this installation. */

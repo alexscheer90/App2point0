@@ -8,12 +8,13 @@ import {
   type BetaScreenFeature,
 } from "@shared/beta";
 import { apiUrl } from "./apiBase";
+import { getInstallationId } from "./installation";
 
 /**
  * Opt-in beta diagnostics and feedback.
  *
  * Usage and crash reports are off unless the reader turns on
- * "Share anonymous beta diagnostics" in Settings. When on:
+ * "Share optional beta diagnostics" in Settings. When on:
  * - a random beta ID is created on this device (not a phone or ad ID),
  * - only a broad screen category, platform and app version are sent,
  * - turning it off deletes the beta ID from this device.
@@ -136,6 +137,16 @@ function queuePendingReport(path: string, body: unknown): void {
   writeOutbox(store, [...readOutbox(store), { path, body }]);
 }
 
+async function postBetaEvent(body: Record<string, unknown>): Promise<void> {
+  const installationId = await getInstallationId();
+  await post(
+    "/api/beta/events",
+    installationId ? { ...body, installationId } : body,
+    true,
+    true,
+  );
+}
+
 function post(path: string, body: unknown, keepalive = true, queueOnFailure = false): Promise<Response | null> {
   const store = storage();
   // Check consent again right before sending, so withdrawing consent stops
@@ -251,12 +262,12 @@ export function trackAppOpen(): void {
   const id = installId();
   if (!id || appOpenSent) return;
   appOpenSent = true;
-  void post("/api/beta/events", {
+  void postBetaEvent({
     installId: id,
     platform: currentPlatform(),
     appVersion: APP_VERSION,
     event: "app_open",
-  }, true, true);
+  });
   void flushBetaOutbox();
 }
 
@@ -271,13 +282,13 @@ export function trackFeature(pathname: string): void {
   const feature = betaFeatureForPath(pathname);
   if (trackedThisSession.has(feature)) return;
   trackedThisSession.add(feature);
-  void post("/api/beta/events", {
+  void postBetaEvent({
     installId: id,
     platform: currentPlatform(),
     appVersion: APP_VERSION,
     event: "screen_view",
     feature,
-  }, true, true);
+  });
 }
 
 /**

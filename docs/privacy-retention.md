@@ -11,13 +11,14 @@ Status: Mobile #MACtion 2.2.0, December 31, 2026.
 | Notification delivery records | 14 days | Cleanup in `pushStore.ts` | Removed with subscription |
 | Live Activity registrations | Active while following; ended rows removed within 24 hours | `pruneLiveActivities` in `liveActivityStore.ts` | Stop Following, server deletion |
 | Live Activity delivery bookkeeping | 14 days after end | Cleanup in `liveActivityStore.ts` | Removed with registration |
-| Optional beta usage counts | 120 days | `betaMonitorStore.ts` scheduler | Opt out, server deletion of usage rows |
+| Optional beta usage counts | 120 days | `betaMonitorStore.ts` scheduler | Opt out, server deletion of rows bound to the installation key |
 | Optional beta crash reports | 90 days | `betaMonitorStore.ts` scheduler | Expiry only; no install ID |
 | Optional beta feedback | 90 days | `betaMonitorStore.ts` scheduler | Expiry only; no install ID |
 | Optional security flags | 30 days | `securityFlagStore.ts` scheduler | Opt out, server deletion |
+| Installation deletion markers | 120 days | `installationTombstone.ts` (`installation_deletions` table and `installation-deletions.jsonl` sidecar) | Automatic expiry; blocks stale registrations across a database-file restore |
 | Operational error records | Capped and rotated | `errorMonitor.ts` | Not user-controlled |
 | Server request metrics | Short operational window | `requestMetrics.ts` | Not user-controlled |
-| Database backups | 7 days | `sqliteDb.ts` backup scheduler | Rotation |
+| Database backups | 7 days | `sqliteDb.ts` backup scheduler | Rotation; restored copies keep expiry jobs and markers |
 | Render/provider logs | Provider retention period | Hosting provider | Not user-controlled |
 
 ## Cleanup jobs
@@ -35,10 +36,21 @@ Status: Mobile #MACtion 2.2.0, December 31, 2026.
 
 - Daily SQLite `VACUUM INTO` backups are kept seven deep on the same disk.
 - Backups are stored in `DATA_BACKUP_DIR`, defaulting under the data path.
-- A restored backup is subject to the same expiry jobs. Deleted
-  subscriptions are not recreated as active because the device no longer holds
-  the credentials needed to update them, and push delivery failure marks the
-  subscription invalid.
+- A successful deletion sends an end update to matching Live Activities
+  before removing their rows, then writes a one-way marker in
+  `installation_deletions` and in the `installation-deletions.jsonl` sidecar
+  file next to the database. For 120 days that marker blocks automatic
+  re-registration that still carries the deleted installation key. Both forms
+  hold only a hash and deletion time, never a secret, token or raw ID.
+- A restored backup taken before a deletion can contain rows deleted later.
+  The restore procedure replaces the SQLite file, so the sidecar marker
+  survives. On startup, reconciliation removes restored push, Live Activity
+  and beta usage rows whose installation key matches a marker. Other restored
+  rows, such as security flags and crash reports, keep their normal expiry
+  jobs. The device no longer holds the installation secret or notification
+  consent, so it does not automatically re-register, and a push service that
+  reports the old address as invalid makes the server remove that
+  subscription.
 - Off-site copies are not automated. Configure Render disk snapshots or an
   external copy job before production reliance.
 - Do not change the paid plan, delete a database or reconfigure storage

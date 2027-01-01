@@ -15,6 +15,7 @@ import {
   getLegacyPushStorePath,
   SqliteUnavailableError,
 } from "../lib/sqliteDb";
+import { isInstallationDeleted } from "../lib/installationTombstone";
 
 /**
  * Durable push subscriptions, server keys and alert delivery records.
@@ -357,6 +358,9 @@ export async function upsertSubscription(input: {
     typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
       ? input.installationId
       : null;
+  // A stale or in-flight sync with a deleted installation key must not
+  // recreate a subscription that the reader just deleted.
+  if (installKey && (await isInstallationDeleted(installKey))) return null;
   await dbRun(
     `INSERT INTO push_subscriptions (id, record, created_at, updated_at, install_key)
      VALUES (?, ?, ?, ?, ?)

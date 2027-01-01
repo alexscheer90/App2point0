@@ -14,10 +14,12 @@ review. It is not legal advice.
 - **Offline cache:** the cache prefix moved from `mac-cache:v2:` to
   `mac-cache:v3:`, so old cached full articles are no longer served. The app
   ignores old entries.
-- **Hall of Fame:** entries are original short factual summaries with links to
-  the official MAC Hall of Fame page (`getsomemaction.com/hof.aspx`). A
-  controlled update path exists in the data files and the daily Hall of Fame
-  refresh.
+- **Hall of Fame:** names, classes, schools and sports come from the official
+  MAC Hall of Fame page (`getsomemaction.com/hof.aspx`). New inductees get a
+  short note adapted from the first sentence of the official bio and a link to
+  that bio; existing notes are kept. The app discloses that notes are adapted
+  from the official bio and does not claim them as original prose. Review
+  excerpting and derivative-use questions before commercial distribution.
 - **Fan blogs:** preview blocks remain capped and link to the source.
 
 ## 2. Rights register
@@ -38,7 +40,7 @@ review. It is not legal advice.
 | YouTube highlights | MAC YouTube channel RSS, embed player | MAC/uploaders, YouTube | Titles, thumbnails, embedded playback | YouTube/Google terms apply | No written review | Review embed and feed terms | Link to YouTube |
 | Fight songs and lyrics | `macSchoolSounds.ts` | Composers, publishers, schools | Lyrics displayed | No reprint permission | No | Confirm permission or replace | Official school links |
 | Historical and championship data | `championshipHistory/`, tracker, champions, rivalries | Facts public; compilations may be protected | History pages | Partial source notes | No | Add citations; review record-book and Wikipedia text | Verified facts with source links |
-| Hall of Fame entries | MAC official page and school sites | Facts public; summaries original | Short factual summaries with official link | Source noted | Not required for original summaries | Verify classifications and source links | Official bio link |
+| Hall of Fame entries | MAC official Hall of Fame bios and school sites | Facts public; short notes adapted from official bio text | Short notes adapted from official bio + link | Source noted | No written permission for adapted bio text | Review excerpting/derivative use; replace with original summaries if required | Official bio link |
 | Dependencies | `package.json`, `package-lock.json` | Many authors; mixed licenses | Bundled software | Lock metadata complete | Yes under package licenses | Add `THIRD_PARTY_NOTICES`; review MPL/LGPL | Replace incompatible packages |
 
 ## 3. Code licensing audit

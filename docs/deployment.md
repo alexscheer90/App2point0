@@ -228,7 +228,8 @@ Existing server endpoints:
   `storage.durable` flag lets a monitor alert when SQLite storage is unavailable
   even though the API still answers HTTP 200.
 - `GET /api/status` — feed health (`ok`, `degraded`, `down`, last success time),
-  recent error count, `storage.durable` and security flag summary.
+  recent error count and `storage.durable`. It does not return security report
+  counts; those are admin-only diagnostics.
 - `GET /api/operations/diagnostics` (admin key) — sanitized operational view:
   API p50/p95/p99/max timings, request/error counts, database durable flag,
   size and latest backup, feed health, push platform/APNs key status, Live

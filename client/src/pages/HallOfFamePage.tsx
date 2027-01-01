@@ -237,8 +237,8 @@ export default function HallOfFamePage() {
         )}
 
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          Summaries are short app-written notes. The official MAC page holds the full bios. See the
-          MAC Legacy hub for more conference history.
+          Summaries are short notes adapted from the official bio. The official MAC page holds the
+          full bios. See the MAC Legacy hub for more conference history.
         </p>
       </div>
     </div>

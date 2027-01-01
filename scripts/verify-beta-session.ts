@@ -77,7 +77,8 @@ function dispatchWindow(type: string) {
 }
 
 async function settle() {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Beta events now await the one-way installation key before fetch starts.
+  await new Promise((resolve) => setTimeout(resolve, 25));
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 

@@ -5,6 +5,7 @@ import {
   BOTTOM_TABS_STORAGE_KEY,
   FAVORITE_SCHOOL_STORAGE_KEY,
   FOLLOWING_STORAGE_KEY,
+  GAME_ALERTS_STORAGE_KEY,
   GAME_PUSH_TOKEN_STORAGE_KEY,
   LIVE_ACTIVITIES_STORAGE_KEY,
   NOTIFICATION_PREFERENCES_STORAGE_KEY,
@@ -16,7 +17,8 @@ import {
   clearInstallationSecret,
   getInstallationSecret,
 } from "./installation";
-import { getLiveActivityRecords } from "./liveActivities";
+import { getLiveActivityRecords, stopAllFollowingGames } from "./liveActivities";
+import { disableGameAlerts } from "./pushAlerts";
 import type {
   InstallationDeletionRequest,
   InstallationDeletionResponse,
@@ -207,6 +209,7 @@ export function resetPersonalizationPreferences(): void {
 export function clearLocalIdentifiersAfterDeletion(): void {
   clearInstallationSecret();
   for (const key of [
+    GAME_ALERTS_STORAGE_KEY,
     BETA_INSTALL_ID_STORAGE_KEY,
     BETA_OUTBOX_STORAGE_KEY,
     SECURITY_OUTBOX_STORAGE_KEY,
@@ -287,6 +290,11 @@ export async function requestServerDeletion(): Promise<DeletionOutcome> {
       }
       return { status: "unavailable", message };
     }
+    // Stop all automatic notification and Live Activity sync on this device
+    // before removing the local credentials. Even a stale request that still
+    // carries the old installation key is blocked by the server marker.
+    await disableGameAlerts().catch(() => {});
+    await stopAllFollowingGames().catch(() => {});
     clearLocalIdentifiersAfterDeletion();
     return { status: "deleted", deleted: payload.deleted };
   } catch {

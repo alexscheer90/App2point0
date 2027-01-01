@@ -13,7 +13,9 @@ review.
 - Championship scenario calculations and algorithms, including #MSCnarios
   functionality and `shared/scenarioRules.ts`.
 - Original database structure, software architecture and operational scripts.
-- Original summaries, Hall of Fame notes and original legal/support text.
+- Original news summaries, original legal/support text and original application
+  interface copy. Hall of Fame notes are not claimed as original prose; see
+  the rights-holder table below.
 - Original branding and graphics, subject to verifying authorship of the
   wordmark and icon exports.
 

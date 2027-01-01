@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { dbAll, dbExec, dbGet, dbRun, getDatabaseGeneration } from "../lib/sqliteDb";
+import { isInstallationDeleted } from "../lib/installationTombstone";
 import {
   BETA_ACTIVITY_FEATURES,
   BETA_REPORT_RETENTION_DAYS,
@@ -21,6 +22,8 @@ import {
 
 export interface BetaEventInput {
   installId: string;
+  /** One-way installation key derived from the device secret, for scoped deletion. */
+  installationId?: string;
   platform: BetaPlatform;
   appVersion: string;
   event: "app_open" | "screen_view";
@@ -94,6 +97,7 @@ async function ensureSchema(): Promise<void> {
           feature TEXT NOT NULL,
           count INTEGER NOT NULL DEFAULT 0,
           updated_at INTEGER NOT NULL,
+          install_key TEXT,
           PRIMARY KEY (day, install_hash, platform, app_version, feature)
         );
       `);
@@ -119,6 +123,13 @@ async function ensureSchema(): Promise<void> {
         );
       `);
       await dbExec(`CREATE INDEX IF NOT EXISTS beta_activity_day ON beta_activity (day);`);
+      const betaColumns = await dbAll<{ name?: string }>("PRAGMA table_info(beta_activity)");
+      if (!betaColumns.some((column) => column.name === "install_key")) {
+        await dbExec("ALTER TABLE beta_activity ADD COLUMN install_key TEXT");
+      }
+      await dbExec(
+        "CREATE INDEX IF NOT EXISTS beta_activity_install_key ON beta_activity (install_key)",
+      );
       await dbExec(`CREATE INDEX IF NOT EXISTS beta_crashes_occurred_at ON beta_crashes (occurred_at);`);
       await dbExec(`CREATE INDEX IF NOT EXISTS beta_feedback_created_at ON beta_feedback (created_at);`);
     })().catch((error) => {
@@ -240,20 +251,26 @@ function installHash(installId: string): string {
 }
 
 /**
- * Delete opt-in beta usage rows for one beta ID. Crash reports and feedback
- * hold no installation identifier by design, so they cannot be matched to one
- * installation and expire under their own retention limit.
+ * Delete opt-in beta usage rows bound to one installation key. The key is
+ * derived from the device-held secret, so a beta ID or another public value
+ * cannot authorize deletion. Rows recorded by older builds without a binding
+ * are left to their 120-day expiry. Crash reports and feedback hold no
+ * installation identifier by design and expire under their own limit.
  */
-export async function deleteBetaActivityForInstall(betaInstallId: string): Promise<number> {
+export async function deleteBetaActivityForInstallKey(installKey: string): Promise<number> {
+  if (!/^[a-f0-9]{64}$/.test(installKey)) return 0;
   await ensureSchema();
-  const result = await dbRun("DELETE FROM beta_activity WHERE install_hash = ?", [
-    installHash(betaInstallId),
-  ]);
+  const result = await dbRun("DELETE FROM beta_activity WHERE install_key = ?", [installKey]);
   return Number(result.changes ?? 0);
 }
 
 export async function recordBetaEvent(input: BetaEventInput, now = new Date()): Promise<void> {
   await ensureSchema();
+  const installKey =
+    typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
+      ? input.installationId
+      : null;
+  if (installKey && (await isInstallationDeleted(installKey))) return;
   const feature =
     input.event === "app_open"
       ? "app_open"
@@ -261,23 +278,35 @@ export async function recordBetaEvent(input: BetaEventInput, now = new Date()): 
         ? input.feature
         : "other";
   if (!(BETA_ACTIVITY_FEATURES as readonly string[]).includes(feature)) return;
+  const hash = installHash(input.installId);
   await dbRun(
     `INSERT INTO beta_activity
-       (day, install_hash, platform, app_version, feature, count, updated_at)
-     VALUES (?, ?, ?, ?, ?, 1, ?)
+       (day, install_hash, platform, app_version, feature, count, updated_at, install_key)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)
      ON CONFLICT(day, install_hash, platform, app_version, feature) DO UPDATE SET
        count = count + 1,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at,
+       install_key = COALESCE(beta_activity.install_key, excluded.install_key)`,
     [
       dayKey(now),
-      installHash(input.installId),
+      hash,
       input.platform,
       input.appVersion.slice(0, 32),
       feature,
       now.getTime(),
+      installKey,
     ],
     { retries: 2, timeoutMs: 4000 },
   );
+  if (installKey) {
+    // Bind older rows for the same beta ID when an updated app supplies the
+    // installation key, so a deletion after an update covers the full history.
+    await dbRun(
+      "UPDATE beta_activity SET install_key = ? WHERE install_hash = ? AND install_key IS NULL",
+      [installKey, hash],
+      { retries: 2, timeoutMs: 4000 },
+    );
+  }
   await pruneOldRows(now);
 }
 

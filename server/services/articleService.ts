@@ -81,12 +81,16 @@ function blockText(block: ArticleBlock): string {
   return block.text;
 }
 
-function applyReaderMode(article: FullArticle): FullArticle {
-  if (readerMode() !== "summary") return article;
-  const blocks: ArticleBlock[] = [];
+/**
+ * Turn parsed story blocks into a short publisher preview. Returns null when
+ * no usable preview text exists, so summary mode can fail closed instead of
+ * falling back to the complete article.
+ */
+export function buildPublisherPreview(blocks: ArticleBlock[]): ArticleBlock[] | null {
+  const preview: ArticleBlock[] = [];
   let used = 0;
-  for (const block of article.blocks) {
-    if (blocks.length >= SUMMARY_MAX_BLOCKS || used >= SUMMARY_MAX_CHARS) break;
+  for (const block of blocks) {
+    if (preview.length >= SUMMARY_MAX_BLOCKS || used >= SUMMARY_MAX_CHARS) break;
     let text = blockText(block).replace(/\s+/g, " ").trim();
     if (!text) continue;
     const remaining = SUMMARY_MAX_CHARS - used;
@@ -94,10 +98,18 @@ function applyReaderMode(article: FullArticle): FullArticle {
       text = `${text.slice(0, Math.max(0, remaining)).replace(/\s+\S*$/, "").trim()}…`;
     }
     if (!text) break;
-    blocks.push({ type: "paragraph", text });
+    preview.push({ type: "paragraph", text });
     used += text.length;
   }
-  if (blocks.length === 0) return article;
+  return preview.length > 0 ? preview : null;
+}
+
+export function applyReaderMode(article: FullArticle): FullArticle | null {
+  if (readerMode() !== "summary") return article;
+  const blocks = buildPublisherPreview(article.blocks);
+  // Preview-only mode fails closed. Never return full article content when a
+  // valid publisher preview cannot be built.
+  if (!blocks) return null;
   return { ...article, blocks, summaryOnly: true };
 }
 /** Less text than this means the page did not give us the story. */
@@ -397,6 +409,7 @@ export async function fetchArticle(url: string): Promise<FullArticle | null> {
     .then((article) => {
       if (article) {
         const shaped = applyReaderMode(article);
+        if (!shaped) return null;
         if (cache.size > 200) cache.clear();
         cache.set(key, { article: shaped, fetchedAt: Date.now() });
         return shaped;

@@ -20,9 +20,9 @@ installation, so it is not treated as anonymous.
 | 6 | Followed Live Activity records | Reader action | Follow Live | Necessary for live tracking | Yes | Lock Screen / ongoing notification state | Activity ID is random; credential stays local | `mac-live-activities-v1` | APNs/FCM via server | Until stopped or game ends | Stop Following / server deletion | §8, §14 | `liveActivities.ts` |
 | 7 | Notification device token cache | Native push registration | Enable alerts | Necessary for native alerts | Yes | Delivery address | Yes, delivery token | `mac-game-push-token-v1` | APNs/FCM | Until unregister | Disable alerts | §7 | `pushAlerts.ts` |
 | 8 | Beta consent record | Reader choice | Settings | Optional | No | Whether optional beta reports run | No | `mac-beta-diagnostics-v1` | None | Until changed | Settings | §9 | `betaMonitoring.ts` |
-| 9 | Beta install ID | Created when consent on | Opt in | Optional | Yes, hashed on server | Count beta users and usage | Yes, random ID; server keeps only hash | `mac-beta-install-id-v1` | Render (hashed) | Until opt out | Turn off beta diagnostics | §9 | `betaMonitoring.ts` |
+| 9 | Beta install ID | Created when consent on | Opt in | Optional | Yes, hashed on server with one-way installation key | Count beta users and usage; bind deletion to installation | Yes, random ID plus one-way install key; server keeps beta ID only as hash | `mac-beta-install-id-v1` | Render (hashed) | Until opt out | Turn off beta diagnostics / server deletion | §9 | `betaMonitoring.ts` |
 | 10 | Security consent record | Reader choice | Settings | Optional | No | Whether optional security reports run | No | `mac-security-consent-v1` | None | Until changed | Settings | §10 | `securityChecks.ts` |
-| 11 | Installation secret | Created on first use | First storage access | Necessary for server deletion | Only in deletion request | Derive installation key for deletion | Yes, secret is a credential | `mac-installation-secret-v1` | None in normal use | Until deletion/reset | Clear local data | §3, §13 | `installation.ts` |
+| 11 | Installation secret | Created on first use | First storage access | Necessary for server deletion | With alerts, Live Activities, optional reports and deletion request | Derive installation key for scoping and deletion | Yes, secret is a credential and stays local | `mac-installation-secret-v1` | None in normal use | Until deletion/reset | Clear local data | §3, §13 | `installation.ts` |
 | 12 | Pending report queues | Failed send while consent on | Network fault | Optional | Yes, when sent | Retry beta/security reports | Report contents only | `mac-beta-outbox-v1`, `mac-security-outbox-v1`, `mac-security-sent-v1` | Render if sent | Until sent or consent off | Turn off consent | §9, §10 | `betaMonitoring.ts`, `securityOutbox.ts` |
 | 13 | Pending unsubscribe queue | Disable alerts while offline | Network fault | Necessary for retry | Yes, when sent | Remove server subscription | Endpoint/token | `mac-push-unsubscribe-pending-v1` | Render if sent | Until sent | Retry on launch | §7 | `pushAlerts.ts` |
 | 14 | Live Activity disclosure flag | Reader action | First Follow Live | Necessary for consent record | No | Record that disclosure was shown | No | `mac-live-activity-disclosure-v1` | None | Until cleared | Clear site data | §8 | `FollowLiveButton.tsx` |
@@ -42,13 +42,24 @@ installation, so it is not treated as anonymous.
 | 18 | Notification delivery records | Server sends alert | Delivery attempt | Necessary | Server-side | Track delivery and retries | Subscription ID | `notification_deliveries`, `alert_deliveries` | Push providers | 14 days | Removed with subscription/deletion | §13 | `pushStore.ts` |
 | 19 | Live Activity registration | Reader follows a game | Follow Live | Necessary for live tracking | Yes | Lock Screen / ongoing notification updates | Activity ID, one-way install key, activity credential hash | `live_activities` | APNs/FCM | Active while following; ended rows removed within 24 hours | Stop Following / server deletion | §8, §13 | `liveActivityStore.ts` |
 | 20 | Live Activity delivery records | Server sends update | Update attempt | Necessary | Server-side | Track delivery and retries | Activity ID | stored in `live_activities` bookkeeping | APNs/FCM | 14 days after end | Cleanup / deletion | §8, §13 | `liveActivityStore.ts` |
-| 21 | Optional beta usage rows | Consent on | App open/screen view | Optional | Yes | Count active users and feature use | One-way hash of beta ID | `beta_usage` or equivalent | Render | 120 days | Delete when beta ID supplied / expiry | §9, §13 | `betaMonitorStore.ts` |
+| 21 | Optional beta usage rows | Consent on | App open/screen view | Optional | Yes | Count active users and feature use | One-way hash of beta ID plus one-way installation key | `beta_activity` | Render | 120 days | Delete rows bound to installation key / expiry | §9, §13 | `betaMonitorStore.ts` |
 | 22 | Optional beta crash reports | Consent on | Script error | Optional | Yes | Fix crashes | No install ID; platform/version/screen | `beta_crashes` | Render | 90 days | Expiry only | §9, §11 | `betaMonitorStore.ts`, `beta.ts` |
 | 23 | Optional beta feedback | Reader submits form | Submit button | Optional | Yes | Product feedback | No install ID; platform/version/screen | `beta_feedback` | Render | 90 days | Expiry only | §11 | `beta.ts`, `betaMonitorStore.ts` |
 | 24 | Optional security flags | Consent on | Failed integrity check | Optional | Yes | Detect misuse | One-way installation-derived ID | `security_flags` | Render | 30 days | Server deletion / expiry | §10, §13 | `securityFlagStore.ts` |
 | 25 | Operational error records | Server error | Unhandled exception | Necessary for operations | Server-side | Diagnose service faults | Request path only; no body | `error_monitor` or equivalent | Render | Rotated/capped | Retention cleanup | §6 | `errorMonitor.ts` |
 | 26 | Server request metrics | API request | Any API call | Necessary for operations | Server-side | Performance and health | Normalized route only | In-memory/metrics store | Render logs | Short operational window | Not user-controlled | §6 | `requestMetrics.ts` |
-| 27 | Database backups | Scheduled job | Daily | Necessary for recovery | Server-side | Restore service | Same as source rows | SQLite backup files | Render disk | 7 days | Rotation | §13 | `sqliteDb.ts` |
+| 27 | Database backups | Scheduled job | Daily | Necessary for recovery | Server-side | Restore service | Same as source rows | SQLite backup files | Render disk | 7 days | Rotation; restored copy can hold rows deleted later | §13 | `sqliteDb.ts` |
+
+A successful installation deletion sends an end update to matching Live
+Activities before removing their rows. It then writes a one-way marker in
+`installation_deletions` and in `installation-deletions.jsonl` next to the
+database for 120 days. The marker blocks stale automatic registrations that
+still carry the deleted installation key; it holds only a hash and deletion
+time, never a secret, token or raw identifier. A restored backup from before a
+deletion can contain deleted rows; on startup, rows whose installation key
+matches a surviving marker are removed again, and other restored rows keep
+their normal expiry jobs. The device no longer holds the secret or consent to
+re-register them.
 
 ## 4. Network and hosting data
 

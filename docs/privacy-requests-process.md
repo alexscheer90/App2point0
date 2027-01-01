@@ -16,8 +16,11 @@ Status: Mobile #MACtion 2.2.0, December 31, 2026.
    other sensitive information.
 4. The reviewer records the request date, type, result and completion date.
 5. Eligible server data is deleted through the installation-scoped deletion
-   process. Crash reports and feedback cannot be matched to an installation
-   and expire under their retention limits.
+   process. A successful deletion ends matching Live Activities first, removes
+   push, Live Activity, beta usage rows bound to the installation key and
+   security reports, and writes a 120-day one-way deletion marker. Crash
+   reports and feedback cannot be matched to an installation and expire under
+   their retention limits.
 6. The reviewer replies with the outcome and any limitation.
 
 ## Rights-holder complaints

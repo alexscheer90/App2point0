@@ -25,6 +25,7 @@ import {
 } from "./pushService";
 import { gameScheduleService } from "./gameScheduleService";
 import { onBoardUpdate, refreshGameDetailed, watchScoreboards } from "./liveScoreService";
+import { isInstallationDeleted } from "../lib/installationTombstone";
 import type { ScoreGame } from "./espnScoreboardService";
 import {
   clearLiveActivityMemoryForTests,
@@ -33,6 +34,7 @@ import {
   getLiveActivity,
   listLiveActivities,
   listLiveActivitiesForGame,
+  listLiveActivitiesForInstallation,
   listLiveActivityGameIds,
   liveActivityLimits,
   markLiveActivityEnded,
@@ -481,6 +483,13 @@ async function startLiveActivityInternal(
     }
 
     const state = stateFromGame(game, now);
+    const installKey =
+      typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
+        ? input.installationId
+        : null;
+    if (installKey && (await isInstallationDeleted(installKey))) {
+      throw new LiveActivityError(409, "This installation was deleted. Start again from the game page.");
+    }
     const record = await createLiveActivity({
       activityId: input.activityId,
       platform: input.platform,
@@ -489,10 +498,7 @@ async function startLiveActivityInternal(
       lastSignature: liveActivitySignature(state),
       startedAt: iso(now),
       activitySecretHash: activitySecret ? hashActivitySecret(activitySecret) : null,
-      installKey:
-        typeof input.installationId === "string" && /^[a-f0-9]{64}$/.test(input.installationId)
-          ? input.installationId
-          : null,
+      installKey,
     });
     watchGame(game);
     const pushConfigured = await platformReady(input.platform);
@@ -585,6 +591,52 @@ async function registerLiveActivityTokenInternal(
     }
     return { result: "no_token", tokenSaved: true };
   });
+}
+
+/**
+ * End every Live Activity that belongs to an installation before its rows are
+ * deleted. A device with a push token receives an end update; without a token
+ * or push configuration the row is still marked ended. The deletion then
+ * removes the rows, and the device ends any local card on its next reconcile
+ * when the status lookup returns 404.
+ */
+export async function terminateLiveActivitiesForInstallation(
+  installKey: string,
+  verifiedActivityIds: string[] = [],
+): Promise<number> {
+  const records = await listLiveActivitiesForInstallation(installKey, verifiedActivityIds);
+  let terminated = 0;
+  for (const record of records) {
+    if (record.status === "ended") continue;
+    const now = Date.now();
+    let state = record.state;
+    if (!state) {
+      const game = gameScheduleService.getGameById(record.gameId);
+      if (game) state = stateFromGame(game, now);
+    }
+    let result: LiveActivitySendResult = "skipped";
+    if (state && record.pushToken) {
+      try {
+        result = await sendToPlatform(record, state, "end");
+      } catch {
+        result = "failed";
+      }
+    } else if (!record.pushToken) {
+      result = "no_token";
+    }
+    await markLiveActivityEnded(record.activityId, "deleted", {
+      ...(state ? { state, lastSignature: liveActivitySignature(state) } : {}),
+      ...(record.pushToken
+        ? {
+            lastPushAt: iso(now),
+            endAttempts: record.endAttempts + 1,
+            lastPushResult: result,
+          }
+        : { lastPushResult: "no_token" }),
+    });
+    terminated += 1;
+  }
+  return terminated;
 }
 
 export async function stopLiveActivity(

@@ -5,10 +5,11 @@
  *   node scripts/fetch-mac-content.mjs
  *
  * Reads https://getsomemaction.com/hof.aspx for the full list of inductees.
- * Existing entries keep their app-written summaries. A new inductee gets a
- * short note taken from the official bio. The script never removes an entry
- * when the MAC site returns a shorter list, so a broken page cannot erase
- * history. Writes server/data/content/hallOfFame.json.
+ * Existing entries keep their summaries. A new inductee gets a short note
+ * adapted from the first sentence of the official bio, with a link to that
+ * bio; the note is not presented as original prose. The script never removes
+ * an entry when the MAC site returns a shorter list, so a broken page cannot
+ * erase history. Writes server/data/content/hallOfFame.json.
  */
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -34,6 +35,8 @@ function clean(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim();
 }
 
+// Use the opening sentence of the official bio as an attributed short note.
+// The full bio stays on the MAC site and is linked from every entry.
 function firstSummary(text) {
   const cleanText = clean(text);
   if (!cleanText) return "";

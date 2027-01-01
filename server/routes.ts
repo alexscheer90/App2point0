@@ -620,7 +620,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const article = await fetchArticle(url);
       if (!article) {
-        res.status(422).json({ message: "The full story is not available from this site." });
+        res.status(422).json({ message: "The story preview is not available from this site." });
         return;
       }
       res.json(article);

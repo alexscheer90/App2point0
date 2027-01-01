@@ -375,11 +375,9 @@ async function main() {
         : "playersRefreshedAt is earlier than playersUpdatedAt") ??
       expectObject(body.storage, "storage") ??
       (body.storage?.durable === true ? null : "storage.durable is not true") ??
-      expectObject(body.securityFlags, "securityFlags") ??
-      (typeof body.securityFlags.total === "number" ? null : "securityFlags.total is not a number") ??
-      (typeof body.securityFlags.devices === "number"
-        ? null
-        : "securityFlags.devices is not a number"),
+      ("securityFlags" in body
+        ? "securityFlags must not be returned by the public status route"
+        : null),
   });
 
   // --- Rosters, standings and scenarios ------------------------------------

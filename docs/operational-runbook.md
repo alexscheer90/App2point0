@@ -355,7 +355,15 @@ so Android Live Activities stay disabled with an explanation.
 - **Restore:** stop/suspend the service, download the chosen backup, replace
   the live SQLite file, remove stale `-wal`/`-shm` files, start the service,
   then check `/api/health`, `/api/status`, diagnostics counts, saved snapshots,
-  push subscriptions, Live Activity rows and security flag counts.
+  push subscriptions, Live Activity rows and security flag counts. Keep the
+  `installation-deletions.jsonl` sidecar file in the database directory; it
+  holds the 120-day deletion markers outside the backed-up SQLite file. On
+  startup, reconciliation removes restored push, Live Activity and beta usage
+  rows whose installation key matches a marker. A restored copy taken before
+  a deletion can still hold other deleted rows, such as security flags and
+  crash reports; those rows keep their normal expiry jobs, the device no
+  longer holds the installation secret or consent, and stale automatic
+  registration is blocked by the marker.
 - **Failed deploy rollback:** Render **Deploys → Rollback** to the last good
   deploy, or `git revert` a bad commit on `main` and let CI/Render redeploy.
   Do not rewrite shared branch history.
