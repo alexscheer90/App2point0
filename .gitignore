@@ -24,6 +24,9 @@ scripts/*.log
 # Sidearm fetch cache used by scripts/fetch-rivalry-history.mjs
 scripts/.rivalry-cache/
 
+# Central raw-response cache for supplemental providers (preserved by Actions cache)
+scripts/.provider-cache/
+
 # Refresh job lock and temporary run summary
 scripts/.refresh-sports.lock
 scripts/.refresh-summary.json

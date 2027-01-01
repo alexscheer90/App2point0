@@ -108,6 +108,27 @@ export function createHttpPolicy(options = {}) {
         const res = await fetchImpl(url, { headers });
         lastStatus = res.status;
         retryAfterHeader = res.headers?.get?.("retry-after") ?? null;
+        const etag = res.headers?.get?.("etag") ?? null;
+        const lastModified = res.headers?.get?.("last-modified") ?? null;
+        if (res.status === 304) {
+          state.consecutiveFailures = 0;
+          if (metric) {
+            metric.lastAttemptAt = new Date().toISOString();
+            metric.lastSuccessAt = metric.lastAttemptAt;
+            metric.ok = true;
+          }
+          return {
+            ok: true,
+            status: 304,
+            data: null,
+            error: null,
+            rateLimited: false,
+            skipped: false,
+            notModified: true,
+            etag,
+            lastModified,
+          };
+        }
         if (res.ok) {
           let data;
           if (parse === "json") data = await res.json();
@@ -119,7 +140,17 @@ export function createHttpPolicy(options = {}) {
             metric.lastSuccessAt = metric.lastAttemptAt;
             metric.ok = true;
           }
-          return { ok: true, status: res.status, data, error: null, rateLimited: false, skipped: false };
+          return {
+            ok: true,
+            status: res.status,
+            data,
+            error: null,
+            rateLimited: false,
+            skipped: false,
+            notModified: false,
+            etag,
+            lastModified,
+          };
         }
         if (res.status === 404 && allow404) {
           return { ok: false, status: 404, data: null, error: "not_found", rateLimited: false, skipped: false };

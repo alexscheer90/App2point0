@@ -790,6 +790,7 @@ export function parseTfrrsXcResults(html) {
           place,
           name,
           rosterName,
+          athleteId: anchor ? athleteIdFromHref(anchor[1]) : null,
           year: cellText(idx.year >= 0 ? idx.year : 2),
           teamName,
           timeSeconds,

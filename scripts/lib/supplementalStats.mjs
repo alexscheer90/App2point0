@@ -34,6 +34,11 @@ import {
 } from "./dataMonitoring.mjs";
 import { browserHeaders, createHttpPolicy } from "./httpPolicy.mjs";
 import {
+  createSwimcloudProvider,
+  createTfrrsProvider,
+  createFlowrestlingProvider,
+} from "./providers/index.mjs";
+import {
   SWIMCLOUD_TEAM_IDS,
   SWIM_EVENTS,
   SWIM_RELAY_EVENTS,
@@ -269,7 +274,7 @@ function findPreviousFor(player, ctx) {
   return null;
 }
 
-function upsertPlayer(ctx, input) {
+export function upsertPlayer(ctx, input) {
   const { players, updated, previousPlayersUpdatedAt } = ctx;
   const currentSeason = currentSeasonFor(ctx, input.sportId);
   if (!currentSeason) return null;
@@ -282,6 +287,23 @@ function upsertPlayer(ctx, input) {
           row.rosterBioId === String(input.bioId),
       )
     : null;
+  const incomingProviderIds = {};
+  for (const [providerId, value] of Object.entries(input.providerIds || {})) {
+    if (value !== undefined && value !== null && String(value).trim()) {
+      incomingProviderIds[providerId] = String(value).trim();
+    }
+  }
+  if (!player && Object.keys(incomingProviderIds).length > 0) {
+    player = players.find(
+      (row) =>
+        row.schoolId === input.schoolId &&
+        row.sportId === input.sportId &&
+        row.providerIds &&
+        Object.entries(incomingProviderIds).some(
+          ([providerId, value]) => row.providerIds[providerId] && String(row.providerIds[providerId]) === value,
+        ),
+    );
+  }
   if (!player && input.matchName) {
     player = findPlayer(players, input.schoolId, input.sportId, input.matchName);
   }
@@ -302,6 +324,7 @@ function upsertPlayer(ctx, input) {
       ...(input.previousSchool ? { previousSchool: input.previousSchool } : {}),
       ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
       ...(input.number ? { number: input.number } : {}),
+      ...(Object.keys(incomingProviderIds).length > 0 ? { providerIds: incomingProviderIds } : {}),
       stats: {},
       seasonStats: [{ season: currentSeason, stats: {} }],
     };
@@ -313,6 +336,10 @@ function upsertPlayer(ctx, input) {
         if (input.year) player.year = input.year;
         else delete player.year;
       }
+    }
+    for (const [providerId, value] of Object.entries(incomingProviderIds)) {
+      if (!player.providerIds) player.providerIds = {};
+      if (!player.providerIds[providerId]) player.providerIds[providerId] = value;
     }
   }
   const beforeSnapshot = JSON.stringify({ stats: player.stats || {}, seasonStats: player.seasonStats || [] });
@@ -340,7 +367,7 @@ function upsertPlayer(ctx, input) {
   return player;
 }
 
-function addTeamBlock(ctx, { schoolId, sportId, season, stats }) {
+export function addTeamBlock(ctx, { schoolId, sportId, season, stats }) {
   if (!isMacMemberForSport(schoolId, sportId, membershipDate(ctx))) return;
   const clean = {};
   for (const [key, value] of Object.entries(stats || {})) {
@@ -586,101 +613,19 @@ function hasSeasonData(ctx, schoolId, sportId, season) {
 
 export async function importSwimming(ctx) {
   if (ctx.skipSwimming) return;
-  const date = referenceDate(ctx);
-  const labels = recentSeasonLabels("wswim", date, 2);
-  const baseSeasonId = 30;
-  const baseStartYear = 2026;
-  const seasons = labels.map((label, index) => {
-    const range = seasonYearRange("wswim", label) || { startYear: baseStartYear };
-    return {
-      seasonId: baseSeasonId + (range.startYear - baseStartYear),
-      label,
-      startYear: range.startYear,
-      current: index === 0,
-    };
-  });
   const snapshot = snapshotCounts(ctx, ["wswim"]);
   const rateLimitBefore = ctx.metrics?.providers?.swimcloud?.rateLimitIncidents || 0;
-  let totalSwimmers = 0;
-  let failedSchools = 0;
-  let attemptedSchools = 0;
-
-  for (const schoolId of Object.keys(SWIMCLOUD_TEAM_IDS)) {
-    if (!isMacMemberForSport(schoolId, "wswim", membershipDate(ctx))) continue;
-    const teamId = SWIMCLOUD_TEAM_IDS[schoolId];
-    for (const season of seasons) {
-      // Incremental history: once a past season has verified data, do not
-      // download it again on every refresh. The current season always refreshes.
-      if (!season.current && !ctx.forceHistory && hasSeasonData(ctx, schoolId, "wswim", season.label)) {
-        console.log(`   swim ${schoolId.padEnd(16)} ${season.label} historical (already stored)`);
-        continue;
-      }
-      if (httpFor(ctx).isCircuitOpen("swimcloud")) {
-        console.warn("   ! swim: SwimCloud circuit open; keeping previously imported swimming stats");
-        break;
-      }
-      attemptedSchools += 1;
-      const tasks = [
-        ...SWIM_EVENTS.map((event) => ({ kind: "individual", event })),
-        ...SWIM_RELAY_EVENTS.map((event) => ({ kind: "relay", event })),
-      ];
-      const results = await mapLimit(tasks, 2, ({ kind, event }) =>
-        fetchSwimcloudEvent(ctx, teamId, season, event, kind),
-      );
-      const missingResults = results.filter((row) => !row.json).length;
-      if (missingResults === results.length) {
-        failedSchools += 1;
-        console.warn(`   ! swim ${schoolId.padEnd(16)} ${season.label}: SwimCloud API returned no data`);
-        continue;
-      }
-      let entries = new Map();
-      const relayStats = {};
-      for (const { kind, event, json } of results) {
-        if (!json) continue;
-        if (kind === "individual") {
-          const parsed = parseSwimcloudTopTimes(json, event);
-          entries = mergeSwimcloudEntries(entries, parsed);
-        } else {
-          const parsed = parseSwimcloudRelayTopTimes(json, event);
-          if (parsed?.stats) Object.assign(relayStats, parsed.stats);
-        }
-      }
-      for (const entry of entries.values()) {
-        if (!entry.name || Object.keys(entry.stats).length === 0) continue;
-        totalSwimmers += 1;
-        upsertPlayer(ctx, {
-          schoolId,
-          sportId: "wswim",
-          name: entry.name,
-          season: season.label,
-          stats: entry.stats,
-          position: "Swimming & Diving",
-        });
-      }
-      if (Object.keys(relayStats).length > 0) {
-        addTeamBlock(ctx, {
-          schoolId,
-          sportId: "wswim",
-          season: season.label,
-          stats: relayStats,
-        });
-      }
-      const maxPages = Math.max(...results.map((row) => row.pagesFetched || 1));
-      console.log(
-        `   swim ${schoolId.padEnd(16)} ${season.label} swimmers=${String(entries.size).padStart(2)} relays=${Object.keys(relayStats).length} pages=${maxPages}`,
-      );
-    }
-  }
+  const provider = createSwimcloudProvider(ctx, { upsertPlayer, addTeamBlock });
+  const result = await provider.sync();
   const rateLimited = (ctx.metrics?.providers?.swimcloud?.rateLimitIncidents || 0) > rateLimitBefore;
   finishImport(ctx, "swimcloud", "wswim", snapshot, {
-    ok: attemptedSchools > 0 && failedSchools < attemptedSchools && !httpFor(ctx).isCircuitOpen("swimcloud"),
-    error:
-      failedSchools > 0
-        ? `${failedSchools} school/season refresh(es) returned no data`
-        : null,
+    ok: result.ok,
+    error: result.error,
     rateLimited,
   });
-  console.log(`   swim individual entries processed: ${totalSwimmers}`);
+  if (result.cache) {
+    console.log(`   provider swimcloud cache: hits=${result.cache.hits} network=${result.cache.networkRequests} 304=${result.cache.notModified} stale=${result.cache.staleFallbacks}`);
+  }
 }
 
 /* --------------------------------------------------- track & field / XC */
@@ -737,376 +682,6 @@ function normalizeTfrrsYear(value) {
   return m ? m[1] : undefined;
 }
 
-export async function importCrossCountry(ctx) {
-  if (ctx.skipCrossCountry) return;
-  const date = referenceDate(ctx);
-  const labels = recentSeasonLabels("xc", date, 2);
-  const currentSeason = labels[0];
-  const yearOf = (label) => {
-    const range = seasonYearRange("xc", label);
-    return range ? range.startYear : Number(label);
-  };
-  const snapshot = snapshotCounts(ctx, ["xc"]);
-  const rateLimitBefore = ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0;
-  let requestsOk = 0;
-  let failedRequests = 0;
-
-  // Read team pages first: their meet-result tables give this season's meet
-  // URLs, including the MAC championship, without hardcoded IDs.
-  const teamPages = [];
-  const discoveredMeets = new Map();
-  for (const [schoolId, slugTemplate] of Object.entries(TFRRS_SLUGS)) {
-    if (!isMacMemberForSport(schoolId, "xc", membershipDate(ctx))) continue;
-    for (const gender of ["m", "f"]) {
-      const url = `https://www.tfrrs.org/teams/xc/${slugTemplate.replace("{g}", gender)}.html`;
-      const html = await fetchText(ctx, url, { provider: "tfrrs", sportId: "xc", attempts: 3 });
-      if (!html) {
-        failedRequests += 1;
-        continue;
-      }
-      requestsOk += 1;
-      const parsed = parseTfrrsTeamPage(html);
-      teamPages.push({ schoolId, gender, parsed });
-      for (const meet of parsed.meets || []) {
-        if (meet.kind !== "xc") continue;
-        const key = meet.url;
-        if (!discoveredMeets.has(key)) discoveredMeets.set(key, meet);
-      }
-    }
-  }
-
-  // Operator/test injection can add meet URLs by season label.
-  for (const [label, urls] of Object.entries(ctx.xcMeetUrls || {})) {
-    for (const entry of Array.isArray(urls) ? urls : [urls]) {
-      const url = typeof entry === "string" ? entry : entry.url;
-      const name = typeof entry === "string" ? "" : entry.name || "";
-      if (!url) continue;
-      discoveredMeets.set(url, {
-        url,
-        name,
-        date: typeof entry === "string" ? `${label}` : entry.date || `${label}`,
-        kind: "xc",
-        discipline: "cross_country",
-        season: label,
-      });
-    }
-  }
-
-  const bestByAthlete = new Map(); // season -> key -> stats/count
-  for (const label of labels) {
-    const year = yearOf(label);
-    const isCurrent = label === currentSeason;
-    const candidates = [...discoveredMeets.values()].filter(
-      (meet) => meet.season === label || (meet.kind === "xc" && meetYear(meet) === year),
-    );
-    const championship =
-      candidates.find((meet) => isChampionshipMeet(meet) || (meet.season === label && /championship/i.test(meet.name || ""))) ||
-      candidates.find((meet) => meet.season === label);
-    const regular = candidates.filter(
-      (meet) =>
-        meet !== championship &&
-        !/ncaa|championship|champions|regional|qualifier|preliminary/i.test(meet.name || ""),
-    );
-    const maxRegular = isCurrent ? Math.max(0, Number(ctx.maxXcRegularMeets ?? 1)) : 0;
-    const meets = [...(championship ? [championship] : []), ...regular.slice(0, maxRegular)];
-    if (meets.length === 0) {
-      console.warn(`   ! xc ${label}: no meet results discovered`);
-      continue;
-    }
-    for (const meet of meets) {
-      const html = await fetchText(ctx, meet.url, { provider: "tfrrs", sportId: "xc", attempts: 3 });
-      if (!html) {
-        failedRequests += 1;
-        continue;
-      }
-      requestsOk += 1;
-      const parsed = parseTfrrsXcResults(html);
-      const championshipMeet = meet === championship;
-      if (championshipMeet) {
-        const teamStatsBySchool = new Map();
-        const addTeamStat = (schoolId, key, value) => {
-          if (!schoolId || value === undefined || value === null || !Number.isFinite(value)) return;
-          if (!teamStatsBySchool.has(schoolId)) teamStatsBySchool.set(schoolId, {});
-          teamStatsBySchool.get(schoolId)[key] = value;
-        };
-        for (const team of parsed.teams) {
-          const schoolId = tfrrsSchoolId(team.teamName);
-          if (!schoolId || !isMacMemberForSport(schoolId, "xc", membershipDate(ctx))) continue;
-          const prefix =
-            team.gender === "women"
-              ? `xcWomen${team.distanceMeters === 6000 ? "6k" : ""}`
-              : `xcMen${team.distanceMeters === 8000 ? "8k" : ""}`;
-          if (team.place > 0) addTeamStat(schoolId, `${prefix}TeamPlace`, team.place);
-          if (team.score !== undefined) addTeamStat(schoolId, `${prefix}TeamScore`, team.score);
-          if (team.totalTimeSeconds !== undefined) addTeamStat(schoolId, `${prefix}TeamTotalTimeSeconds`, team.totalTimeSeconds);
-          if (team.avgTimeSeconds !== undefined) addTeamStat(schoolId, `${prefix}TeamAvgTimeSeconds`, team.avgTimeSeconds);
-        }
-        for (const [schoolId, stats] of teamStatsBySchool.entries()) {
-          addTeamBlock(ctx, { schoolId, sportId: "xc", season: label, stats });
-        }
-      }
-
-      for (const row of parsed.individuals) {
-        const schoolId = tfrrsSchoolId(row.teamName);
-        if (!schoolId || !isMacMemberForSport(schoolId, "xc", membershipDate(ctx))) continue;
-        const distanceKey = row.distanceMeters === 6000 ? "6k" : row.distanceMeters === 8000 ? "8k" : null;
-        if (!distanceKey) continue;
-        if (row.timeSeconds === undefined || row.timeSeconds === null) continue;
-        if (!bestByAthlete.has(label)) bestByAthlete.set(label, new Map());
-        const seasonMap = bestByAthlete.get(label);
-        const position = row.gender === "women" ? "Women's Cross Country" : "Men's Cross Country";
-        const key = `${schoolId}\u0001${nameKey(row.name)}`;
-        const entry =
-          seasonMap.get(key) ||
-          {
-            schoolId,
-            name: row.name,
-            position,
-            year: normalizeTfrrsYear(row.year),
-            meets: new Set(),
-            stats: {},
-          };
-        entry.meets.add(meet.url);
-        const timeKey = `xc${distanceKey}Seconds`;
-        if (entry.stats[timeKey] === undefined || row.timeSeconds < entry.stats[timeKey]) {
-          entry.stats[timeKey] = row.timeSeconds;
-        }
-        if (row.place > 0) {
-          const placeKey = `xc${distanceKey}Place`;
-          if (entry.stats[placeKey] === undefined || row.place < entry.stats[placeKey]) entry.stats[placeKey] = row.place;
-        }
-        if (row.score !== undefined) entry.stats[`xc${distanceKey}Score`] = row.score;
-        if (!entry.year && normalizeTfrrsYear(row.year)) entry.year = normalizeTfrrsYear(row.year);
-        seasonMap.set(key, entry);
-      }
-      console.log(
-        `   xc ${label} meet="${meet.name || parsed.title}" teams=${parsed.teams.length} individuals=${parsed.individuals.length}${championshipMeet ? " (championship team results)" : " (regular season)"}`,
-      );
-    }
-  }
-
-  for (const [label, seasonMap] of bestByAthlete.entries()) {
-    let imported = 0;
-    for (const entry of seasonMap.values()) {
-      const stats = { ...entry.stats };
-      if (entry.meets.size > 0) stats.xcMeets = entry.meets.size;
-      const player = upsertPlayer(ctx, {
-        schoolId: entry.schoolId,
-        sportId: "xc",
-        name: entry.name,
-        season: label,
-        stats,
-        position: entry.position,
-        year: entry.year,
-      });
-      if (player) imported += 1;
-    }
-    console.log(`   xc ${label} athletes with meet marks: ${imported}`);
-  }
-
-  // Rosters for every MAC cross country team use the team pages already read,
-  // so athletes without a championship or regular-season result still appear.
-  for (const { schoolId, gender, parsed } of teamPages) {
-    const position = gender === "f" ? "Women's Cross Country" : "Men's Cross Country";
-    for (const athlete of parsed.roster) {
-      upsertPlayer(ctx, {
-        schoolId,
-        sportId: "xc",
-        name: athlete.name,
-        matchName: athlete.name,
-        position,
-        year: normalizeTfrrsYear(athlete.year),
-      });
-    }
-  }
-
-  const rateLimited = (ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0) > rateLimitBefore;
-  finishImport(ctx, "tfrrs", "xc", snapshot, {
-    ok: requestsOk > 0 && failedRequests < requestsOk,
-    error: failedRequests > 0 ? `${failedRequests} TFRRS request(s) failed` : null,
-    rateLimited,
-  });
-}
-
-export async function importTrack(ctx) {
-  if (ctx.skipTrack) return;
-  const date = referenceDate(ctx);
-  const currentSeason = currentSeasonFor(ctx, "track");
-  const range = seasonYearRange("track", currentSeason) || { startYear: new Date().getFullYear(), endYear: new Date().getFullYear() + 1 };
-  const snapshot = snapshotCounts(ctx, ["track"]);
-  const rateLimitBefore = ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0;
-  let requestsOk = 0;
-  let failedRequests = 0;
-  let athletesWithMarks = 0;
-  const maxMeetsPerTeam = Math.max(0, Number(ctx.maxTrackMeetsPerTeam ?? 2));
-  const maxEventsPerMeet = Math.max(1, Number(ctx.maxTrackEventsPerMeet ?? 6));
-  const maxQualifierPages = Math.max(0, Number(ctx.maxTopQualifierPages ?? 99));
-
-  for (const [schoolId, slugTemplate] of Object.entries(TFRRS_SLUGS)) {
-    if (!isMacMemberForSport(schoolId, "track", membershipDate(ctx))) continue;
-    for (const gender of ["m", "f"]) {
-      const url = `https://www.tfrrs.org/teams/tf/${slugTemplate.replace("{g}", gender)}.html`;
-      const html = await fetchText(ctx, url, { provider: "tfrrs", sportId: "track", attempts: 3 });
-      if (!html) {
-        failedRequests += 1;
-        continue;
-      }
-      requestsOk += 1;
-      const parsed = parseTfrrsTeamPage(html);
-      const position = gender === "f" ? "Women's Track & Field" : "Men's Track & Field";
-      const rosterNameById = new Map();
-      for (const athlete of parsed.roster) {
-        rosterNameById.set(athlete.athleteId, athlete);
-        upsertPlayer(ctx, {
-          schoolId,
-          sportId: "track",
-          name: athlete.name,
-          position,
-          year: normalizeTfrrsYear(athlete.year),
-        });
-      }
-
-      // Aggregate current-season bests by athlete id/name. Top qualifiers fill
-      // the season best; regular-season meets add marks from all events.
-      const athleteStats = new Map();
-      const athleteMeta = new Map();
-      const addMark = (entry, key, value) => {
-        if (value === undefined || value === null || !Number.isFinite(value)) return;
-        entry.stats[key] = betterTfrrsValue(key, entry.stats[key], value);
-      };
-      const getAthlete = (athleteId, fallbackName, fallbackYear) => {
-        const key = athleteId ? `id:${athleteId}` : `name:${nameKey(fallbackName)}`;
-        if (!athleteStats.has(key)) {
-          const rosterEntry = athleteId ? rosterNameById.get(athleteId) : null;
-          athleteStats.set(key, { stats: {}, indoor: new Set(), outdoor: new Set(), meets: new Set() });
-          athleteMeta.set(key, {
-            athleteId: athleteId || null,
-            name: rosterEntry?.name || displayTrackName(fallbackName),
-            matchName: rosterEntry?.name || fallbackName,
-            year: normalizeTfrrsYear(rosterEntry?.year || fallbackYear),
-          });
-        }
-        return { key, entry: athleteStats.get(key), meta: athleteMeta.get(key) };
-      };
-
-      if (parsed.topQualifiersUrl) {
-        const topHtml = await fetchText(ctx, parsed.topQualifiersUrl, { provider: "tfrrs", sportId: "track", attempts: 3 });
-        if (!topHtml) failedRequests += 1;
-        else {
-          requestsOk += 1;
-          const entries = parseTfrrsTopQualifiers(topHtml);
-          for (const entry of entries.values()) {
-            if (!entry.name || Object.keys(entry.stats).length === 0) continue;
-            const { entry: target, meta } = getAthlete(entry.athleteId, entry.rosterName || entry.name, entry.year);
-            for (const [key, value] of Object.entries(entry.stats)) addMark(target, key, value);
-            if (!meta.name) meta.name = entry.name;
-          }
-        }
-      }
-
-      const allSeasonMeets = (parsed.meets || []).filter((meet) => {
-        if (meet.kind !== "tf") return false;
-        if (meet.discipline !== "indoor" && meet.discipline !== "outdoor") return false;
-        const year = meetYear(meet);
-        if (year !== null && (year < range.startYear || year > range.endYear)) return false;
-        return true;
-      });
-      // Prefer regular-season meets and try to include one indoor and one
-      // outdoor meet before championship/qualifier meets.
-      const regularMeets = allSeasonMeets.filter(
-        (meet) => !/ncaa|championship|champions|qualifier|first round|preliminary|regionals?/i.test(meet.name || ""),
-      );
-      const pool = regularMeets.length > 0 ? regularMeets : allSeasonMeets;
-      const chosenMeets = [];
-      const chosenUrls = new Set();
-      for (const discipline of ["indoor", "outdoor"]) {
-        const pick = pool.find((meet) => meet.discipline === discipline && !chosenUrls.has(meet.url));
-        if (pick) {
-          chosenMeets.push(pick);
-          chosenUrls.add(pick.url);
-        }
-      }
-      for (const meet of pool) {
-        if (chosenMeets.length >= maxMeetsPerTeam) break;
-        if (chosenUrls.has(meet.url)) continue;
-        chosenMeets.push(meet);
-        chosenUrls.add(meet.url);
-      }
-      const seasonMeets = chosenMeets.slice(0, maxMeetsPerTeam);
-      for (const meet of seasonMeets) {
-        const meetHtml = await fetchText(ctx, meet.url, { provider: "tfrrs", sportId: "track", attempts: 3 });
-        if (!meetHtml) {
-          failedRequests += 1;
-          continue;
-        }
-        requestsOk += 1;
-        const meetPage = parseTfrrsMeetPage(meetHtml);
-        const discipline = meetPage.discipline === "outdoor" ? "outdoor" : "indoor";
-        const eventLinks = meetPage.events
-          .map((event) => ({ ...event, key: tfrrsTrackEventKey(event.name) }))
-          .filter((event) => event.key)
-          .slice(0, maxEventsPerMeet);
-        for (const event of eventLinks) {
-          const eventHtml = await fetchText(ctx, event.url, { provider: "tfrrs", sportId: "track", attempts: 3 });
-          if (!eventHtml) {
-            failedRequests += 1;
-            continue;
-          }
-          requestsOk += 1;
-          const results = parseTfrrsEventResults(eventHtml);
-          for (const row of results.rows) {
-            if (tfrrsSchoolId(row.teamName) !== schoolId) continue;
-            let value;
-            for (const raw of row.marks) {
-              const candidate = tfrrsMarkValue(event.key, raw);
-              if (candidate === undefined || !Number.isFinite(candidate)) continue;
-              value = value === undefined ? candidate : betterTfrrsValue(event.key, value, candidate);
-            }
-            if (value === undefined) continue;
-            const { entry: target, meta } = getAthlete(row.athleteId, row.rosterName || row.name, row.year);
-            addMark(target, event.key, value);
-            target[discipline].add(meet.url);
-            target.meets.add(meet.url);
-            if (!meta.name) meta.name = row.name;
-          }
-        }
-        console.log(
-          `   track ${schoolId.padEnd(16)} ${gender === "f" ? "women" : "men  "} meet="${meet.name}" ${discipline} events=${eventLinks.length}`,
-        );
-      }
-
-      let matched = 0;
-      for (const [key, entry] of athleteStats.entries()) {
-        const meta = athleteMeta.get(key);
-        if (!meta || Object.keys(entry.stats).length === 0) continue;
-        if (entry.indoor.size > 0) entry.stats.trackIndoorMeets = entry.indoor.size;
-        if (entry.outdoor.size > 0) entry.stats.trackOutdoorMeets = entry.outdoor.size;
-        const player = upsertPlayer(ctx, {
-          schoolId,
-          sportId: "track",
-          name: meta.name,
-          matchName: meta.matchName,
-          position,
-          year: meta.year,
-          stats: entry.stats,
-        });
-        if (player) matched += 1;
-      }
-      athletesWithMarks += matched;
-      console.log(
-        `   track ${schoolId.padEnd(16)} ${gender === "f" ? "women" : "men  "} roster=${String(parsed.roster.length).padStart(3)} marks=${String(matched).padStart(3)} regularMeets=${seasonMeets.length}`,
-      );
-    }
-  }
-  const rateLimited = (ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0) > rateLimitBefore;
-  finishImport(ctx, "tfrrs", "track", snapshot, {
-    ok: requestsOk > 0 && failedRequests < requestsOk,
-    error: failedRequests > 0 ? `${failedRequests} TFRRS request(s) failed` : null,
-    rateLimited,
-  });
-  console.log(`   track athletes with current marks: ${athletesWithMarks}`);
-}
-
 function displayTrackName(name) {
   const text = String(name ?? "").trim();
   if (text.includes(",")) {
@@ -1114,6 +689,40 @@ function displayTrackName(name) {
     return `${first.join(",").trim()} ${last.trim()}`.trim();
   }
   return text;
+}
+
+export async function importCrossCountry(ctx) {
+  if (ctx.skipCrossCountry) return;
+  const snapshot = snapshotCounts(ctx, ["xc"]);
+  const rateLimitBefore = ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0;
+  const provider = createTfrrsProvider(ctx, { upsertPlayer, addTeamBlock });
+  const result = await provider.syncCrossCountry();
+  const rateLimited = (ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0) > rateLimitBefore;
+  finishImport(ctx, "tfrrs", "xc", snapshot, {
+    ok: result.ok,
+    error: result.error,
+    rateLimited,
+  });
+  if (result.cache) {
+    console.log(`   provider tfrrs cache: hits=${result.cache.hits} network=${result.cache.networkRequests} 304=${result.cache.notModified} stale=${result.cache.staleFallbacks}`);
+  }
+}
+
+export async function importTrack(ctx) {
+  if (ctx.skipTrack) return;
+  const snapshot = snapshotCounts(ctx, ["track"]);
+  const rateLimitBefore = ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0;
+  const provider = createTfrrsProvider(ctx, { upsertPlayer, addTeamBlock });
+  const result = await provider.syncTrack();
+  const rateLimited = (ctx.metrics?.providers?.tfrrs?.rateLimitIncidents || 0) > rateLimitBefore;
+  finishImport(ctx, "tfrrs", "track", snapshot, {
+    ok: result.ok,
+    error: result.error,
+    rateLimited,
+  });
+  if (result.cache) {
+    console.log(`   provider tfrrs cache: hits=${result.cache.hits} network=${result.cache.networkRequests} 304=${result.cache.notModified} stale=${result.cache.staleFallbacks}`);
+  }
 }
 
 /* ----------------------------------------------------------------- golf */
@@ -1426,6 +1035,10 @@ export async function importTennis(ctx) {
 
 export async function importWrestling(ctx) {
   if (ctx.skipWrestling) return;
+  // FloWrestling is a candidate provider, but access is restricted and no
+  // network requests are authorized. Record the skip without touching it.
+  const flow = createFlowrestlingProvider(ctx);
+  await flow.sync();
   const date = referenceDate(ctx);
   const season = currentSeasonFor(ctx, "wrestling");
   const range = seasonYearRange("wrestling", season) || { startYear: new Date().getFullYear() };

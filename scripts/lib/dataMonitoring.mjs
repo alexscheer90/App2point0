@@ -46,15 +46,17 @@ export const PROVIDER_AUTHORIZATION = {
     name: "SwimCloud",
     access: "public JSON API used by SwimCloud top-times pages",
     authorization: "public_api",
-    redistribution: "Public top times; cite SwimCloud; do not bulk redistribute.",
-    restrictions: "Rate limited (HTTP 429); exponential backoff and incremental refresh required.",
+    ownership: "SwimCloud compiles published meet times; meet hosts and schools publish the underlying results.",
+    redistribution: "Public top times may be cited with attribution to SwimCloud. Do not bulk redistribute or resell.",
+    restrictions: "Rate limited (HTTP 429); respect Retry-After, use exponential backoff, central cache and incremental refresh; do not bypass Cloudflare or access controls.",
   },
   tfrrs: {
     name: "TFRRS",
     access: "public team, meet and performance-list pages",
     authorization: "public_pages",
-    redistribution: "Public results; cite TFRRS; respect bot policy.",
-    restrictions: "Use browser headers and sparse incremental requests; do not bypass bot protection.",
+    ownership: "Meet hosts publish results; TFRRS compiles and publishes the pages.",
+    redistribution: "Public results may be cited with attribution to TFRRS. Do not bulk redistribute or resell pages.",
+    restrictions: "Use browser headers, sparse incremental requests and the central cache; do not bypass bot protection or subscriptions.",
   },
   golfstat: {
     name: "Golfstat",
@@ -95,8 +97,9 @@ export const PROVIDER_AUTHORIZATION = {
     name: "FloWrestling",
     access: "no authorized API credentials; robots.txt restricts general crawling",
     authorization: "restricted_not_authorized",
-    redistribution: "Not authorized in this round.",
-    restrictions: "Do not scrape or bypass access controls; use official school sources instead.",
+    ownership: "FloSports/FloWrestling owns the service and its compiled results.",
+    redistribution: "Not authorized. Do not scrape, copy or redistribute FloWrestling data.",
+    restrictions: "Do not bypass subscriptions, logins or access controls. Use official school schedules and published PDF statistics instead.",
   },
   trackwrestling: {
     name: "Trackwrestling",
@@ -138,6 +141,7 @@ export function emptyMonitoringState() {
     providers: {},
     sports: {},
     coverage: null,
+    cache: null,
     alerts: {
       coverageDrops: [],
       missingInstitutions: [],
@@ -179,6 +183,7 @@ export function createRunMetrics(referenceDate = new Date().toISOString()) {
     providers: {},
     sports: {},
     conflicts: [],
+    cache: { hits: 0, misses: 0, notModified: 0, staleFallbacks: 0, writes: 0, networkRequests: 0 },
   };
 }
 
@@ -286,6 +291,33 @@ export function recordProviderOutcome(
   }
 }
 
+/** Record a provider that is intentionally skipped because access is not authorized. */
+export function recordProviderSkip(metrics, provider, sportId, reason = "restricted_not_authorized") {
+  if (!metrics) return;
+  const now = new Date().toISOString();
+  const p = metricsEntry(metrics.providers, provider, {
+    provider,
+    sportId,
+    requests: 0,
+    failures: 0,
+    rateLimitIncidents: 0,
+    recordsAdded: 0,
+    recordsUpdated: 0,
+    conflicts: 0,
+    lastAttemptAt: now,
+    lastSuccessAt: null,
+    lastFailureAt: null,
+    lastError: reason,
+    ok: false,
+    skipped: true,
+  });
+  p.sportId = sportId;
+  p.lastAttemptAt = now;
+  p.lastError = reason;
+  p.skipped = true;
+  p.ok = false;
+}
+
 /** Compare two coverage snapshots and list unexpected decreases. */
 export function compareCoverage(previous, current) {
   const drops = [];
@@ -390,6 +422,7 @@ export function applyRunToState(
 
   for (const [providerId, entry] of Object.entries(metrics?.providers || {})) {
     const prev = next.providers[providerId] || {};
+    const skipped = Boolean(entry.skipped);
     next.providers[providerId] = {
       ...prev,
       provider: providerId,
@@ -397,10 +430,11 @@ export function applyRunToState(
       authorization: PROVIDER_AUTHORIZATION[providerId]?.authorization || "unknown",
       sportId: entry.sportId || prev.sportId || null,
       lastAttemptAt: entry.lastAttemptAt || prev.lastAttemptAt || null,
-      lastSuccessAt: entry.ok ? entry.lastSuccessAt || runAt : prev.lastSuccessAt || null,
-      lastFailureAt: entry.ok ? prev.lastFailureAt || null : entry.lastFailureAt || runAt,
-      lastError: entry.ok ? null : entry.lastError || "provider_failed",
-      lastStatus: entry.ok ? "ok" : "failed",
+      lastSuccessAt: skipped ? prev.lastSuccessAt || null : entry.ok ? entry.lastSuccessAt || runAt : prev.lastSuccessAt || null,
+      lastFailureAt: skipped ? prev.lastFailureAt || null : entry.ok ? prev.lastFailureAt || null : entry.lastFailureAt || runAt,
+      lastError: skipped ? entry.lastError || "restricted_not_authorized" : entry.ok ? null : entry.lastError || "provider_failed",
+      lastStatus: skipped ? "restricted" : entry.ok ? "ok" : "failed",
+      skipped,
       requests: (prev.requests || 0) + (entry.requests || 0),
       failures: (prev.failures || 0) + (entry.failures || 0),
       rateLimitIncidents: (prev.rateLimitIncidents || 0) + (entry.rateLimitIncidents || 0),
@@ -490,6 +524,7 @@ export function applyRunToState(
     ok: Boolean(ok),
     error: error ? String(error).slice(0, 160) : null,
     dueSports,
+    cache: metrics?.cache || state.lastRun?.cache || null,
   };
   next.sourceAuthorization = PROVIDER_AUTHORIZATION;
   return next;
@@ -508,6 +543,7 @@ export function buildDataHealthDiagnostics(state) {
     lastFailureAt: p.lastFailureAt || null,
     lastStatus: p.lastStatus || "not_run",
     lastError: p.lastError || null,
+    skipped: Boolean(p.skipped),
     requests: p.requests || 0,
     failures: p.failures || 0,
     rateLimitIncidents: p.rateLimitIncidents || 0,
@@ -553,6 +589,7 @@ export function buildDataHealthDiagnostics(state) {
       name: source.name,
       access: source.access,
       authorization: source.authorization,
+      ownership: source.ownership || null,
       redistribution: source.redistribution,
       restrictions: source.restrictions,
     })),
@@ -624,7 +661,7 @@ export function formatDataHealthMarkdown(state) {
   lines.push("## Source authorization and redistribution");
   lines.push("");
   for (const source of diag.sourceAuthorization) {
-    lines.push(`- **${source.name}** — ${source.authorization}. ${source.access}. ${source.redistribution} ${source.restrictions}`);
+    lines.push(`- **${source.name}** — ${source.authorization}. ${source.access}.${source.ownership ? ` Ownership: ${source.ownership}` : ""} ${source.redistribution} ${source.restrictions}`);
   }
   lines.push("");
   return `${lines.join("\n")}\n`;

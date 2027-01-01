@@ -307,6 +307,7 @@ function checkPlayers(players, errors, warnings) {
   const ids = new Map();
   const identities = new Map();
   const rosterBioIds = new Map();
+  const providerIds = new Map();
   const statSignatures = new Map();
 
   players.forEach((player, index) => {
@@ -351,6 +352,32 @@ function checkPlayers(players, errors, warnings) {
         );
       } else {
         rosterBioIds.set(bioKey, player.id);
+      }
+    }
+    if (player.providerIds !== undefined && player.providerIds !== null) {
+      if (!isPlainObject(player.providerIds)) {
+        errors.push(`${where}.providerIds must be an object when present.`);
+      } else {
+        for (const [providerId, value] of Object.entries(player.providerIds)) {
+          if (!["tfrrs", "swimcloud"].includes(providerId)) {
+            errors.push(
+              `${where}.providerIds.${providerId} is not allowed; only authorized provider identifiers may be stored.`,
+            );
+            continue;
+          }
+          if (!isNonEmptyString(value)) {
+            errors.push(`${where}.providerIds.${providerId} must be a non-empty string.`);
+            continue;
+          }
+          const providerKey = `${player.schoolId}|${player.sportId}|${providerId}|${value}`;
+          if (providerIds.has(providerKey)) {
+            errors.push(
+              `${where} shares ${providerId} athlete id "${value}" with ${providerIds.get(providerKey)}; duplicate athlete rows are not allowed.`,
+            );
+          } else {
+            providerIds.set(providerKey, player.id);
+          }
+        }
       }
     }
     if (isKnownStaffPlayer(player)) {

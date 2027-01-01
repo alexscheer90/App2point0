@@ -232,6 +232,16 @@ export const playerSchema = z.object({
   // Sidearm roster bio id (the trailing number on the athlete's bio URL), used
   // to tie statistics to the right athlete across seasons.
   rosterBioId: z.string().optional(),
+  // Permanent per-provider athlete identifiers (for example TFRRS athlete id
+  // or SwimCloud swimmer id), stored only to cross-reference the same
+  // athlete across seasons and never shown in the app.
+  providerIds: z
+    .object({
+      tfrrs: z.string().min(1).optional(),
+      swimcloud: z.string().min(1).optional(),
+      flowrestling: z.string().min(1).optional(),
+    })
+    .optional(),
   stats: z.record(z.string(), z.number()).optional(),
   // One entry per season, newest first: the current season and earlier ones
   // from the school's own cumulative stats pages, filled by the current NCAA

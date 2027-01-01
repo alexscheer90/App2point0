@@ -24,6 +24,16 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      # Central provider cache shared by TFRRS, SwimCloud and future providers.
+      # Raw cache data is never committed; GitHub Actions preserves it between
+      # runs so current pages can be revalidated and historical pages reused.
+      - name: Restore central provider cache
+        uses: actions/cache@v4
+        with:
+          path: scripts/.provider-cache
+          key: provider-cache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            provider-cache-${{ runner.os }}-
       # Sport-calendar-aware refresh: invokes fetch-mac-stats.mjs, which calls
       # every supplemental importer (Road to Nationals, SwimCloud, TFRRS,
       # Golfstat/Clippd discovery, Sidearm tennis/golf/rowing/wrestling and
