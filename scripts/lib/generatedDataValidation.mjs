@@ -17,6 +17,7 @@
 
 import { buildStatsCoverage } from "./statsCoverage.mjs";
 import { hasRecordedPlayerStats } from "./playerHistory.mjs";
+import { isMacMemberForSport } from "./macSportMembership.mjs";
 
 /** The 13 football/basketball/etc. members the fetch script reads. */
 export const EXPECTED_SCHOOLS = [
@@ -206,6 +207,15 @@ function checkTeamStats(teamStats, errors, warnings) {
     else ids.add(entry.id);
     if (!schools.has(entry.schoolId)) errors.push(`${where}.schoolId "${entry.schoolId}" is not a MAC school.`);
     if (!sports.has(entry.sportId)) errors.push(`${where}.sportId "${entry.sportId}" is not a supported stat sport.`);
+    if (
+      isNonEmptyString(entry.schoolId) &&
+      isNonEmptyString(entry.sportId) &&
+      !isMacMemberForSport(entry.schoolId, entry.sportId)
+    ) {
+      errors.push(
+        `${where} pairs ${entry.schoolId} with ${entry.sportId}, but the school is not a MAC member in that sport.`,
+      );
+    }
     if (!isNonEmptyString(entry.season)) errors.push(`${where}.season is missing.`);
     if (!isNonEmptyString(entry.lastUpdated) || Number.isNaN(Date.parse(entry.lastUpdated))) {
       errors.push(`${where}.lastUpdated is not a valid date.`);
@@ -279,6 +289,15 @@ function checkPlayers(players, errors, warnings) {
     else ids.set(player.id, (ids.get(player.id) ?? 0) + 1);
     if (!schools.has(player.schoolId)) errors.push(`${where}.schoolId "${player.schoolId}" is not a MAC school.`);
     if (!sports.has(player.sportId)) errors.push(`${where}.sportId "${player.sportId}" is not a supported player sport.`);
+    if (
+      isNonEmptyString(player.schoolId) &&
+      isNonEmptyString(player.sportId) &&
+      !isMacMemberForSport(player.schoolId, player.sportId)
+    ) {
+      errors.push(
+        `${where} pairs ${player.schoolId} with ${player.sportId}, but the school is not a MAC member in that sport.`,
+      );
+    }
     if (!isNonEmptyString(player.name)) errors.push(`${where}.name is missing.`);
 
     const identity = `${player.schoolId}|${player.sportId}|${normalizeIdentityName(player.name)}`;

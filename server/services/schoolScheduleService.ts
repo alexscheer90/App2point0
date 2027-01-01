@@ -30,6 +30,10 @@ export const SCHOOL_SCHEDULE_SITES: Record<string, string> = {
   ohio: 'https://ohiobobcats.com',
   toledo: 'https://utrockets.com',
   westernmichigan: 'https://wmubroncos.com',
+  // Rowing affiliates (Delaware also joins field hockey in 2027-28).
+  delaware: 'https://bluehens.com',
+  highpoint: 'https://highpointpanthers.com',
+  temple: 'https://owlsports.com',
 };
 
 /**
@@ -48,6 +52,7 @@ const SPORT_SLUGS: Record<string, string[]> = {
   wgolf: ['womens-golf', 'wgolf', 'golf'],
   gym: ['gymnastics', 'gym'],
   wlax: ['womens-lacrosse', 'wlax', 'lacrosse'],
+  rowing: ['rowing', 'wrow', 'womens-rowing'],
   wsoc: ['womens-soccer', 'wsoc', 'soccer'],
   softball: ['softball'],
   mswim: ['mens-swimming-and-diving', 'mswim', 'swimming-and-diving'],
@@ -73,6 +78,9 @@ const SELF_NAME_HINTS: Record<string, string[]> = {
   ohio: ['ohio'],
   toledo: ['toledo'],
   westernmichigan: ['western michigan'],
+  delaware: ['delaware'],
+  highpoint: ['high point'],
+  temple: ['temple'],
 };
 
 /** One game from a school site. No field is filled in by guesswork. */

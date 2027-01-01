@@ -65,6 +65,7 @@ import {
   sidearmSeasonsForSport,
 } from "./lib/sidearmStatsParsing.mjs";
 import { buildStatsCoverage, formatStatsCoverageMarkdown } from "./lib/statsCoverage.mjs";
+import { isMacMemberForSport } from "./lib/macSportMembership.mjs";
 import { parseTennisSeason } from "./lib/tennisStatsParsing.mjs";
 import {
   parseWrestlingPdf,
@@ -569,11 +570,15 @@ function schoolIdFor(rawName) {
   return NAME_TO_SCHOOL.get(normalizeName(rawName)) || null;
 }
 
-/** Sacramento State only competes in MAC football. */
+/** Affiliate members only compete in their own sports; full members only in
+ * the MAC sports their school sponsors. Akron does not play MAC women's tennis
+ * and Eastern Michigan does not play MAC wrestling, so old roster pages for
+ * those sports cannot enter the data. */
 function schoolPlaysSport(schoolId, sportId) {
   const school = SCHOOLS.find((entry) => entry.id === schoolId);
   if (!school) return false;
-  return school.sports ? school.sports.includes(sportId) : true;
+  if (school.sports) return school.sports.includes(sportId);
+  return isMacMemberForSport(schoolId, sportId);
 }
 
 const IGNORED_COLUMNS = new Set(["Rank", "Team", "School", "Cl", "Position", "Height", "Name", "G", "GM", "GP"]);

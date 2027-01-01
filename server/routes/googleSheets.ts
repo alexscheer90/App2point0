@@ -15,10 +15,6 @@ const STANDINGS_SPORTS = [
 
 const STANDINGS_SPORT_SET = new Set(STANDINGS_SPORTS);
 
-const MAC_STANDINGS_PATH: Record<string, string> = {
-  golf: "mgolf",
-  swimming: "mswim",
-};
 
 // The standings table changes slowly. One copy serves every page for 5 minutes.
 const ALL_STANDINGS_TTL_MS = 5 * 60 * 1000;
@@ -147,7 +143,7 @@ function backoffFor(attempts: number): number {
 }
 
 async function fetchSportFromProvider(sportId: string): Promise<SportFetch> {
-  const lookupPath = MAC_STANDINGS_PATH[sportId] ?? sportId;
+  const lookupPath = sportId;
   try {
     const entries = await googleSheetsService.fetchStandings(lookupPath);
     const fetchedAt = Date.now();

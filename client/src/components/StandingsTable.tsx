@@ -2,10 +2,9 @@ import LogoPlate from "@/components/LogoPlate";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
-import { isMacMemberForSport } from "@shared/conferenceMembership";
+import { isMacMemberForSport, standingsMembershipDate } from "@shared/conferenceMembership";
+import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useMacSchools } from "../hooks/useSchool";
-
-// MAC colors
 
 interface StandingsTableProps {
   sport: string;
@@ -13,10 +12,11 @@ interface StandingsTableProps {
   favoriteSchoolId?: string | null;
 }
 
-// Extend StandingsEntry to include division information for wrestling
-interface ExtendedStandingsEntry extends StandingsEntry {
-  division?: 'East' | 'West';
-}
+// Former members can still appear in the last official season table published
+// before they left the conference (for example Northern Illinois in 2026).
+const FORMER_SCHOOL_NAMES: Record<string, string> = {
+  northernillinois: "Northern Illinois",
+};
 
 const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProps) => {
   const { data: schools } = useMacSchools();
@@ -25,7 +25,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   // A tap on a team opens its page with this sport selected.
   const openTeam = (schoolId: string) =>
     navigate(`/schools/${schoolId}?sport=${encodeURIComponent(sport)}`);
-  
+
   // Handle loading state
   if (!schools) {
     return (
@@ -36,81 +36,49 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
       </div>
     );
   }
-  
-  // Only schools that are MAC members in this sport belong in its table. This
-  // keeps an affiliate out of sports it does not compete in.
-  const memberEntries = entries.filter((entry) => isMacMemberForSport(entry.schoolId, sport));
-  
-  // Check if this sport shows ties (soccer)
+
+  // Only schools that were MAC members in this sport for the season shown
+  // belong in its table. Affiliates stay in their own sports, and a former
+  // member remains visible in the historical season table where it played.
+  const memberEntries = entries.filter((entry) =>
+    isMacMemberForSport(
+      entry.schoolId,
+      sport,
+      standingsMembershipDate(sport, entry.season),
+    ),
+  );
+
   const showTies = sport === 'soccer' || sport === 'wsoc' || sport === 'msoc';
-  
-  // Check if this is a sport with East/West divisions
-  const hasEastWestDivision = sport === 'wrestling' || sport === 'wten';
 
   // Calculate column span for table headers
   const conferenceColSpan = showTies ? 4 : 3;
   const overallColSpan = showTies ? 4 : 3;
-  const totalColSpan = 1 + conferenceColSpan + overallColSpan;
-  
-  // Process entries based on sport
-  let processedEntries: ExtendedStandingsEntry[] = [...memberEntries] as ExtendedStandingsEntry[];
-  
-  if (hasEastWestDivision) {
-    // Define division schools based on sport
-    let eastSchools: string[] = [];
-    let westSchools: string[] = [];
-    
-    if (sport === 'wrestling') {
-      // Wrestling division schools
-      eastSchools = ['lockhaven', 'georgemason', 'rider', 'edinboro', 'clevelandstate', 'clarion', 'bloomsburg'];
-      westSchools = ['centralmichigan', 'ohio', 'siuedwardsville', 'buffalo', 'kentstate'];
-    } else if (sport === 'wten') {
-      // Women's Tennis division schools
-      eastSchools = ['buffalo', 'ballstate', 'toledo', 'miamioh'];
-      westSchools = ['westernmichigan', 'bowlinggreen', 'easternmichigan'];
-    }
-    
-    // First check if division information is already in the entries
-    const hasDivisionData = processedEntries.some(entry => entry.division !== undefined);
-    
-    if (!hasDivisionData) {
-      // If division data is not available in the entries, set it based on school lists
-      processedEntries = processedEntries.map(entry => {
-        if (eastSchools.includes(entry.schoolId)) {
-          return { ...entry, division: 'East' as const };
-        } else if (westSchools.includes(entry.schoolId)) {
-          return { ...entry, division: 'West' as const };
-        }
-        return entry;
-      });
-    }
-    
-    // Sort entries within each division by winning percentage
-    const eastEntries = processedEntries
-      .filter(entry => entry.division === 'East')
-      .sort((a, b) => b.conference.winningPercentage - a.conference.winningPercentage);
-    
-    const westEntries = processedEntries
-      .filter(entry => entry.division === 'West')
-      .sort((a, b) => b.conference.winningPercentage - a.conference.winningPercentage);
-    
-    // Other entries that don't have a division
-    const otherEntries = processedEntries
-      .filter(entry => !entry.division)
-      .sort((a, b) => b.conference.winningPercentage - a.conference.winningPercentage);
-    
-    // Combine entries in division order
-    processedEntries = [...eastEntries, ...westEntries, ...otherEntries];
-  } else {
-    // For other sports, just sort by winning percentage
-    processedEntries.sort((a, b) => b.conference.winningPercentage - a.conference.winningPercentage);
-  }
-  
-  // Render team row
-  const renderTeamRow = (entry: ExtendedStandingsEntry) => {
-    const school = schools.find(s => s.id === entry.schoolId);
+
+  // The MAC site publishes one conference table for every sport here; it does
+  // not split wrestling or women's tennis into East/West divisions. Keep the
+  // official order for teams with equal winning percentage.
+  const processedEntries: StandingsEntry[] = [...memberEntries].sort(
+    (a, b) => b.conference.winningPercentage - a.conference.winningPercentage,
+  );
+
+  const renderTeamRow = (entry: StandingsEntry) => {
+    const school = schools.find(s => s.id === entry.schoolId) ?? (() => {
+      const formerName = FORMER_SCHOOL_NAMES[entry.schoolId];
+      if (!formerName) return undefined;
+      return {
+        id: entry.schoolId,
+        name: formerName,
+        shortName: formerName,
+        mascot: "",
+        primaryColor: "",
+        secondaryColor: "",
+        logoUrl:
+          resolveExactTeamLogo(formerName) ?? resolveEspnTeamLogo(formerName) ?? undefined,
+        affiliate: false,
+      };
+    })();
     if (!school) return null;
-    
+
     const isFavorite = favoriteSchoolId === school.id;
     const rank = processedEntries.indexOf(entry) + 1;
 
@@ -153,7 +121,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
         </td>
         {showTies && (
           <td className="num">
-            {entry.conference.ties || 0}
+            {entry.conference.ties ?? 0}
           </td>
         )}
         <td className="num">
@@ -168,7 +136,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
         </td>
         {showTies && (
           <td className="num">
-            {entry.overall.ties || 0}
+            {entry.overall.ties ?? 0}
           </td>
         )}
         <td className="num">
@@ -177,14 +145,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
       </tr>
     );
   };
-  
-  // Render division header
-  const renderDivisionHeader = (divisionName: string) => (
-    <tr className="gd-division-row">
-      <td colSpan={totalColSpan}>{divisionName} Division</td>
-    </tr>
-  );
-  
+
   return (
     <div className="gd-table-wrap">
       <div className="gd-table-scroll">
@@ -218,36 +179,7 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
             </tr>
           </thead>
           <tbody>
-            {hasEastWestDivision ? (
-              <>
-                {/* East Division */}
-                {renderDivisionHeader('EAST')}
-                {processedEntries
-                  .filter(entry => entry.division === 'East')
-                  .map(entry => renderTeamRow(entry))}
-                
-                {/* West Division */}
-                {renderDivisionHeader('WEST')}
-                {processedEntries
-                  .filter(entry => entry.division === 'West')
-                  .map(entry => renderTeamRow(entry))}
-                
-                {/* Other entries (if any) */}
-                {processedEntries
-                  .filter(entry => !entry.division)
-                  .length > 0 && (
-                    <>
-                      {renderDivisionHeader('OTHER')}
-                      {processedEntries
-                        .filter(entry => !entry.division)
-                        .map(entry => renderTeamRow(entry))}
-                    </>
-                  )}
-              </>
-            ) : (
-              // Regular standings without divisions
-              processedEntries.map(entry => renderTeamRow(entry))
-            )}
+            {processedEntries.map(entry => renderTeamRow(entry))}
           </tbody>
         </table>
       </div>

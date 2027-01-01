@@ -1,5 +1,18 @@
 # Statistical data quality report
 
+## 2027-01-01 sports data integrity correction
+
+The Priority 2 sports data integrity audit supersedes the counts in the
+2026-12-30 sections below. It removed 33 roster-only player rows that did not
+belong to a MAC-sponsored sport: 24 Eastern Michigan wrestling rows from an
+outdated 2017-18 roster page (Eastern Michigan does not sponsor MAC wrestling)
+and 9 Akron women's tennis rows (Akron does not sponsor MAC women's tennis). No
+stat-bearing player or stat value was removed. The corrected snapshot has
+**3,721 players**, 2,453 with current-season statistics (65.9%) and 2,639 with
+statistics in any season (70.9%). `docs/stats-coverage.md` was regenerated, and
+`docs/sports-data-integrity-2027-01-01.md` contains the full coverage,
+discrepancy, correction and verification report.
+
 ## 2026-12-30 refresh: 3,750 -> 3,753 players
 
 The daily `Refresh MAC stats` workflow committed `54b23c9` at 13:56 UTC on

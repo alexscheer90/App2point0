@@ -31,6 +31,7 @@ const GAME_SPORT_KEYS: Record<string, string[]> = {
   wgolf: ["wgolf"],
   gym: ["gym", "gymnastics"],
   wlax: ["wlax", "lacrosse"],
+  rowing: ["rowing", "wrow"],
   wsoc: ["wsoc", "soccer"],
   softball: ["softball"],
   mswim: ["mswim", "mensswimming"],

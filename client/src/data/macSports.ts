@@ -28,7 +28,7 @@ export const macSports: Sport[] = [
     name: "Cross Country",
     gender: "mixed", // Hidden gender
     displayName: "Cross Country",
-    officialUrl: "https://getsomemaction.com/standings.aspx?path=xc",
+    officialUrl: "https://getsomemaction.com/index.aspx?path=cross",
     showInStandings: false
   },
   {
@@ -90,14 +90,6 @@ export const macSports: Sport[] = [
     officialUrl: "https://getsomemaction.com/standings.aspx?path=softball"
   },
   {
-    id: "mswim",
-    name: "Swimming & Diving",
-    gender: "men",
-    displayName: "Swimming & Diving - Men",
-    officialUrl: "https://getsomemaction.com/standings.aspx?path=mswim",
-    showInStandings: false
-  },
-  {
     id: "wswim",
     name: "Swimming & Diving",
     gender: "women",
@@ -126,6 +118,14 @@ export const macSports: Sport[] = [
     displayName: "Track & Field",
     officialUrl: "https://getsomemaction.com/standings.aspx?path=track",
     showInStandings: false
+  },
+  {
+    id: "rowing",
+    name: "Rowing",
+    gender: "women",
+    displayName: "Women's Rowing",
+    officialUrl: "https://getsomemaction.com/index.aspx?path=wrow",
+    showInStandings: true
   },
   {
     id: "wvball",

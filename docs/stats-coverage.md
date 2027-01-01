@@ -9,11 +9,11 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 
 | Measure | Count |
 | --- | ---: |
-| Players | 3754 |
-| Players with current-season stats | 2453 (65%) |
-| Players with stats in any season | 2639 (70%) |
-| Players with no reported stats | 1115 |
-| Player-season lines | 5989 |
+| Players | 3721 |
+| Players with current-season stats | 2453 (66%) |
+| Players with stats in any season | 2639 (71%) |
+| Players with no reported stats | 1082 |
+| Player-season lines | 5956 |
 | Player-season lines with stats | 4688 |
 | Reported stat values | 126949 |
 | Reported zero values | 43059 |
@@ -30,7 +30,6 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Akron | Women's Lacrosse | 33 | 30 | 30 | 2026, 2025, 2024, 2023 |
 | Akron | Women's Soccer | 28 | 24 | 27 | 2026, 2025, 2024, 2023 |
 | Akron | Women's Swimming & Diving | 29 | 0 | 0 | — |
-| Akron | Women's Tennis | 9 | 0 | 0 | — |
 | Akron | Women's Volleyball | 17 | 17 | 17 | 2026, 2025, 2024, 2023 |
 | Ball State | Baseball | 38 | 35 | 36 | 2026, 2025, 2024, 2023 |
 | Ball State | Field Hockey | 23 | 19 | 21 | 2026, 2025, 2024, 2023 |
@@ -81,7 +80,6 @@ A missing stat means the school did not publish a number. A real 0 is a reported
 | Eastern Michigan | Men's Basketball | 14 | 13 | 13 | 2026-27, 2025-26, 2024-25 |
 | Eastern Michigan | Women's Basketball | 14 | 12 | 13 | 2026-27, 2025-26, 2024-25 |
 | Eastern Michigan | Women's Lacrosse | 5 | 5 | 5 | 2026 |
-| Eastern Michigan | Wrestling | 24 | 0 | 0 | — |
 | Eastern Michigan | Women's Soccer | 30 | 27 | 27 | 2026, 2025, 2024, 2023 |
 | Eastern Michigan | Women's Swimming & Diving | 26 | 0 | 0 | — |
 | Eastern Michigan | Women's Tennis | 8 | 8 | 8 | 2026-27, 2025-26, 2024-25, 2023-24 |

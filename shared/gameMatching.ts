@@ -107,6 +107,11 @@ const SPORT_ALIASES: Record<string, string> = {
   fieldhockey: "field-hockey",
   "field-hockey": "field-hockey",
   wlax: "womens-lacrosse",
+  rowing: "rowing",
+  wrow: "rowing",
+  womensrowing: "rowing",
+  "womens-rowing": "rowing",
+  crew: "rowing",
   lacrosse: "womens-lacrosse",
   mlacrosse: "mens-lacrosse",
   "mens-lacrosse": "mens-lacrosse",
@@ -317,6 +322,7 @@ export function gameSportFamily(sportId?: string | null): string {
   if (raw.includes("golf")) return raw.startsWith("m") || raw.includes("men") ? "mens-golf" : "womens-golf";
   if (raw.includes("track")) return "track";
   if (raw.includes("cross") || raw === "xc") return "cross-country";
+  if (raw.includes("row")) return "rowing";
   return raw;
 }
 

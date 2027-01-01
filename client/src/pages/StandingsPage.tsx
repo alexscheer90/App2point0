@@ -45,18 +45,6 @@ function currentSeasonLabel(): string {
 const STANDINGS_SOURCE_NOTE =
   "Source: MAC regular-season standings from getsomemaction.com. #MSCnarios projections are separate and are not official standings.";
 
-// Sports that award a MAC championship but have no regular-season table on
-// the MAC site. They still appear in Standings Leaders with their champion.
-const CHAMPIONSHIP_ONLY_SPORTS: Sport[] = [
-  {
-    id: "rowing",
-    name: "Rowing",
-    gender: "women",
-    displayName: "Women's Rowing",
-    showInStandings: true,
-  },
-];
-
 function StandingsLoadError({
   message,
   onRetry,
@@ -96,12 +84,7 @@ const StandingsPage = () => {
     () => new Map(currentChampions.map((champion) => [champion.sportId, champion])),
     [currentChampions],
   );
-  const sportsWithChampionshipOnly = [
-    ...(sports || []),
-    ...CHAMPIONSHIP_ONLY_SPORTS.filter(
-      (extra) => !(sports || []).some((sport) => sport.id === extra.id),
-    ),
-  ];
+  const sportsWithChampionshipOnly = sports || [];
 
   useEffect(() => {
     setSelectedSport(querySport || "all");
@@ -157,6 +140,10 @@ const StandingsPage = () => {
   const shownStandings = standings ?? [];
 
   const selectedChampion = selectedSport === "all" ? undefined : championBySport.get(selectedSport);
+  const selectedSeason = shownStandings[0]?.season ?? selectedChampion?.season;
+  const selectedSeasonText = selectedSeason
+    ? `${selectedSeason} season`
+    : `${currentSeasonLabel()} season`;
 
   // A champion can be a school that left the MAC (for example Northern Illinois
   // in baseball), so fall back to the name and the logo list when the school is
@@ -194,7 +181,8 @@ const StandingsPage = () => {
               Tap a sport for full standings.
             </p>
             <p className="mb-4 text-[11px] leading-4 text-gray-500">
-              {currentSeasonLabel()} season. {STANDINGS_SOURCE_NOTE}
+              Each row shows the official table for that sport's season; spring sports keep the
+              last completed table until the new season begins. {STANDINGS_SOURCE_NOTE}
             </p>
             {isAllStandingsError && Object.keys(allStandings).length === 0 && (
               <StandingsLoadError
@@ -355,7 +343,7 @@ const StandingsPage = () => {
               Tap a team for its season schedule, stats and players.
             </p>
             <p className="mb-2 text-[11px] leading-4 text-gray-500">
-              {currentSeasonLabel()} season. {STANDINGS_SOURCE_NOTE}
+              {selectedSeasonText}. {STANDINGS_SOURCE_NOTE}
             </p>
             {favoriteSchoolId && shownStandings.some((row) => row.schoolId === favoriteSchoolId) && (
               <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-macgreenDark">

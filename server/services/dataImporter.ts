@@ -757,7 +757,7 @@ export class DataImporter {
           const sportTokens = new Set([
             'baseball', 'basketball', 'football', 'soccer', 'volleyball', 'cross',
             'track', 'swimming', 'softball', 'wrestling', 'lacrosse', 'gymnastics',
-            'hockey',
+            'hockey', 'rowing', 'crew',
           ]);
           
           for (let i = 0; i < sportParts.length; i++) {
@@ -867,6 +867,13 @@ export class DataImporter {
           // This is simplified and might need more sophisticated matching
           const homeTeamId = this.getSchoolIdFromName(homeTeamName);
           const awayTeamId = this.getSchoolIdFromName(awayTeamName);
+          // The MAC calendar repeats the team name on both sides of some team
+          // events (golf, swimming, wrestling). A school cannot play itself, so
+          // those malformed placeholders are not imported as games.
+          if (!homeTeamId || !awayTeamId || homeTeamId === awayTeamId) {
+            console.warn(`Skipped self-match placeholder: ${title}`);
+            continue;
+          }
           
           // If a school filter was set and neither team matches, skip
           if (filterSchoolId && homeTeamId !== filterSchoolId && awayTeamId !== filterSchoolId) {
@@ -1119,10 +1126,10 @@ export class DataImporter {
     const families: Record<string, string> = {
       mgolf: 'golf',
       wgolf: 'golf',
-      mtennis: 'tennis',
-      wtennis: 'tennis',
-      msoccer: 'soccer',
-      wsoccer: 'soccer',
+      mten: 'tennis',
+      wten: 'tennis',
+      msoc: 'soccer',
+      wsoc: 'soccer',
       mswim: 'swimming',
       wswim: 'swimming',
       mbball: 'basketball',
@@ -1152,31 +1159,46 @@ export class DataImporter {
       'women basketball': 'wbball',
       'w basketball': 'wbball',
       'football': 'football',
-      'mens soccer': 'msoccer',
-      'men soccer': 'msoccer',
-      'm soccer': 'msoccer',
-      'womens soccer': 'wsoccer',
-      'women soccer': 'wsoccer',
-      'w soccer': 'wsoccer',
+      'mens soccer': 'msoc',
+      'men soccer': 'msoc',
+      'm soccer': 'msoc',
+      'msoccer': 'msoc',
+      'womens soccer': 'wsoc',
+      'women soccer': 'wsoc',
+      'w soccer': 'wsoc',
+      'wsoccer': 'wsoc',
+      'soccer': 'wsoc',
+      'wsoc': 'wsoc',
       'softball': 'softball',
-      'volleyball': 'volleyball',
+      'volleyball': 'wvball',
+      'wvball': 'wvball',
       'track': 'track',
       'track and field': 'track',
       'wrestling': 'wrestling',
       'tennis': 'tennis',
-      'mens tennis': 'mtennis',
-      'men tennis': 'mtennis',
-      'm tennis': 'mtennis',
-      'mtennis': 'mtennis',
-      'womens tennis': 'wtennis',
-      'women tennis': 'wtennis',
-      'w tennis': 'wtennis',
-      'wtennis': 'wtennis',
+      'mens tennis': 'mten',
+      'men tennis': 'mten',
+      'm tennis': 'mten',
+      'mtennis': 'mten',
+      'mten': 'mten',
+      'womens tennis': 'wten',
+      'women tennis': 'wten',
+      'w tennis': 'wten',
+      'wtennis': 'wten',
+      'wten': 'wten',
       'golf': 'golf',
       'mbball': 'mbball',
       'wbball': 'wbball',
-      'msoccer': 'msoccer',
-      'wsoccer': 'wsoccer',
+      'field hockey': 'fhockey',
+      'hockey': 'fhockey',
+      'fhockey': 'fhockey',
+      'lacrosse': 'wlax',
+      'wlax': 'wlax',
+      'gymnastics': 'gym',
+      'gym': 'gym',
+      'rowing': 'rowing',
+      'wrowing': 'rowing',
+      'crew': 'rowing',
       'mens golf': 'mgolf',
       'men golf': 'mgolf',
       'm golf': 'mgolf',
@@ -1185,7 +1207,7 @@ export class DataImporter {
       'women golf': 'wgolf',
       'w golf': 'wgolf',
       'wgolf': 'wgolf',
-      'swimming': 'swimming',
+      'swimming': 'wswim',
       'mens swimming': 'mswim',
       'men swimming': 'mswim',
       'm swimming': 'mswim',
@@ -1196,8 +1218,9 @@ export class DataImporter {
       'w swimming': 'wswim',
       'wswim': 'wswim',
       'womens swimming & diving': 'wswim',
-      'cross country': 'crosscountry',
-      'crosscountry': 'crosscountry'
+      'cross country': 'xc',
+      'crosscountry': 'xc',
+      'xc': 'xc'
     };
 
     // Exact matches first. The substring pass below would otherwise turn "wgolf" into
