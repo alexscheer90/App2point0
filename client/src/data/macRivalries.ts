@@ -197,29 +197,31 @@ export const macRivalries: Rivalry[] = [
   },
   {
     id: "akron-youngstown-state",
-    name: "Akron–Youngstown State Rivalry",
+    name: "Steel Tire Rivalry",
     team1Id: "akron",
     team2Id: "youngstownstate",
     series: { team1Wins: 14, team2Wins: 19, ties: 2 },
+    trophyName: "Steel Tire",
     firstGame: "1940",
     lastPlayed: "1995",
     sportId: "football",
     scope: "non-conference",
     status: "dormant",
-    category: "regional",
+    category: "trophy",
     recordStatus: "complete",
-    recordNote: "Youngstown State leads 19–14–2 in 35 meetings (1940–1995), per Youngstown State's record book and Akron's 2020 media guide. Some 1980s meetings were also Ohio Valley Conference games. Fans call the series the Steel Tire, but that trophy name is not verified on official school pages.",
+    recordNote: "Youngstown State leads 19–14–2 in 35 meetings (1940–1995), per Youngstown State's record book and Akron's media guide. The Steel Tire Trophy is named for Akron's rubber industry and Youngstown's steel industry. Some 1980s meetings were also Ohio Valley Conference games. A 2020 game was canceled and the series remains dormant.",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "Akron 2019: Akron to open 2020 season with Youngstown State", url: "https://gozips.com/news/2019/2/13/akron-to-open-2020-football-season-with-youngstown-state.aspx", verifiedAt: "2027-01-02" },
+      { title: "Business Journal Daily 2019: Penguins renew rivalry with Akron for 2020 opener", url: "https://businessjournaldaily.com/penguins-renew-rivalry-with-akron-for-2020-football-opener", verifiedAt: "2027-01-02" },
       { title: "Akron 2020 Football Media Guide", url: "https://gozips.com/documents/download/2020/11/3/2020_Akron_FB_Guide_Complete.pdf", verifiedAt: "2027-01-02" },
       { title: "Youngstown State 2026 Football Record Book", url: "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf", verifiedAt: "2027-01-02" }
     ],
-    description: "Akron calls Youngstown State a long-time football rival. The schools met 35 times from 1940 through 1995, mostly as non-conference opponents, with some Ohio Valley Conference meetings in the 1980s. The series has not been played since 1995."
+    description: "Akron and Youngstown State played for the Steel Tire Trophy, named for the rubber made in Akron and the steel made in Youngstown. The schools met 35 times from 1940 through 1995, mostly as non-conference opponents, with some Ohio Valley Conference meetings in the 1980s. A 2020 game was canceled and the series remains dormant."
   },
   {
     id: "kent-state-youngstown-state",
-    name: "Kent State–Youngstown State Rivalry",
+    name: "Schwebel Challenge Series",
     team1Id: "kentstate",
     team2Id: "youngstownstate",
     series: { team1Wins: 4, team2Wins: 6, ties: 0 },
@@ -235,9 +237,10 @@ export const macRivalries: Rivalry[] = [
     verifiedAt: "2027-01-02",
     sources: [
       { title: "Kent State 2003: Kent State regains Schwebel Challenge Series trophy", url: "https://kentstatesports.com/news/2003/9/13/9_13_2003_2721", verifiedAt: "2027-01-02" },
+      { title: "Youngstown State 2000: Penguins improve to 3-0 with 26-20 win at KSU", url: "https://ysusports.com/news/2000/9/16/9_16_2000_1347", verifiedAt: "2027-01-02" },
       { title: "Youngstown State 2026 Football Record Book", url: "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf", verifiedAt: "2027-01-02" }
     ],
-    description: "Kent State and Youngstown State played for the Schwebel Challenge Series Trophy from 1988 through 2003. Their football series began in 1947 and has not been played since 2003."
+    description: "Kent State and Youngstown State played for the Schwebel Challenge Series Trophy from 1988 through 2003. Kent State calls Youngstown State a Northeast Ohio rival and lists the Schwebel trophy with its traveling rivalry trophies. The overall football series began in 1947 and has not been played since 2003."
   },
   {
     id: "bowling-green-marshall",
@@ -283,27 +286,6 @@ export const macRivalries: Rivalry[] = [
     description: "Ball State and Indiana State play for the Blue Key Victory Bell, a football trophy inaugurated in 1940. The in-state rivals first met in 1924 and have played intermittently in recent seasons."
   },
   {
-    id: "ball-state-butler",
-    name: "Ball State–Butler Rivalry",
-    team1Id: "ballstate",
-    team2Id: "butler",
-    series: { team1Wins: 14, team2Wins: 22, ties: 2 },
-    firstGame: "1927-09-24",
-    lastPlayed: "1974-09-21",
-    sportId: "football",
-    scope: "non-conference",
-    status: "historical",
-    category: "former-conference",
-    recordStatus: "complete",
-    recordNote: "Butler leads 22–14–2 in 38 meetings through 1974, per Ball State's official history. The series was a former Indiana Collegiate Conference matchup; no separate trophy name is verified.",
-    verifiedAt: "2027-01-02",
-    sources: [
-      { title: "Ball State Football Opponent History: Butler", url: "https://ballstatesports.com/sports/football/opponent-history/butler-university/57", verifiedAt: "2027-01-02" },
-      { title: "Ball State 2026 Football Record Book", url: "https://ballstatesports.com/documents/download/2026/4/18/FootballRecordBook_ADA_Accessible.pdf", verifiedAt: "2027-01-02" }
-    ],
-    description: "Ball State and Butler played 38 football games from 1927 through 1974. The series included Indiana Collegiate Conference games and is counted as a former-conference rivalry."
-  },
-  {
     id: "ball-state-northern-illinois",
     name: "Bronze Stalk",
     team1Id: "ballstate",
@@ -323,49 +305,6 @@ export const macRivalries: Rivalry[] = [
       { title: "Northern Illinois Football Opponent History: Ball State", url: "https://niuhuskies.com/sports/football/opponent-history/ball-state-university/8", verifiedAt: "2027-01-02" }
     ],
     description: "Ball State and Northern Illinois played for the Bronze Stalk, a trophy in a former MAC football rivalry. The schools first met in 1941 and last played in 2025. The series is now cross-conference, and the all-time records disagree."
-  },
-  {
-    id: "central-michigan-western-illinois",
-    name: "Central Michigan–Western Illinois Rivalry",
-    team1Id: "centralmichigan",
-    team2Id: "western-illinois",
-    series: { team1Wins: 12, team2Wins: 15, ties: 0 },
-    firstGame: "1950-09-23",
-    lastPlayed: "1998-09-12",
-    sportId: "football",
-    scope: "non-conference",
-    status: "dormant",
-    category: "former-conference",
-    recordStatus: "complete",
-    recordNote: "Western Illinois leads 15–12 in 27 meetings through 1998, per Central Michigan's official history. A 1964 Central Michigan football program called it a close rivalry. The series included Interstate Intercollegiate Athletic Conference games; no trophy name is verified.",
-    verifiedAt: "2027-01-02",
-    sources: [
-      { title: "Central Michigan Football Opponent History: Western Illinois", url: "https://cmuchippewas.com/sports/football/opponent-history/western-illinois/263", verifiedAt: "2027-01-02" },
-      { title: "Central Michigan 1964 Football Program (Clarke Historical Library)", url: "https://www.cmich.edu/docs/default-source/academic-affairs-division/libraries/clarke-historical-library/explore-online/cmu-history/football-programs/20201118_cmu_1964footballprogram_01212023a94-507e-4833-8c7d-da3433a8c373.pdf?sfvrsn=11d64939_7", verifiedAt: "2027-01-02" }
-    ],
-    description: "Central Michigan and Western Illinois met 27 times from 1950 through 1998. The series was a former Interstate Intercollegiate Athletic Conference rivalry and has not been played since 1998."
-  },
-  {
-    id: "eastern-michigan-illinois-state",
-    name: "Eastern Michigan–Illinois State Rivalry",
-    team1Id: "easternmichigan",
-    team2Id: "illinois-state",
-    series: { team1Wins: 12, team2Wins: 13, ties: 6 },
-    firstGame: "1926",
-    lastPlayed: "2012-09-08",
-    sportId: "football",
-    scope: "non-conference",
-    status: "dormant",
-    category: "former-conference",
-    recordStatus: "complete",
-    recordNote: "Illinois State leads 13–12–6 in 31 meetings through 2012. Eastern Michigan dates the first meeting to 1926; Illinois State dates it to Oct. 26, 1935. Both schools agree on the 31-game total. Both official releases describe the series as a rivalry.",
-    verifiedAt: "2027-01-02",
-    sources: [
-      { title: "Eastern Michigan Football Opponent History: Illinois State", url: "https://emueagles.com/sports/football/opponent-history/illinois-state-university/17", verifiedAt: "2027-01-02" },
-      { title: "Illinois State Football Opponent History: Eastern Michigan", url: "https://goredbirds.com/sports/football/opponent-history/eastern-michigan-university/116", verifiedAt: "2027-01-02" },
-      { title: "Eastern Michigan 2012: Football hosts Illinois State", url: "https://emueagles.com/news/2012/9/3/FB_0902123552", verifiedAt: "2027-01-02" }
-    ],
-    description: "Eastern Michigan and Illinois State were football rivals in the Interstate Intercollegiate Athletic Conference. The schools met 31 times from 1926 through 2012 and have not played since 2012."
   },
   {
     id: "miami-marshall",

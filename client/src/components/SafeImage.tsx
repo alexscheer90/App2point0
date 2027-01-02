@@ -48,9 +48,11 @@ const SafeImage: React.FC<SafeImageProps> = ({
     add(src);
     for (const value of fallbackSrcs ?? []) add(value);
     if (teamName) {
-      add(resolveTeamLogo(teamName));
+      // Prefer full-name matches before fuzzy lookup. Fuzzy lookup drops trailing
+      // words, so "Indiana State" would otherwise match the Indiana logo.
       add(resolveExactTeamLogo(teamName));
       add(resolveEspnTeamLogo(teamName));
+      add(resolveTeamLogo(teamName));
     }
     return list;
   }, [src, teamName, fallbackSrcs]);

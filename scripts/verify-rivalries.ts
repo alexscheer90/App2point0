@@ -141,7 +141,7 @@ for (const [id, expected] of Object.entries(existingMac)) {
 }
 
 // 2. Global schema and scope checks.
-check(macRivalries.length === 29, "expected 8 MAC, 3 existing non-conference and 18 new non-conference rivalries");
+check(macRivalries.length === 26, "expected 8 MAC and 18 non-conference football rivalries");
 check(new Set(macRivalries.map((r) => r.id)).size === macRivalries.length, "rivalry ids must be unique");
 let nonConCount = 0;
 for (const raw of macRivalries) {
@@ -180,7 +180,10 @@ for (const raw of macRivalries) {
     }
   }
 }
-check(nonConCount === 21, `expected 21 non-conference rivalry entries, got ${nonConCount}`);
+check(nonConCount === 18, `expected 18 non-conference rivalry entries, got ${nonConCount}`);
+for (const removedId of ["ball-state-butler", "central-michigan-western-illinois", "eastern-michigan-illinois-state"]) {
+  check(!byId.has(removedId), `${removedId} should stay removed: it is a former conference series, not a verified rivalry`);
+}
 
 // 3. Classification and separation of external opponents.
 const membershipById = new Map(rivalryOpponents.map((opponent) => [opponent.id, opponent]));
@@ -198,11 +201,14 @@ for (const opponent of rivalryOpponents) {
   check(/^#[0-9a-f]{6}$/i.test(opponent.secondaryColor), `${opponent.id} needs a verified hex secondary color`);
   check(opponent.membershipNote.length > 10, `${opponent.id} needs a classification note`);
   check(opponent.footballConference.length > 2, `${opponent.id} needs a football conference`);
-  if (opponent.logoUrl) {
-    check(opponent.logoUrl.startsWith("/"), `${opponent.id} local logo should use a public path`);
+  const key = opponent.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (opponent.logoUrl.startsWith("/")) {
     check(existsSync(path.join(root, "public", opponent.logoUrl)), `${opponent.id} local logo should exist: ${opponent.logoUrl}`);
   } else {
-    const key = opponent.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    check(
+      opponent.logoUrl === espnTeamLogos[key],
+      `${opponent.id} should use the full-name ESPN logo (${key}), not a shorter school name fallback`,
+    );
     check(Boolean(espnTeamLogos[key]), `${opponent.id} should reuse an existing ESPN logo (${key})`);
   }
   if (opponent.id === "youngstownstate") {
@@ -211,8 +217,19 @@ for (const opponent of rivalryOpponents) {
     check(!macSchoolsSource.includes(`id: "${opponent.id}"`), `${opponent.id} must not appear in macSchools`);
   }
 }
-for (const id of ["boston-college", "connecticut", "cincinnati", "youngstownstate", "marshall", "indiana-state", "butler", "northernillinois", "western-illinois", "illinois-state", "new-hampshire", "maine", "rhode-island", "holy-cross", "uc-davis", "cal-poly"]) {
+for (const id of ["boston-college", "connecticut", "cincinnati", "youngstownstate", "marshall", "indiana-state", "northernillinois", "new-hampshire", "maine", "rhode-island", "holy-cross", "uc-davis", "cal-poly"]) {
   check(rivalryOpponentsById.has(id), `external opponent directory should include ${id}`);
+}
+for (const id of ["butler", "western-illinois", "illinois-state"]) {
+  check(!rivalryOpponentsById.has(id), `unused non-rivalry opponent ${id} should stay out of the directory`);
+}
+check(rivalryOpponents.length === 13, `expected 13 external opponents, got ${rivalryOpponents.length}`);
+check(
+  rivalryOpponentsById.get("indiana-state")?.logoUrl === "https://a.espncdn.com/i/teamlogos/ncaa/500/282.png",
+  "Indiana State must use the Sycamores logo (ESPN 282), not the Indiana Hoosiers logo",
+);
+for (const opponent of rivalryOpponents) {
+  check(!/\/(indiana|illinois)\.(png|webp|svg)$/i.test(opponent.logoUrl), `${opponent.id} must not use another school's logo`);
 }
 
 // 4. Every full member plus Sacramento State has a documented football outcome
@@ -224,12 +241,15 @@ for (const rivalry of macRivalries) {
     if (featureIds.has(id)) covered.add(id);
   }
 }
+const noNonConRival = new Set(["buffalo", "centralmichigan", "easternmichigan"]);
 for (const id of MAC_FULL_MEMBER_IDS) {
-  if (id === "buffalo") continue;
-  check(covered.has(id), `${id} should have at least one non-conference football rivalry`);
+  if (noNonConRival.has(id)) continue;
+  check(covered.has(id), `${id} should have at least one verified non-conference football rivalry`);
 }
 check(covered.has("sacramentostate"), "Sacramento State should have a non-conference football rivalry");
-check(!covered.has("buffalo"), "Buffalo should not have an unsupported non-conference rivalry");
+for (const id of noNonConRival) {
+  check(!covered.has(id), `${id} should not have an unsupported non-conference rivalry`);
+}
 
 // 5. Incomplete or disputed records are identified and explained.
 for (const id of ["ball-state-northern-illinois", "ohio-marshall", "umass-rhode-island"]) {
@@ -238,11 +258,20 @@ for (const id of ["ball-state-northern-illinois", "ohio-marshall", "umass-rhode-
   check(rivalry?.series === undefined, `${id} should not publish an unverified series`);
   check(Boolean(rivalry?.recordNote?.includes("conflict")), `${id} should explain the conflict`);
 }
-for (const id of ["eastern-michigan-illinois-state", "western-michigan-marshall"]) {
-  const rivalry = byId.get(id);
-  check(rivalry?.status === "dormant", `${id} should be dormant`);
-  check(Boolean(rivalry?.recordNote?.length), `${id} should note its first-meeting discrepancy`);
-}
+const westernMichiganMarshall = byId.get("western-michigan-marshall");
+check(westernMichiganMarshall?.status === "dormant", "western-michigan-marshall should be dormant");
+check(Boolean(westernMichiganMarshall?.recordNote?.includes("differ on the first meeting")), "western-michigan-marshall should note its first-meeting discrepancy");
+const steelTire = byId.get("akron-youngstown-state");
+check(steelTire?.name === "Steel Tire Rivalry", "Akron-Youngstown State should use the Steel Tire Rivalry name");
+check(steelTire?.trophyName === "Steel Tire", "Akron-Youngstown State should name the Steel Tire trophy");
+check(steelTire?.category === "trophy", "Akron-Youngstown State should be a trophy rivalry");
+check((steelTire?.series?.team1Wins ?? 0) + (steelTire?.series?.team2Wins ?? 0) + (steelTire?.series?.ties ?? 0) === 35, "Steel Tire series should total 35 meetings");
+check(Boolean(steelTire?.sources?.some((s) => s.url.includes("businessjournaldaily.com"))), "Steel Tire should cite the Steel Tire Trophy source");
+const schwebel = byId.get("kent-state-youngstown-state");
+check(schwebel?.name === "Schwebel Challenge Series", "Kent State-Youngstown State should use the Schwebel Challenge Series name");
+check(schwebel?.trophyName === "Schwebel Challenge Series Trophy", "Kent State-Youngstown State should name the Schwebel trophy");
+check(schwebel?.category === "trophy", "Kent State-Youngstown State should be a trophy rivalry");
+check(Boolean(schwebel?.description?.includes("Northeast Ohio rival")), "Kent State-Youngstown State should explain the official rivalry label");
 for (const id of ["causeway-classic", "sacramento-state-cal-poly"]) {
   const rivalry = byId.get(id);
   check(rivalry?.scope === "non-conference", `${id} should be a non-conference rivalry after Sacramento State joined MAC football`);
