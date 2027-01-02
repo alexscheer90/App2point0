@@ -9,6 +9,8 @@ export interface PodcastEpisode {
   description: string;
   date: string;
   duration: string;
+  /** Numeric duration in seconds when the RSS feed supplies a valid value. */
+  durationSeconds?: number;
   imageUrl?: string;
   audioUrl: string;
   featured?: boolean;
@@ -89,20 +91,39 @@ export async function fetchPodcastFeed(
   }
 }
 
-/** Formats numeric seconds or a clock string from an RSS duration tag. */
-function formatDuration(value: unknown): string {
-  if (value === undefined || value === null) return '';
+/** Parses numeric seconds, MM:SS or HH:MM:SS from an RSS duration tag. */
+export function parsePodcastDurationSeconds(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
   const raw = String(value).trim();
-  if (!raw) return '';
-  if (raw.includes(':')) return raw;
+  if (!raw) return undefined;
+  if (raw.includes(':')) {
+    const parts = raw.split(':').map((part) => Number(part.trim()));
+    if (parts.length < 2 || parts.length > 3) return undefined;
+    if (parts.some((part) => !Number.isFinite(part) || part < 0)) return undefined;
+    const seconds =
+      parts.length === 3
+        ? parts[0] * 3600 + parts[1] * 60 + parts[2]
+        : parts[0] * 60 + parts[1];
+    return seconds > 0 ? Math.round(seconds) : undefined;
+  }
   const total = Number(raw);
-  if (!Number.isFinite(total) || total <= 0) return '';
+  return Number.isFinite(total) && total > 0 ? Math.round(total) : undefined;
+}
+
+/** Formats numeric seconds from an RSS duration tag. */
+export function formatPodcastDuration(seconds: number | undefined): string {
+  if (!Number.isFinite(seconds) || (seconds as number) <= 0) return '';
+  const total = Math.floor(seconds as number);
   const hours = Math.floor(total / 3600);
   const mins = Math.floor((total % 3600) / 60);
-  const secs = Math.floor(total % 60);
+  const secs = total % 60;
   return hours > 0
     ? `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
     : `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatDuration(value: unknown): string {
+  return formatPodcastDuration(parsePodcastDurationSeconds(value));
 }
 
 /**
@@ -122,17 +143,15 @@ export function parsePodcastFeed(xml: string): {
     const result = parser.parse(xml);
     const channel = result.rss.channel;
 
-    // Parse podcast channel info
-    let imageUrl = '';
-    if (channel.image) {
-      if (typeof channel.image === 'object') {
-        imageUrl = channel.image.url || '';
-      }
-    } else if (channel['itunes:image']) {
-      if (typeof channel['itunes:image'] === 'object') {
-        imageUrl = channel['itunes:image']['@_href'] || '';
-      }
-    }
+    // Parse podcast channel info. Prefer the standard channel image, then
+    // the iTunes artwork link, so every show has its own artwork fallback.
+    const channelImage =
+      channel.image && typeof channel.image === 'object' ? channel.image.url || '' : '';
+    const channelItunesImage =
+      channel['itunes:image'] && typeof channel['itunes:image'] === 'object'
+        ? channel['itunes:image']['@_href'] || ''
+        : '';
+    const imageUrl = channelImage || channelItunesImage;
 
     const info: PodcastInfo = {
       title: channel.title || 'Podcast',
@@ -147,7 +166,8 @@ export function parsePodcastFeed(xml: string): {
 
     if (channel.item && Array.isArray(channel.item)) {
       episodes = channel.item.map((item: any, index: number) => {
-        const duration = formatDuration(item['itunes:duration']);
+        const durationSeconds = parsePodcastDurationSeconds(item['itunes:duration']);
+        const duration = formatPodcastDuration(durationSeconds);
 
         // Parse publish date
         let date = '';
@@ -184,16 +204,19 @@ export function parsePodcastFeed(xml: string): {
           }
         }
 
+        const itemImage =
+          item['itunes:image'] && typeof item['itunes:image'] === 'object'
+            ? item['itunes:image']['@_href'] || ''
+            : '';
+
         return {
           id: id,
           title: item.title || `Episode ${index + 1}`,
           description: cleanDescription(item.description || item['itunes:summary']),
           date,
           duration: duration || 'Unknown',
-          // Handle itunes:image which might have different structures
-          imageUrl: typeof item['itunes:image'] === 'object'
-            ? (item['itunes:image']?.['@_href'] || info.imageUrl)
-            : info.imageUrl,
+          durationSeconds,
+          imageUrl: itemImage || info.imageUrl || undefined,
           audioUrl,
           featured: index === 0, // Mark the latest episode as featured
         };

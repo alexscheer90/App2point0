@@ -12,9 +12,10 @@ import {
 } from "lucide-react";
 import type { Game } from "@shared/schema";
 import { hasPlayableGameAudio, mergeGameMedia, type GameMedia } from "@shared/media";
-import { useAudioPlayer } from "../context/AudioPlayerContext";
+import { useAudioTransport } from "../context/AudioPlayerContext";
 import { useCachedQuery } from "../hooks/useCachedQuery";
 import { apiUrl } from "../lib/apiBase";
+import { officialAudioLink, radioTrackForGame } from "../lib/audioTracks";
 import { fetchWithRetry } from "../lib/http";
 import { formatGamePeriod } from "../utils/gamePeriod";
 import { getSportDisplayName, resolveGameTeam } from "./ScoreListRow";
@@ -98,31 +99,34 @@ export default function LiveGameCard({
       (query.state.data as GameMedia | undefined)?.refreshing ? 2500 : false,
   });
 
-  const { currentTrack, status: audioStatus, play, pause, resume } = useAudioPlayer();
+  const { currentTrack, status: audioStatus, play, pause, resume } = useAudioTransport();
   const audio = media?.audio ?? null;
   const watchLinks = media?.watch ?? [];
   const hasListen = hasPlayableGameAudio(media);
-  const hasCurrentAudio = currentTrack?.id === game.id;
+  const trackId = `radio:${game.id}`;
+  const radioTrack = radioTrackForGame({
+    gameId: game.id,
+    title: `${away.name} at ${home.name}`,
+    audio,
+  });
+  const fallbackLink = officialAudioLink(audio);
+  const hasCurrentAudio = currentTrack?.id === trackId;
   const audioIsPlaying = hasCurrentAudio && audioStatus === "playing";
-  const audioIsBusy = hasCurrentAudio && audioStatus === "loading";
+  const audioIsBusy =
+    hasCurrentAudio && (audioStatus === "loading" || audioStatus === "reconnecting");
   const audioHasError = hasCurrentAudio && audioStatus === "error";
 
   const actionClass =
     "gd-btn gd-btn--primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen focus-visible:ring-offset-2";
 
   const handleListen = () => {
-    if (!audio?.streamUrl) return;
+    if (!radioTrack) return;
     if (hasCurrentAudio) {
       if (audioIsPlaying || audioIsBusy) pause();
       else resume();
       return;
     }
-    play({
-      id: game.id,
-      title: `${away.name} at ${home.name}`,
-      provider: audio.provider,
-      streamUrl: apiUrl(audio.streamUrl),
-    });
+    play(radioTrack);
   };
 
   const closeLabel = showCloseBadge ? closeGameLabel(game) : null;
@@ -227,7 +231,9 @@ export default function LiveGameCard({
               <Headphones className="h-4 w-4" aria-hidden="true" />
             )}
             {audioIsBusy
-              ? "Connecting…"
+              ? audioStatus === "reconnecting"
+                ? "Reconnecting…"
+                : "Connecting…"
               : audioIsPlaying
                 ? "Pause audio"
                 : audioHasError
@@ -238,6 +244,18 @@ export default function LiveGameCard({
                       ? "Listen live"
                       : "Listen"}
           </button>
+        )}
+
+        {fallbackLink && (!hasListen || audioHasError) && (
+          <a
+            href={fallbackLink.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={hasListen ? "gd-btn" : actionClass}
+          >
+            {fallbackLink.label}
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
         )}
 
         {watchLinks.map((link) => (

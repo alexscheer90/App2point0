@@ -20,7 +20,8 @@ import { useCachedQuery } from '../hooks/useCachedQuery';
 import { formatDate, META_SEPARATOR } from '../lib/formatDate';
 import { hasPlayableGameAudio, mergeGameMedia, type GameMedia } from '@shared/media';
 import { gameDetailsPollMs } from '@shared/gamePolling';
-import { useAudioPlayer } from '../context/AudioPlayerContext';
+import { useAudioTransport } from '../context/AudioPlayerContext';
+import { officialAudioLink, radioTrackForGame } from '../lib/audioTracks';
 import PossessionFootball from '../components/PossessionFootball';
 import { DelayedDataNote } from '../components/UpdatedAt';
 import PageHero from '../components/PageHero';
@@ -78,7 +79,7 @@ const GameDetails: React.FC = () => {
   // Set by a game-start alert: start the radio stream as soon as it is ready.
   const wantsListen = new URLSearchParams(search).get('listen') === '1';
   const [activeTab, setActiveTab] = useState<string>('overview');
-  const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioPlayer();
+  const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioTransport();
   const queryClient = useQueryClient();
   const gameQueryKey = [`/api/games/${gameId}`];
 
@@ -287,17 +288,14 @@ const GameDetails: React.FC = () => {
       game.homeTeamName ?? game.homeTeam,
     )}`;
 
-    if (currentTrack?.id === game.id) {
+    const radioTrack = radioTrackForGame({ gameId: game.id, title, audio: stream });
+    if (!radioTrack) return;
+    if (currentTrack?.id === radioTrack.id) {
       if (audioStatus === 'paused' || audioStatus === 'error') resumeAudio();
       return;
     }
 
-    playAudio({
-      id: game.id,
-      title,
-      provider: stream.provider,
-      streamUrl: apiUrl(stream.streamUrl),
-    });
+    playAudio(radioTrack);
   }, [
     wantsListen,
     game,
@@ -478,9 +476,17 @@ const GameDetails: React.FC = () => {
 
   const audio = media?.audio ?? null;
   const watchLinks = media?.watch ?? [];
-  const hasCurrentAudio = currentTrack?.id === game.id;
+  const trackId = `radio:${game.id}`;
+  const radioTrack = radioTrackForGame({
+    gameId: game.id,
+    title: `${awayName} at ${homeName}`,
+    audio,
+  });
+  const fallbackLink = officialAudioLink(audio);
+  const hasCurrentAudio = currentTrack?.id === trackId;
   const audioIsPlaying = hasCurrentAudio && audioStatus === 'playing';
-  const audioIsBusy = hasCurrentAudio && audioStatus === 'loading';
+  const audioIsBusy =
+    hasCurrentAudio && (audioStatus === 'loading' || audioStatus === 'reconnecting');
   const audioHasError = hasCurrentAudio && audioStatus === 'error';
   const hasListenOption = hasPlayableGameAudio(media);
   // Loading and genuinely unavailable are different states. A cached
@@ -492,6 +498,7 @@ const GameDetails: React.FC = () => {
   const showGameLinks = Boolean(
     watchLinks.length > 0 ||
       hasListenOption ||
+      fallbackLink ||
       (mediaPending && (game.links?.s_audio || wantsListen)),
   );
 
@@ -505,18 +512,13 @@ const GameDetails: React.FC = () => {
   const actionClass = 'gd-btn gd-btn--primary';
 
   const handleListen = () => {
-    if (!audio?.streamUrl) return;
+    if (!radioTrack) return;
     if (hasCurrentAudio) {
       if (audioIsPlaying || audioIsBusy) pauseAudio();
       else resumeAudio();
       return;
     }
-    playAudio({
-      id: game.id,
-      title: `${awayName} at ${homeName}`,
-      provider: audio.provider,
-      streamUrl: apiUrl(audio.streamUrl),
-    });
+    playAudio(radioTrack);
   };
   
   return (
@@ -600,8 +602,19 @@ const GameDetails: React.FC = () => {
       )}
 
       {wantsListen && !mediaPending && !mediaError && media && !hasListenOption && (
-        <div className="gd-plain-card mb-3 p-3 text-xs font-semibold text-gray-600">
-          No radio stream is available for this game right now.
+        <div className="gd-plain-card mb-3 flex flex-wrap items-center justify-between gap-2 p-3 text-xs font-semibold text-gray-600">
+          <span>No radio stream is available for this game right now.</span>
+          {fallbackLink && (
+            <a
+              href={fallbackLink.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={actionClass}
+            >
+              {fallbackLink.label}
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
         </div>
       )}
       
@@ -783,7 +796,9 @@ const GameDetails: React.FC = () => {
                       <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                     {audioIsBusy
-                      ? 'Connecting…'
+                      ? audioStatus === 'reconnecting'
+                        ? 'Reconnecting…'
+                        : 'Connecting…'
                       : audioIsPlaying
                         ? 'Pause Audio'
                         : audioHasError
@@ -794,12 +809,28 @@ const GameDetails: React.FC = () => {
                   </button>
                 )}
 
+                {fallbackLink && (!hasListenOption || audioHasError) && (
+                  <a
+                    href={fallbackLink.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={hasListenOption ? 'gd-btn' : actionClass}
+                  >
+                    {fallbackLink.label}
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
+
               </div>
 
               {hasListenOption && audioHasError && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  The stream didn't start. It may not be live yet.
+                  The stream didn't start. Try again or open the official listening link.
                 </p>
+              )}
+
+              {!hasListenOption && !mediaPending && audio?.note && (
+                <p className="mt-2 text-xs text-muted-foreground">{audio.note}</p>
               )}
             </div>
           )}

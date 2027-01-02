@@ -399,7 +399,17 @@ async function resolveSecureNet(url: URL, raw: string): Promise<ResolvedAudio> {
     if (!match?.[1]) return fallback;
     const cleaned = match[1].replace(/^\/\//, "https://").split("?")[0];
     const direct = toDirectStreamUrl(cleaned.replace(/^http:\/\//i, "https://"));
-    return direct ? { ...fallback, streamUrl: direct } : fallback;
+    if (!direct) return fallback;
+    // SecureNet stations can stop serving their Icecast mount while the page
+    // itself still loads. Check the mount before offering an in-app button.
+    const reachable = await probeAudioUrl(direct);
+    if (!reachable) {
+      return {
+        ...fallback,
+        note: "The station stream did not respond. Open the official player to listen.",
+      };
+    }
+    return { ...fallback, streamUrl: direct };
   } catch (error) {
     console.warn("SecureNet audio lookup failed:", error instanceof Error ? error.message : error);
     return fallback;
@@ -517,7 +527,12 @@ async function resolveMainDigitalStream(url: URL, raw: string): Promise<Resolved
     // The stream server is HTTP only (mixed content in an HTTPS app), so relay
     // it through our own route. Skip the button if the stream cannot be reached.
     const reachable = await probeAudioUrl(streamUrl);
-    if (!reachable) return fallbackWithName;
+    if (!reachable) {
+      return {
+        ...fallbackWithName,
+        note: "The special events stream is not live right now. Open the official player for event audio.",
+      };
+    }
 
     return {
       ...fallbackWithName,
@@ -535,11 +550,13 @@ async function resolveWmhw(raw: string): Promise<ResolvedAudio> {
     externalUrl: "https://www.wmhw.org/listen-online-mountain-915",
     externalLabel: "Open WMHW",
   };
-  if (!parseHttpUrl(raw)) return fallback;
+  const offlineNote =
+    "The in-app WMHW stream is offline. Open WMHW's official listening page instead.";
+  if (!parseHttpUrl(raw)) return { ...fallback, note: offlineNote };
 
   try {
     const reachable = await probeAudioUrl(raw);
-    if (!reachable) return fallback;
+    if (!reachable) return { ...fallback, note: offlineNote };
     return {
       ...fallback,
       streamUrl: `/api/audio/proxy?url=${encodeURIComponent(raw)}`,
@@ -547,7 +564,7 @@ async function resolveWmhw(raw: string): Promise<ResolvedAudio> {
       externalLabel: "Open WMHW stream",
     };
   } catch {
-    return fallback;
+    return { ...fallback, note: offlineNote };
   }
 }
 
@@ -654,6 +671,7 @@ function fallbackForRaw(url: URL, raw: string): ResolvedAudio {
       provider: "91.5 WMHW",
       externalUrl: "https://www.wmhw.org/listen-online-mountain-915",
       externalLabel: "Open WMHW",
+      note: "The in-app WMHW stream is offline. Open WMHW's official listening page instead.",
     };
   }
   if (host === "cmuchippewas.com" || host.endsWith(".cmuchippewas.com")) {

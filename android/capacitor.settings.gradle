@@ -8,3 +8,6 @@ project(':capacitor-push-notifications').projectDir = new File('../node_modules/
 
 include ':capgo-capacitor-youtube-player'
 project(':capgo-capacitor-youtube-player').projectDir = new File('../node_modules/@capgo/capacitor-youtube-player/android')
+
+include ':smartcompanion-native-audio-player'
+project(':smartcompanion-native-audio-player').projectDir = new File('../node_modules/@smartcompanion/native-audio-player/android')

@@ -79,7 +79,7 @@ Express server (single Node 24 process)
 | `client/src/lib/` | API base and fetch/retry helper (`http.ts`), query client, storage keys, favorites/following, team themes, contrast helpers, share/deep-link helpers, security/beta clients |
 | `client/src/data/` | Static reference data: schools, sports, rankings of local data, rivalries, sounds, eats, podcasts, logos, championship tracker and current champions |
 | `client/src/services/` | Client-side RSS/podcast parsing helpers and news feed calls |
-| `client/src/context/` | Audio player provider and global audio bar state |
+| `client/src/context/` | Global audio player provider and split subscription hooks (transport, playback, saved progress) |
 | `server/index.ts` | Express setup, CORS, request logging, middleware, schedulers, listen |
 | `server/routes.ts` | Public API routes, health/status/update notice, WebSocket hub, route mounts |
 | `server/routes/` | Imports, standings sheets, security flags, push alerts, beta monitoring, live stats, audio proxy, public pages |
@@ -150,16 +150,29 @@ Express server (single Node 24 process)
 ### Highlights, podcasts and audio
 
 - `server/services/highlightsService.ts` reads the MAC YouTube channel feed
-  and returns video IDs and metadata. The client uses the YouTube embedded
-  player; an external fallback link is needed when playback is unavailable.
+  and returns video IDs and metadata. `client/src/pages/HighlightPlayerPage.tsx`
+  opens the native YouTube player on phones or the official embed on the web.
+  It pauses global audio first, watches the embed state for later starts, keeps
+  an official YouTube watch link and keeps the return link to the highlights
+  feed. `client/src/App.tsx` restores the feed scroll position. See
+  `docs/multimedia-playback-audit.md`.
 - `server/services/podcastFeedService.ts` proxies only feed IDs in
-  `shared/podcasts.ts`. The client parses RSS and filters episodes by show
-  title in `client/src/services/podcastFeedParser.ts`.
-- `client/src/context/AudioPlayerContext.tsx` owns one global audio element.
-  Starting a new track stops the old one. It tracks loading, playing, paused
-  and error states with connect and stall timeouts. Radio stream URLs come
-  from game media resolution (`server/services/gameMediaService.ts`); the audio
-  proxy route is `/api/audio/proxy`.
+  `shared/podcasts.ts`. The client parses RSS, durations and artwork fallbacks
+  in `client/src/services/podcastFeedParser.ts` and filters episodes by show
+  title.
+- `client/src/context/AudioPlayerContext.tsx` wraps the app above the router
+  and exposes `useAudioTransport`, `useAudioPlayback` and
+  `useAudioSavedProgress`. `client/src/lib/audioController.ts` is the single
+  playback authority for live radio, podcasts and authorized school songs.
+  Starting a new source stops the old engine session. Status only becomes
+  `playing` after the engine confirms real playback. `client/src/lib/webAudioEngine.ts`
+  lazily creates one `HTMLAudioElement`; `client/src/lib/nativeAudioEngine.ts`
+  lazily loads `@smartcompanion/native-audio-player` for background audio and
+  lock-screen controls. Podcast progress is saved per episode in
+  `maction.audio-progress.v1`; no account is used. Radio stream URLs come from
+  game media resolution (`server/services/gameMediaService.ts`); the audio
+  proxy route is `/api/audio/proxy`. Provider audit, native caveats and
+  verification limits are recorded in `docs/multimedia-playback-audit.md`.
 
 ### Standings, #MSCnarios and championships
 

@@ -1,47 +1,55 @@
 import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
 import SafeImage from "@/components/SafeImage";
 import PageHero from "../components/PageHero";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { Link, useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePodcast } from "../hooks/usePodcast";
-import { useAudioPlayer } from "../context/AudioPlayerContext";
+import {
+  useAudioPlayback,
+  useAudioSavedProgress,
+  useAudioTransport,
+} from "../context/AudioPlayerContext";
 import type { PodcastEpisode } from "../services/podcastFeedParser";
 import {
-  Calendar,
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
   Clock,
-  Download,
   ExternalLink,
   Headphones,
   Info,
+  Loader2,
   Pause,
   Play,
   RefreshCw,
+  RotateCw,
+  Download,
   Share2,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { MAC_PODCASTS } from "../data/macPodcasts";
 import { siteUrl } from "../lib/apiBase";
+import { podcastTrackForEpisode } from "../lib/audioTracks";
 import podcastLogoImg from "../assets/podcast-logo.jpeg";
+import {
+  episodeProgressKey,
+  formatAudioTime,
+  resumePositionFor,
+  type EpisodeProgress,
+} from "@shared/audioPlayback";
+import {
+  AudioSeekBar,
+  AudioSkipButtons,
+  PlaybackSpeedSelect,
+} from "../components/PlaybackControls";
 
 const DEFAULT_SHOW_ID = "mac-sports-connection";
 const DEFAULT_TITLE = "MAC Sports Connection";
-
-function formatTime(seconds: number): string {
-  const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  const hours = Math.floor(mins / 60);
-  if (hours > 0) {
-    return `${hours}:${String(mins % 60).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-  return `${mins}:${String(secs).padStart(2, "0")}`;
-}
 
 function platformStyle(label: string): React.CSSProperties {
   const lower = label.toLowerCase();
@@ -54,6 +62,99 @@ function platformStyle(label: string): React.CSSProperties {
   return { backgroundColor: MAC_NAVY, color: "#ffffff" };
 }
 
+function SavedEpisodeProgress({
+  progress,
+  dark = false,
+}: {
+  progress?: EpisodeProgress;
+  dark?: boolean;
+}) {
+  if (!progress || (progress.position <= 0 && !progress.completed)) return null;
+  const percent =
+    progress.duration > 0
+      ? Math.min(100, Math.max(0, (progress.position / progress.duration) * 100))
+      : 0;
+  const resumeAt = resumePositionFor(progress) || progress.position;
+  return (
+    <div className="mt-2.5">
+      <Progress value={percent} className={`h-1.5 ${dark ? "bg-white/20" : ""}`} />
+      <div
+        className={`mt-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold ${
+          dark ? "text-gray-200" : "text-gray-600"
+        }`}
+      >
+        {progress.completed ? (
+          <span className={`episode-badge is-complete ${dark ? "is-dark" : ""}`}>
+            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            Completed
+          </span>
+        ) : (
+          <>
+            <span className={`episode-badge ${dark ? "is-dark" : ""}`}>
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              Resume at {formatAudioTime(resumeAt)}
+            </span>
+            {progress.duration > 0 && <span>{Math.round(percent)}% played</span>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CurrentEpisodeControls({
+  trackId,
+  tone = "dark",
+}: {
+  trackId: string;
+  tone?: "dark" | "light";
+}) {
+  const { currentTrack, status } = useAudioTransport();
+  const { position, duration, rate, seek, skip, setRate } = useAudioPlayback();
+  if (!currentTrack || currentTrack.id !== trackId) return null;
+  if (status === "error" || status === "idle") return null;
+  const activeDuration =
+    duration > 0
+      ? duration
+      : Number(currentTrack.durationSeconds) > 0
+        ? Number(currentTrack.durationSeconds)
+        : 0;
+  const canSeek =
+    activeDuration > 0 && (status === "playing" || status === "paused" || status === "ended");
+  return (
+    <div
+      className={`episode-controls mt-3 ${
+        tone === "light" ? "episode-controls--light" : ""
+      }`}
+    >
+      {(status === "loading" || status === "reconnecting") && (
+        <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold opacity-80">
+          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+          {status === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+        </div>
+      )}
+      <AudioSeekBar
+        position={position}
+        duration={activeDuration}
+        disabled={!canSeek}
+        onSeek={seek}
+        label="Seek episode"
+        tone={tone}
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <AudioSkipButtons onSkip={skip} disabled={!canSeek} tone={tone} />
+        <PlaybackSpeedSelect rate={rate} onChange={setRate} compact tone={tone} />
+      </div>
+    </div>
+  );
+}
+
+function ShowRateControl() {
+  const { rate } = useAudioSavedProgress();
+  const { setRate } = useAudioTransport();
+  return <PlaybackSpeedSelect rate={rate} onChange={setRate} compact tone="light" />;
+}
+
 const PodcastPage = () => {
   const { toast } = useToast();
   const params = useParams();
@@ -63,19 +164,19 @@ const PodcastPage = () => {
   const pageTitle = isMacSportsConnection ? DEFAULT_TITLE : show?.name || "Podcast";
   const fallbackLogo = isMacSportsConnection ? podcastLogoImg : undefined;
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playingEpisode, setPlayingEpisode] = useState<string | null>(null);
   const [expandedEpisode, setExpandedEpisode] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [audioDuration, setAudioDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [audioFallback, setAudioFallback] = useState<{ title: string; url: string | null } | null>(null);
+  const [episodeNotice, setEpisodeNotice] = useState<string | null>(null);
+  const [dismissedAlert, setDismissedAlert] = useState<string | null>(null);
+
   const {
-    pause: pauseGlobalAudio,
-    status: globalAudioStatus,
-    currentTrack: globalTrack,
-  } = useAudioPlayer();
-  const externalFallbackUrl = (show?.links ?? []).find((link) => !link.internal)?.url ?? null;
+    currentTrack,
+    status: audioStatus,
+    errorMessage,
+    play: playAudio,
+    pause: pauseAudio,
+    resume: resumeAudio,
+  } = useAudioTransport();
+  const savedProgress = useAudioSavedProgress();
 
   const {
     info,
@@ -88,95 +189,82 @@ const PodcastPage = () => {
     isFetching,
   } = usePodcast(showId, show?.episodeTitleIncludes);
 
-  // Create one audio element for this page's episodes.
-  useEffect(() => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio();
+  const externalFallbackUrl =
+    (show?.links ?? []).find((link) => !link.internal)?.url ?? null;
 
-      audioRef.current.addEventListener("timeupdate", () => {
-        if (!audioRef.current) return;
-        const time = audioRef.current.currentTime;
-        const duration = audioRef.current.duration;
-        setCurrentTime(time);
-        setProgress(
-          Number.isFinite(duration) && duration > 0
-            ? (time / duration) * 100
-            : 0,
-        );
-      });
+  const episodeTrackId = (episodeId: string) => `podcast:${episodeProgressKey(showId, episodeId)}`;
 
-      audioRef.current.addEventListener("loadedmetadata", () => {
-        if (!audioRef.current) return;
-        setAudioDuration(Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0);
-      });
+  const trackForEpisode = (episode: PodcastEpisode) =>
+    podcastTrackForEpisode({
+      showId,
+      showName: show?.name || pageTitle,
+      host: show?.host || info?.author || pageTitle,
+      fallbackArtworkUrl: info?.imageUrl || fallbackLogo,
+      episode,
+      externalUrl: externalFallbackUrl || episode.audioUrl || undefined,
+      externalLabel: externalFallbackUrl ? "Open show page" : "Open episode audio",
+    });
 
-      audioRef.current.addEventListener("ended", () => {
-        setPlayingEpisode(null);
-      });
-
-      audioRef.current.addEventListener("error", () => {
-        setPlayingEpisode(null);
-        setAudioFallback({
-          title: audioRef.current?.src ? "this episode" : "this episode",
-          url: externalFallbackUrl,
-        });
-      });
-    }
-
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, [externalFallbackUrl]);
-
-  // A live radio stream in the global player and a podcast episode must not
-  // play at the same time.
-  useEffect(() => {
-    if (globalAudioStatus === "playing" && audioRef.current && !audioRef.current.paused) {
-      audioRef.current.pause();
-      setPlayingEpisode(null);
-    }
-  }, [globalAudioStatus]);
+  const episodeState = (episode: PodcastEpisode) => {
+    const trackId = episodeTrackId(episode.id);
+    const isCurrent = currentTrack?.id === trackId;
+    const isBusy =
+      isCurrent && (audioStatus === "loading" || audioStatus === "reconnecting");
+    const isPlaying = isCurrent && audioStatus === "playing";
+    const isError = isCurrent && audioStatus === "error";
+    const isActive = isPlaying || isBusy;
+    const saved = savedProgress.episodes[episodeProgressKey(showId, episode.id)];
+    const resumeAt = resumePositionFor(saved);
+    const label = isBusy
+      ? audioStatus === "reconnecting"
+        ? "Reconnecting…"
+        : "Connecting…"
+      : isPlaying
+        ? "Pause"
+        : isError
+          ? "Try again"
+          : isCurrent && audioStatus === "ended"
+            ? "Play again"
+            : isCurrent && audioStatus === "paused"
+              ? "Resume"
+              : saved?.completed
+                ? "Play again"
+                : resumeAt > 0
+                  ? `Resume · ${formatAudioTime(resumeAt)}`
+                  : "Play";
+    const ariaLabel = isActive
+      ? `Pause ${episode.title}`
+      : isError
+        ? `Try ${episode.title} again`
+        : `Play ${episode.title}`;
+    return { trackId, isCurrent, isBusy, isPlaying, isError, isActive, saved, resumeAt, label, ariaLabel };
+  };
 
   const togglePlay = (episode: PodcastEpisode) => {
-    if (playingEpisode === episode.id) {
-      audioRef.current?.pause();
-      setPlayingEpisode(null);
+    setDismissedAlert(null);
+    setEpisodeNotice(null);
+    if (!episode.audioUrl) {
+      setEpisodeNotice(
+        "This episode has no in-app audio link. Open the show page or the original feed to listen.",
+      );
       return;
     }
-
-    if (!episode.audioUrl || !audioRef.current) {
-      setAudioFallback({ title: episode.title, url: externalFallbackUrl || episode.audioUrl || null });
-      toast({
-        title: "Playback Error",
-        description: "This episode has no audio link. Open the show page to listen instead.",
-        variant: "destructive",
-      });
+    const track = trackForEpisode(episode);
+    const isCurrent = currentTrack?.id === track.id;
+    if (isCurrent) {
+      if (
+        audioStatus === "playing" ||
+        audioStatus === "loading" ||
+        audioStatus === "reconnecting"
+      ) {
+        pauseAudio();
+        return;
+      }
+      // Paused continues in place, error retries from the saved place, ended restarts.
+      resumeAudio();
       return;
     }
-
-    if (globalTrack) pauseGlobalAudio();
-    setAudioFallback(null);
-    const audio = audioRef.current;
-    audio.pause();
-    audio.src = episode.audioUrl;
-    setProgress(0);
-    setCurrentTime(0);
-    setAudioDuration(0);
-    setPlayingEpisode(episode.id);
-    audio.play().catch((playError) => {
-      if (playError instanceof Error && playError.name === "AbortError") return;
-      console.error("Error playing audio:", playError);
-      setPlayingEpisode(null);
-      setAudioFallback({ title: episode.title, url: externalFallbackUrl || episode.audioUrl || null });
-      toast({
-        title: "Playback Error",
-        description: "Unable to play this episode here. Open the external player instead.",
-        variant: "destructive",
-      });
-    });
+    playAudio(track);
   };
 
   const toggleExpandEpisode = (episodeId: string) => {
@@ -296,31 +384,62 @@ const PodcastPage = () => {
   const featuredImage = featuredEpisode?.imageUrl || info?.imageUrl || fallbackLogo;
   const aboutImage = info?.imageUrl || fallbackLogo;
 
+  const showErrorKey =
+    currentTrack &&
+    currentTrack.category === "podcast" &&
+    currentTrack.progressKey?.startsWith(`${showId}::`) &&
+    audioStatus === "error"
+      ? `${currentTrack.id}:error`
+      : null;
+  const activeAlert =
+    showErrorKey && dismissedAlert !== showErrorKey
+      ? {
+          kind: "error" as const,
+          message: errorMessage || "The in-app player could not play this episode.",
+          url: currentTrack?.externalUrl || externalFallbackUrl,
+          label: currentTrack?.externalLabel || "Open external player",
+        }
+      : episodeNotice
+        ? {
+            kind: "notice" as const,
+            message: episodeNotice,
+            url: externalFallbackUrl,
+            label: "Open show page",
+          }
+        : null;
+
+  const featuredState = featuredEpisode ? episodeState(featuredEpisode) : null;
+
   return (
     <div className="pb-6 page-enter">
       {top}
 
-      {audioFallback && (
+      {activeAlert && (
         <div
           className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
           role="alert"
         >
-          <span>
-            The in-app player could not play {audioFallback.title}.
-          </span>
+          <span>{activeAlert.message}</span>
           <div className="flex items-center gap-2">
-            {audioFallback.url && (
+            {activeAlert.url && (
               <a
-                href={audioFallback.url}
+                href={activeAlert.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="gd-btn gd-btn--primary"
               >
                 <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
-                Open external player
+                {activeAlert.label}
               </a>
             )}
-            <button type="button" className="gd-btn" onClick={() => setAudioFallback(null)}>
+            <button
+              type="button"
+              className="gd-btn"
+              onClick={() => {
+                if (showErrorKey) setDismissedAlert(showErrorKey);
+                setEpisodeNotice(null);
+              }}
+            >
               Dismiss
             </button>
           </div>
@@ -341,7 +460,12 @@ const PodcastPage = () => {
         </TabsList>
 
         <TabsContent value="episodes" className="px-4 pt-4">
-          {featuredEpisode && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600">
+            <span>Progress is saved on this device. No account needed.</span>
+            <ShowRateControl />
+          </div>
+
+          {featuredEpisode && featuredState && (
             <div className="mb-6">
               <h2 className="mb-3 flex items-center text-lg font-semibold">
                 <Headphones className="mr-2 h-4 w-4" style={{ color: MAC_GREEN }} />
@@ -371,7 +495,9 @@ const PodcastPage = () => {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-xl font-extrabold italic uppercase leading-tight">{featuredEpisode.title}</h3>
+                      <h3 className="text-xl font-extrabold italic uppercase leading-tight">
+                        {featuredEpisode.title}
+                      </h3>
                       <p className="mt-1 flex flex-wrap items-center text-sm text-gray-200">
                         <Calendar className="mr-1 h-3 w-3" />
                         {featuredEpisode.date}
@@ -379,36 +505,36 @@ const PodcastPage = () => {
                         <Clock className="mr-1 h-3 w-3" />
                         {featuredEpisode.duration}
                       </p>
+                      <p className="mt-0.5 text-xs font-semibold text-gray-300">
+                        {show.name}
+                        {show.host ? ` · ${show.host}` : ""}
+                      </p>
                     </div>
                   </div>
 
-                  <p className="mb-4 text-sm text-gray-200">{featuredEpisode.description}</p>
+                  <p className="mb-3 text-sm text-gray-200">{featuredEpisode.description}</p>
 
-                  {playingEpisode === featuredEpisode.id && (
-                    <div className="mb-3">
-                      <Progress value={progress} className="h-2 bg-white/20" />
-                      <div className="mt-1 flex justify-between text-xs text-gray-300">
-                        <span>{formatTime(currentTime)}</span>
-                        <span>{formatTime(audioDuration)}</span>
-                      </div>
-                    </div>
+                  <SavedEpisodeProgress progress={featuredState.saved} dark />
+                  {featuredState.isCurrent && (
+                    <CurrentEpisodeControls trackId={featuredState.trackId} />
                   )}
 
-                  <div className="flex justify-between">
+                  <div className="mt-4 flex justify-between">
                     <button
                       type="button"
                       className="gd-btn"
                       onClick={() => togglePlay(featuredEpisode)}
                     >
-                      {playingEpisode === featuredEpisode.id ? (
-                        <>
-                          <Pause className="mr-2 h-4 w-4" /> Pause
-                        </>
+                      {featuredState.isBusy ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : featuredState.isPlaying ? (
+                        <Pause className="mr-2 h-4 w-4" aria-hidden="true" />
+                      ) : featuredState.isError ? (
+                        <RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />
                       ) : (
-                        <>
-                          <Play className="mr-2 h-4 w-4" /> Play
-                        </>
+                        <Play className="mr-2 h-4 w-4" aria-hidden="true" />
                       )}
+                      {featuredState.label}
                     </button>
 
                     <div className="flex gap-2">
@@ -417,7 +543,11 @@ const PodcastPage = () => {
                         size="sm"
                         className="text-white hover:bg-white/10"
                         aria-label="Open episode audio"
-                        onClick={() => window.open(featuredEpisode.audioUrl, "_blank")}
+                        disabled={!featuredEpisode.audioUrl}
+                        onClick={() =>
+                          featuredEpisode.audioUrl &&
+                          window.open(featuredEpisode.audioUrl, "_blank", "noopener,noreferrer")
+                        }
                       >
                         <Download className="h-4 w-4" />
                       </Button>
@@ -439,101 +569,109 @@ const PodcastPage = () => {
 
           <div className="space-y-3">
             {regularEpisodes.length > 0 ? (
-              regularEpisodes.map((episode) => (
-                <div key={episode.id} className="gd-plain-card overflow-hidden">
-                  <div className="p-4">
-                    <div className="flex justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-semibold leading-snug" style={{ color: MAC_NAVY }}>
-                          {episode.title}
-                        </h3>
-                        <p className="mt-1 flex flex-wrap items-center text-xs text-muted-foreground">
-                          <Calendar className="mr-1 h-3 w-3" />
-                          {episode.date}
-                          <span className="mx-2">•</span>
-                          <Clock className="mr-1 h-3 w-3" />
-                          {episode.duration}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 w-8 rounded-full p-0"
-                          aria-label={
-                            playingEpisode === episode.id
-                              ? `Pause ${episode.title}`
-                              : `Play ${episode.title}`
-                          }
-                          onClick={() => togglePlay(episode)}
-                        >
-                          {playingEpisode === episode.id ? (
-                            <Pause className="h-4 w-4" />
-                          ) : (
-                            <Play className="h-4 w-4" />
-                          )}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 w-8 rounded-full p-0"
-                          aria-label={
-                            expandedEpisode === episode.id
-                              ? `Hide details for ${episode.title}`
-                              : `Show details for ${episode.title}`
-                          }
-                          aria-expanded={expandedEpisode === episode.id}
-                          onClick={() => toggleExpandEpisode(episode.id)}
-                        >
-                          {expandedEpisode === episode.id ? (
-                            <ChevronUp className="h-4 w-4" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-
-                    {expandedEpisode === episode.id && (
-                      <div className="mt-3 border-t border-gray-100 pt-3">
-                        <p className="mb-3 text-sm text-muted-foreground">
-                          {episode.description}
-                        </p>
-
-                        {playingEpisode === episode.id && (
-                          <div className="mb-3">
-                            <Progress value={progress} className="h-2" />
-                            <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-                              <span>{formatTime(currentTime)}</span>
-                              <span>{formatTime(audioDuration)}</span>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex gap-2">
+              regularEpisodes.map((episode) => {
+                const state = episodeState(episode);
+                return (
+                  <div key={episode.id} className="gd-plain-card overflow-hidden">
+                    <div className="p-4">
+                      <div className="flex justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-semibold leading-snug" style={{ color: MAC_NAVY }}>
+                            {episode.title}
+                          </h3>
+                          <p className="mt-1 flex flex-wrap items-center text-xs text-muted-foreground">
+                            <Calendar className="mr-1 h-3 w-3" />
+                            {episode.date}
+                            <span className="mx-2">•</span>
+                            <Clock className="mr-1 h-3 w-3" />
+                            {episode.duration}
+                          </p>
+                          <p className="mt-0.5 text-[11px] font-medium text-gray-500">
+                            {show.name}
+                            {show.host ? ` · ${show.host}` : ""}
+                          </p>
+                          <SavedEpisodeProgress progress={state.saved} />
+                        </div>
+                        <div className="flex shrink-0 gap-2">
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => window.open(episode.audioUrl, "_blank")}
+                            className="h-8 w-8 rounded-full p-0"
+                            aria-label={state.ariaLabel}
+                            onClick={() => togglePlay(episode)}
                           >
-                            <Download className="mr-1 h-3 w-3" /> Download
+                            {state.isBusy ? (
+                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : state.isPlaying ? (
+                              <Pause className="h-4 w-4" aria-hidden="true" />
+                            ) : state.isError ? (
+                              <RotateCw className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <Play className="h-4 w-4" aria-hidden="true" />
+                            )}
                           </Button>
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
-                            onClick={() => sharePodcast(episode)}
+                            className="h-8 w-8 rounded-full p-0"
+                            aria-label={
+                              expandedEpisode === episode.id
+                                ? `Hide details for ${episode.title}`
+                                : `Show details for ${episode.title}`
+                            }
+                            aria-expanded={expandedEpisode === episode.id}
+                            onClick={() => toggleExpandEpisode(episode.id)}
                           >
-                            <Share2 className="mr-1 h-3 w-3" /> Share
+                            {expandedEpisode === episode.id ? (
+                              <ChevronUp className="h-4 w-4" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" />
+                            )}
                           </Button>
                         </div>
                       </div>
-                    )}
+
+                      {expandedEpisode === episode.id && (
+                        <div className="mt-3 border-t border-gray-100 pt-3">
+                          <p className="mb-3 text-sm text-muted-foreground">
+                            {episode.description}
+                          </p>
+
+                          {state.isCurrent && (
+                            <CurrentEpisodeControls trackId={state.trackId} tone="light" />
+                          )}
+
+                          <div className="mt-3 flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={!episode.audioUrl}
+                              onClick={() =>
+                                episode.audioUrl &&
+                                window.open(episode.audioUrl, "_blank", "noopener,noreferrer")
+                              }
+                            >
+                              <Download className="mr-1 h-3 w-3" /> Download
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => sharePodcast(episode)}
+                            >
+                              <Share2 className="mr-1 h-3 w-3" /> Share
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="gd-plain-card gd-empty">
-                <strong>{totalEpisodes > 0 ? "No episodes match this show filter" : "No episodes yet"}</strong>
+                <strong>
+                  {totalEpisodes > 0 ? "No episodes match this show filter" : "No episodes yet"}
+                </strong>
                 <p>
                   {totalEpisodes > 0
                     ? "This shared feed has episodes, but none match the title of this show. Other shows from the feed are not listed here."

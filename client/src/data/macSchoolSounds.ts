@@ -1,8 +1,9 @@
 import { SchoolSound } from "@shared/schema";
 
 // The words of every MAC fight song and alma mater.
-// Playback is not built yet: no audio files are listed here until real,
-// properly credited recordings are in place.
+// No recordings are listed here yet. When an authorized HTTPS recording is
+// added as `audioUrl`, SchoolSoundCard plays it through the shared player;
+// without one, the card stays lyrics-only.
 export const macSchoolSounds: SchoolSound[] = [
   // Akron
   {
