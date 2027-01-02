@@ -553,6 +553,28 @@ async function main() {
     statuses: [200],
     validate: (body) => expectArray(body, "news"),
   });
+  // The full news feed fetches every school provider on a cold server and the
+  // route intentionally returns 503 with Retry-After after 4.5 seconds while
+  // that work finishes. Give a slow runner time to fill the cache, then keep
+  // the normal strict 200 and array-shape check below.
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(url("/api/news?limit=1"), {
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+      });
+      await response.text();
+      if (response.status === 200) break;
+      if (response.status !== 503) break;
+    } catch {
+      // A timeout or reset is retried below; the strict check reports failure.
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
   await check("GET", "/api/news", {
     statuses: [200],
     validate: (body) => expectArray(body, "news"),
