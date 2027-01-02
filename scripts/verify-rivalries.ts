@@ -28,6 +28,42 @@ const includes = (label: string, source: string, needles: string[]): void => {
   for (const needle of needles) check(source.includes(needle), `${label} should include: ${needle}`);
 };
 
+type HistoryRow = {
+  season: string;
+  date: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeScore?: number;
+  awayScore?: number;
+  winnerTeamId?: string;
+};
+
+/** Win/loss/tie count per school from archive rows, honoring forfeit overrides. */
+const tallyGames = (rows: HistoryRow[]): Record<string, { w: number; l: number; t: number }> => {
+  const table: Record<string, { w: number; l: number; t: number }> = {};
+  const ensure = (id: string) => (table[id] ??= { w: 0, l: 0, t: 0 });
+  for (const game of rows) {
+    if (game.homeScore === undefined || game.awayScore === undefined) continue;
+    const home = ensure(game.homeTeamId);
+    const away = ensure(game.awayTeamId);
+    if (game.winnerTeamId) {
+      const loserId = game.winnerTeamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId;
+      ensure(game.winnerTeamId).w += 1;
+      ensure(loserId).l += 1;
+    } else if (game.homeScore === game.awayScore) {
+      home.t += 1;
+      away.t += 1;
+    } else if (game.homeScore > game.awayScore) {
+      home.w += 1;
+      away.l += 1;
+    } else {
+      away.w += 1;
+      home.l += 1;
+    }
+  }
+  return table;
+};
+
 const fullMemberIds = new Set<string>(MAC_FULL_MEMBER_IDS);
 const featureIds = new Set<string>([...MAC_FULL_MEMBER_IDS, "sacramentostate"]);
 const SCOPE_IDS = new Set(["active", "intermittent", "dormant", "historical"]);
@@ -260,7 +296,7 @@ for (const id of ["ball-state-northern-illinois", "ohio-marshall", "umass-rhode-
 }
 const westernMichiganMarshall = byId.get("western-michigan-marshall");
 check(westernMichiganMarshall?.status === "dormant", "western-michigan-marshall should be dormant");
-check(Boolean(westernMichiganMarshall?.recordNote?.includes("differ on the first meeting")), "western-michigan-marshall should note its first-meeting discrepancy");
+check(Boolean(westernMichiganMarshall?.recordNote?.includes("Oct. 2, 1954")), "western-michigan-marshall should date its first meeting from the 2026 record book");
 const steelTire = byId.get("akron-youngstown-state");
 check(steelTire?.name === "Steel Tire Rivalry", "Akron-Youngstown State should use the Steel Tire Rivalry name");
 check(steelTire?.trophyName === "Steel Tire", "Akron-Youngstown State should name the Steel Tire trophy");
@@ -280,6 +316,107 @@ for (const id of ["causeway-classic", "sacramento-state-cal-poly"]) {
 }
 check(byId.get("causeway-classic")?.trophyName === "Causeway Classic Trophy", "Causeway Classic trophy name should be verified");
 check(byId.get("causeway-classic")?.series?.team1Wins === 23 && byId.get("causeway-classic")?.series?.team2Wins === 49, "Causeway Classic all-time total should be 23-49");
+
+// 5b. Complete year-by-year results for every rivalry, MAC and non-conference.
+const expectedHistoryCounts: Record<string, number> = {
+  "anniversary-award": 94,
+  "battle-of-i75": 91,
+  "battle-of-the-bricks": 99,
+  "flagship-cup": 17,
+  "wagon-wheel": 69,
+  "red-bird-rivalry": 39,
+  "michigan-mac": 65,
+  "victory-cannon": 97,
+  "battle-for-the-bay-state": 27,
+  "minuteman-musket": 79,
+  "victory-bell": 129,
+  "akron-youngstown-state": 35,
+  "kent-state-youngstown-state": 10,
+  "bowling-green-marshall": 30,
+  "ball-state-indiana-state": 64,
+  "ball-state-northern-illinois": 53,
+  "miami-marshall": 45,
+  "ohio-marshall": 60,
+  "toledo-marshall": 41,
+  "western-michigan-marshall": 35,
+  "umass-new-hampshire": 74,
+  "umass-maine": 61,
+  "umass-rhode-island": 87,
+  "umass-holy-cross": 50,
+  "causeway-classic": 72,
+  "sacramento-state-cal-poly": 44,
+};
+for (const rivalry of macRivalries) {
+  const rows = macRivalryHistory[rivalry.id] ?? [];
+  check(rows.length === expectedHistoryCounts[rivalry.id], `${rivalry.id} should have ${expectedHistoryCounts[rivalry.id]} archived results, got ${rows.length}`);
+  const teamIds = [rivalry.team1Id, rivalry.team2Id];
+  if (rivalry.scope === "non-conference") {
+    const valid = rows.every((game) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(game.date) &&
+      game.season === game.date.slice(0, 4) &&
+      typeof game.homeScore === "number" && typeof game.awayScore === "number" &&
+      teamIds.includes(game.homeTeamId) && teamIds.includes(game.awayTeamId) &&
+      game.homeTeamId !== game.awayTeamId
+    );
+    check(valid, `${rivalry.id} archive rows should all have complete dates, seasons, scores and teams`);
+    check(rows.every((game, i) => i === 0 || rows[i - 1].date >= game.date), `${rivalry.id} archive should be sorted newest first`);
+  }
+  check((rivalryHistoryMeta[rivalry.id]?.sourceUrls.length ?? 0) > 0, `${rivalry.id} should list history source archives`);
+  check(rivalryHistoryMeta[rivalry.id]?.sourceUrls.some((url) => url.startsWith("https://")), `${rivalry.id} should cite an https archive source`);
+}
+for (const rivalry of macRivalries.filter((r) => r.scope === "non-conference")) {
+  const rows = macRivalryHistory[rivalry.id] ?? [];
+  check(rows.at(-1)?.date === rivalry.firstGame, `${rivalry.id} card firstGame should match its oldest archived result`);
+  if (rivalry.recordStatus === "complete" && rivalry.series) {
+    const tally = tallyGames(rows);
+    check(tally[rivalry.team1Id]?.w === rivalry.series.team1Wins, `${rivalry.id} ${rivalry.team1Id} wins should match archived results`);
+    check(tally[rivalry.team2Id]?.w === rivalry.series.team2Wins, `${rivalry.id} ${rivalry.team2Id} wins should match archived results`);
+    check((tally[rivalry.team1Id]?.t ?? 0) === rivalry.series.ties, `${rivalry.id} ties should match archived results`);
+  }
+}
+const allowedDoubleSeasons: Record<string, string[]> = {
+  "victory-bell": ["1893", "1897"],
+  "minuteman-musket": ["1998"],
+  "umass-new-hampshire": ["2006"],
+  "umass-maine": ["1945"],
+  "causeway-classic": ["1988"],
+  "western-michigan-marshall": ["1999", "2000"],
+};
+for (const rivalry of macRivalries.filter((r) => r.scope === "non-conference")) {
+  const rows = macRivalryHistory[rivalry.id] ?? [];
+  const bySeason = new Map<string, string[]>();
+  for (const game of rows) bySeason.set(game.season, [...(bySeason.get(game.season) ?? []), game.date]);
+  let valid = true;
+  for (const [season, dates] of bySeason) {
+    if (dates.length <= 1) continue;
+    if (!allowedDoubleSeasons[rivalry.id]?.includes(season)) valid = false;
+    if (new Set(dates).size !== dates.length) valid = false;
+  }
+  check(valid, `${rivalry.id} should not have duplicate or unapproved same-season meetings`);
+}
+for (const [id, count] of Object.entries(expectedHistoryCounts).filter(([id]) => byId.get(id)?.scope === "non-conference")) {
+  check((macRivalryHistory[id]?.length ?? 0) === count, `${id} non-conference archive should have ${count} results`);
+}
+
+// 5c. Southwick Jug and corrected UMass series details.
+const southwick = byId.get("minuteman-musket");
+check(southwick?.name === "Southwick Jug", "UMass-UConn should be named the Southwick Jug");
+check(southwick?.trophyName === "Southwick Jug", "UMass-UConn should name the Southwick Jug trophy");
+check(southwick?.category === "trophy", "Southwick Jug should be a trophy rivalry");
+check(southwick?.firstGame === "1897-11-06", "UMass-UConn first game should be 1897-11-06");
+check(Boolean(southwick?.description?.includes("Midnight Ride Collective") && southwick?.description?.includes("Southwick Jog")), "Southwick Jug description should explain its origin");
+check(Boolean(southwick?.description?.includes("2024") && southwick?.description?.includes("2026")), "Southwick Jug description should cover 2024 and 2026");
+check(Boolean(southwick?.sources?.some((s) => s.url.includes("courant.com/2024/12/01"))), "Southwick Jug should cite the 2024 Courant story");
+check(Boolean(southwick?.sources?.some((s) => s.url.includes("courant.com/2026/10/22"))), "Southwick Jug should cite the 2026 Courant story");
+check(southwick?.series?.team1Wins === 38 && southwick?.series?.team2Wins === 39 && southwick?.series?.ties === 2, "UMass-UConn series should stay 38-39-2");
+check(!macRivalries.some((r) => /minuteman musket/i.test(`${r.name} ${r.trophyName ?? ""}`)), "Minuteman Musket name should be gone");
+const newHampshire = byId.get("umass-new-hampshire");
+check(newHampshire?.series?.team1Wins === 43 && newHampshire?.series?.team2Wins === 28 && newHampshire?.series?.ties === 3, "UMass-New Hampshire series should be 43-28-3");
+check(Boolean(newHampshire?.recordNote?.includes("43–28–3") && newHampshire?.recordNote?.includes("44–27–3")), "UMass-New Hampshire should explain the record-book summary discrepancy");
+const maineForfeit = macRivalryHistory["umass-maine"]?.find((game) => game.date === "1993-09-18");
+check(maineForfeit?.winnerTeamId === "massachusetts", "1993 Maine forfeit should be counted as a UMass win");
+check(Boolean(maineForfeit?.note?.includes("forfeit")), "1993 Maine row should explain the forfeit");
+check(byId.get("battle-for-the-bay-state")?.firstGame === "1901-11-28", "UMass-Boston College firstGame should follow the 27-game archive");
 
 // 6. UI, API and importer wiring.
 const page = read("client/src/pages/RivalriesPage.tsx");
@@ -316,8 +453,15 @@ includes("RivalryDetailsDialog", dialog, [
   "rivalry.sources.map",
   "Recorded archive only",
   "No win total is shown",
+  "Record status:",
+  "Year by year",
+  "season.trophyWinner",
+  "game.note",
 ]);
 check(!/rivalry\.series\.(ties|team1Wins|team2Wins)/.test(dialog), "RivalryDetailsDialog must not dereference series without a guard");
+check(!dialog.includes("RIVALRY_CATEGORY_LABELS") && !dialog.includes("RIVALRY_SCOPE_LABELS") && !dialog.includes("RIVALRY_STATUS_LABELS"), "RivalryDetailsDialog must not render classification badge chips");
+check(!dialog.includes("Non-conference rivalry") && !dialog.includes("Trophy rivalry"), "RivalryDetailsDialog must not render scope or category chip text");
+check(!/classification|getRivalryScope\(rivalry\)\s*\}/i.test(dialog), "RivalryDetailsDialog classification badge row should be removed");
 includes("TodayPage", read("client/src/pages/TodayPage.tsx"), [
   "import { isRivalrySupported } from \"../lib/rivalries\"",
   "isRivalrySupported(rivalry)",
@@ -340,7 +484,10 @@ includes("rivalry history importer", importer, [
   "hostKey(sportId, host)",
   "Unsupported sport for rivalry archive",
 ]);
-check((importer.match(/sportId: "football"/g) ?? []).length === 8, "importer should configure football for all 8 archive rivalries");
+check((importer.match(/sportId: "football"/g) ?? []).length === 26, "importer should configure football for all 26 rivalry archives");
+check(importer.includes("scripts/rivalry-seeds.json"), "importer should load the combined rivalry seed file");
+check(importer.includes("sameSeasonMeetings"), "importer should allow real same-season doubleheaders");
+check(importer.includes("if (teamScore === undefined || opponentScore === undefined) return;"), "importer should skip games without final scores");
 for (const id of Object.keys(existingMac)) {
   check(Object.prototype.hasOwnProperty.call(macRivalryHistory, id), `archive should contain ${id}`);
   check(Boolean(rivalryHistoryMeta[id]), `history metadata should contain ${id}`);
@@ -351,7 +498,12 @@ includes("generated rivalry history", historySource, [
   "export const rivalryHistoryMeta",
   "sportId: \"football\"",
   "https://bgsufalcons.com/sports/football/schedule/",
+  "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf",
+  "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf",
+  "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf",
+  "https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32",
 ]);
+check((historySource.match(/export interface RivalryHistoryMeta/g) ?? []).length === 1, "generated history should define RivalryHistoryMeta once");
 
 // 7. Verification report and service chain.
 const report = read("docs/rivalries-expansion-2027-01-02.md");

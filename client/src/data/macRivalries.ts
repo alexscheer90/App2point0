@@ -27,20 +27,20 @@ export const macRivalries: Rivalry[] = [
       team2Wins: 22,
       ties: 0
     },
-    firstGame: "1899-10-21",
+    firstGame: "1901-11-28",
     lastPlayed: "2021",
     sportId: "football",
     scope: "non-conference",
     status: "dormant",
     category: "regional",
     recordStatus: "complete",
-    recordNote: "Massachusetts lists a 5–22 all-time record in 27 games through 2021. The 2026 UMass record book dates the first game to 1901; older UMass releases date it to 1899 or 1900, and Boston College counts an 1899 game.",
+    recordNote: "Massachusetts lists a 5–22 all-time record in 27 games through 2021 and dates the first game to 1901; older UMass releases date it to 1899 or 1900, and Boston College counts an 1899 game.",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
       { title: "UMass 2007: Battle for Massachusetts", url: "https://umassathletics.com/news/2007/9/24/battle_for_massachusetts_pits_unbeatens_umass_at_boston_college", verifiedAt: "2027-01-02" }
     ],
-    description: "Though Boston College is not a MAC school, the in-state rivalry between Massachusetts and Boston College represents bragging rights for college football in Massachusetts. The two schools have played intermittently since their first meeting in 1899."
+    description: "Though Boston College is not a MAC school, the in-state rivalry between Massachusetts and Boston College represents bragging rights for college football in Massachusetts. The two schools have played intermittently since their first meeting in 1901."
   },
   {
     id: "battle-of-i75",
@@ -131,7 +131,7 @@ export const macRivalries: Rivalry[] = [
   },
   {
     id: "minuteman-musket",
-    name: "Minuteman Musket",
+    name: "Southwick Jug",
     team1Id: "massachusetts",
     team2Id: "connecticut",
     series: {
@@ -139,21 +139,23 @@ export const macRivalries: Rivalry[] = [
       team2Wins: 39,
       ties: 2
     },
-    trophyName: "Minuteman Musket",
-    firstGame: "1897-11-09",
+    trophyName: "Southwick Jug",
+    firstGame: "1897-11-06",
     lastPlayed: "2026",
     sportId: "football",
     scope: "non-conference",
     status: "active",
-    category: "regional",
+    category: "trophy",
     recordStatus: "complete",
     recordNote: "Massachusetts lists 38–39–2 in 79 games through 2026 in its 2026 record book.",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "UMass 2026 Game Notes vs. UConn", url: "https://umassathletics.com/documents/2026/10/19/2026_FB_Game_Notes_UConn.pdf", verifiedAt: "2027-01-02" },
-      { title: "UConn 2026 recap: Huskies roll past UMass", url: "https://uconnhuskies.com/news/2026/10/24/football-huskies-roll-past-umass", verifiedAt: "2027-01-02" }
+      { title: "UConn 2026 recap: Huskies roll past UMass", url: "https://uconnhuskies.com/news/2026/10/24/football-huskies-roll-past-umass", verifiedAt: "2027-01-02" },
+      { title: "Hartford Courant 2024: Unpresented trophy not among UConn football takeaways from win at UMass", url: "https://www.courant.com/2024/12/01/un-presented-trophy-not-among-uconn-football-takeaways-from-win-at-umass", verifiedAt: "2027-01-02" },
+      { title: "Hartford Courant 2026: Barstool Sports spotlight on Rentschler Field for UConn-UMass", url: "https://www.courant.com/2026/10/22/barstool-sports-spotlight-will-be-on-rentschler-field-for-uconn-umass-friday-night-how-to-watch", verifiedAt: "2027-01-02" }
     ],
-    description: "The Massachusetts-UConn rivalry is symbolized by the Minuteman Musket, which was introduced in 2004. Though UConn is no longer in the same conference as Massachusetts, the regional rivalry remains an important tradition for both schools."
+    description: "The Massachusetts–UConn football rivalry is played for the Southwick Jug, an antique bean crock created in 2024 by the UMass Midnight Ride Collective and inspired by the Southwick Jog. UConn won 47–42 in 2024 but the jug was not presented, and both schools said it was not an official trophy at the time. The trophy resurfaced in 2026, and UConn kept it with a 35–16 win on October 23, 2026."
   },
   {
     id: "victory-bell",
@@ -202,7 +204,7 @@ export const macRivalries: Rivalry[] = [
     team2Id: "youngstownstate",
     series: { team1Wins: 14, team2Wins: 19, ties: 2 },
     trophyName: "Steel Tire",
-    firstGame: "1940",
+    firstGame: "1940-11-02",
     lastPlayed: "1995",
     sportId: "football",
     scope: "non-conference",
@@ -248,7 +250,7 @@ export const macRivalries: Rivalry[] = [
     team1Id: "bowlinggreen",
     team2Id: "marshall",
     series: { team1Wins: 22, team2Wins: 8, ties: 0 },
-    firstGame: "1954",
+    firstGame: "1954-11-06",
     lastPlayed: "2022",
     sportId: "football",
     scope: "non-conference",
@@ -259,6 +261,7 @@ export const macRivalries: Rivalry[] = [
     verifiedAt: "2027-01-02",
     sources: [
       { title: "Marshall 2007: Marshall announces football series with Bowling Green", url: "https://herdzone.com/news/2007/4/23/Marshall_Announces_Football_Series_with_Bowling_Green", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2026 Football Record Book", url: "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
       { title: "Bowling Green 2027 game center", url: "http://bgsufalcons.com/game-center/25379", verifiedAt: "2027-01-02" }
     ],
     description: "Bowling Green and Marshall were MAC football rivals before Marshall left the conference after the 2004 season. Marshall calls the series 'the rivalry.' The schools are scheduled to meet again in 2027."
@@ -291,7 +294,7 @@ export const macRivalries: Rivalry[] = [
     team1Id: "ballstate",
     team2Id: "northernillinois",
     trophyName: "Bronze Stalk",
-    firstGame: "1941",
+    firstGame: "1941-10-04",
     lastPlayed: "2025",
     sportId: "football",
     scope: "non-conference",
@@ -345,6 +348,7 @@ export const macRivalries: Rivalry[] = [
     sources: [
       { title: "Ohio 2026 Football Record Book", url: "https://ohiobobcats.com/documents/download/2026/7/9/2025_Ohio_FB_Record_Book_-_UPDATED_5.13.26.pdf", verifiedAt: "2027-01-02" },
       { title: "Marshall 2025 Football Record Book", url: "https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/herdzone.com/documents/2025/9/15/2025_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2026 Football Record Book", url: "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
       { title: "Ohio 2019: Battle for the Bell preview", url: "https://ohiobobcats.com/news/2019/9/9/9_9_2019_2359", verifiedAt: "2027-01-02" }
     ],
     description: "Ohio and Marshall played for the Battle for the Bell, a bronze riverboat bell trophy introduced in 1997. The former MAC rivals first met in 1905, last played in 2019, and are scheduled to meet again in 2027."
@@ -366,7 +370,8 @@ export const macRivalries: Rivalry[] = [
     verifiedAt: "2027-01-02",
     sources: [
       { title: "Toledo 2026: Rockets announce four-game series with Marshall", url: "https://utrockets.com/news/2026/1/20/football-rockets-announce-four-game-series-with-marshall", verifiedAt: "2027-01-02" },
-      { title: "Toledo Football Opponent History: Marshall", url: "https://utrockets.com/sports/football/opponent-history/marshall/50", verifiedAt: "2027-01-02" }
+      { title: "Toledo Football Opponent History: Marshall", url: "https://utrockets.com/sports/football/opponent-history/marshall/50", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2026 Football Record Book", url: "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" }
     ],
     description: "Toledo and Marshall were old MAC football rivals. They met 41 times through 2003, including four MAC championship games, and are scheduled to renew the series in 2030."
   },
@@ -376,17 +381,18 @@ export const macRivalries: Rivalry[] = [
     team1Id: "westernmichigan",
     team2Id: "marshall",
     series: { team1Wins: 22, team2Wins: 13, ties: 0 },
-    firstGame: "1954",
+    firstGame: "1954-10-02",
     lastPlayed: "2024",
     sportId: "football",
     scope: "non-conference",
     status: "dormant",
     category: "former-conference",
     recordStatus: "complete",
-    recordNote: "Western Michigan leads 22–13 in 35 meetings through 2024, per Marshall's official record book. The schools differ on the first meeting: Western Michigan lists 1954 and Marshall lists Oct. 27, 1962. A 2025 game was announced but not played, and the series is not scheduled.",
+    recordNote: "Western Michigan leads 22–13 in 35 meetings through 2024, per Marshall's 2026 record book, which dates the first meeting to Oct. 2, 1954. A 2025 game was announced but not played, and the series is not scheduled.",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "Marshall 2025 Football Record Book", url: "https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/herdzone.com/documents/2025/9/15/2025_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2026 Football Record Book", url: "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
       { title: "Marshall 2024: Marshall hosts Western Michigan", url: "https://herdzone.com/news/2024/9/26/marshall-football-hosts-western-michigan-on-saturday", verifiedAt: "2027-01-02" },
       { title: "Western Michigan 2025 football schedule", url: "https://wmubroncos.com/sports/football/schedule/2025", verifiedAt: "2027-01-02" }
     ],
@@ -397,15 +403,15 @@ export const macRivalries: Rivalry[] = [
     name: "Massachusetts–New Hampshire Rivalry",
     team1Id: "massachusetts",
     team2Id: "new-hampshire",
-    series: { team1Wins: 44, team2Wins: 27, ties: 3 },
-    firstGame: "1897",
+    series: { team1Wins: 43, team2Wins: 28, ties: 3 },
+    firstGame: "1897-10-02",
     lastPlayed: "2011",
     sportId: "football",
     scope: "non-conference",
     status: "dormant",
     category: "former-conference",
     recordStatus: "complete",
-    recordNote: "Massachusetts leads 44–27–3 in 74 meetings through 2011, per the 2026 UMass record book. A 2008 UMass release called it 'New England's Best Football Rivalry.'",
+    recordNote: "Massachusetts leads 43–28–3 in 74 meetings through 2011. The 2026 UMass record book's game-by-game results total 43–28–3 (matching Winsipedia), though its series summary prints 44–27–3. A 2008 UMass release called it 'New England's Best Football Rivalry.'",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
@@ -419,14 +425,14 @@ export const macRivalries: Rivalry[] = [
     team1Id: "massachusetts",
     team2Id: "maine",
     series: { team1Wins: 42, team2Wins: 18, ties: 1 },
-    firstGame: "1909",
+    firstGame: "1909-09-25",
     lastPlayed: "2021",
     sportId: "football",
     scope: "non-conference",
     status: "dormant",
     category: "former-conference",
     recordStatus: "complete",
-    recordNote: "Massachusetts leads 42–18–1 in 61 meetings through 2021, per the 2026 UMass record book.",
+    recordNote: "Massachusetts leads 42–18–1 in 61 meetings through 2021, per the 2026 UMass record book. The 1993 game was a 17–13 Maine win on the field, but Maine forfeited it and UMass counts it as a victory.",
     verifiedAt: "2027-01-02",
     sources: [
       { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
@@ -439,7 +445,7 @@ export const macRivalries: Rivalry[] = [
     name: "Massachusetts–Rhode Island Rivalry",
     team1Id: "massachusetts",
     team2Id: "rhode-island",
-    firstGame: "1903",
+    firstGame: "1903-10-14",
     lastPlayed: "2021",
     sportId: "football",
     scope: "non-conference",
@@ -460,7 +466,7 @@ export const macRivalries: Rivalry[] = [
     team1Id: "massachusetts",
     team2Id: "holy-cross",
     series: { team1Wins: 24, team2Wins: 21, ties: 5 },
-    firstGame: "1897",
+    firstGame: "1897-09-25",
     lastPlayed: "2011",
     sportId: "football",
     scope: "non-conference",

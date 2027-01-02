@@ -71,6 +71,10 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
     let ties = 0;
     for (const game of games) {
       if (game.homeScore === undefined || game.awayScore === undefined) continue;
+      if (game.winnerTeamId) {
+        wins[game.winnerTeamId] = (wins[game.winnerTeamId] ?? 0) + 1;
+        continue;
+      }
       if (game.homeScore === game.awayScore) {
         ties += 1;
         continue;

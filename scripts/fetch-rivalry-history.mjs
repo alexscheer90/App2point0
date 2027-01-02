@@ -18,13 +18,17 @@
  * The Michigan MAC Trophy only exists from 2005, so that three-way series is
  * collected from 2005 onwards even though the CMU-WMU series itself is older.
  *
- * Games played before a school's online archive begins come from SEED_GAMES
- * below, which records the schools' published all-time series results.
+ * Games played before a school's online archive begins, or missing from an
+ * incomplete archive, come from SEED_GAMES below and from
+ * scripts/rivalry-seeds.json, which records the published series results in
+ * the UMass, Youngstown State and Marshall record books and Miami's official
+ * opponent history. The 18 non-conference football rivalries use the same
+ * archive rows, including the older Sidearm schedule pages at hornetsports.com.
  *
  * Pass --only=<rivalry-id> to refresh one rivalry and keep the other rows as
  * they are, e.g. node scripts/fetch-rivalry-history.mjs --only=flagship-cup
- * New rivalries with no online game archive are stored in macRivalries.ts with
- * their verified all-time totals and source URLs; they do not need rows here.
+ * Every rivalry still keeps its verified all-time totals and source URLs in
+ * macRivalries.ts; archive rows add the game-by-game results in the details.
  */
 
 import { writeFile } from "node:fs/promises";
@@ -33,6 +37,11 @@ import path from "node:path";
 
 const OUT = path.resolve("client/src/data/macRivalryHistory.ts");
 const CACHE_DIR = path.resolve("scripts/.rivalry-cache");
+const SEED_FILE = path.resolve("scripts/rivalry-seeds.json");
+const UMASS_RECORD_BOOK_URL = "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf";
+const YSU_RECORD_BOOK_URL = "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf";
+const MARSHALL_RECORD_BOOK_URL = "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf";
+const MIAMI_CINCY_HISTORY_URL = "https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32";
 const CONCURRENCY = 6;
 const LAST_SEASON = new Date().getFullYear();
 const DEFAULT_SPORT_ID = "football";
@@ -64,6 +73,8 @@ const HOSTS = {
   kentstate: "kentstatesports.com",
   buffalo: "ubbulls.com",
   massachusetts: "umassathletics.com",
+  marshall: "herdzone.com",
+  sacramentostate: "hornetsports.com",
 };
 
 // name on the opponent's schedule -> app school id
@@ -88,6 +99,22 @@ const OPPONENTS = {
   "massachusetts": "massachusetts",
   "massachusetts amherst": "massachusetts",
   "umass": "massachusetts",
+  "boston college": "boston-college",
+  "boston college eagles": "boston-college",
+  "uconn": "connecticut",
+  "connecticut": "connecticut",
+  "cincinnati": "cincinnati",
+  "youngstown state": "youngstownstate",
+  "marshall": "marshall",
+  "indiana state": "indiana-state",
+  "northern illinois": "northernillinois",
+  "niu": "northernillinois",
+  "new hampshire": "new-hampshire",
+  "maine": "maine",
+  "rhode island": "rhode-island",
+  "holy cross": "holy-cross",
+  "uc davis": "uc-davis",
+  "cal poly": "cal-poly",
 };
 
 const RIVALRIES = [
@@ -155,7 +182,172 @@ const RIVALRIES = [
     hosts: ["centralmichigan", "westernmichigan", "easternmichigan"],
     from: 2005,
   },
+  // Non-conference football rivalries. Games missing from an online archive
+  // come from scripts/rivalry-seeds.json. sameSeasonMeetings lists seasons
+  // with two real meetings, where deduplication must use the game date.
+  {
+    id: "battle-for-the-bay-state",
+    sportId: "football",
+    teams: ["massachusetts", "boston-college"],
+    host: "massachusetts",
+    from: 1901,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+  },
+  {
+    id: "minuteman-musket",
+    sportId: "football",
+    teams: ["massachusetts", "connecticut"],
+    host: "massachusetts",
+    from: 1897,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+    sameSeasonMeetings: ["1998"],
+  },
+  {
+    id: "victory-bell",
+    sportId: "football",
+    teams: ["miamioh", "cincinnati"],
+    host: "miamioh",
+    from: 1888,
+    seedSourceUrl: MIAMI_CINCY_HISTORY_URL,
+    sameSeasonMeetings: ["1893", "1897"],
+  },
+  {
+    id: "akron-youngstown-state",
+    sportId: "football",
+    teams: ["akron", "youngstownstate"],
+    host: "akron",
+    from: 1940,
+    seedSourceUrl: YSU_RECORD_BOOK_URL,
+  },
+  {
+    id: "kent-state-youngstown-state",
+    sportId: "football",
+    teams: ["kentstate", "youngstownstate"],
+    host: "kentstate",
+    from: 1947,
+    seedSourceUrl: YSU_RECORD_BOOK_URL,
+  },
+  {
+    id: "bowling-green-marshall",
+    sportId: "football",
+    teams: ["bowlinggreen", "marshall"],
+    // Marshall's archive has gaps in the 1960s and 1970s; Bowling Green's
+    // archive fills them. The record book seeds settle conflicting dates.
+    hosts: ["bowlinggreen", "marshall"],
+    from: 1954,
+    seedSourceUrl: MARSHALL_RECORD_BOOK_URL,
+  },
+  {
+    id: "ball-state-indiana-state",
+    sportId: "football",
+    teams: ["ballstate", "indiana-state"],
+    host: "ballstate",
+    from: 1924,
+  },
+  {
+    id: "ball-state-northern-illinois",
+    sportId: "football",
+    teams: ["ballstate", "northernillinois"],
+    host: "ballstate",
+    from: 1941,
+  },
+  {
+    id: "miami-marshall",
+    sportId: "football",
+    teams: ["miamioh", "marshall"],
+    // Miami's archive starts in 1888 and has every season of this series.
+    hosts: ["miamioh", "marshall"],
+    from: 1905,
+  },
+  {
+    id: "ohio-marshall",
+    sportId: "football",
+    teams: ["ohio", "marshall"],
+    host: "marshall",
+    from: 1905,
+    seedSourceUrl: MARSHALL_RECORD_BOOK_URL,
+  },
+  {
+    id: "toledo-marshall",
+    sportId: "football",
+    teams: ["toledo", "marshall"],
+    // Toledo's archive fills the seasons missing from Marshall's page.
+    hosts: ["toledo", "marshall"],
+    from: 1938,
+    seedSourceUrl: MARSHALL_RECORD_BOOK_URL,
+  },
+  {
+    id: "western-michigan-marshall",
+    sportId: "football",
+    teams: ["westernmichigan", "marshall"],
+    host: "marshall",
+    from: 1954,
+    seedSourceUrl: MARSHALL_RECORD_BOOK_URL,
+    sameSeasonMeetings: ["1999", "2000"],
+  },
+  {
+    id: "umass-new-hampshire",
+    sportId: "football",
+    teams: ["massachusetts", "new-hampshire"],
+    host: "massachusetts",
+    from: 1897,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+    sameSeasonMeetings: ["2006"],
+  },
+  {
+    id: "umass-maine",
+    sportId: "football",
+    teams: ["massachusetts", "maine"],
+    host: "massachusetts",
+    from: 1909,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+    sameSeasonMeetings: ["1945"],
+  },
+  {
+    id: "umass-rhode-island",
+    sportId: "football",
+    teams: ["massachusetts", "rhode-island"],
+    host: "massachusetts",
+    from: 1903,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+  },
+  {
+    id: "umass-holy-cross",
+    sportId: "football",
+    teams: ["massachusetts", "holy-cross"],
+    host: "massachusetts",
+    from: 1897,
+    hostFrom: { massachusetts: 1996 },
+    seedSourceUrl: UMASS_RECORD_BOOK_URL,
+  },
+  {
+    id: "causeway-classic",
+    sportId: "football",
+    teams: ["sacramentostate", "uc-davis"],
+    host: "sacramentostate",
+    from: 1954,
+    sameSeasonMeetings: ["1988"],
+  },
+  {
+    id: "sacramento-state-cal-poly",
+    sportId: "football",
+    teams: ["sacramentostate", "cal-poly"],
+    host: "sacramentostate",
+    from: 1967,
+  },
 ];
+
+let FILE_SEEDS = {};
+try {
+  FILE_SEEDS = JSON.parse(await readFile(SEED_FILE, "utf8"));
+} catch {
+  FILE_SEEDS = {};
+}
 
 /**
  * Meetings played before the schools' online schedule archives reach. Taken
@@ -246,6 +438,65 @@ function normalizeOpponentName(raw) {
   return name.replace(/\s+/g, " ").trim();
 }
 
+const MONTHS = {
+  Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6,
+  Jul: 7, Aug: 8, Sep: 9, Sept: 9, Oct: 10, Nov: 11, Dec: 12,
+};
+
+function stripTags(raw) {
+  return String(raw || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Old Sidearm schedule page, used by schools that have not moved to Nuxt. */
+function parseLegacyScheduleGames(html, hostSchoolId, year) {
+  const blocks = String(html || "").split(/(?=<li class="sidearm-schedule-game )/).slice(1);
+  const games = [];
+  for (const block of blocks) {
+    const classMatch = block.match(/^<li class="([^"]*)"/);
+    if (!classMatch) continue;
+    const className = classMatch[1];
+    const dateMatch = block.match(/opponent-date[^>]*>\s*<span>([A-Z][a-z]{2,3})\.?\s+(\d+)/);
+    const nameMatch = block.match(/opponent-name[^>]*>([\s\S]*?)<\/div>/);
+    if (!dateMatch || !nameMatch) continue;
+    const opponentRaw = stripTags(nameMatch[1]).replace(/^#\d+\s*/, "");
+    const opponentName = normalizeOpponentName(opponentRaw);
+    const opponentId = OPPONENTS[opponentName];
+    if (!opponentId || opponentId === hostSchoolId) continue;
+    const resultMatch = block.match(/sidearm-schedule-game-result[^>]*>([\s\S]*?)<\/div>/);
+    if (!resultMatch) continue;
+    const scoreMatch = stripTags(resultMatch[1]).match(/\b([WLT])\s*,?\s*(\d+)\s*[-–]\s*(\d+)\b/);
+    if (!scoreMatch) continue;
+    const month = MONTHS[dateMatch[1]];
+    if (!month) continue;
+    const date = `${year}-${String(month).padStart(2, "0")}-${String(Number(dateMatch[2])).padStart(2, "0")}`;
+    const neutral = /sidearm-schedule-neutral/.test(className);
+    const away = /sidearm-schedule-away-game/.test(className);
+    const homeSide = neutral ? false : !away;
+    const teamScore = Number(scoreMatch[2]);
+    const opponentScore = Number(scoreMatch[3]);
+    const locationMatch = block.match(/sidearm-schedule-game-location[^>]*>\s*(?:<span>([\s\S]*?)<\/span>)?/);
+    const location = locationMatch && locationMatch[1] ? stripTags(locationMatch[1]) : undefined;
+    games.push({
+      season: String(year),
+      date,
+      homeTeamId: homeSide ? hostSchoolId : opponentId,
+      awayTeamId: homeSide ? opponentId : hostSchoolId,
+      homeScore: homeSide ? teamScore : opponentScore,
+      awayScore: homeSide ? opponentScore : teamScore,
+      location: location || undefined,
+      neutral,
+    });
+  }
+  return games;
+}
+
 function score(raw) {
   if (raw === null || raw === undefined) return undefined;
   const text = String(raw).trim();
@@ -276,6 +527,8 @@ function parseSeasonGames(html, hostSchoolId) {
     if (!opponentId || opponentId === hostSchoolId) return;
     const teamScore = score(game.result?.team_score);
     const opponentScore = score(game.result?.opponent_score);
+    // Skip future or canceled games that have no final score yet.
+    if (teamScore === undefined || opponentScore === undefined) return;
     const indicator = String(game.location_indicator || "").toUpperCase();
     const neutral = indicator === "N";
     const hostHome = neutral ? false : indicator !== "A";
@@ -305,16 +558,24 @@ async function fetchSeason(host, year, sportId) {
   } catch {
     /* not cached yet */
   }
-  let games = [];
-  try {
-    const response = await fetch(`${baseUrl}/${year}`, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; MAC-app-data/1.0)" },
-      signal: AbortSignal.timeout(25000),
-    });
-    if (response.ok) games = parseSeasonGames(await response.text(), hostId);
-  } catch {
-    games = [];
+  let html = null;
+  for (let attempt = 0; attempt < 3 && html === null; attempt += 1) {
+    try {
+      const response = await fetch(`${baseUrl}/${year}`, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; MAC-app-data/1.0)" },
+        signal: AbortSignal.timeout(25000),
+      });
+      if (response.ok) html = await response.text();
+      else if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    } catch {
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
   }
+  const games = html === null
+    ? []
+    : parseNuxtPayload(html)
+      ? parseSeasonGames(html, hostId)
+      : parseLegacyScheduleGames(html, hostId, year);
   await writeFile(cachePath, JSON.stringify(games));
   return games;
 }
@@ -350,16 +611,23 @@ function buildHistory(results, rivalries) {
   for (const rivalry of rivalries) {
     const seen = new Set();
     const rows = [];
+    const multiSeasons = new Set((rivalry.sameSeasonMeetings ?? []).map(String));
     const add = (game) => {
       if (Number(game.season) < rivalry.from) return;
       if (!rivalry.teams.includes(game.homeTeamId) || !rivalry.teams.includes(game.awayTeamId)) return;
+      // Unplayed, future or canceled games have no place in a results archive.
+      if (game.homeScore === undefined || game.awayScore === undefined) return;
       const pair = [game.homeTeamId, game.awayTeamId].sort().join("|");
-      const key = `${game.season}|${pair}`;
+      // Normally one meeting per season; a few series have real doubleheaders
+      // (UMass and UConn played twice in 1998), where the date distinguishes them.
+      const key = multiSeasons.has(String(game.season))
+        ? `${game.date ?? game.season}|${pair}`
+        : `${game.season}|${pair}`;
       if (seen.has(key)) return;
       seen.add(key);
       rows.push(game);
     };
-    for (const game of SEED_GAMES[rivalry.id] ?? []) add(game);
+    for (const game of [...(SEED_GAMES[rivalry.id] ?? []), ...(FILE_SEEDS[rivalry.id] ?? [])]) add(game);
     const sportId = sportOf(rivalry);
     for (const host of hostList(rivalry)) {
       for (const game of results.get(hostKey(sportId, host)) ?? []) add(game);
@@ -385,6 +653,8 @@ function renderBlocks(history) {
       if (row.awayScore !== undefined) parts.push(`awayScore: ${row.awayScore}`);
       if (row.location) parts.push(`location: ${JSON.stringify(row.location)}`);
       if (row.neutral) parts.push("neutral: true");
+      if (row.winnerTeamId) parts.push(`winnerTeamId: ${JSON.stringify(row.winnerTeamId)}`);
+      if (row.note) parts.push(`note: ${JSON.stringify(row.note)}`);
       block.push(`    { ${parts.join(", ")} },`);
     }
     block.push("  ],");
@@ -406,9 +676,10 @@ function renderMeta(rivalries) {
   ];
   for (const rivalry of rivalries) {
     const sportId = sportOf(rivalry);
-    const sourceUrls = uniqueSort(
-      hostList(rivalry).map((host) => `${scheduleUrl(HOSTS[host], sportId)}/`),
-    );
+    const sourceUrls = uniqueSort([
+      ...hostList(rivalry).map((host) => `${scheduleUrl(HOSTS[host], sportId)}/`),
+      ...(rivalry.seedSourceUrl ? [rivalry.seedSourceUrl] : []),
+    ]);
     lines.push(`  "${rivalry.id}": {`);
     lines.push(`    sportId: "${sportId}",`);
     lines.push("    sourceUrls: [");
@@ -429,8 +700,9 @@ function render(history, rivalries) {
     "// (/sports/football/schedule/<year>); sportId and archive source URLs are",
     "// stored in rivalryHistoryMeta below. Scores, dates and venues are as",
     "// published; a season with no data has no row. Games from before a school's",
-    "// online archive starts come from the seeded series records in the script.",
-    "// Series without verified game-by-game rows live in macRivalries.ts instead.",
+    "// online archive starts come from the seeded series records in the script",
+    "// and scripts/rivalry-seeds.json (published record-book and opponent-history rows).",
+    "// Every rivalry's verified all-time total and source URLs live in macRivalries.ts.",
     "",
     "/** One meeting between two schools. */",
     "export interface RivalryGame {",
@@ -446,6 +718,10 @@ function render(history, rivalries) {
     "  location?: string;",
     "  /** True when the game was played at a neutral site. */",
     "  neutral?: boolean;",
+    "  /** Official winner when a forfeit overrides the on-field score. */",
+    "  winnerTeamId?: string;",
+    "  /** Short note for an unusual result, e.g. a forfeit. */",
+    "  note?: string;",
     "}",
     "",
     "export const macRivalryHistory: Record<string, RivalryGame[]> = {",
@@ -470,6 +746,16 @@ function mergeIntoExisting(existing, history, rivalries) {
   let metaWritten = false;
   let i = 0;
   while (i < lines.length) {
+    // Drop any existing metadata interface copies; renderMeta writes one fresh
+    // comment + interface + map.
+    if (lines[i].startsWith("/** Sport and source archive for a generated game-history series. */")) {
+      let next = i;
+      while (next < lines.length && !lines[next].startsWith("export const rivalryHistoryMeta")) next += 1;
+      if (next < lines.length) {
+        i = next;
+        continue;
+      }
+    }
     // Replace the metadata map with the complete configured map. The importer
     // always knows every rivalry, even during a --only refresh.
     if (lines[i].startsWith("export const rivalryHistoryMeta")) {

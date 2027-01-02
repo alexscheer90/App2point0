@@ -31,6 +31,9 @@ never in the MAC. No external opponent was added to `macSchools`.
 | Rivalry-feature institutions | 12 full members plus Sacramento State |
 | Institutions with no qualified non-conference football rivalry found | Buffalo (Flagship Cup vs. UMass is now a MAC game), Central Michigan, Eastern Michigan |
 | Non-football rivalries added | 0 (out of scope) |
+| Year-by-year results | 26 of 26 rivalries: 8 existing MAC histories unchanged and 18 non-conference archives complete |
+| Classification badge chips in series details | Removed for all MAC and non-conference rivalries |
+| UMass–UConn trophy name | Southwick Jug (entry id kept as `minuteman-musket`) |
 
 ## Research rules and classification
 
@@ -108,9 +111,9 @@ complete record exists.
 | `miami-marshall` | Miami–Marshall | Dormant | Former-conference | 30–14–1 (45), complete | 1905–2018. |
 | `ohio-marshall` | Ohio–Marshall | Intermittent | Trophy | Conflict; no total shown | Battle for the Bell (1997); 1905–2019; next scheduled 2027. |
 | `toledo-marshall` | Toledo–Marshall | Dormant | Former-conference | 22–18–1 (41), complete | 1938–2003; four games scheduled 2030–33. |
-| `western-michigan-marshall` | Western Michigan–Marshall | Dormant | Former-conference | 22–13 (35), complete | 1954/1962–2024; first-meeting date differs by school. |
-| `umass-new-hampshire` | Massachusetts–New Hampshire | Dormant | Former-conference | 44–27–3 (74), complete | 1897–2011; Yankee Conference/CAA rivalry. |
-| `umass-maine` | Massachusetts–Maine | Dormant | Former-conference | 42–18–1 (61), complete | 1909–2021; Yankee Conference/CAA rivalry. |
+| `western-michigan-marshall` | Western Michigan–Marshall | Dormant | Former-conference | 22–13 (35), complete | 1954–2024; Marshall's 2026 record book dates first game to Oct. 2, 1954. |
+| `umass-new-hampshire` | Massachusetts–New Hampshire | Dormant | Former-conference | 43–28–3 (74), complete | 1897–2011; Yankee Conference/CAA rivalry. Archive rows and Winsipedia total 43–28–3; UMass's record-book summary prints 44–27–3. |
+| `umass-maine` | Massachusetts–Maine | Dormant | Former-conference | 42–18–1 (61), complete | 1909–2021; Yankee Conference/CAA rivalry. UMass counts the 1993 forfeit as a win. |
 | `umass-rhode-island` | Massachusetts–Rhode Island | Dormant | Former-conference | Conflict; no total shown | 1903–2021; UMass lists 87 games, Rhode Island lists 89. |
 | `umass-holy-cross` | Massachusetts–Holy Cross | Dormant | Regional | 24–21–5 (50), complete | 1897–2011; UMass renewed the rivalry in 2006. |
 | `causeway-classic` | Sacramento State–UC Davis | Dormant | Trophy | 23–49 (72), complete | Causeway Classic Trophy; 1954–2025; includes 1988 Division II playoff game; now non-conference; no 2026 or 2027 game scheduled. |
@@ -133,8 +136,8 @@ a major rivalry, and its card now uses the trophy name.
 
 | ID | Matchup | Change |
 |---|---|---|
-| `battle-for-the-bay-state` | Massachusetts–Boston College | Kept id, teams, trophy handling and 5–22–0 series; added dormant status, sources, first-game discrepancy note and last played 2021. |
-| `minuteman-musket` | Massachusetts–Connecticut | Kept id, teams and 38–39–2 series; added active status, sources, last played 2026. |
+| `battle-for-the-bay-state` | Massachusetts–Boston College | Kept id, teams, trophy handling and 5–22–0 series; firstGame set to 1901-11-28 to match the 27-game archive; the record note keeps the 1899/1900 vs. 1901 discrepancy; added dormant status, sources and last played 2021. |
+| `minuteman-musket` | Massachusetts–Connecticut | Kept id, teams and 38–39–2 series; renamed the rivalry and trophy to **Southwick Jug**; category set to trophy; firstGame set to 1897-11-06; added active status, Courant 2024/2026 sources and last played 2026. |
 | `victory-bell` | Miami–Cincinnati | Kept id, teams and trophy; updated series to 60–62–7 in 129 games through 2026 and added active status and sources. |
 
 The 8 existing MAC Rivalries entries (Anniversary Award, Battle of I-75, Battle
@@ -156,22 +159,76 @@ The archive gained a `rivalryHistoryMeta` map with the sport and source URLs.
 - **Massachusetts–Rhode Island:** UMass lists 48–37–2 in 87 games; Rhode
   Island's 2021 preview lists 48–37–3 in 89 games. No total is shown.
 - **First-meeting dates differ:** UMass–Boston College (1899/1900 vs. 1901)
-  and Western Michigan–Marshall (1954 vs. 1962). The note is shown in series
-  details.
-- **No game-by-game archive rows:** The 15 added rivalries have no rows in
-  `macRivalryHistory.ts`. Their all-time totals come from the official
-  published records cited in each entry. Cards and series details label these
-  totals as official records, and display "—" instead of 0 when no total is
-  verified. A partial archive is labeled "recorded" and never described as an
-  all-time total.
+  and Western Michigan–Marshall (some older listings differ; Marshall's 2026
+  record book lists Oct. 2, 1954). The note is shown in series details.
+- **Complete game-by-game archive:** All 26 rivalries now have year-by-year
+  rows in `macRivalryHistory.ts`, including all 18 non-conference series. Cards
+  and series details still show "—" instead of 0 when no total is verified,
+  and conflicting records still show no win total. Partial archives remain
+  labeled "recorded" and are never described as an all-time total.
+- **UMass series notes:** UMass–New Hampshire uses 43–28–3, which matches the
+  record book's game-by-game results and Winsipedia; the series summary in
+  the 2026 record book prints 44–27–3 and is noted in the entry. UMass–Maine
+  keeps the official 42–18–1 total: the archive row for 1993 shows the on-field
+  17–13 Maine win with a forfeit note and counts it as a UMass win. UMass–Boston
+  College starts its archive in 1901, matching the 27 games UMass lists.
 - **No trophy name verified:** Bowling Green–Marshall, Miami–Marshall,
   Toledo–Marshall, Western Michigan–Marshall, UMass–New Hampshire, UMass–Maine,
   UMass–Rhode Island and Sacramento State–Cal Poly. These are documented
   rivalries without a verified trophy. The Steel Tire, Schwebel Challenge
-  Series Trophy, Blue Key Victory Bell, Bronze Stalk, Victory Bell, Minuteman
-  Musket and Causeway Classic Trophy are verified in the cited sources. The
+  Series Trophy, Blue Key Victory Bell, Bronze Stalk, Victory Bell, Southwick
+  Jug and Causeway Classic Trophy are verified in the cited sources. The
   Battle for the Golden Horseshoe belongs to Cal Poly–UC Davis, not Sacramento
   State–Cal Poly.
+
+## Game-by-game results update (January 2, 2027)
+
+- **Series details dialog:** Removed the four classification badge chips
+  (Football, status, category, and scope) for every rivalry, MAC and
+  non-conference. The separate record-status line, opponent classification,
+  sources, verification date, and three-way season trophy badge remain.
+- **Complete year-by-year results:** Added archive rows for all 18
+  non-conference rivalries in the same layout and format as the MAC rivalries.
+  Existing MAC archive rows are unchanged. Counts through the latest season:
+
+| Rivalry | Games | Span |
+|---|---:|---|
+| Battle for the Bay State (UMass–Boston College) | 27 | 1901–2021 |
+| Southwick Jug (UMass–UConn) | 79 | 1897–2026 |
+| Victory Bell (Miami–Cincinnati) | 129 | 1888–2026 |
+| Steel Tire Rivalry (Akron–Youngstown State) | 35 | 1940–1995 |
+| Schwebel Challenge Series (Kent State–Youngstown State) | 10 | 1947–2003 |
+| Bowling Green–Marshall | 30 | 1954–2022 |
+| Blue Key Victory Bell (Ball State–Indiana State) | 64 | 1924–2023 |
+| Bronze Stalk (Ball State–Northern Illinois) | 53 | 1941–2025 |
+| Miami–Marshall | 45 | 1905–2018 |
+| Battle for the Bell (Ohio–Marshall) | 60 | 1905–2019 |
+| Toledo–Marshall | 41 | 1938–2003 |
+| Western Michigan–Marshall | 35 | 1954–2024 |
+| Massachusetts–New Hampshire | 74 | 1897–2011 |
+| Massachusetts–Maine | 61 | 1909–2021 |
+| Massachusetts–Rhode Island | 87 | 1903–2021 |
+| Massachusetts–Holy Cross | 50 | 1897–2011 |
+| Causeway Classic (Sacramento State–UC Davis) | 72 | 1954–2025 |
+| Sacramento State–Cal Poly | 44 | 1967–2025 |
+
+- **Archive sources:** Sidearm schedule archives for Miami (1888+), Ball State
+  (1924+), Bowling Green, Marshall, Toledo, UMass (1996+), and the legacy
+  hornetsports.com pages for Sacramento State. Missing or conflicting games
+  come from the 2026 UMass, Youngstown State and Marshall football record books
+  and Miami's official Cincinnati opponent history.
+- **Importer cleanup:** Skips unplayed/future games with no score (removes the
+  scheduled 2027 Bowling Green–Marshall game), deduplicates by season except
+  for verified same-season doubleheaders, and lets seeded official rows replace
+  incomplete or duplicate archive rows (for example, 1964 Bowling Green–Marshall
+  and 1940/1969 Toledo–Marshall).
+- **Southwick Jug:** UMass–UConn now uses the Southwick Jug name and trophy. It
+  was created in 2024 by the UMass Midnight Ride Collective, an antique bean
+  crock inspired by the Southwick Jog; UConn won 47–42 in 2024 but the jug was
+  not presented and both schools called it unofficial at the time. It
+  resurfaced in 2026, and UConn kept it with a 35–16 win on October 23, 2026.
+  Sources: [Hartford Courant 2024](https://www.courant.com/2024/12/01/un-presented-trophy-not-among-uconn-football-takeaways-from-win-at-umass)
+  and [Hartford Courant 2026](https://www.courant.com/2026/10/22/barstool-sports-spotlight-will-be-on-rentschler-field-for-uconn-umass-friday-night-how-to-watch).
 
 ## Sources consulted
 
@@ -182,7 +239,7 @@ verification date.
 ### Existing non-conference entries
 
 - **UMass–Boston College:** [UMass 2026 Football Record Book](https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf); [UMass 2007: Battle for Massachusetts](https://umassathletics.com/news/2007/9/24/battle_for_massachusetts_pits_unbeatens_umass_at_boston_college)
-- **UMass–UConn:** [UMass 2026 Game Notes vs. UConn](https://umassathletics.com/documents/2026/10/19/2026_FB_Game_Notes_UConn.pdf); [UConn 2026 recap](https://uconnhuskies.com/news/2026/10/24/football-huskies-roll-past-umass)
+- **UMass–UConn (Southwick Jug):** [UMass 2026 Game Notes vs. UConn](https://umassathletics.com/documents/2026/10/19/2026_FB_Game_Notes_UConn.pdf); [UConn 2026 recap](https://uconnhuskies.com/news/2026/10/24/football-huskies-roll-past-umass); [Hartford Courant 2024: Unpresented trophy](https://www.courant.com/2024/12/01/un-presented-trophy-not-among-uconn-football-takeaways-from-win-at-umass); [Hartford Courant 2026: UConn-UMass Friday night](https://www.courant.com/2026/10/22/barstool-sports-spotlight-will-be-on-rentschler-field-for-uconn-umass-friday-night-how-to-watch)
 - **Miami–Cincinnati:** [Miami Football Opponent History: Cincinnati](https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32); [Cincinnati 2026 recap](https://gobearcats.com/news/2026/09/19/cincinnati-overcomes-21-point-deficit-claims-battle-for-the-victory-bell-with-35-31-win)
 
 ### Added rivalries
@@ -248,17 +305,22 @@ rivalry designation.
   school first), a sport filter, active-first ordering, favorite-school
   priority, counts and clear-filters control.
 - **Cards and details (`RivalryCard.tsx`, `RivalryDetailsDialog.tsx`):** resolve
-  external opponents, show sport/status/record badges and opponent
-  classification, show official source links and verification dates, never
+  external opponents, show official source links and verification dates, never
   show missing or conflicting records as 0, and label partial archive totals
-  as recorded meetings. Existing archived series still show year-by-year
-  results.
+  as recorded meetings. The series dialog removed the classification badge
+  chips for both MAC and non-conference rivalries and keeps the record-status
+  line, sources and year-by-year results. Every rivalry now shows full
+  year-by-year results.
 - **Today (`TodayPage.tsx`):** uses `isRivalrySupported` so favorite-school
   non-conference rivalries can appear on Today.
 - **Importer (`scripts/fetch-rivalry-history.mjs`):** sport-aware
   `SPORT_PATHS`, `sportId` on each archive rivalry, sport-aware cache keys and
   result keys, `--only` metadata update and generated `rivalryHistoryMeta`
-  with sport id and source archive URLs. Existing archive rows are unchanged.
+  with sport id and source archive URLs. `scripts/rivalry-seeds.json` holds
+  record-book and opponent-history seeds for UMass, Youngstown State, Marshall
+  and Miami–Cincinnati. The importer skips scoreless future games, supports
+  real same-season doubleheaders, and carries forfeit notes/winner overrides.
+  Existing MAC archive rows were preserved.
 
 ## Verification
 
@@ -267,16 +329,16 @@ Run on January 2, 2027:
 | Check | Result |
 |---|---|
 | `npm run check` | PASS |
-| `tsx scripts/verify-rivalries.ts` | PASS (734 assertions; 26 rivalries, 13 external opponents) |
+| `tsx scripts/verify-rivalries.ts` | PASS (995 assertions; 26 rivalries, 13 external opponents; all 26 archives inspected) |
 | `tsx scripts/verify-publisher-browser.ts` | PASS (95 assertions) |
 | `tsx scripts/verify-native-readiness.ts` | PASS (169 assertions) |
 | `npm run verify:deps` | PASS (documented accepted cheerio/domutils advisories remain) |
 | `npm run verify:data` | PASS |
 | `npm run build` | PASS |
-| `npm run test:services` | PASS (exit 0, including both new checks) |
+| `npm run test:services` | PASS (exit 0, including verify-rivalries and both new checks) |
 | `SMOKE_READ_ONLY=1 npm run smoke` against a local built server | PASS (50 passed, 0 failed, 9 read-only skips) |
 | `npm run cap:sync` | PASS (Browser plugin synced to iOS and Android) |
-| Live preview of `/rivalries` | MAC Rivalries 8 and Non-Con Rivals 18 rendered; removed series absent; Steel Tire Rivalry and Schwebel Challenge Series cards shown; all 36 card images loaded, including Indiana State's Sycamores logo (ESPN 282); Toledo favorite listed first |
+| Live preview of `/rivalries` | MAC Rivalries 8 and Non-Con Rivals 18 rendered; classification badge chips absent in Battle of I-75 (MAC) and non-conference details, including Southwick Jug; Southwick Jug shows 79 result rows in 78 seasons (both 1998 meetings) and both Courant links; UMass–New Hampshire shows 74 rows with corrected 2005 home site and 2011 neutral-site label; UMass–Maine shows 61 rows, the 1993 forfeit note and 42–18 ring; Victory Bell shows 129 rows with corrected 1920 and restored 2018; all 18 non-conference cards remain and Toledo favorite is listed first |
 
 Physical-device testing of the native apps is not available in this workspace
 and remains **NOT VERIFIED**. Native compile/CI verification depends on the

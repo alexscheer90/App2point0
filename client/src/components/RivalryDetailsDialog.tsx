@@ -7,10 +7,8 @@ import { ExternalLink, Flame, Trophy } from "lucide-react";
 import { macRivalryHistory, RivalryGame } from "../data/macRivalryHistory";
 import { useSchool } from "../hooks/useSchool";
 import {
-  RIVALRY_CATEGORY_LABELS,
   RIVALRY_RECORD_STATUS_LABELS,
   RIVALRY_SPORT_LABELS,
-  RIVALRY_STATUS_LABELS,
   getRivalryExternalOpponent,
   getRivalryRecordStatus,
   getRivalrySchool,
@@ -38,6 +36,7 @@ interface RivalryDetailsDialogProps {
 
 /** Winner of one meeting, or null for a tie or a game without a score. */
 function winnerOf(game: RivalryGame): string | null {
+  if (game.winnerTeamId) return game.winnerTeamId;
   if (game.homeScore === undefined || game.awayScore === undefined) return null;
   if (game.homeScore === game.awayScore) return null;
   return game.homeScore > game.awayScore ? game.homeTeamId : game.awayTeamId;
@@ -291,10 +290,6 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
   const streakColor = summary.streakTeam ? colors[summary.streakTeam] ?? MAC_NAVY : MAC_NAVY;
   const streakTextColour = summary.streakTeam ? textColorFor(streakColor) : "#ffffff";
   const sportLabel = RIVALRY_SPORT_LABELS[sportId] ?? sportId;
-  const statusLabel = RIVALRY_STATUS_LABELS[rivalry.status ?? "active"] ?? rivalry.status ?? "Active";
-  const categoryLabel = rivalry.category
-    ? RIVALRY_CATEGORY_LABELS[rivalry.category]
-    : "Rivalry";
   const recordStatusLabel = RIVALRY_RECORD_STATUS_LABELS[recordStatus];
   const meetingText = hasVerifiedTotal
     ? `${recordedMeetings} ${recordedMeetings === 1 ? "meeting" : "meetings"} on record`
@@ -334,7 +329,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         </div>
 
         {/* Head-to-head ring (two-way rivalries) */}
-        {!isThreeWay && games.length > 0 && (() => {
+        {!isThreeWay && games.length > 0 && hasVerifiedTotal && (() => {
           const [a, b] = teamIds;
           const aw = summary.wins[a] ?? 0;
           const bw = summary.wins[b] ?? 0;
@@ -448,15 +443,9 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
           </div>
         )}
 
-        {/* Classification, record status and sources */}
+        {/* Record status and sources */}
         <div className="rounded-lg border border-gray-200 p-2.5 text-[11px] leading-relaxed text-gray-600">
-          <div className="flex flex-wrap gap-1.5">
-            <Badge variant="outline">{sportLabel}</Badge>
-            <Badge variant="outline">{statusLabel}</Badge>
-            <Badge variant="outline">{categoryLabel}</Badge>
-            <Badge variant="outline">{scope === "mac" ? "MAC Rivalry" : "Non-conference rivalry"}</Badge>
-          </div>
-          <p className="mt-2">
+          <p>
             <strong className="text-gray-800">Record status:</strong> {recordStatusLabel}
             {rivalry.verifiedAt ? ` · Verified ${rivalry.verifiedAt}` : ""}
           </p>
@@ -560,6 +549,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
                           {game.neutral && game.location ? " · " : ""}
                           {game.location ?? ""}
                         </div>
+                        {game.note && <div className="text-[11px] text-gray-500">{game.note}</div>}
                       </div>
                     );
                   })}
