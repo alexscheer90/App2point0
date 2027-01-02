@@ -6,13 +6,7 @@ import RivalryCard from "../components/RivalryCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRivalries } from "../hooks/useRivalries";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
-import {
-  RIVALRY_SPORT_LABELS,
-  getRivalryFilterSchools,
-  getRivalryScope,
-  getRivalrySportId,
-  isRivalrySupported,
-} from "../lib/rivalries";
+import { getRivalryScope, isRivalrySupported } from "../lib/rivalries";
 
 type RivalryTab = "mac" | "non-conference";
 
@@ -32,39 +26,16 @@ const RivalriesPage = () => {
   const { data: rivalries, isLoading } = useRivalries();
   const favoriteSchoolId = useFavoriteSchoolId();
   const [activeTab, setActiveTab] = useState<RivalryTab>("mac");
-  const [schoolFilter, setSchoolFilter] = useState("all");
-  const [sportFilter, setSportFilter] = useState("all");
 
   const supported = useMemo(
     () => (rivalries ?? []).filter((rivalry) => isRivalrySupported(rivalry)),
     [rivalries],
   );
 
-  const schools = useMemo(
-    () => getRivalryFilterSchools(favoriteSchoolId),
-    [favoriteSchoolId],
-  );
-
-  const sportIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const rivalry of supported) ids.add(getRivalrySportId(rivalry));
-    return Array.from(ids).sort();
-  }, [supported]);
-
   const filteredRivalries = useMemo(() => {
     return supported
       .map((rivalry, index) => ({ rivalry, index }))
       .filter(({ rivalry }) => getRivalryScope(rivalry) === activeTab)
-      .filter(({ rivalry }) => {
-        if (schoolFilter !== "all") {
-          const ids = [rivalry.team1Id, rivalry.team2Id, rivalry.team3Id];
-          if (!ids.includes(schoolFilter)) return false;
-        }
-        if (sportFilter !== "all" && getRivalrySportId(rivalry) !== sportFilter) {
-          return false;
-        }
-        return true;
-      })
       .sort((a, b) => {
         const aFavorite =
           favoriteSchoolId &&
@@ -80,12 +51,11 @@ const RivalriesPage = () => {
         return a.index - b.index;
       })
       .map(({ rivalry }) => rivalry);
-  }, [supported, activeTab, schoolFilter, sportFilter, favoriteSchoolId]);
+  }, [supported, activeTab, favoriteSchoolId]);
 
   const countForTab = (tab: RivalryTab) =>
     supported.filter((rivalry) => getRivalryScope(rivalry) === tab).length;
 
-  const hasFilters = schoolFilter !== "all" || sportFilter !== "all";
   const formatCount = (count: number, noun: string) => {
     const plural = noun === "rivalry" ? "rivalries" : `${noun}s`;
     return `${count} ${count === 1 ? noun : plural}`;
@@ -118,67 +88,15 @@ const RivalriesPage = () => {
           ))}
         </div>
 
-        <div className="gd-rivalry-filters">
-          <div className="gd-rivalry-filter-grid">
-            <div>
-              <label htmlFor="rivalry-school-filter" className="gd-rivalry-filter-label">
-                School
-              </label>
-              <select
-                id="rivalry-school-filter"
-                value={schoolFilter}
-                onChange={(event) => setSchoolFilter(event.target.value)}
-                className="gd-rivalry-select"
-              >
-                <option value="all">All schools</option>
-                {schools.map((school) => (
-                  <option key={school.id} value={school.id}>
-                    {school.name}
-                    {school.id === favoriteSchoolId ? " (Favorite)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="rivalry-sport-filter" className="gd-rivalry-filter-label">
-                Sport
-              </label>
-              <select
-                id="rivalry-sport-filter"
-                value={sportFilter}
-                onChange={(event) => setSportFilter(event.target.value)}
-                className="gd-rivalry-select"
-              >
-                <option value="all">All sports</option>
-                {sportIds.map((sportId) => (
-                  <option key={sportId} value={sportId}>
-                    {RIVALRY_SPORT_LABELS[sportId] ?? sportId}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-gray-600" role="status" aria-live="polite">
-              Showing {formatCount(filteredRivalries.length, "rivalry")} in{" "}
-              {activeTab === "mac" ? "MAC Rivalries" : "Non-Con Rivals"}
-              {favoriteSchoolId ? ". Rivalries for your favorite school are listed first." : "."}
-            </p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSchoolFilter("all");
-                  setSportFilter("all");
-                }}
-                className="inline-flex min-h-[44px] shrink-0 items-center px-1 text-xs font-semibold underline"
-                style={{ color: "var(--ink)" }}
-              >
-                Clear filters
-              </button>
-            )}
-          </div>
-        </div>
+        <p
+          className="mt-1 mb-3 text-xs font-medium text-gray-600"
+          role="status"
+          aria-live="polite"
+        >
+          Showing {formatCount(filteredRivalries.length, "rivalry")} in{" "}
+          {activeTab === "mac" ? "MAC Rivalries" : "Non-Con Rivals"}
+          {favoriteSchoolId ? ". Rivalries for your favorite school are listed first." : "."}
+        </p>
 
         <div
           id="rivalries-panel"
@@ -200,11 +118,9 @@ const RivalriesPage = () => {
             <div className="gd-plain-card flex flex-col items-center gap-2 p-8 text-center">
               <Trophy className="h-10 w-10 text-gray-300" aria-hidden="true" />
               <p className="text-sm text-gray-500">
-                {hasFilters
-                  ? "No rivalries match these filters."
-                  : activeTab === "mac"
-                    ? "No MAC rivalries available."
-                    : "No non-conference rivals available."}
+                {activeTab === "mac"
+                  ? "No MAC rivalries available."
+                  : "No non-conference rivals available."}
               </p>
             </div>
           )}

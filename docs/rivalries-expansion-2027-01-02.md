@@ -31,7 +31,7 @@ never in the MAC. No external opponent was added to `macSchools`.
 | Rivalry-feature institutions | 12 full members plus Sacramento State |
 | Institutions with no qualified non-conference football rivalry found | Buffalo (Flagship Cup vs. UMass is now a MAC game), Central Michigan, Eastern Michigan |
 | Non-football rivalries added | 0 (out of scope) |
-| Year-by-year results | 26 of 26 rivalries: 8 existing MAC histories unchanged and 18 non-conference archives complete |
+| Year-by-year results | 28 of 28 rivalries: 8 existing MAC histories unchanged, 2 new MAC archives and 18 non-conference archives complete |
 | Classification badge chips in series details | Removed for all MAC and non-conference rivalries |
 | UMass–UConn trophy name | Southwick Jug (entry id kept as `minuteman-musket`) |
 
@@ -301,9 +301,9 @@ rivalry designation.
   directory, derived scope, sport, record status, status/category labels and
   supported-rivalry check. `getSchoolRivalries` now includes `team3Id`.
 - **Rivalries page (`client/src/pages/RivalriesPage.tsx`):** adds accessible
-  **MAC Rivalries** and **Non-Con Rivals** tabs, a school filter (favorite
-  school first), a sport filter, active-first ordering, favorite-school
-  priority, counts and clear-filters control.
+  **MAC Rivalries** and **Non-Con Rivals** tabs, active-first ordering,
+  favorite-school priority, counts and a status line. The school and sport
+  dropdown filters and Clear filters control were removed on January 2, 2027.
 - **Cards and details (`RivalryCard.tsx`, `RivalryDetailsDialog.tsx`):** resolve
   external opponents, show official source links and verification dates, never
   show missing or conflicting records as 0, and label partial archive totals
@@ -322,6 +322,33 @@ rivalry designation.
   real same-season doubleheaders, and carries forfeit notes/winner overrides.
   Existing MAC archive rows were preserved.
 
+## Rivalry page cleanup and two MAC additions (January 2, 2027)
+
+- **Cincinnati primary color:** Cincinnati's rivalry-section entry now uses
+  black (`#000000`) as its primary color, and the series dialog repeats the
+  black override. This applies only to the rivalry feature; other Cincinnati
+  references are unchanged.
+- **Dropdown filters removed:** Removed the School and Sport dropdowns and the
+  Clear filters control from `RivalriesPage.tsx`, together with their state,
+  filter helper and CSS. The MAC Rivalries / Non-Con Rivals tabs, counts,
+  status line, active-first ordering and favorite-school priority remain.
+- **Central Michigan–Eastern Michigan:** Added to MAC Rivalries as
+  "Central Michigan–Eastern Michigan Rivalry". Central Michigan leads 66–32–6
+  in 104 meetings through 2026; the series started Nov. 1, 1902 and is the
+  longest-running in the MAC. Central Michigan won 35–7 at Ford Field on
+  Nov. 4, 2026. A new 49-inch trophy debuted for the 2026 game, but it has no
+  finalized nickname, so no trophy name is published. All 104 results are
+  archived from Central Michigan's official opponent history and cross-checked
+  with Eastern Michigan's opponent history and 2026 game notes.
+- **Ball-Sac Rivalry:** Added Ball State–Sacramento State as the "Ball-Sac
+  Rivalry" under MAC Rivalries. Ball State leads 1–0 after a 34–17 win at
+  Scheumann Stadium in Muncie on Oct. 24, 2026. Ball State's 2026 schedule
+  archive omitted Sacramento State, so the result is seeded from Ball State's
+  official opponent history.
+- **Totals:** 28 rivalries: 10 in MAC Rivalries and 18 in Non-Con Rivals. New
+  archive metadata cites Central Michigan's schedule archive and opponent
+  history and Ball State's schedule archive and opponent history.
+
 ## Verification
 
 Run on January 2, 2027:
@@ -329,7 +356,7 @@ Run on January 2, 2027:
 | Check | Result |
 |---|---|
 | `npm run check` | PASS |
-| `tsx scripts/verify-rivalries.ts` | PASS (995 assertions; 26 rivalries, 13 external opponents; all 26 archives inspected) |
+| `tsx scripts/verify-rivalries.ts` | PASS (1090 assertions; 28 rivalries, 13 external opponents; all 28 archives inspected) |
 | `tsx scripts/verify-publisher-browser.ts` | PASS (95 assertions) |
 | `tsx scripts/verify-native-readiness.ts` | PASS (169 assertions) |
 | `npm run verify:deps` | PASS (documented accepted cheerio/domutils advisories remain) |
@@ -338,7 +365,7 @@ Run on January 2, 2027:
 | `npm run test:services` | PASS (exit 0, including verify-rivalries and both new checks) |
 | `SMOKE_READ_ONLY=1 npm run smoke` against a local built server | PASS (50 passed, 0 failed, 9 read-only skips) |
 | `npm run cap:sync` | PASS (Browser plugin synced to iOS and Android) |
-| Live preview of `/rivalries` | MAC Rivalries 8 and Non-Con Rivals 18 rendered; classification badge chips absent in Battle of I-75 (MAC) and non-conference details, including Southwick Jug; Southwick Jug shows 79 result rows in 78 seasons (both 1998 meetings) and both Courant links; UMass–New Hampshire shows 74 rows with corrected 2005 home site and 2011 neutral-site label; UMass–Maine shows 61 rows, the 1993 forfeit note and 42–18 ring; Victory Bell shows 129 rows with corrected 1920 and restored 2018; all 18 non-conference cards remain and Toledo favorite is listed first |
+| Live preview of `/rivalries` | After reload, tabs show MAC Rivalries 10 and Non-Con Rivals 18; 0 `<select>` elements and no filter block; CMU–EMU shows 66–32–6 and its dialog shows 104 meetings, the 2026 Ford Field game, the 1902 first meeting and the 49-inch trophy note; Ball-Sac Rivalry shows 1–0 and its dialog shows the 34–17 Scheumann Stadium result; Victory Bell renders Cincinnati's side black (`#1f1f1f` to `#000000`) and the series dialog uses an `rgb(0, 0, 0)` Cincinnati color dot; tabs, counts and status line still work |
 
 Physical-device testing of the native apps is not available in this workspace
 and remains **NOT VERIFIED**. Native compile/CI verification depends on the

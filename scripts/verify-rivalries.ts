@@ -3,8 +3,8 @@
  *
  * Verifies scope (12 full MAC members + Sacramento State, football only),
  * existing MAC rivalry data, external opponent separation and colors/logos,
- * source and verification metadata, no missing records shown as 0-0, sport
- * and school filters, favorite priority, and the sport-aware history importer.
+ * source and verification metadata, no missing records shown as 0-0, tabs
+ * without dropdown filters, favorite priority, and the sport-aware history importer.
  * No external network is used.
  */
 import assert from "node:assert/strict";
@@ -177,7 +177,7 @@ for (const [id, expected] of Object.entries(existingMac)) {
 }
 
 // 2. Global schema and scope checks.
-check(macRivalries.length === 26, "expected 8 MAC and 18 non-conference football rivalries");
+check(macRivalries.length === 28, "expected 10 MAC and 18 non-conference football rivalries");
 check(new Set(macRivalries.map((r) => r.id)).size === macRivalries.length, "rivalry ids must be unique");
 let nonConCount = 0;
 for (const raw of macRivalries) {
@@ -186,9 +186,10 @@ for (const raw of macRivalries) {
   const rivalry = raw;
   check((rivalry.sportId ?? "football") === "football", `${rivalry.id} should be football only`);
   const bothFull = fullMemberIds.has(rivalry.team1Id) && fullMemberIds.has(rivalry.team2Id);
+  const bothFeature = featureIds.has(rivalry.team1Id) && featureIds.has(rivalry.team2Id);
   const declaredScope = rivalry.scope ?? (bothFull ? "mac" : "non-conference");
   if (declaredScope === "mac") {
-    check(bothFull, `${rivalry.id} MAC rivalry must have two full MAC members`);
+    check(bothFeature, `${rivalry.id} MAC rivalry must have two MAC football members`);
   } else {
     nonConCount += 1;
     const ids = [rivalry.team1Id, rivalry.team2Id, rivalry.team3Id].filter(Boolean) as string[];
@@ -264,6 +265,14 @@ check(
   rivalryOpponentsById.get("indiana-state")?.logoUrl === "https://a.espncdn.com/i/teamlogos/ncaa/500/282.png",
   "Indiana State must use the Sycamores logo (ESPN 282), not the Indiana Hoosiers logo",
 );
+check(
+  rivalryOpponentsById.get("cincinnati")?.primaryColor === "#000000",
+  "Cincinnati primary color should be black in the rivalry section",
+);
+check(
+  read("client/src/components/RivalryDetailsDialog.tsx").includes('cincinnati: "#000000"'),
+  "RivalryDetailsDialog should keep the Cincinnati color override black",
+);
 for (const opponent of rivalryOpponents) {
   check(!/\/(indiana|illinois)\.(png|webp|svg)$/i.test(opponent.logoUrl), `${opponent.id} must not use another school's logo`);
 }
@@ -317,6 +326,53 @@ for (const id of ["causeway-classic", "sacramento-state-cal-poly"]) {
 check(byId.get("causeway-classic")?.trophyName === "Causeway Classic Trophy", "Causeway Classic trophy name should be verified");
 check(byId.get("causeway-classic")?.series?.team1Wins === 23 && byId.get("causeway-classic")?.series?.team2Wins === 49, "Causeway Classic all-time total should be 23-49");
 
+// 4b. New MAC rivalries: CMU-Eastern Michigan and the Ball-Sac Rivalry.
+for (const id of ["central-michigan-eastern-michigan", "ball-sac-rivalry"]) {
+  const rivalry = byId.get(id);
+  check(Boolean(rivalry), `new MAC rivalry ${id} should exist`);
+  if (!rivalry) continue;
+  check(rivalry.sportId === "football", `${id} should be football only`);
+  check(rivalry.scope === "mac", `${id} should be in MAC Rivalries`);
+  check(SCOPE_IDS.has(rivalry.status ?? ""), `${id} needs a valid status`);
+  check(CATEGORY_IDS.has(rivalry.category ?? ""), `${id} needs a valid category`);
+  check(rivalry.verifiedAt === "2027-01-02", `${id} needs a verification date`);
+  check((rivalry.sources?.length ?? 0) >= 2, `${id} needs source URLs`);
+  for (const source of rivalry.sources ?? []) {
+    check(source.url.startsWith("https://"), `${id} source URL should be https`);
+    check(source.verifiedAt === "2027-01-02", `${id} source needs a verification date`);
+    check(source.title.length > 3, `${id} source needs a title`);
+  }
+}
+const cmuEmu = byId.get("central-michigan-eastern-michigan");
+check(cmuEmu?.name === "Central Michigan–Eastern Michigan Rivalry", "CMU-EMU should use the Central Michigan–Eastern Michigan Rivalry name");
+check(cmuEmu?.team1Id === "centralmichigan" && cmuEmu?.team2Id === "easternmichigan", "CMU-EMU should be Central Michigan vs. Eastern Michigan");
+check(cmuEmu?.status === "active" && cmuEmu?.category === "regional" && cmuEmu?.recordStatus === "complete", "CMU-EMU should be an active complete regional rivalry");
+check(cmuEmu?.series?.team1Wins === 66 && cmuEmu?.series?.team2Wins === 32 && cmuEmu?.series?.ties === 6, "CMU-EMU all-time total should be 66-32-6");
+check(cmuEmu?.firstGame === "1902-11-01" && cmuEmu?.lastPlayed === "2026", "CMU-EMU should span 1902 to 2026");
+check(cmuEmu?.trophyName === undefined, "CMU-EMU should not invent a trophy name before the nickname is finalized");
+check(Boolean(cmuEmu?.recordNote?.includes("104") && cmuEmu?.recordNote?.includes("longest-running")), "CMU-EMU should explain its 104 meetings and longest-running MAC series");
+check(Boolean(cmuEmu?.description?.includes("49-inch") && cmuEmu?.description?.includes("Ford Field")), "CMU-EMU should mention the new 49-inch trophy and 2026 Ford Field game");
+check(Boolean(cmuEmu?.sources?.some((s) => s.url === "https://cmuchippewas.com/sports/football/opponent-history/eastern-michigan/4")), "CMU-EMU should cite CMU's official opponent history");
+check(Boolean(cmuEmu?.sources?.some((s) => s.url === "https://emueagles.com/sports/football/opponent-history/central-michigan/10")), "CMU-EMU should cite EMU's official opponent history");
+check(Boolean(cmuEmu?.sources?.some((s) => s.url.includes("26_FB_Notes_11_WMU.pdf"))), "CMU-EMU should cite EMU's 2026 game notes");
+const cmuEmuRows = macRivalryHistory["central-michigan-eastern-michigan"] ?? [];
+const firstCmuEmu = cmuEmuRows.at(-1);
+check(firstCmuEmu?.date === "1902-11-01" && firstCmuEmu?.homeTeamId === "easternmichigan" && firstCmuEmu?.homeScore === 0 && firstCmuEmu?.awayScore === 10, "CMU-EMU archive should start with CMU's 10-0 win at EMU in 1902");
+const cmuEmu2026 = cmuEmuRows.find((game) => game.date === "2026-11-04");
+check(cmuEmu2026?.homeTeamId === "easternmichigan" && cmuEmu2026?.awayTeamId === "centralmichigan" && cmuEmu2026?.homeScore === 7 && cmuEmu2026?.awayScore === 35 && cmuEmu2026?.neutral === true, "CMU-EMU 2026 game should be CMU 35-7 at neutral Ford Field");
+const ballSac = byId.get("ball-sac-rivalry");
+check(ballSac?.name === "Ball-Sac Rivalry", "Ball State–Sacramento State should use the cheeky Ball-Sac Rivalry name");
+check(ballSac?.team1Id === "ballstate" && ballSac?.team2Id === "sacramentostate", "Ball-Sac Rivalry should be Ball State vs. Sacramento State");
+check(ballSac?.status === "active" && ballSac?.category === "regional" && ballSac?.recordStatus === "complete", "Ball-Sac Rivalry should be an active complete regional rivalry");
+check(ballSac?.series?.team1Wins === 1 && ballSac?.series?.team2Wins === 0 && ballSac?.series?.ties === 0, "Ball-Sac series should be Ball State 1-0");
+check(ballSac?.firstGame === "2026-10-24" && ballSac?.lastPlayed === "2026", "Ball-Sac Rivalry should date its first meeting to Oct. 24, 2026");
+check(ballSac?.trophyName === undefined, "Ball-Sac Rivalry should not claim a trophy");
+check(Boolean(ballSac?.description?.includes("school abbreviations")), "Ball-Sac Rivalry should explain the name");
+check(Boolean(ballSac?.sources?.some((s) => s.url === "https://ballstatesports.com/sports/football/opponent-history/sacramento-state/317")), "Ball-Sac Rivalry should cite Ball State's official opponent history");
+check(Boolean(ballSac?.sources?.some((s) => s.url.includes("hornetsports.com/news/2026/10/25"))), "Ball-Sac Rivalry should cite Sacramento State's 2026 recap");
+const ballSacGame = macRivalryHistory["ball-sac-rivalry"]?.[0];
+check(ballSacGame?.date === "2026-10-24" && ballSacGame?.season === "2026" && ballSacGame?.homeTeamId === "ballstate" && ballSacGame?.awayTeamId === "sacramentostate" && ballSacGame?.homeScore === 34 && ballSacGame?.awayScore === 17 && Boolean(ballSacGame?.location?.includes("Scheumann")), "Ball-Sac archive should have the 34-17 Ball State win at Scheumann Stadium");
+
 // 5b. Complete year-by-year results for every rivalry, MAC and non-conference.
 const expectedHistoryCounts: Record<string, number> = {
   "anniversary-award": 94,
@@ -327,6 +383,8 @@ const expectedHistoryCounts: Record<string, number> = {
   "red-bird-rivalry": 39,
   "michigan-mac": 65,
   "victory-cannon": 97,
+  "central-michigan-eastern-michigan": 104,
+  "ball-sac-rivalry": 1,
   "battle-for-the-bay-state": 27,
   "minuteman-musket": 79,
   "victory-bell": 129,
@@ -346,11 +404,13 @@ const expectedHistoryCounts: Record<string, number> = {
   "causeway-classic": 72,
   "sacramento-state-cal-poly": 44,
 };
+const newMacArchiveIds = new Set(["central-michigan-eastern-michigan", "ball-sac-rivalry"]);
+const strictArchive = (scope: string | undefined, id: string) => scope === "non-conference" || newMacArchiveIds.has(id);
 for (const rivalry of macRivalries) {
   const rows = macRivalryHistory[rivalry.id] ?? [];
   check(rows.length === expectedHistoryCounts[rivalry.id], `${rivalry.id} should have ${expectedHistoryCounts[rivalry.id]} archived results, got ${rows.length}`);
   const teamIds = [rivalry.team1Id, rivalry.team2Id];
-  if (rivalry.scope === "non-conference") {
+  if (strictArchive(rivalry.scope, rivalry.id)) {
     const valid = rows.every((game) =>
       /^\d{4}-\d{2}-\d{2}$/.test(game.date) &&
       game.season === game.date.slice(0, 4) &&
@@ -364,7 +424,7 @@ for (const rivalry of macRivalries) {
   check((rivalryHistoryMeta[rivalry.id]?.sourceUrls.length ?? 0) > 0, `${rivalry.id} should list history source archives`);
   check(rivalryHistoryMeta[rivalry.id]?.sourceUrls.some((url) => url.startsWith("https://")), `${rivalry.id} should cite an https archive source`);
 }
-for (const rivalry of macRivalries.filter((r) => r.scope === "non-conference")) {
+for (const rivalry of macRivalries.filter((r) => strictArchive(r.scope, r.id))) {
   const rows = macRivalryHistory[rivalry.id] ?? [];
   check(rows.at(-1)?.date === rivalry.firstGame, `${rivalry.id} card firstGame should match its oldest archived result`);
   if (rivalry.recordStatus === "complete" && rivalry.series) {
@@ -382,7 +442,7 @@ const allowedDoubleSeasons: Record<string, string[]> = {
   "causeway-classic": ["1988"],
   "western-michigan-marshall": ["1999", "2000"],
 };
-for (const rivalry of macRivalries.filter((r) => r.scope === "non-conference")) {
+for (const rivalry of macRivalries.filter((r) => strictArchive(r.scope, r.id))) {
   const rows = macRivalryHistory[rivalry.id] ?? [];
   const bySeason = new Map<string, string[]>();
   for (const game of rows) bySeason.set(game.season, [...(bySeason.get(game.season) ?? []), game.date]);
@@ -424,17 +484,25 @@ includes("RivalriesPage", page, [
   "MAC Rivalries",
   "Non-Con Rivals",
   "useFavoriteSchoolId",
-  "getRivalryFilterSchools(favoriteSchoolId)",
-  "id=\"rivalry-school-filter\"",
-  "id=\"rivalry-sport-filter\"",
   "role=\"tablist\"",
   "role=\"tabpanel\"",
-  "All schools",
-  "All sports",
   "Rivalries for your favorite school are listed first",
   "getRivalryScope(rivalry) === activeTab",
   "favoriteDiff",
 ]);
+for (const removed of [
+  "rivalry-school-filter",
+  "rivalry-sport-filter",
+  "schoolFilter",
+  "sportFilter",
+  "getRivalryFilterSchools",
+  "All schools",
+  "All sports",
+  "Clear filters",
+  "<select",
+]) {
+  check(!page.includes(removed), `RivalriesPage should not include removed dropdown filter markup: ${removed}`);
+}
 const card = read("client/src/components/RivalryCard.tsx");
 includes("RivalryCard", card, [
   "getRivalryExternalOpponent(rivalry)",
@@ -484,7 +552,8 @@ includes("rivalry history importer", importer, [
   "hostKey(sportId, host)",
   "Unsupported sport for rivalry archive",
 ]);
-check((importer.match(/sportId: "football"/g) ?? []).length === 26, "importer should configure football for all 26 rivalry archives");
+check((importer.match(/sportId: "football"/g) ?? []).length === 28, "importer should configure football for all 28 rivalry archives");
+check(importer.includes('id: "central-michigan-eastern-michigan"') && importer.includes('id: "ball-sac-rivalry"'), "importer should configure the two new MAC rivalry archives");
 check(importer.includes("scripts/rivalry-seeds.json"), "importer should load the combined rivalry seed file");
 check(importer.includes("sameSeasonMeetings"), "importer should allow real same-season doubleheaders");
 check(importer.includes("if (teamScore === undefined || opponentScore === undefined) return;"), "importer should skip games without final scores");
@@ -502,6 +571,10 @@ includes("generated rivalry history", historySource, [
   "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf",
   "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf",
   "https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32",
+  "https://cmuchippewas.com/sports/football/schedule/",
+  "https://cmuchippewas.com/sports/football/opponent-history/eastern-michigan/4",
+  "https://ballstatesports.com/sports/football/schedule/",
+  "https://ballstatesports.com/sports/football/opponent-history/sacramento-state/317",
 ]);
 check((historySource.match(/export interface RivalryHistoryMeta/g) ?? []).length === 1, "generated history should define RivalryHistoryMeta once");
 

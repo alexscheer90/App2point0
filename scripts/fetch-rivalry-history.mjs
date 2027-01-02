@@ -42,6 +42,8 @@ const UMASS_RECORD_BOOK_URL = "https://umassathletics.com/documents/download/202
 const YSU_RECORD_BOOK_URL = "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf";
 const MARSHALL_RECORD_BOOK_URL = "https://herdzone.com/documents/download/2026/7/31/2026_Marshall_Football_Record_Book.pdf";
 const MIAMI_CINCY_HISTORY_URL = "https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32";
+const CMU_EMU_HISTORY_URL = "https://cmuchippewas.com/sports/football/opponent-history/eastern-michigan/4";
+const BALL_SAC_HISTORY_URL = "https://ballstatesports.com/sports/football/opponent-history/sacramento-state/317";
 const CONCURRENCY = 6;
 const LAST_SEASON = new Date().getFullYear();
 const DEFAULT_SPORT_ID = "football";
@@ -115,6 +117,8 @@ const OPPONENTS = {
   "holy cross": "holy-cross",
   "uc davis": "uc-davis",
   "cal poly": "cal-poly",
+  "sacramento state": "sacramentostate",
+  "sacramento st": "sacramentostate",
 };
 
 const RIVALRIES = [
@@ -181,6 +185,28 @@ const RIVALRIES = [
     teams: ["centralmichigan", "westernmichigan", "easternmichigan"],
     hosts: ["centralmichigan", "westernmichigan", "easternmichigan"],
     from: 2005,
+  },
+  {
+    // CMU-Eastern Michigan predates CMU's online archive. All 104 meetings
+    // come from CMU's official opponent history in scripts/rivalry-seeds.json;
+    // the recent archive seasons supply source metadata and cross-checks.
+    id: "central-michigan-eastern-michigan",
+    sportId: "football",
+    teams: ["centralmichigan", "easternmichigan"],
+    host: "centralmichigan",
+    from: 1902,
+    hostFrom: { centralmichigan: 2005 },
+    seedSourceUrl: CMU_EMU_HISTORY_URL,
+  },
+  {
+    // Ball State's 2026 schedule archive omits the Sacramento State game, so
+    // the first meeting comes from Ball State's official opponent history.
+    id: "ball-sac-rivalry",
+    sportId: "football",
+    teams: ["ballstate", "sacramentostate"],
+    host: "ballstate",
+    from: 2026,
+    seedSourceUrl: BALL_SAC_HISTORY_URL,
   },
   // Non-conference football rivalries. Games missing from an online archive
   // come from scripts/rivalry-seeds.json. sameSeasonMeetings lists seasons

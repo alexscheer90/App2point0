@@ -58,7 +58,7 @@ export const rivalryOpponents: RivalryOpponent[] = [
     name: "Cincinnati",
     shortName: "Cincinnati",
     mascot: "Bearcats",
-    primaryColor: "#E00122",
+    primaryColor: "#000000",
     secondaryColor: "#000000",
     logoUrl: "/school-logos/non-mac/cincinnati.png",
     city: "Cincinnati",

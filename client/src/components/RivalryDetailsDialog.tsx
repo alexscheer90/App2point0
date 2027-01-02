@@ -94,10 +94,11 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     const map: Record<string, string> = {};
     // Rivalry-section colour overrides (official school brand colours that
     // read better here than the generic primary colour): Akron's Prezi Gold,
-    // Ball State black, EMU Green.
+    // Ball State black, Cincinnati black, EMU Green.
     const rivalryColourOverride: Record<string, string> = {
       akron: "#9D9362",
       ballstate: "#000000",
+      cincinnati: "#000000",
       easternmichigan: "#046A38",
     };
     for (const id of teamIds) {

@@ -198,6 +198,59 @@ export const macRivalries: Rivalry[] = [
     description: "The Victory Cannon is awarded to the winner of the annual Central Michigan-Western Michigan football game. Established in 2008, the Victory Cannon is separate from the Michigan MAC Trophy and specifically celebrates this historic rivalry that dates back to 1907."
   },
   {
+    id: "central-michigan-eastern-michigan",
+    name: "Central Michigan–Eastern Michigan Rivalry",
+    team1Id: "centralmichigan",
+    team2Id: "easternmichigan",
+    series: {
+      team1Wins: 66,
+      team2Wins: 32,
+      ties: 6
+    },
+    firstGame: "1902-11-01",
+    lastPlayed: "2026",
+    sportId: "football",
+    scope: "mac",
+    status: "active",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Central Michigan leads 66–32–6 in 104 all-time meetings through 2026. The series is the longest-running in MAC football. A new 49-inch trophy debuted for the 2026 game at Ford Field; a nickname has not been finalized.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Central Michigan Football Opponent History: Eastern Michigan", url: "https://cmuchippewas.com/sports/football/opponent-history/eastern-michigan/4", verifiedAt: "2027-01-02" },
+      { title: "Eastern Michigan Football Opponent History: Central Michigan", url: "https://emueagles.com/sports/football/opponent-history/central-michigan/10", verifiedAt: "2027-01-02" },
+      { title: "Eastern Michigan 2026 Game Notes vs. Western Michigan", url: "https://emueagles.com/documents/download/2026/11/12/26_FB_Notes_11_WMU.pdf", verifiedAt: "2027-01-02" },
+      { title: "Eastern Michigan 2026: A new piece of history for a rivalry 124 years in the making", url: "https://emueagles.com/news/2026/11/4/football-a-new-piece-of-history-for-a-rivalry-124-years-in-the-making", verifiedAt: "2027-01-02" }
+    ],
+    description: "Central Michigan and Eastern Michigan have met in football since 1902 in the longest-running series in the MAC. The Chippewas lead 66–32–6 through 104 meetings, including a 35–7 win at Ford Field in 2026. The programs unveiled a new 49-inch trophy for that game, though its nickname has not been finalized."
+  },
+  {
+    id: "ball-sac-rivalry",
+    name: "Ball-Sac Rivalry",
+    team1Id: "ballstate",
+    team2Id: "sacramentostate",
+    series: {
+      team1Wins: 1,
+      team2Wins: 0,
+      ties: 0
+    },
+    firstGame: "2026-10-24",
+    lastPlayed: "2026",
+    sportId: "football",
+    scope: "mac",
+    status: "active",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Ball State won the only meeting between the schools, 34–17 on October 24, 2026 at Scheumann Stadium in Muncie.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Ball State Football Opponent History: Sacramento State", url: "https://ballstatesports.com/sports/football/opponent-history/sacramento-state/317", verifiedAt: "2027-01-02" },
+      { title: "Ball State 2026 recap: Cardinals stamp homecoming victory versus the Hornets", url: "https://ballstatesports.com/news/2026/10/24/football-ball-state-stamps-homecoming-victory-versus-the-hornets", verifiedAt: "2027-01-02" },
+      { title: "Sacramento State 2026 recap: Football sees Ball State pull away in second half in 34-17 loss", url: "https://hornetsports.com/news/2026/10/25/football-football-sees-ball-state-pull-away-in-second-half-in-34-17-loss.aspx", verifiedAt: "2027-01-02" }
+    ],
+    description: "The Ball-Sac Rivalry is the MAC football series between Ball State and Sacramento State, named for the two school abbreviations. Ball State won the first meeting 34–17 on October 24, 2026 at Scheumann Stadium in Muncie."
+  },
+  {
     id: "akron-youngstown-state",
     name: "Steel Tire Rivalry",
     team1Id: "akron",

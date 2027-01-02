@@ -2100,44 +2100,6 @@ body {
   background: rgba(0, 0, 0, 0.12);
 }
 
-.gd-rivalry-filters {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 2px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 2px 2px 0 var(--line);
-}
-
-.gd-rivalry-filter-grid {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 1fr 1fr;
-}
-
-.gd-rivalry-filter-label {
-  display: block;
-  margin-bottom: 3px;
-  font-size: 9px;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: rgb(var(--mac-green-dark-rgb));
-}
-
-.gd-rivalry-select {
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 8px;
-  border: 1.5px solid var(--line);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .gd-rivalry-status-row {
   display: flex;
   flex-wrap: wrap;

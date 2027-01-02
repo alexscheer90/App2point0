@@ -27,17 +27,6 @@ export function getRivalrySchool(id: string | undefined): School | undefined {
   return rivalryOpponentsById.get(id) ?? staticMacById.get(id);
 }
 
-/** Full members first, with the favorite school first, then Sacramento State. */
-export function getRivalryFilterSchools(favoriteSchoolId?: string | null): School[] {
-  const schools = RIVALRY_FEATURE_SCHOOL_IDS
-    .map((id) => staticMacById.get(id))
-    .filter((school): school is School => Boolean(school));
-  if (!favoriteSchoolId) return schools;
-  const index = schools.findIndex((school) => school.id === favoriteSchoolId);
-  if (index <= 0) return schools;
-  return [schools[index], ...schools.slice(0, index), ...schools.slice(index + 1)];
-}
-
 export function getRivalryScope(rivalry: Rivalry): "mac" | "non-conference" {
   if (rivalry.scope) return rivalry.scope;
   return fullMemberIds.has(rivalry.team1Id) && fullMemberIds.has(rivalry.team2Id)
