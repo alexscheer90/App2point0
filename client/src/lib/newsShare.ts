@@ -37,17 +37,15 @@ export function articleReaderPath(
 /**
  * What the share button should use for a news card.
  *
- * School and By The Belt stories open in the in-app reader, so they share the
- * /news/article link. National Media items live on the outlet's site and are
- * not in the article allowlist, so they share the original outlet URL.
+ * Every source opens in the native reader, so every news card shares the
+ * /news/article link. The reader shows permitted content and links to the
+ * original source. Share an absolute public link: on a phone shell a relative
+ * path would point at capacitor://localhost and fail for another person.
  */
 export function newsShareTarget(
   item: Pick<NewsItem, "url" | "external">,
 ): string {
   const clean = String(item.url ?? "").trim();
   if (!clean) return "/news";
-  if (item.external) return siteUrl(clean);
-  // Share an absolute public link. On a phone shell a relative path would point
-  // at capacitor://localhost and fail when another person opens it.
   return siteUrl(newsArticlePath(clean));
 }

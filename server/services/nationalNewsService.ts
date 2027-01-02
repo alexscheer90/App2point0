@@ -11,8 +11,18 @@ import {
   type NationalNewsOutlet,
 } from "@shared/nationalNews";
 import { canonicalNewsUrl, compareNewsNewestFirst } from "@shared/newsIdentity";
+import type { ArticleBlock } from "@shared/newsArticle";
+import { isSafePublisherUrl } from "@shared/newsReader";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { mergePreservedNewsItems } from "../lib/newsMerge";
+import { htmlToArticleBlocks, articleBlocksTextLength } from "../lib/articleBlocks";
+import { extractFeedEntries, readFeedEntryFields, toPlainFeedText } from "../lib/feedXml";
+import {
+  hydrateSourceArticles,
+  registerFeedArticles,
+  rememberNewsItems,
+  type FeedArticleSeed,
+} from "./newsContentStore";
 
 /**
  * National media stories about the MAC.
@@ -76,6 +86,22 @@ export function isNationalNewsStale(): boolean {
 /** True when a national refresh is running in the background. */
 export function isNationalNewsRefreshing(): boolean {
   return Boolean(inFlight);
+}
+
+/** Wait briefly for an in-flight national refresh so article content can seed. */
+export async function waitForNationalNewsRefresh(timeoutMs = 3500): Promise<void> {
+  if (!inFlight) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      inFlight.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** Time of the last verified national refresh, when saved stories exist. */
@@ -165,24 +191,48 @@ function findImage(block: string, description: string): string | undefined {
   return undefined;
 }
 
-/** Parse one outlet RSS feed and keep only MAC stories. */
-export function parseNationalFeed(xml: string, outlet: NationalNewsOutlet): NewsItem[] {
+function excerptBlocksFromFeed(summaryHtml: string, contentHtml: string, url: string): ArticleBlock[] {
+  if (summaryHtml.trim()) return htmlToArticleBlocks(summaryHtml, url);
+  if (!contentHtml.trim()) return [];
+  return htmlToArticleBlocks(contentHtml, url, { maxBlocks: 2 });
+}
+
+interface NationalFeedEntries {
+  items: NewsItem[];
+  seeds: FeedArticleSeed[];
+}
+
+function parseNationalFeedEntries(xml: string, outlet: NationalNewsOutlet): NationalFeedEntries {
   const items: NewsItem[] = [];
-  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  const seeds: FeedArticleSeed[] = [];
+  const { blocks } = extractFeedEntries(xml);
 
   for (const block of blocks) {
-    const title = plainText(pickTag(block, "title"));
-    const url = plainText(pickTag(block, "link"));
-    const published = new Date(plainText(pickTag(block, "pubDate")));
-    if (!title || !url || !/^https?:\/\//i.test(url) || Number.isNaN(published.getTime())) {
+    const fields = readFeedEntryFields(block, "https://www.cbssports.com/");
+    const title = fields.title;
+    const url = fields.link;
+    const published = new Date(fields.publishedRaw);
+    if (!title || !url || !isSafePublisherUrl(url) || Number.isNaN(published.getTime())) {
       continue;
     }
     if (!isRecent(published)) continue;
 
-    const rawDescription = pickTag(block, "description");
-    const description = plainText(rawDescription);
+    const rawDescription = fields.summaryHtml || fields.contentHtml;
+    const description = toPlainFeedText(rawDescription);
     const match = matchMacStory(title, description);
     if (!match.matched) continue;
+
+    const summary =
+      description.length >= 20
+        ? clip(description)
+        : `National college sports story from ${outlet.name}.`;
+    const author = readAuthor(block) || fields.author || undefined;
+    const imageUrl = fields.imageUrl || findImage(block, rawDescription);
+    const contentHtml = fields.contentHtml.trim();
+    const summaryHtml = fields.summaryHtml.trim();
+    const fullBlocks = htmlToArticleBlocks(contentHtml || summaryHtml, url);
+    const excerptBlocks = excerptBlocksFromFeed(summaryHtml, contentHtml, url);
+    const feedHasFullText = Boolean(contentHtml) && articleBlocksTextLength(fullBlocks) > 0;
 
     items.push({
       id: `national-${outlet.id}-${published.getTime()}-${items.length}`,
@@ -190,35 +240,56 @@ export function parseNationalFeed(xml: string, outlet: NationalNewsOutlet): News
       source: outlet.name,
       external: true,
       title,
-      summary:
-        description.length >= 20
-          ? clip(description)
-          : `National college sports story from ${outlet.name}.`,
+      summary,
       publishedAt: published.toISOString(),
       url,
-      author: readAuthor(block),
-      imageUrl: findImage(block, rawDescription),
+      author,
+      imageUrl,
       sport: match.sport,
+    });
+    seeds.push({
+      url,
+      title,
+      author,
+      publishedAt: published.toISOString(),
+      imageUrl,
+      siteName: outlet.name,
+      summary,
+      blocks: fullBlocks,
+      excerptBlocks,
+      feedHasFullText,
     });
   }
 
-  return items;
+  return { items, seeds };
 }
 
-/** Parse one Google News search feed. Only listed outlets and MAC stories stay. */
-export function parseGoogleNewsFeed(xml: string): NewsItem[] {
+/** Parse one outlet RSS feed and keep only MAC stories. */
+export function parseNationalFeed(xml: string, outlet: NationalNewsOutlet): NewsItem[] {
+  return parseNationalFeedEntries(xml, outlet).items;
+}
+
+interface GoogleEntry {
+  outletId: string;
+  item: NewsItem;
+  seed: FeedArticleSeed;
+}
+
+function parseGoogleNewsEntries(xml: string): { items: NewsItem[]; entries: GoogleEntry[] } {
   const items: NewsItem[] = [];
-  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  const entries: GoogleEntry[] = [];
+  const { blocks } = extractFeedEntries(xml);
 
   for (const block of blocks) {
     const sourceName = plainText(pickTag(block, "source"));
     const outlet = outletForGoogleSource(sourceName);
     if (!outlet) continue;
 
-    let title = plainText(pickTag(block, "title"));
-    const url = plainText(pickTag(block, "link"));
-    const published = new Date(plainText(pickTag(block, "pubDate")));
-    if (!title || !url || !/^https?:\/\//i.test(url) || Number.isNaN(published.getTime())) {
+    const fields = readFeedEntryFields(block, "https://news.google.com/");
+    let title = fields.title;
+    const url = fields.link;
+    const published = new Date(fields.publishedRaw);
+    if (!title || !url || !isSafePublisherUrl(url) || Number.isNaN(published.getTime())) {
       continue;
     }
     if (!isRecent(published)) continue;
@@ -234,21 +305,44 @@ export function parseGoogleNewsFeed(xml: string): NewsItem[] {
     if (!match.matched) continue;
     if (isOldGamePage(title)) continue;
 
-    items.push({
+    const author = readAuthor(block) || fields.author || undefined;
+    const summary = `National college sports coverage from ${outlet.name}.`;
+    const item: NewsItem = {
       id: `national-${outlet.id}-${published.getTime()}-${items.length}`,
       schoolId: match.schoolId ?? NATIONAL_NEWS_SOURCE_ID,
       source: outlet.name,
       external: true,
       title,
-      summary: `National college sports coverage from ${outlet.name}.`,
+      summary,
       publishedAt: published.toISOString(),
       url,
-      author: readAuthor(block),
+      author,
       sport: match.sport,
+    };
+    items.push(item);
+    entries.push({
+      outletId: outlet.id,
+      item,
+      seed: {
+        url,
+        title,
+        author,
+        publishedAt: published.toISOString(),
+        siteName: outlet.name,
+        summary,
+        blocks: [],
+        excerptBlocks: [],
+        feedHasFullText: false,
+      },
     });
   }
 
-  return items;
+  return { items, entries };
+}
+
+/** Parse one Google News search feed. Only listed outlets and MAC stories stay. */
+export function parseGoogleNewsFeed(xml: string): NewsItem[] {
+  return parseGoogleNewsEntries(xml).items;
 }
 
 function feedKey(title: string): string {
@@ -273,20 +367,43 @@ function dedupeAndSort(items: NewsItem[]): NewsItem[] {
   return unique.slice(0, NATIONAL_NEWS_MAX_ITEMS);
 }
 
-async function fetchOutletFeed(outlet: NationalNewsOutlet, url: string): Promise<NewsItem[]> {
-  const xml = await getXml(url);
-  return parseNationalFeed(xml, outlet);
+interface NationalFeedResult {
+  items: NewsItem[];
+  seedsBySource: Map<string, FeedArticleSeed[]>;
 }
 
-async function fetchGoogleQuery(query: string): Promise<NewsItem[]> {
+async function fetchOutletFeed(outlet: NationalNewsOutlet, url: string): Promise<NationalFeedResult> {
+  const xml = await getXml(url);
+  const parsed = parseNationalFeedEntries(xml, outlet);
+  rememberNewsItems(outlet.id, parsed.items);
+  const seedsBySource = new Map<string, FeedArticleSeed[]>();
+  if (parsed.seeds.length > 0) seedsBySource.set(outlet.id, parsed.seeds);
+  return { items: parsed.items, seedsBySource };
+}
+
+async function fetchGoogleQuery(query: string): Promise<NationalFeedResult> {
   const xml = await getXml(`${GOOGLE_NEWS_SEARCH}${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`);
-  return parseGoogleNewsFeed(xml);
+  const parsed = parseGoogleNewsEntries(xml);
+  const seedsBySource = new Map<string, FeedArticleSeed[]>();
+  const itemsBySource = new Map<string, NewsItem[]>();
+  for (const entry of parsed.entries) {
+    const seeds = seedsBySource.get(entry.outletId) ?? [];
+    seeds.push(entry.seed);
+    seedsBySource.set(entry.outletId, seeds);
+    const items = itemsBySource.get(entry.outletId) ?? [];
+    items.push(entry.item);
+    itemsBySource.set(entry.outletId, items);
+  }
+  Array.from(itemsBySource.entries()).forEach(([outletId, items]) => {
+    rememberNewsItems(outletId, items);
+  });
+  return { items: parsed.items, seedsBySource };
 }
 
 interface NationalFeedTask {
   id: string;
   name: string;
-  run: Promise<NewsItem[]>;
+  run: Promise<NationalFeedResult>;
 }
 
 async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: boolean }> {
@@ -327,9 +444,10 @@ async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: bo
     };
   });
 
-  const lists = settled
-    .filter((result): result is PromiseFulfilledResult<NewsItem[]> => result.status === "fulfilled")
+  const results = settled
+    .filter((result): result is PromiseFulfilledResult<NationalFeedResult> => result.status === "fulfilled")
     .map((result) => result.value);
+  const lists = results.map((result) => result.items);
 
   if (lists.length === 0) {
     const first = settled.find(
@@ -340,6 +458,19 @@ async function fetchAllNationalNews(): Promise<{ items: NewsItem[]; complete: bo
         ? first.reason.message
         : "The national media feeds did not answer.",
     );
+  }
+
+  const seedsBySource = new Map<string, FeedArticleSeed[]>();
+  for (const result of results) {
+    Array.from(result.seedsBySource.entries()).forEach(([sourceId, seeds]) => {
+      const existing = seedsBySource.get(sourceId) ?? [];
+      existing.push(...seeds);
+      seedsBySource.set(sourceId, existing);
+    });
+  }
+  const seedSources = Array.from(seedsBySource.entries());
+  for (const [sourceId, seeds] of seedSources) {
+    await registerFeedArticles(sourceId, seeds);
   }
 
   return {
@@ -396,6 +527,20 @@ export async function fetchNationalNews(options: { force?: boolean } = {}): Prom
     if (saved) {
       cache = { items: saved.data, fetchedAt: saved.fetchedAt };
       hydrated = true;
+      const sourceIds = new Set<string>();
+      for (const item of saved.data) {
+        const outlet = NATIONAL_NEWS_OUTLETS.find(
+          (entry) =>
+            entry.name.toLowerCase() === String(item.source ?? "").toLowerCase() ||
+            entry.googleNames.some(
+              (name) => name.toLowerCase() === String(item.source ?? "").toLowerCase(),
+            ),
+        );
+        if (!outlet) continue;
+        rememberNewsItems(outlet.id, [item]);
+        sourceIds.add(outlet.id);
+      }
+      await Promise.all(Array.from(sourceIds).map((id) => hydrateSourceArticles(id)));
     }
   }
 

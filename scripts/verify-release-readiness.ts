@@ -277,21 +277,21 @@ async function run(): Promise<void> {
   );
   assert.equal(
     newsShareTarget({ url: "https://www.espn.com/college-football/story/_/id/1", external: true }),
-    "https://www.espn.com/college-football/story/_/id/1",
-    "a national story shares the original outlet URL",
+    `/news/article?url=${encodeURIComponent("https://www.espn.com/college-football/story/_/id/1")}`,
+    "a national story shares the native reader link too",
   );
   assert.equal(newsShareTarget({ url: "", external: false }), "/news");
   const newsShareSource = read("client/src/lib/newsShare.ts");
   assert.ok(
     newsShareSource.includes("siteUrl(newsArticlePath(clean))") &&
-      newsShareSource.includes("return siteUrl(clean)"),
-    "shared article links are made absolute through siteUrl() on devices",
+      !newsShareSource.includes("return siteUrl(clean)"),
+    "every shared article link uses the native reader and is made absolute through siteUrl()",
   );
   const newsItemSource = read("client/src/components/NewsItem.tsx");
   const featuredSource = read("client/src/components/FeaturedNewsItem.tsx");
   assert.doesNotMatch(newsItemSource, /\/news\/\$\{news\.id\}/);
   assert.doesNotMatch(featuredSource, /\/news\/\$\{news\.id\}/);
-  console.log("ok - news sharing uses the real article route or the outlet URL");
+  console.log("ok - news sharing uses the native article reader route for every story");
 
   // 3. Podcast filtering never falls back to unrelated episodes.
   const { filterPodcastEpisodes } = await import("../client/src/services/podcastFeedParser");

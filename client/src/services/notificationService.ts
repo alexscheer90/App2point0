@@ -97,9 +97,8 @@ export const sendNewsNotification = (newsItem: NewsItem): void => {
     // Close the notification after 10 seconds
     setTimeout(() => notification.close(), 10000);
 
-    // Click handler: authorized full stories open the themed reader; every
-    // other publisher opens immediately in the shared in-app browser, with
-    // Retry and the optional external browser fallback on failure.
+    // Click handler: every news notification opens the native reader. The
+    // publisher page opens only if the reader chooses the original source link.
     notification.onclick = () => {
       if (!newsItem.url) return;
       notification.close();

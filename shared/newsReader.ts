@@ -1,9 +1,12 @@
 /**
  * Shared rules for news reader routing.
  *
- * These hosts have an in-app native reader (full or publisher preview). All
- * other news links open the original publisher page in the shared in-app
- * browser. Keep this list in one place so the server allowlist and the client
+ * Every news story opens in the app's native reader. These hosts are the
+ * publishers authorized for complete-story page/API reading when their feed
+ * does not already carry full text; other publishers keep their feed excerpt
+ * or summary in the reader and link to the original source. The publisher
+ * browser opens only when the reader explicitly chooses the original source
+ * link. Keep this list in one place so the server allowlist and the client
  * routing cannot drift apart.
  */
 export const NATIVE_NEWS_READER_HOSTS = [
@@ -57,24 +60,22 @@ export function isNativeNewsReaderUrl(value: unknown): boolean {
   return Boolean(url && hostMatchesDomain(url.hostname, NATIVE_NEWS_READER_HOSTS));
 }
 
+/** Legacy type kept for old saved reader-mode answers; routing no longer uses it. */
 export type NewsReaderMode = "full" | "summary";
 export type ArticleOpenTarget = "native-reader" | "in-app-browser";
 
 /**
- * Choose how a tapped story opens. The themed native reader is used only when
- * the source has an in-app reader and full reproduction is authorized. Every
- * other story opens immediately in the shared in-app browser.
+ * Choose how a tapped story opens. Every safe story opens in the native reader,
+ * which applies the per-source permission policy. The publisher browser opens
+ * only from the reader's explicit original-source action.
  */
 export function chooseArticleOpenTarget(input: {
   url: unknown;
   external?: boolean;
-  readerMode: NewsReaderMode;
+  readerMode?: NewsReaderMode;
 }): ArticleOpenTarget | null {
   if (!isSafePublisherUrl(input.url)) return null;
-  if (!input.external && input.readerMode === "full" && isNativeNewsReaderUrl(input.url)) {
-    return "native-reader";
-  }
-  return "in-app-browser";
+  return "native-reader";
 }
 
 export interface ArticleReaderRoute {

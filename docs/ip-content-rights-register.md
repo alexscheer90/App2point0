@@ -1,29 +1,37 @@
 # Intellectual property and content rights register
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026. This consolidates the rights
+Status: Mobile #MACtion 2.2.0, January 2, 2027. This consolidates the rights
 review. It is not legal advice.
 
 ## 1. Content use changes in 2.2.0
 
-- **News reader:** the default is now preview-only. `articleService.ts` caps
-  preview data at two blocks and 480 characters; the client does not stop at a
-  preview screen. Full text in the themed reader is used only when the owner
-  sets `NEWS_READER_MODE=full` after written rights are established. All other
-  stories automatically open the complete original publisher page in the
-  shared in-app browser, preserving ads, attribution, subscriptions and
-  paywalls. This resolves the mismatch between the Terms (which described
-  summaries) and the reader (which showed full articles).
-- **Offline cache:** the cache prefix moved from `mac-cache:v2:` to
-  `mac-cache:v3:`, so old cached full articles are no longer served. The app
-  ignores old entries.
+- **Native article reader:** every story tap opens the themed native reader
+  instead of automatically loading a publisher webpage. The reader shows the
+  headline, date, attribution, permitted image, sanitized article blocks,
+  Share and an explicit original-source link. Publisher pages open in the
+  shared in-app browser only when the reader taps that original-source link.
+- **Per-source permissions:** `shared/newsSources.ts` sets each publisher to
+  `authorized-full`, `feed-excerpt`, `summary-only` or `awaiting-permission`.
+  Complete text is shown only for `authorized-full` sources: school stories
+  from the Sidearm detail API or authorized page, the conference from its
+  authorized page, and By The Belt from RSS `content:encoded`. Other sources
+  show only their permitted feed excerpt or summary. Yahoo Sports and Athlon
+  Sports carry full `content:encoded` in RSS but stay `awaiting-permission`;
+  see `docs/news-source-content-report.md`. `NEWS_READER_MODE=summary` is now
+  only an emergency cap for full-text sources; there is no global full mode.
+- **Offline cache:** reader payloads use a separate versioned cache key and
+  the server stores article blocks separately from card summaries under
+  `news-content:*` snapshots. Card summaries stay capped at 200 characters.
+  Old cached article payloads are ignored.
 - **Hall of Fame:** names, classes, schools and sports come from the official
   MAC Hall of Fame page (`getsomemaction.com/hof.aspx`). New inductees get a
   short note adapted from the first sentence of the official bio and a link to
   that bio; existing notes are kept. The app discloses that notes are adapted
   from the official bio and does not claim them as original prose. Review
   excerpting and derivative-use questions before commercial distribution.
-- **Fan blogs:** preview blocks remain capped; tapping a post opens the
-  original blog post in the shared in-app browser.
+- **Fan blogs:** cards open the native `/blogs/:source/:slug` reader with a
+  capped feed preview; the original post opens only from the explicit
+  original-post link.
 
 ## 2. Rights register
 
@@ -34,10 +42,10 @@ review. It is not legal advice.
 | MAC branding | Local MAC shield files | Mid-American Conference | Conference identity | Disclaimer only | No | Trademark review | Remove shield assets |
 | School and affiliate logos | `public/school-logos/`, `attached_assets/`, widget assets | Schools, affiliates, opponents | Team identification | No local license records | No | Record provenance and nominative-use position | Monograms |
 | Sports data | ESPN, NCAA, MAC, school Sidearm | ESPN, NCAA, MAC, schools | Scores, schedules, stats | Public access only | No | Review terms and commercial use | Official sources or licensed data |
-| School and fan news feeds | Sidearm/RSS, By The Belt | Publishers | Titles, previews, links | No written permission | No | Review feed and image terms | Links only |
-| Full-text articles | Publisher pages | Publishers | Preview-only by default; full only with `NEWS_READER_MODE=full` | Unauthorized, non-native and preview stories automatically open the complete original page in the shared in-app browser, preserving ads and paywalls | No for full-text republication | Keep preview default unless written rights; do not globally enable full extraction | Automatic in-app browser plus optional external browser fallback |
-| National media | Google News RSS and direct RSS | Outlets, Google News | Headlines, summaries, links | Not legally reviewed | No | Review redistribution terms | Headlines and links only |
-| Fan blogs | Substack, Medium RSS | Authors, platforms | Short previews, links | Operational notes only | No | Confirm preview length and platform terms | Short excerpt and link |
+| School and fan news feeds | Sidearm/RSS, By The Belt | Publishers | Card summaries, native reader excerpts/full for configured sources, links; RSS availability audited | Source-specific policy in `shared/newsSources.ts` and `docs/news-source-content-report.md`; no written permission records | No written records; defaults follow existing allowlist and public feed/API access | Review feed, API and image terms; confirm permission before enabling more sources | Native reader feed excerpt/summary plus explicit original-source link |
+| Full-text articles | Publisher pages, Sidearm detail API, RSS `content:encoded` | Publishers | Native reader complete text only for `authorized-full` sources (12 schools, conference, By The Belt); all others excerpt/summary/awaiting permission | Per-source policy documented; no global full switch; publisher page opens only on explicit original-source tap | No written full-text republication records; review `authorized-full` list before commercial distribution | Keep permission records current per source; change only that source's policy | Native reader permitted excerpt/summary with notice and explicit original-source link |
+| National media | Google News RSS and direct RSS | Outlets, Google News | CBS excerpt; Yahoo/Athlon awaiting permission (excerpt only despite full RSS); FootballScoop/ESPN/AP/247Sports/On3/Google News summaries and links | Per-source policy in `shared/newsSources.ts`; direct RSS and Google News audited | No written full-text permission for Yahoo/Athlon or fan blogs | Record written permission before promoting any outlet to `authorized-full` | Native reader summary/excerpt and explicit original-source link |
+| Fan blogs | Substack, Medium RSS | Authors, platforms | Capped native preview (max 1,200 words), attribution and link; original opens explicitly | Operational notes only | No | Confirm preview length and platform terms | Native fan-blog reader preview and explicit original-post link |
 | Podcasts | Public RSS feeds | Show owners | Listings and playback | No permission record | No | Review feed, artwork, player terms | Directory links |
 | Radio | School and provider streams; LeanStream proxy | Schools, stations, providers | Playback and proxy | No rebroadcast permission | No | Confirm playback and proxy rights | External link |
 | YouTube highlights | MAC YouTube channel RSS, embed player | MAC/uploaders, YouTube | Titles, thumbnails, embedded playback | YouTube/Google terms apply | No written review | Review embed and feed terms | Link to YouTube |
@@ -66,7 +74,7 @@ review. It is not legal advice.
 
 ## 4. Content requiring written authorization or legal review before commercial distribution
 
-1. Full article text if `NEWS_READER_MODE=full` is used.
+1. Complete article text for `authorized-full` sources without recorded written publisher permission; review each entry in `docs/news-source-content-report.md`.
 2. Local MAC and school logo files and bundled Live Activity logos.
 3. Radio stream playback and the LeanStream proxy.
 4. Fight song and alma mater lyrics.

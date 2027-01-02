@@ -5,36 +5,52 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
-## [2.2.0] - 2027-01-02 (In-app article reading and rivalry record refinements)
+## [2.2.0] - 2027-01-02 (Native article reader and rivalry record refinements)
 
 ### Changes
 
-- **Immediate in-app article reading:** Every article tap now opens directly
-  with no confirmation dialog or second button press. The themed full reader
-  is used only when the source is allowlisted, not external, and
-  `NEWS_READER_MODE=full` authorizes full reproduction. Every other story
-  automatically opens the complete original publisher page in the shared
-  in-app browser (`SFSafariViewController` on iOS, Chrome Custom Tabs on
-  Android), preserving ads, attribution, subscriptions and paywalls.
-- **All entry points:** Applied consistently to Today, the News feed
-  (Conference News, National Media and school filters), School Profiles, Fan
-  Blogs post and source cards, external fan blog posts, championship and
-  standings source links, news notification clicks, shared article links and
-  app-link alert taps. Removed the forced news dialogs from NewsPage and
-  SchoolProfile; Featured News cards are tappable as a whole.
-- **Scroll position and notifications:** Feed taps open the in-app browser
-  over the current screen without changing the route, so closing it returns to
-  the exact feed and scroll position. News push alert taps on the phone go
-  through the same direct launcher. Authorized full-reader links carry a safe
-  return path back to the previous feed.
-- **Failure recovery:** A failed in-app browser open shows a shared recovery
-  dialog with Retry as the primary action and an optional **Open in External
-  Browser** fallback. Safari or Chrome never opens as the default. The article
-  route and shared fan-blog post route also show inline Retry and optional
-  external fallback. The app WebView is never navigated to third-party content.
-- **Reader mode preload:** Added `GET /api/news/reader-mode` and client preload
-  at launch. Network failures fail closed to summary mode, which opens the
-  original publisher page in the in-app browser.
+- **Restored native article reader:** Every article tap opens the themed Mobile
+  #MACtion reader immediately with no confirmation dialog, second tap,
+  automatic publisher page, website navigation, ads, pop-ups or embedded
+  browser. The reader shows the headline, publication date, author and
+  publisher attribution, permitted featured image, sanitized article blocks
+  (paragraphs, subheadings, lists, quotes, images with captions), Share and an
+  explicit **Read original story on …** button.
+- **Per-source permissions:** Added `shared/newsSources.ts` with
+  `authorized-full`, `feed-excerpt`, `summary-only` and `awaiting-permission`
+  policies. Authorized-full sources are the 12 school sites, the Mid-American
+  Conference and By The Belt. Yahoo Sports and Athlon Sports carry full
+  `content:encoded` in RSS but stay `awaiting-permission` (description excerpt
+  only); CBS Sports and fan blogs use `feed-excerpt`; FootballScoop,
+  ESPN, AP News, 247Sports, On3 and Google News use `summary-only`. Unknown
+  hosts are never fetched. `NEWS_READER_MODE=summary` is now only an emergency
+  cap for full-text sources; there is no global full-text mode.
+- **RSS ingestion and sanitization:** Added `server/lib/feedXml.ts` for RSS
+  `<item>` and Atom `<entry>` fields (`content:encoded`, `description`, Atom
+  `content`/`summary`, authors, dates, categories, media and inline images)
+  and `server/lib/articleBlocks.ts` for sanitized HTML-to-blocks conversion.
+  Card summaries stay capped at 200 characters and separate from article
+  bodies. Article blocks and metadata are stored separately under
+  `news-content:*` snapshots (not `news:*` card snapshots). By The Belt uses
+  full RSS without a page request; 11 schools use the Sidearm story detail
+  API, Western Michigan and the conference use authorized page extraction.
+- **All entry points:** Native routing applies to Today, the News feed
+  (Conference News, National Media, By The Belt and school filters), School
+  Profiles, Fan Blogs post cards (native `/blogs/:source/:slug` reader; no
+  automatic browser), championship and standings source links, news
+  notification clicks, shared article links and app-link alert taps. Publisher
+  browser opens only from explicit original-source actions; failures show the
+  shared Retry / optional **Open in External Browser** dialog. The app WebView
+  is never navigated to third-party content.
+- **Cache and feed position:** The reader uses a versioned local cache key
+  (`article:v2:<url>`) so permitted content loads immediately, and full
+  authorized stories are cached server-side. Feed return links use a safe
+  `returnTo` plus the existing scroll map so the previous feed and position are
+  restored. Old global client reader-mode preload was removed; the
+  `/api/news/reader-mode` endpoint remains for compatibility and diagnostics.
+- **Source report:** Added `docs/news-source-content-report.md` and
+  `docs/native-article-reader.md` with the source-by-source RSS audit,
+  permissions, complete-story sources and device checklist.
 - **Rivalry records:** Cards, series summaries, head-to-head ring center and
   legend, and three-way win lists now show the leading school's win total
   first. Favoriting a school reorders card sides without changing win totals
@@ -46,41 +62,63 @@ even when the marketing version stays the same.
   "No result." Every published series total agrees with its verified archive;
   the three conflicting series still publish no single win total and keep
   their record notes and sources.
-- **Tests:** Added `scripts/verify-article-routing.ts` for routing, reader mode,
-  return targets, rejected in-app browser opens, shared failure state and all
-  article entry points. Updated `verify-publisher-browser.ts` and
-  `verify-rivalries.ts` for automatic routing, failure recovery, archive
-  agreement, leader-first presentation and favorite reordering.
-- **Docs:** Updated `docs/in-app-publisher-browser.md` (including the source
-  investigation of the external prompt and TestFlight build requirement),
-  `docs/rivalries-expansion-2027-01-02.md` and the IP content rights register.
+- **Tests:** Rewrote `scripts/verify-article-routing.ts` for native routing,
+  source policies, return targets, explicit-only browser actions, failure
+  state and all entry points. Rewrote `scripts/verify-publisher-preview.ts` for
+  HTML sanitization, RSS/Atom field parsing, 200-character card caps,
+  per-source content shaping, Sidearm API full stories, cache reuse,
+  non-authorized no-fetch behavior and the legacy summary cap. Updated
+  `verify-news-experience.ts`, `verify-national-news.ts`,
+  `verify-publisher-browser.ts` and `verify-rivalries.ts`.
+- **Docs:** Updated `docs/in-app-publisher-browser.md`,
+  `docs/privacy-data-inventory.md`, `docs/third-party-privacy-inventory.md`,
+  `shared/legal.ts`, `docs/ip-content-rights-register.md`,
+  `docs/rivalries-expansion-2027-01-02.md`, and added the native reader guide
+  and source content report.
 
 ### Verification
 
-- Automated checks: `npm run check`, `npm run build` and `npm run test:services`
-  all PASS. Focused results: `verify-article-routing.ts` 123 assertions,
-  `verify-publisher-browser.ts` 151 assertions, `verify-rivalries.ts` 1451
+- Automated checks: `npm run check`, `npm run build`, `npm run test:services`,
+  `npm run verify:data`, `npm run verify:deps`, `npm run cap:sync` and
+  `SMOKE_READ_ONLY=1 npm run smoke` all PASS (smoke: 50 passed, 0 failed,
+  9 read-only skips). Focused results: `verify-article-routing.ts` 255
+  assertions, `verify-publisher-browser.ts` 252 assertions,
+  `verify-publisher-preview.ts` 80 assertions, `verify-rivalries.ts` 1451
   assertions (28 rivalries, 13 external opponents), `verify-native-readiness.ts`
-  169 assertions, `verify-release-readiness.ts` PASS,
-  `verify-news-experience.ts` PASS, `verify-publisher-preview.ts` PASS,
-  `verify-privacy.ts` and `verify-privacy-client.ts` PASS,
-  `verify-ux-refinement.ts` PASS, `verify-reliability.ts` PASS. Also
-  `npm run verify:data` PASS, `npm run verify:deps` PASS, `npm run cap:sync`
-  PASS and `SMOKE_READ_ONLY=1 npm run smoke` PASS (50 passed, 0 failed,
-  9 read-only skips).
-- Live preview: tapping a `/news` story opened the original publisher URL in a
-  new browser tab with no dialog and kept the feed URL and scroll position
-  unchanged. `/rivalries` showed leader-first totals (Wagon Wheel 37–30–2 with
-  69 meetings; Battle of the Bricks 55–41–2 with 98 played meetings and the
-  2020 No result row; Victory Bell `Cincinnati leads 62–60–7`). With Kent State
-  set as favorite, the Wagon Wheel side order moved Kent State first while the
-  summary still read `Akron leads 37–30–2`.
+  169 assertions, `verify-ux-refinement.ts` 332 assertions;
+  `verify-news-experience.ts`, `verify-national-news.ts`, `verify-fan-blogs.ts`,
+  `verify-release-readiness.ts`, `verify-privacy.ts`,
+  `verify-privacy-client.ts`, `verify-cache.ts` and `verify-reliability.ts`
+  PASS.
+- Live provider API audit (Jan 2, 2027): all 12 school feeds returned cards with
+  summaries capped at 200 characters and `fullText: true` from the Sidearm
+  story detail API (Western Michigan uses authorized page extraction); the
+  Mid-American Conference returned 13 cards and full page-extracted text; By
+  The Belt returned 15 cards and 37 RSS blocks (image, paragraph, heading,
+  list) with no page request; National Media returned 22 cards with summaries
+  capped at 52 characters. Summary-only national stories (247Sports via Google
+  News and FootballScoop) returned `fullText: false`, `partialReason: "summary"`
+  and no publisher fetch; Yahoo/Athlon via Google News stayed summary-only with
+  outlet attribution.
+- Live web preview: tapping BGSU and Miami stories on `/news` opened the native
+  reader (`/news/article?url=...&returnTo=%2Fnews`) with headline, byline or
+  publisher and date, permitted image, paragraphs and **Read original story on
+  …**; no popup and no external document request occurred. With
+  `/api/news/article` delayed 2.5 s, reopening the cached Miami story rendered
+  all 7 paragraphs in 444 ms with no skeleton. The return link restored the
+  feed to `scrollTop 650`. Clicking **Read original story on Miami University
+  RedHawks** opened a publisher tab only on that explicit click. A Fan Blogs
+  card opened the native `/blogs/bg-football-talk/...` post with no popup; a
+  Today story opened the native reader with `returnTo=%2Ftoday`; a 247Sports
+  summary-only story rendered its summary, notice and original-source button.
 - Native workflow readiness: Codemagic `ios-testflight` and `android-play-beta`
   definitions and the GitHub native-build workflow are validated by
   `verify-native-readiness.ts` and `verify-release-readiness.ts`.
-- Physical-device testing (iOS/Android in-app browser, push tap return, Retry
-  and external fallback) and signed TestFlight/Play builds are **NOT VERIFIED**
-  in this Linux workspace; a new Codemagic build is required.
+- Physical-device testing (iOS/Android native reader taps, in-app browser open,
+  return scroll position, push notification taps) and signed TestFlight/Play
+  builds are **NOT VERIFIED** in this Linux workspace; a new Codemagic build is
+  required. See `docs/news-source-content-report.md` for the source-by-source
+  report.
 
 ## [2.1.1] - 2026-12-31 (iOS Live Activities and Dynamic Island fix; internal TestFlight candidate)
 

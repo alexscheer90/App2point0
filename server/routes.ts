@@ -50,8 +50,9 @@ import {
 import { getStartupStatus, recordStartupPhase } from "./lib/startupStatus";
 import { getCurrentBoot, recordBoot } from "./services/bootHistoryStore";
 import { createRateLimiter } from "./lib/rateLimit";
-import { isAllowedNewsUrl } from "./lib/urlAllowlist";
 import { fetchEspnGameStats } from "./services/espnGameStatsService";
+import { isSafePublisherUrl } from "@shared/newsReader";
+import { NEWS_SOURCE_CONFIGS } from "@shared/newsSources";
 import {
   fetchNews,
   clearNewsCache,
@@ -61,7 +62,7 @@ import {
 } from "./services/newsService";
 import { getNationalNewsProviderStatus } from "./services/nationalNewsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
-import { fetchArticle, getNewsReaderMode } from "./services/articleService";
+import { fetchArticle } from "./services/articleService";
 import { getHighlightsSnapshot } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
@@ -641,12 +642,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // googleSheetsService, so no caller can ask the server to fetch an arbitrary
   // address.
 
-  // Reader mode is public configuration, not an article fetch. The client
-  // reads it before a tap so authorized full stories use the themed reader
-  // while all other stories open the publisher page without a confirmation.
+  // Old builds asked for one global reader mode before a tap. Every story now
+  // opens in the native reader and permissions are set per source in
+  // shared/newsSources.ts. This endpoint stays for compatibility and reports
+  // the source policies for diagnostics.
   app.get("/api/news/reader-mode", newsLimiter, (_req, res) => {
     res.setHeader("Cache-Control", "private, max-age=60");
-    res.json({ mode: getNewsReaderMode() });
+    res.json({
+      mode: "native",
+      legacySummaryCap:
+        String(process.env.NEWS_READER_MODE ?? "").trim().toLowerCase() === "summary",
+      sources: NEWS_SOURCE_CONFIGS.map((source) => ({
+        id: source.id,
+        name: source.name,
+        policy: source.policy,
+        rssContent: source.rssContent,
+        articleSource: source.articleSource,
+      })),
+    });
   });
 
   // Every article from every MAC athletics site, newest first.
@@ -753,8 +766,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // The full text of one story, read from the site that published it. A null
-  // answer means the real text was not on the page, so the app says so.
   // Per-provider health for National Media. Shows which outlet feed or Google
   // News search answered on the latest fetch without exposing credentials.
   app.get("/api/national-news/providers", newsLimiter, (_req, res) => {
@@ -765,22 +776,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // One story for the native reader. Full text is returned only for
+  // authorized-full sources; every other source gets its permitted feed
+  // excerpt or summary so the reader can show it with a link to the original.
   app.get("/api/news/article", articleLimiter, async (req, res) => {
     try {
-      const url = typeof req.query.url === "string" ? req.query.url : "";
-      if (!isAllowedNewsUrl(url)) {
-        res.status(403).json({ message: "This story link is not from a MAC news site." });
+      const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+      if (!isSafePublisherUrl(rawUrl)) {
+        res.status(400).json({ message: "This story link is not a valid web address." });
         return;
       }
-      const article = await fetchArticle(url);
+      const article = await fetchArticle(rawUrl);
       if (!article) {
-        res.status(422).json({ message: "The story preview is not available from this site." });
+        res.status(422).json({ message: "This story is not available right now." });
         return;
       }
+      res.setHeader("Cache-Control", "private, max-age=60");
       res.json(article);
     } catch (error) {
       console.error("Error fetching article:", error);
-      res.status(502).json({ message: "The full story did not load." });
+      res.status(502).json({ message: "The story could not load right now." });
     }
   });
 

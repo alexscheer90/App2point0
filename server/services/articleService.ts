@@ -1,158 +1,64 @@
 import * as cheerio from "cheerio";
+import type { ArticleBlock, FullArticle, NewsContentPolicy } from "@shared/newsArticle";
+import {
+  hostMatchesDomain,
+  isSafePublisherUrl,
+  publisherHostLabel,
+} from "@shared/newsReader";
+import {
+  getNewsSourceById,
+  getNewsSourceForUrl,
+  type NewsSourceConfig,
+} from "@shared/newsSources";
 import { isAllowedNewsUrl } from "../lib/urlAllowlist";
+import {
+  articleBlocksTextLength,
+  htmlToArticleBlocks,
+  safeImageUrl,
+} from "../lib/articleBlocks";
+import { fetchNews, findNewsItemByUrl } from "./newsService";
+import {
+  buildFeedArticle,
+  effectiveNewsPolicy,
+  getArticleOverride,
+  saveArticleOverride,
+} from "./newsContentStore";
+
+export type { ArticleBlock, FullArticle } from "@shared/newsArticle";
 
 /**
- * Full text of one news story, read from the site that published it.
+ * Native reader article resolver.
  *
- * Every MAC athletics site runs SIDEARM and puts the story in a known
- * container. By The Belt runs Ghost and does the same. We read that container
- * as a whole, so the text is the real, complete story. If the container is not
- * there, we return nothing and the app says so, instead of showing a partial
- * or made-up story.
+ * Allowed article content is assembled in this order:
+ * 1. A cached complete story for an authorized-full source.
+ * 2. Complete text from an authorized source's RSS content:encoded (By The Belt).
+ * 3. Complete text from an authorized school's Sidearm story detail API.
+ * 4. Complete text from an authorized source page (conference, Western Michigan).
+ * 5. The permitted feed excerpt or summary for every other source.
+ *
+ * Non-authorized publishers are never fetched. When full text is not
+ * available, the reader gets the permitted feed content plus source metadata
+ * and the app links to the original story.
  */
 
-export type ArticleBlock =
-  | { type: "paragraph"; text: string }
-  | { type: "heading"; text: string }
-  | { type: "list"; items: string[] }
-  | { type: "quote"; text: string }
-  | { type: "image"; src: string; alt?: string };
+const REQUEST_TIMEOUT_MS = 12_000;
+const PAGE_CACHE_TTL_MS = 30 * 60 * 1000;
+const PROVIDER_RETRY_DELAY_MS = 2 * 60 * 1000;
+const MIN_PAGE_TEXT_LENGTH = 180;
+const MIN_SIDEARM_TEXT_LENGTH = 120;
 
-export interface FullArticle {
-  url: string;
-  title: string;
-  siteHost: string;
-  /** Site name the publisher gives (og:site_name or schema.org publisher). */
-  siteName?: string;
-  /** Original author or byline, when the publisher page gives one. */
-  author?: string;
-  publishedAt?: string;
-  /** Lead image from the publisher page, when it gives one. */
-  imageUrl?: string;
-  blocks: ArticleBlock[];
-  /** True when NEWS_READER_MODE=summary reduced the story to a publisher summary. */
-  summaryOnly?: boolean;
-}
-
-/** Sites the app is allowed to read. Nothing else is fetched. */
-const ALLOWED_HOSTS = new Set([
-  "getsomemaction.com",
-  "gozips.com",
-  "ballstatesports.com",
-  "bgsufalcons.com",
-  "ubbulls.com",
-  "cmuchippewas.com",
-  "emueagles.com",
-  "kentstatesports.com",
-  "umassathletics.com",
-  "miamiredhawks.com",
-  "ohiobobcats.com",
-  "utrockets.com",
-  "wmubroncos.com",
-  "bythebelt.com",
-]);
-
-/** New SIDEARM template, old SIDEARM template, then By The Belt (Ghost). */
 const BODY_SELECTORS = [
   ".story-page__content__body",
   ".sidearm-story-template-text",
   ".gh-content",
 ];
 
-const CACHE_TTL_MS = 30 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 15_000;
-const SUMMARY_MAX_BLOCKS = 2;
-const SUMMARY_MAX_CHARS = 480;
-/** Game-note pages often open with tiny table fragments; skip them when fuller text exists. */
-const PREVIEW_MIN_BLOCK_CHARS = 60;
-
-/** Publisher names for sites that do not send og:site_name or schema publisher. */
-const SOURCE_NAMES: Record<string, string> = {
-  "getsomemaction.com": "Mid-American Conference",
-  "gozips.com": "University of Akron Athletics",
-  "ballstatesports.com": "Ball State University Athletics",
-  "bgsufalcons.com": "Bowling Green State University Athletics",
-  "ubbulls.com": "University at Buffalo",
-  "cmuchippewas.com": "Central Michigan University Athletics",
-  "emueagles.com": "Eastern Michigan University Athletics",
-  "kentstatesports.com": "Kent State Golden Flashes",
-  "umassathletics.com": "University of Massachusetts Athletics",
-  "miamiredhawks.com": "Miami University RedHawks",
-  "ohiobobcats.com": "Ohio University",
-  "utrockets.com": "University of Toledo Athletics",
-  "wmubroncos.com": "Western Michigan University Athletics",
-  "bythebelt.com": "By The Belt",
-};
-
-/**
- * Publisher-preview reader. From 2.2.0 the default keeps only a short
- * publisher-attributed excerpt (at most two blocks and 480 characters) and
- * links to the official source for the complete story. Full republication is
- * used only when the owner sets NEWS_READER_MODE=full after written rights
- * are established (see docs/ip-content-rights-register.md).
- */
-export function getNewsReaderMode(): "full" | "summary" {
-  return String(process.env.NEWS_READER_MODE ?? "").trim().toLowerCase() === "full"
-    ? "full"
-    : "summary";
-}
-
-function readerMode(): "full" | "summary" {
-  return getNewsReaderMode();
-}
-
-function blockText(block: ArticleBlock): string {
-  if (block.type === "list") return block.items.join(" ");
-  if (block.type === "image") return "";
-  return block.text;
-}
-
-/**
- * Turn parsed story blocks into a short publisher preview. Returns null when
- * no usable preview text exists, so summary mode can fail closed instead of
- * falling back to the complete article.
- */
-export function buildPublisherPreview(blocks: ArticleBlock[]): ArticleBlock[] | null {
-  const entries = blocks
-    .map((block) => ({ block, text: blockText(block).replace(/\s+/g, " ").trim() }))
-    .filter((entry) => entry.text.length > 0);
-  if (entries.length === 0) return null;
-  // Prefer full sentences over the short scoreboard/table fragments that open
-  // some game notes. If a story only has short blocks, keep them all as before.
-  const substantial = entries.filter((entry) => entry.text.length >= PREVIEW_MIN_BLOCK_CHARS);
-  const selected = substantial.length > 0 ? substantial : entries;
-  const preview: ArticleBlock[] = [];
-  let used = 0;
-  for (const entry of selected) {
-    if (preview.length >= SUMMARY_MAX_BLOCKS || used >= SUMMARY_MAX_CHARS) break;
-    let text = entry.text;
-    const remaining = SUMMARY_MAX_CHARS - used;
-    if (text.length > remaining) {
-      text = `${text.slice(0, Math.max(0, remaining)).replace(/\s+\S*$/, "").trim()}…`;
-    }
-    if (!text) break;
-    preview.push({ type: "paragraph", text });
-    used += text.length;
-  }
-  return preview.length > 0 ? preview : null;
-}
-
-export function applyReaderMode(article: FullArticle): FullArticle | null {
-  if (readerMode() !== "summary") return article;
-  const blocks = buildPublisherPreview(article.blocks);
-  // Preview-only mode fails closed. Never return full article content when a
-  // valid publisher preview cannot be built.
-  if (!blocks) return null;
-  return { ...article, blocks, summaryOnly: true };
-}
-/** Less text than this means the page did not give us the story. */
-const MIN_TEXT_LENGTH = 200;
-
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 
-const cache = new Map<string, { article: FullArticle; fetchedAt: number }>();
+const fullCache = new Map<string, { article: FullArticle; fetchedAt: number }>();
 const inFlight = new Map<string, Promise<FullArticle | null>>();
+const providerRetryAfter = new Map<string, number>();
 
 function normalizeHost(host: string): string {
   return host.toLowerCase().replace(/^www\./, "");
@@ -161,189 +67,6 @@ function normalizeHost(host: string): string {
 function cleanText(value: string | null | undefined): string {
   if (!value) return "";
   return value.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-}
-
-function absoluteImage(src: string | undefined, baseUrl: string): string | undefined {
-  if (!src) return undefined;
-  const value = src.trim();
-  if (!value || value.startsWith("data:")) return undefined;
-  try {
-    const resolved = value.startsWith("//")
-      ? `https:${value}`
-      : new URL(value, baseUrl).toString();
-    return /^https?:\/\//i.test(resolved) ? resolved : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Tags that are never part of the story text. */
-const SKIP_TAGS = new Set([
-  "script",
-  "style",
-  "noscript",
-  "iframe",
-  "video",
-  "audio",
-  "form",
-  "button",
-  "nav",
-  "svg",
-  "template",
-]);
-
-/** Block-level tags that start and end a paragraph. */
-const CONTAINER_TAGS = new Set([
-  "p",
-  "div",
-  "section",
-  "article",
-  "figure",
-  "figcaption",
-  "header",
-  "footer",
-  "main",
-  "body",
-  "li",
-  "dd",
-  "dt",
-  "td",
-  "th",
-  "tr",
-  "table",
-]);
-
-/**
- * Turn the story's HTML into readable blocks. Text is only ever copied from
- * the page; nothing is added, cut or rewritten. Links keep their label.
- */
-function htmlToBlocks(html: string, baseUrl: string): ArticleBlock[] {
-  const $ = cheerio.load(`<div id="article-body">${html}</div>`);
-  const blocks: ArticleBlock[] = [];
-  let buffer = "";
-
-  const flush = () => {
-    const text = cleanText(buffer);
-    buffer = "";
-    if (text && !CHROME_TEXT.test(text)) blocks.push({ type: "paragraph", text });
-  };
-
-  const visit = (node: any) => {
-    if (!node) return;
-    if (node.type === "text") {
-      buffer += node.data ?? "";
-      return;
-    }
-    if (node.type !== "tag") return;
-
-    const tag = String(node.name).toLowerCase();
-    if (
-      tag === "aside" &&
-      ($(node).hasClass("sidearm-story-template-links") ||
-        $(node).hasClass("sidearm-story-template-text-aside"))
-    ) {
-      return;
-    }
-    if (SKIP_TAGS.has(tag)) return;
-
-    if (tag === "br") {
-      flush();
-      return;
-    }
-
-
-    if (tag === "img") {
-      const srcset = $(node).attr("srcset") ?? $(node).attr("data-srcset");
-      const firstSrcset = srcset?.split(",")[0]?.trim().split(/\s+/)[0];
-      const src = absoluteImage(
-        $(node).attr("src") ??
-          $(node).attr("data-src") ??
-          $(node).attr("data-lazy-src") ??
-          firstSrcset,
-        baseUrl,
-      );
-      flush();
-      if (src) {
-        const alt = cleanText($(node).attr("alt"));
-        blocks.push(alt ? { type: "image", src, alt } : { type: "image", src });
-      }
-      return;
-    }
-
-    if (/^h[1-6]$/.test(tag)) {
-      flush();
-      const text = cleanText($(node).text());
-      if (text && !CHROME_TEXT.test(text)) blocks.push({ type: "heading", text });
-      return;
-    }
-
-    if (tag === "ul" || tag === "ol") {
-      flush();
-      const items = $(node)
-        .children("li")
-        .toArray()
-        .map((li: any) => cleanText($(li).text()))
-        .filter(Boolean);
-      if (items.length > 0) blocks.push({ type: "list", items });
-      return;
-    }
-
-    if (tag === "blockquote") {
-      flush();
-      const text = cleanText($(node).text());
-      if (text) blocks.push({ type: "quote", text });
-      return;
-    }
-
-    if (CONTAINER_TAGS.has(tag)) {
-      flush();
-      for (const child of node.children ?? []) visit(child);
-      flush();
-      return;
-    }
-
-    // Inline tag (strong, a, em, span and so on): keep the text running.
-    for (const child of node.children ?? []) visit(child);
-  };
-
-  for (const child of $("#article-body").get(0)?.children ?? []) visit(child);
-  flush();
-
-  return blocks;
-}
-
-/** Page chrome that sits inside the story container but is not the story. */
-const CHROME_TEXT = /^(story links|print friendly version|next game|previous game|related videos?)$/i;
-
-function textLength(blocks: ArticleBlock[]): number {
-  return blocks.reduce((total, block) => {
-    if (block.type === "list") {
-      return total + block.items.join(" ").length;
-    }
-    if (block.type === "image") return total;
-    return total + block.text.length;
-  }, 0);
-}
-
-function readTitle($: cheerio.CheerioAPI): string {
-  const og = cleanText($('meta[property="og:title"]').attr("content"));
-  if (og) {
-    // SIDEARM adds " - University of Akron Athletics" to the page title. That
-    // suffix is the site name, not part of the story, so drop it.
-    const site = cleanText($('meta[property="og:site_name"]').attr("content"));
-    if (site) {
-      for (const separator of [" - ", " | ", " \u2013 "]) {
-        const suffix = `${separator}${site}`;
-        if (og.endsWith(suffix)) return og.slice(0, -suffix.length).trim();
-      }
-    }
-    return og;
-  }
-  const ghost = cleanText($(".gh-article-title").first().text());
-  if (ghost) return ghost;
-  const heading = cleanText($("h1").first().text());
-  if (heading) return heading;
-  return cleanText($("title").text());
 }
 
 function cleanByline(value: string | null | undefined): string {
@@ -359,19 +82,6 @@ function cleanByline(value: string | null | undefined): string {
   return text.slice(0, 120);
 }
 
-function metaContent($: cheerio.CheerioAPI, selectors: string[]): string {
-  for (const selector of selectors) {
-    const node = $(selector).first();
-    if (node.length === 0) continue;
-    const value = cleanText(
-      node.attr("content") ?? node.attr("datetime") ?? node.attr("href") ?? node.text(),
-    );
-    if (value) return value;
-  }
-  return "";
-}
-
-/** Turn a date value from the page into an ISO string, if it is valid. */
 function parsePublishedDate(value: string | null | undefined): string | undefined {
   const text = cleanText(value);
   if (!text) return undefined;
@@ -411,6 +121,37 @@ function dateFromNewsUrl(url: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function metaContent($: cheerio.CheerioAPI, selectors: string[]): string {
+  for (const selector of selectors) {
+    const node = $(selector).first();
+    if (node.length === 0) continue;
+    const value = cleanText(
+      node.attr("content") ?? node.attr("datetime") ?? node.attr("href") ?? node.text(),
+    );
+    if (value) return value;
+  }
+  return "";
+}
+
+function readTitle($: cheerio.CheerioAPI): string {
+  const og = cleanText($('meta[property="og:title"]').attr("content"));
+  if (og) {
+    const site = cleanText($('meta[property="og:site_name"]').attr("content"));
+    if (site) {
+      for (const separator of [" - ", " | ", " \u2013 "]) {
+        const suffix = `${separator}${site}`;
+        if (og.endsWith(suffix)) return og.slice(0, -suffix.length).trim();
+      }
+    }
+    return og;
+  }
+  const ghost = cleanText($(".gh-article-title").first().text());
+  if (ghost) return ghost;
+  const heading = cleanText($("h1").first().text());
+  if (heading) return heading;
+  return cleanText($("title").text());
 }
 
 function nameFromValue(value: unknown): string {
@@ -515,6 +256,7 @@ function readArticleMetadata(
   pageUrl: string,
 ): Pick<FullArticle, "author" | "siteName" | "imageUrl" | "publishedAt"> {
   const schema = readSchemaMeta($);
+  const config = getNewsSourceForUrl(pageUrl);
   const metaSiteName = metaContent($, [
     'meta[property="og:site_name"]',
     'meta[name="application-name"]',
@@ -544,8 +286,6 @@ function readArticleMetadata(
     "[rel='author']",
     ".byline",
   ]);
-  // Never take a scoreboard <time> as the publication date. Prefer publisher
-  // metadata and schema.org, then story-scoped dates and the /news/ URL date.
   const metaPublished = metaContent($, [
     'meta[property="article:published_time"]',
     'meta[property="og:published_time"]',
@@ -574,13 +314,7 @@ function readArticleMetadata(
     parsePublishedDate(scopedTime) ||
     dateFromNewsUrl(pageUrl);
   const imageCandidate = metaImage || schema.image;
-  let host = "";
-  try {
-    host = normalizeHost(new URL(pageUrl).host);
-  } catch {
-    host = "";
-  }
-  const siteName = metaSiteName || schema.siteName || SOURCE_NAMES[host] || undefined;
+  const siteName = metaSiteName || schema.siteName || config?.name || undefined;
   let author = schema.author || cleanByline(domByline) || cleanByline(metaAuthor) || undefined;
   // Some sites put the publication name in meta author. Keep the byline line
   // for a person, not a duplicate of the source name.
@@ -588,7 +322,7 @@ function readArticleMetadata(
   return {
     author,
     siteName,
-    imageUrl: imageCandidate ? absoluteImage(imageCandidate, pageUrl) : undefined,
+    imageUrl: imageCandidate ? safeImageUrl(imageCandidate, pageUrl) : undefined,
     publishedAt,
   };
 }
@@ -635,32 +369,25 @@ async function fetchAllowedHtml(startUrl: string): Promise<{ html: string; final
   throw new Error("Too many article redirects");
 }
 
-async function loadArticle(url: string): Promise<FullArticle | null> {
-  const { html, finalUrl } = await fetchAllowedHtml(url);
-  const $ = cheerio.load(html);
-
-  for (const selector of BODY_SELECTORS) {
-    const nodes = $(selector).toArray();
-    if (nodes.length === 0) continue;
-
-    const bodyHtml = nodes.map((node: any) => $(node).html() ?? "").join("\n");
-    const blocks = htmlToBlocks(bodyHtml, finalUrl);
-    if (textLength(blocks) < MIN_TEXT_LENGTH) continue;
-
-    return {
-      url,
-      title: readTitle($) || "News",
-      siteHost: new URL(finalUrl).host.replace(/^www\./, ""),
-      ...readArticleMetadata($, finalUrl),
-      blocks,
-    };
-  }
-
-  return null;
+interface ResolvedFullStory {
+  title?: string;
+  siteName?: string;
+  author?: string;
+  publishedAt?: string;
+  imageUrl?: string;
+  blocks: ArticleBlock[];
 }
 
-/** The full story at this address, or null when the real text is not there. */
-export async function fetchArticle(url: string): Promise<FullArticle | null> {
+async function fetchSidearmStoryArticle(
+  url: string,
+  source: NewsSourceConfig,
+  contentId: string | null,
+  contextTitle?: string,
+  contextAuthor?: string,
+  contextPublishedAt?: string,
+  contextImageUrl?: string,
+): Promise<ResolvedFullStory | null> {
+  if (!contentId) return null;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -668,28 +395,339 @@ export async function fetchArticle(url: string): Promise<FullArticle | null> {
     return null;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  if (!isAllowedNewsUrl(parsed.toString())) return null;
+  if (!hostMatchesDomain(parsed.hostname, source.hosts)) return null;
 
-  const key = `${readerMode()}:${parsed.toString()}`;
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.article;
+  const apiUrl = `${parsed.origin}/api/v2/stories/${encodeURIComponent(contentId)}`;
+  const response = await fetch(apiUrl, {
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`${response.status} for Sidearm story ${contentId}`);
+  const raw = (await response.json()) as any;
+  const story = raw && typeof raw === "object" && raw.data && typeof raw.data === "object" ? raw.data : raw;
+  const contentHtml = typeof story?.content === "string" ? story.content : "";
+  const blocks = htmlToArticleBlocks(contentHtml, url);
+  if (articleBlocksTextLength(blocks) < MIN_SIDEARM_TEXT_LENGTH) return null;
 
-  const running = inFlight.get(key);
-  if (running) return running;
+  const byline =
+    cleanByline(typeof story?.byline === "string" ? story.byline : undefined) ||
+    cleanByline(typeof story?.writer === "string" ? story.writer : undefined);
+  const image =
+    contextImageUrl ||
+    safeImageUrl(
+      story?.imageSourceFullUrl ||
+        story?.primaryImage?.fullUrl ||
+        story?.contentImageUrl ||
+        story?.imageSource,
+      url,
+    );
+  return {
+    title: cleanText(story?.contentTitle || story?.title) || contextTitle || undefined,
+    siteName: source.name,
+    author: contextAuthor || byline || undefined,
+    publishedAt: contextPublishedAt || parsePublishedDate(story?.contentDate || story?.date),
+    imageUrl: image,
+    blocks,
+  };
+}
 
-  const promise = loadArticle(parsed.toString())
-    .then((article) => {
-      if (article) {
-        const shaped = applyReaderMode(article);
-        if (!shaped) return null;
-        if (cache.size > 200) cache.clear();
-        cache.set(key, { article: shaped, fetchedAt: Date.now() });
-        return shaped;
+async function fetchAuthorizedPageArticle(
+  url: string,
+  source: NewsSourceConfig,
+  contextTitle?: string,
+  contextAuthor?: string,
+  contextPublishedAt?: string,
+  contextImageUrl?: string,
+): Promise<ResolvedFullStory | null> {
+  if (!isAllowedNewsUrl(url)) return null;
+  const { html, finalUrl } = await fetchAllowedHtml(url);
+  const $ = cheerio.load(html);
+
+  for (const selector of BODY_SELECTORS) {
+    const nodes = $(selector).toArray();
+    if (nodes.length === 0) continue;
+    const bodyHtml = nodes.map((node: any) => $(node).html() ?? "").join("\n");
+    const blocks = htmlToArticleBlocks(bodyHtml, finalUrl);
+    if (articleBlocksTextLength(blocks) < MIN_PAGE_TEXT_LENGTH) continue;
+    const meta = readArticleMetadata($, finalUrl);
+    return {
+      title: contextTitle || readTitle($) || undefined,
+      siteName: source.name || meta.siteName,
+      author: contextAuthor || meta.author,
+      publishedAt: contextPublishedAt || meta.publishedAt,
+      imageUrl: contextImageUrl || meta.imageUrl,
+      blocks,
+    };
+  }
+  return null;
+}
+
+function sidearmContentId(itemId: string | undefined, sourceId: string): string | null {
+  if (!itemId) return null;
+  const match = itemId.match(new RegExp(`^${sourceId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d+)$`));
+  return match ? match[1] : null;
+}
+
+function canTryProvider(key: string): boolean {
+  const retryAfter = providerRetryAfter.get(key) ?? 0;
+  return Date.now() >= retryAfter;
+}
+
+function noteProviderFailure(key: string): void {
+  providerRetryAfter.set(key, Date.now() + PROVIDER_RETRY_DELAY_MS);
+}
+
+async function resolveFullStory(
+  url: string,
+  source: NewsSourceConfig,
+  context: { item: { id: string; title: string; author?: string; publishedAt?: string; imageUrl?: string } } | null,
+): Promise<FullArticle | null> {
+  const title = context?.item.title;
+  const author = context?.item.author;
+  const publishedAt = context?.item.publishedAt;
+  const imageUrl = context?.item.imageUrl;
+
+  const build = (resolved: ResolvedFullStory, contentSource: FullArticle["contentSource"]): FullArticle => ({
+    url,
+    title: resolved.title || title || "News",
+    siteHost: publisherHostLabel(url),
+    siteName: resolved.siteName || source.name,
+    author: resolved.author || author || undefined,
+    publishedAt: resolved.publishedAt || publishedAt || undefined,
+    imageUrl: resolved.imageUrl || imageUrl || undefined,
+    blocks: resolved.blocks,
+    summary: undefined,
+    sourceId: source.id,
+    sourcePolicy: "authorized-full",
+    contentSource,
+    fullText: true,
+    summaryOnly: false,
+  });
+
+  if (source.articleSource === "sidearm-api") {
+    const apiKey = `sidearm:${url}`;
+    if (canTryProvider(apiKey)) {
+      try {
+        const resolved = await fetchSidearmStoryArticle(
+          url,
+          source,
+          sidearmContentId(context?.item.id, source.id),
+          title,
+          author,
+          publishedAt,
+          imageUrl,
+        );
+        if (resolved) {
+          providerRetryAfter.delete(apiKey);
+          return build(resolved, "sidearm-api");
+        }
+      } catch {
+        noteProviderFailure(apiKey);
+      }
+    }
+    // Some school stories (or older bookmarked links) do not carry a Sidearm
+    // story ID. The publisher page is authorized for these schools, so try it.
+    const pageKey = `page:${url}`;
+    if (canTryProvider(pageKey)) {
+      try {
+        const resolved = await fetchAuthorizedPageArticle(
+          url,
+          source,
+          title,
+          author,
+          publishedAt,
+          imageUrl,
+        );
+        if (resolved) {
+          providerRetryAfter.delete(pageKey);
+          return build(resolved, "page");
+        }
+      } catch {
+        noteProviderFailure(pageKey);
+      }
+    }
+    return null;
+  }
+
+  if (source.articleSource === "page") {
+    const pageKey = `page:${url}`;
+    if (!canTryProvider(pageKey)) return null;
+    try {
+      const resolved = await fetchAuthorizedPageArticle(
+        url,
+        source,
+        title,
+        author,
+        publishedAt,
+        imageUrl,
+      );
+      if (resolved) {
+        providerRetryAfter.delete(pageKey);
+        return build(resolved, "page");
       }
       return null;
-    })
-    .finally(() => inFlight.delete(key));
+    } catch {
+      noteProviderFailure(pageKey);
+      return null;
+    }
+  }
 
-  inFlight.set(key, promise);
-  return promise;
+  return null;
 }
+
+function mergeContextMetadata(
+  article: FullArticle,
+  context: { item: { title: string; summary?: string; author?: string; publishedAt?: string; imageUrl?: string; source?: string } } | null,
+  config: NewsSourceConfig | undefined,
+): FullArticle {
+  if (!context) {
+    return config
+      ? { ...article, sourceId: article.sourceId || config.id, siteName: article.siteName || config.name }
+      : article;
+  }
+  const item = context.item;
+  return {
+    ...article,
+    title: article.title || item.title,
+    summary: article.summary || item.summary,
+    author: article.author || item.author,
+    publishedAt: article.publishedAt || item.publishedAt,
+    imageUrl: article.imageUrl || item.imageUrl,
+    siteName: article.siteName || config?.name || item.source,
+    sourceId: article.sourceId || config?.id,
+  };
+}
+
+function partialReasonForPolicy(policy: NewsContentPolicy): FullArticle["partialReason"] {
+  if (policy === "awaiting-permission") return "permission";
+  if (policy === "summary-only") return "summary";
+  if (policy === "feed-excerpt") return "excerpt";
+  return "unavailable";
+}
+
+function buildFallbackArticle(
+  url: string,
+  config: NewsSourceConfig | undefined,
+  policy: NewsContentPolicy,
+  context: { item: { title: string; summary?: string; author?: string; publishedAt?: string; imageUrl?: string; source?: string } } | null,
+): FullArticle | null {
+  if (!context) return null;
+  const item = context.item;
+  const sourceName = config?.name || item.source || publisherHostLabel(url);
+  return {
+    url,
+    title: item.title || sourceName,
+    siteHost: publisherHostLabel(url),
+    siteName: sourceName,
+    author: item.author,
+    publishedAt: item.publishedAt,
+    imageUrl: item.imageUrl,
+    blocks: [],
+    summary: item.summary,
+    sourceId: config?.id,
+    sourcePolicy: policy,
+    contentSource: "summary",
+    fullText: false,
+    summaryOnly: true,
+    partialReason: partialReasonForPolicy(policy),
+  };
+}
+
+/**
+ * Resolve one story for the native reader. Returns null only when there is no
+ * usable permitted content or metadata for the URL.
+ */
+export async function fetchArticle(url: string): Promise<FullArticle | null> {
+  if (!isSafePublisherUrl(url)) return null;
+  const cleanUrl = url.trim();
+  const config = getNewsSourceForUrl(cleanUrl);
+  const policy = effectiveNewsPolicy(config);
+
+  const context = await findNewsItemByUrl(cleanUrl);
+  const feedArticle = buildFeedArticle(cleanUrl);
+
+  if (policy !== "authorized-full") {
+    const permitted = feedArticle
+      ? mergeContextMetadata(feedArticle, context, config)
+      : null;
+    if (config?.id === "google-news") {
+      // Google News links are aggregator redirects. The outlet name stays on
+      // the card/reader, but the permitted content is only the summary because
+      // the aggregator carries no article excerpt.
+      const base = permitted ?? buildFallbackArticle(cleanUrl, config, policy, context);
+      return base
+        ? {
+            ...base,
+            sourceId: "google-news",
+            sourcePolicy: "summary-only",
+            contentSource: "summary",
+            fullText: false,
+            summaryOnly: true,
+            blocks: [],
+            partialReason: "summary",
+            siteName: base.siteName && base.siteName !== config.name ? base.siteName : context?.item.source || base.siteName,
+          }
+        : null;
+    }
+    if (permitted) return permitted;
+    return buildFallbackArticle(cleanUrl, config, policy, context);
+  }
+
+  const source = config ?? (context ? getNewsSourceById(context.sourceId) : undefined);
+  if (!source) return buildFallbackArticle(cleanUrl, undefined, policy, context);
+  const effectiveSourcePolicy = effectiveNewsPolicy(source);
+  if (effectiveSourcePolicy !== "authorized-full") {
+    // NEWS_READER_MODE=summary is an emergency cap for full-text sources.
+    const permitted = feedArticle
+      ? mergeContextMetadata(feedArticle, context, source)
+      : null;
+    return permitted ?? buildFallbackArticle(cleanUrl, source, effectiveSourcePolicy, context);
+  }
+
+  // Complete story already fetched and saved separately from the feed preview.
+  const saved = await getArticleOverride(cleanUrl);
+  if (saved?.fullText) return mergeContextMetadata(saved, context, source);
+
+  const feedMerged = feedArticle ? mergeContextMetadata(feedArticle, context, source) : null;
+  // By The Belt RSS carries full content:encoded; never request the page.
+  if (feedMerged?.fullText) return feedMerged;
+
+  const cachedFull = fullCache.get(cleanUrl);
+  if (cachedFull && Date.now() - cachedFull.fetchedAt < PAGE_CACHE_TTL_MS) {
+    return mergeContextMetadata(cachedFull.article, context, source);
+  }
+
+  let running = inFlight.get(cleanUrl);
+  if (!running) {
+    running = resolveFullStory(cleanUrl, source, context)
+      .then(async (full) => {
+        if (full) {
+          if (fullCache.size > 200) fullCache.clear();
+          fullCache.set(cleanUrl, { article: full, fetchedAt: Date.now() });
+          await saveArticleOverride(mergeContextMetadata(full, context, source));
+        }
+        return full;
+      })
+      .finally(() => inFlight.delete(cleanUrl));
+    inFlight.set(cleanUrl, running);
+  }
+
+  const full = await running;
+  if (full) return mergeContextMetadata(full, context, source);
+  if (feedMerged) return feedMerged;
+  return buildFallbackArticle(cleanUrl, source, effectiveSourcePolicy, context);
+}
+
+export function clearArticleServiceMemory(): void {
+  fullCache.clear();
+  inFlight.clear();
+  providerRetryAfter.clear();
+}
+
+/** Warm a source's saved feed items on request paths that need them. */
+export function isKnownNewsSourceUrl(url: string): boolean {
+  return Boolean(getNewsSourceForUrl(url));
+}
+
+export { fetchNews };

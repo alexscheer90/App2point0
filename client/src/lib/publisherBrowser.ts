@@ -1,6 +1,6 @@
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
-import { isNativeNewsReaderUrl, isSafePublisherUrl } from "@shared/newsReader";
+import { isSafePublisherUrl } from "@shared/newsReader";
 import { attemptInAppOpen } from "./publisherBrowserCore";
 
 export { isSafePublisherUrl };
@@ -71,9 +71,4 @@ export function openPublisherExternal(url: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-/** True when this story belongs to a host with an in-app native reader. */
-export function hasNativeArticleReader(url: unknown, external?: boolean): boolean {
-  return !external && isNativeNewsReaderUrl(url);
 }

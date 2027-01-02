@@ -1,14 +1,27 @@
 import type { NewsItem } from "@shared/schema";
+import type { ArticleBlock } from "@shared/newsArticle";
 import { compareNewsNewestFirst, newsStoryKey } from "@shared/newsIdentity";
+import { isSafePublisherUrl } from "@shared/newsReader";
+import { getNewsSourceById, getNewsSourceForUrl } from "@shared/newsSources";
 import { getFeedSnapshot, saveFeedSnapshot } from "./feedSnapshotStore";
 import { recordFeedResult } from "./feedHealth";
 import { mergePreservedNewsItems } from "../lib/newsMerge";
+import { htmlToArticleBlocks, articleBlocksTextLength } from "../lib/articleBlocks";
+import { extractFeedEntries, readFeedEntryFields, toPlainFeedText } from "../lib/feedXml";
+import {
+  findNewsItemContext,
+  hydrateSourceArticles,
+  registerFeedArticles,
+  rememberNewsItems,
+  type FeedArticleSeed,
+} from "./newsContentStore";
 import {
   clearNationalNewsCache,
   fetchNationalNews,
   getNationalNewsLastSuccessAt,
   isNationalNewsRefreshing,
   isNationalNewsStale,
+  waitForNationalNewsRefresh,
 } from "./nationalNewsService";
 
 /**
@@ -313,7 +326,20 @@ function articleUrlForStory(baseUrl: string, story: SidearmStory): string | null
   return contentUrl;
 }
 
-function storyToNewsItem(schoolId: string, baseUrl: string, story: SidearmStory): NewsItem | null {
+function trimCardSummary(summary: string): string {
+  return summary.length > 200 ? `${summary.slice(0, 197)}...` : summary;
+}
+
+interface SidearmStoryEntry {
+  item: NewsItem;
+  seed: FeedArticleSeed;
+}
+
+function sidearmStoryEntry(
+  schoolId: string,
+  baseUrl: string,
+  story: SidearmStory,
+): SidearmStoryEntry | null {
   const title = toPlainText(story.contentTitle || story.title);
   const publishedRaw = story.contentDate || story.date;
   if (!title || !publishedRaw) return null;
@@ -324,23 +350,60 @@ function storyToNewsItem(schoolId: string, baseUrl: string, story: SidearmStory)
   const url = articleUrlForStory(baseUrl, story);
   if (!url) return null;
 
-  const summary =
+  const summaryText =
     toPlainText(story.teaser) || toPlainText(story.subHeadline) || "Read more from the athletics site.";
+  const summary = trimCardSummary(summaryText);
   const author = cleanAuthor(story.byline);
+  const imageUrl =
+    story.imageSourceFullUrl ||
+    absoluteUrl(baseUrl, story.imageSource) ||
+    absoluteUrl(baseUrl, story.contentImageUrl);
+  const excerptHtml = story.teaser || story.subHeadline || "";
+  const excerptBlocks = htmlToArticleBlocks(excerptHtml, url);
 
-  return {
+  const item: NewsItem = {
     id: `${schoolId}-${story.contentId}`,
     schoolId,
     title,
-    summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
+    summary,
     publishedAt: published.toISOString(),
     url,
-    imageUrl:
-      story.imageSourceFullUrl ||
-      absoluteUrl(baseUrl, story.imageSource) ||
-      absoluteUrl(baseUrl, story.contentImageUrl),
+    imageUrl,
     author: author || undefined,
     sport: story.sportDisplay || story.sport?.title || undefined,
+  };
+
+  return {
+    item,
+    seed: {
+      url,
+      title,
+      author: author || undefined,
+      publishedAt: published.toISOString(),
+      imageUrl,
+      siteName: getNewsSourceById(schoolId)?.name,
+      summary,
+      blocks: excerptBlocks,
+      excerptBlocks,
+      // Full story HTML comes from the Sidearm detail API when the reader opens
+      // the story; the list payload only carries a teaser.
+      feedHasFullText: false,
+    },
+  };
+}
+
+function parseSidearmStoryEntries(
+  schoolId: string,
+  baseUrl: string,
+  stories: SidearmStory[],
+): { items: NewsItem[]; seeds: FeedArticleSeed[] } {
+  const entries = stories
+    .map((story) => sidearmStoryEntry(schoolId, baseUrl, story))
+    .filter((entry): entry is SidearmStoryEntry => entry !== null);
+  const deduped = dedupeEntryPairs(entries);
+  return {
+    items: deduped.map((entry) => entry.item),
+    seeds: deduped.map((entry) => entry.seed),
   };
 }
 
@@ -350,10 +413,7 @@ export function parseSidearmStories(
   baseUrl: string,
   stories: SidearmStory[],
 ): NewsItem[] {
-  const items = stories
-    .map((story) => storyToNewsItem(schoolId, baseUrl, story))
-    .filter((item): item is NewsItem => item !== null);
-  return dedupeAndSort(items);
+  return parseSidearmStoryEntries(schoolId, baseUrl, stories).items;
 }
 
 function uniqueAndSortNews(items: NewsItem[], limit: number = Number.POSITIVE_INFINITY): NewsItem[] {
@@ -373,12 +433,25 @@ function dedupeAndSort(items: NewsItem[]): NewsItem[] {
   return uniqueAndSortNews(items, MAX_ITEMS_PER_SCHOOL);
 }
 
+function dedupeEntryPairs<T extends { item: NewsItem; seed: FeedArticleSeed }>(entries: T[]): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const entry of entries) {
+    const key = newsStoryKey(entry.item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(entry);
+  }
+  unique.sort((a, b) => compareNewsNewestFirst(a.item, b.item));
+  return unique.slice(0, MAX_ITEMS_PER_SCHOOL);
+}
+
 async function fetchSidearmSchoolNews(
   schoolId: string,
   baseUrl: string,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
   outerSignal?: AbortSignal,
-): Promise<{ items: NewsItem[]; complete: boolean }> {
+): Promise<{ items: NewsItem[]; seeds: FeedArticleSeed[]; complete: boolean }> {
   const sports = await getJson<SidearmSport[]>(
     `${baseUrl}/api/v2/sports`,
     timeoutMs,
@@ -405,8 +478,10 @@ async function fetchSidearmSchoolNews(
     throw new Error(`News stories did not answer for ${schoolId}.`);
   }
 
+  const parsed = parseSidearmStoryEntries(schoolId, baseUrl, lists.flat());
   return {
-    items: parseSidearmStories(schoolId, baseUrl, lists.flat()),
+    items: parsed.items,
+    seeds: parsed.seeds,
     complete: sports.length > 0 && !anyFailed,
   };
 }
@@ -422,25 +497,77 @@ const RSS_PATH_LABELS: Record<string, string> = {
   wsoc: "Women's Soccer",
 };
 
-function decodeFeedUrl(value: string): string {
-  return value
-    .trim()
-    .replace(/&amp;/gi, "&")
-    .replace(/&#0*38;/g, "&")
-    .replace(/&quot;|&#34;/gi, '"');
+/** Choose excerpt blocks without using full feed content when no description exists. */
+function excerptBlocksFromHtml(summaryHtml: string, contentHtml: string, url: string): ArticleBlock[] {
+  if (summaryHtml.trim()) return htmlToArticleBlocks(summaryHtml, url);
+  if (!contentHtml.trim()) return [];
+  return htmlToArticleBlocks(contentHtml, url, { maxBlocks: 2 });
 }
 
-function findFeedImage(block: string, description: string, baseUrl: string): string | undefined {
-  const media = block.match(/<(?:media:content|media:thumbnail)\b[^>]*\burl=["']([^"']+)["']/i);
-  if (media) return absoluteUrl(baseUrl, decodeFeedUrl(media[1]));
-  const enclosure = block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["']/i);
-  if (enclosure) {
-    const isImageType = /<enclosure\b[^>]*\btype=["']image\//i.test(block);
-    const isImageFile = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i.test(enclosure[1]);
-    if (isImageType || isImageFile) return absoluteUrl(baseUrl, decodeFeedUrl(enclosure[1]));
+interface SchoolRssEntry {
+  item: NewsItem;
+  seed: FeedArticleSeed;
+}
+
+function parseSchoolRssEntries(
+  xml: string,
+  schoolId: string,
+  baseUrl: string,
+  sport?: string,
+): { items: NewsItem[]; seeds: FeedArticleSeed[] } {
+  const entries: SchoolRssEntry[] = [];
+  const { blocks: blocks } = extractFeedEntries(xml);
+
+  for (const block of blocks) {
+    const fields = readFeedEntryFields(block, baseUrl);
+    const title = fields.title;
+    const link = fields.link;
+    const published = new Date(fields.publishedRaw);
+    if (!title || !link || !isSafePublisherUrl(link) || Number.isNaN(published.getTime())) continue;
+
+    const summaryText =
+      toPlainFeedText(fields.summaryHtml) ||
+      toPlainFeedText(fields.contentHtml) ||
+      "Read more from the athletics site.";
+    const summary = trimCardSummary(summaryText);
+    const category = fields.category;
+    const author = cleanAuthor(fields.author);
+    const contentHtml = fields.contentHtml.trim();
+    const summaryHtml = fields.summaryHtml.trim();
+    const fullBlocks = htmlToArticleBlocks(contentHtml || summaryHtml, link);
+    const excerptBlocks = excerptBlocksFromHtml(summaryHtml, contentHtml, link);
+    const feedHasFullText = Boolean(contentHtml) && articleBlocksTextLength(fullBlocks) > 0;
+
+    const item: NewsItem = {
+      id: `${schoolId}-rss-${hashText(link)}`,
+      schoolId,
+      title,
+      summary,
+      publishedAt: published.toISOString(),
+      url: link,
+      imageUrl: fields.imageUrl,
+      author: author || undefined,
+      sport: category || sport,
+    };
+    entries.push({
+      item,
+      seed: {
+        url: link,
+        title,
+        author: author || undefined,
+        publishedAt: published.toISOString(),
+        imageUrl: fields.imageUrl,
+        siteName: getNewsSourceById(schoolId)?.name,
+        summary,
+        blocks: fullBlocks,
+        excerptBlocks,
+        feedHasFullText,
+      },
+    });
   }
-  const inline = description.match(/<img[^>]+src=["']([^"']+)["']/i);
-  return inline ? absoluteUrl(baseUrl, decodeFeedUrl(inline[1])) : undefined;
+
+  const deduped = dedupeEntryPairs(entries);
+  return { items: deduped.map((entry) => entry.item), seeds: deduped.map((entry) => entry.seed) };
 }
 
 /** Parse one school RSS feed. Exported for tests. */
@@ -450,39 +577,7 @@ export function parseSchoolRssFeed(
   baseUrl: string,
   sport?: string,
 ): NewsItem[] {
-  const items: NewsItem[] = [];
-  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-
-  for (const block of blocks) {
-    const pick = (tag: string) => {
-      const match = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
-      return match ? match[1] : "";
-    };
-
-    const title = toPlainText(pick("title"));
-    const link = absoluteUrl(baseUrl, pick("link").trim());
-    const published = new Date(pick("pubDate"));
-    if (!title || !link || Number.isNaN(published.getTime())) continue;
-
-    const description = pick("description");
-    const summary = toPlainText(description) || "Read more from the athletics site.";
-    const category = toPlainText(pick("category"));
-    const author = cleanAuthor(pick("dc:creator") || pick("author"));
-
-    items.push({
-      id: `${schoolId}-rss-${hashText(link)}`,
-      schoolId,
-      title,
-      summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
-      publishedAt: published.toISOString(),
-      url: link,
-      imageUrl: findFeedImage(block, description, baseUrl),
-      author: author || undefined,
-      sport: category || sport,
-    });
-  }
-
-  return dedupeAndSort(items);
+  return parseSchoolRssEntries(xml, schoolId, baseUrl, sport).items;
 }
 
 async function fetchRssSchoolNews(
@@ -490,7 +585,7 @@ async function fetchRssSchoolNews(
   site: SchoolSite,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
   outerSignal?: AbortSignal,
-): Promise<{ items: NewsItem[]; complete: boolean }> {
+): Promise<{ items: NewsItem[]; seeds: FeedArticleSeed[]; complete: boolean }> {
   const paths = site.rssPaths ?? ["general"];
   let anySucceeded = false;
   let anyFailed = false;
@@ -498,17 +593,25 @@ async function fetchRssSchoolNews(
     try {
       const xml = await getText(`${site.baseUrl}/rss?path=${path}`, timeoutMs, outerSignal);
       anySucceeded = true;
-      return parseSchoolRssFeed(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path]);
+      return parseSchoolRssEntries(xml, schoolId, site.baseUrl, RSS_PATH_LABELS[path]);
     } catch {
       anyFailed = true;
-      return [];
+      return { items: [], seeds: [] };
     }
   });
   if (paths.length > 0 && !anySucceeded) {
     throw new Error(`RSS feeds did not answer for ${schoolId}.`);
   }
+  const flatEntries = feeds.map((feed, index) =>
+    feed.items.map((item, itemIndex) => ({
+      item,
+      seed: feed.seeds[itemIndex],
+    })),
+  ).flat();
+  const deduped = dedupeEntryPairs(flatEntries);
   return {
-    items: dedupeAndSort(feeds.flat()),
+    items: deduped.map((entry) => entry.item),
+    seeds: deduped.map((entry) => entry.seed),
     complete: paths.length > 0 && !anyFailed,
   };
 }
@@ -533,6 +636,7 @@ function runSchoolNewsFetch(
     const deadline = setTimeout(() => controller.abort(), NEWS_OVERALL_TIMEOUT_MS);
     try {
       let items: NewsItem[];
+      let seeds: FeedArticleSeed[] = [];
       let complete = false;
       try {
         const primary = site.rssPaths
@@ -549,6 +653,7 @@ function runSchoolNewsFetch(
               controller.signal,
             );
         items = primary.items;
+        seeds = primary.seeds;
         complete = primary.complete;
       } catch (primaryError) {
         // The stories API failed; try the school's RSS feed before giving up.
@@ -570,6 +675,7 @@ function runSchoolNewsFetch(
             controller.signal,
           );
           items = fallback.items;
+          seeds = fallback.seeds;
           // The primary source failed, so this answer is degraded. Merge it
           // with the last good list instead of dropping good stories.
           complete = false;
@@ -595,7 +701,9 @@ function runSchoolNewsFetch(
       cache.set(schoolId, { items, fetchedAt });
       failures.delete(schoolId);
       hydratedKeys.delete(schoolId);
+      rememberNewsItems(schoolId, items);
       void saveFeedSnapshot(`news:${schoolId}`, items, fetchedAt);
+      if (seeds.length > 0) await registerFeedArticles(schoolId, seeds);
       recordNewsHealth(true, startedAt);
       return items;
     } catch (error) {
@@ -626,6 +734,8 @@ export async function fetchSchoolNews(
     if (saved) {
       cache.set(schoolId, { items: saved.data, fetchedAt: saved.fetchedAt });
       hydratedKeys.add(schoolId);
+      rememberNewsItems(schoolId, saved.data);
+      await hydrateSourceArticles(schoolId);
     }
   }
   const cached = cache.get(schoolId);
@@ -668,54 +778,65 @@ export async function fetchSchoolNews(
 const BY_THE_BELT_SOURCE = "By The Belt";
 const BY_THE_BELT_FEED = "https://www.bythebelt.com/rss/";
 
-/** Text between an open and a close tag. No regex, so nothing can mis-escape. */
-function pickTag(block: string, tag: string): string {
-  const open = block.indexOf(`<${tag}`);
-  if (open === -1) return "";
-  const openEnd = block.indexOf(">", open);
-  if (openEnd === -1) return "";
-  const close = block.indexOf(`</${tag}>`, openEnd);
-  if (close === -1) return "";
-  return block.slice(openEnd + 1, close);
-}
-
-/** Parse By The Belt's Ghost RSS feed. Exported for tests. */
-export function parseByTheBeltFeed(xml: string): NewsItem[] {
-  const items: NewsItem[] = [];
-  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+function parseByTheBeltEntries(xml: string): { items: NewsItem[]; seeds: FeedArticleSeed[] } {
+  const entries: Array<{ item: NewsItem; seed: FeedArticleSeed }> = [];
+  const baseUrl = "https://www.bythebelt.com/";
+  const { blocks } = extractFeedEntries(xml);
 
   for (const block of blocks) {
-    const pick = (tag: string) => pickTag(block, tag);
+    const fields = readFeedEntryFields(block, baseUrl);
+    const title = fields.title;
+    const url = fields.link;
+    const published = new Date(fields.publishedRaw);
+    if (!title || !url || !isSafePublisherUrl(url) || Number.isNaN(published.getTime())) continue;
 
-    const title = toPlainText(pick("title"));
-    const url = decodeFeedUrl(pick("link"));
-    const published = new Date(pick("pubDate"));
-    if (!title || !url || !/^https?:\/\//i.test(url) || Number.isNaN(published.getTime())) continue;
+    const description = toPlainFeedText(fields.summaryHtml);
+    const body = toPlainFeedText(fields.contentHtml);
+    const summary = trimCardSummary(
+      (description.length > 20 ? description : body) || "Read more at By The Belt.",
+    );
+    const author = cleanAuthor(fields.author);
+    const contentHtml = fields.contentHtml.trim();
+    const summaryHtml = fields.summaryHtml.trim();
+    const fullBlocks = htmlToArticleBlocks(contentHtml || summaryHtml, url);
+    const excerptBlocks = excerptBlocksFromHtml(summaryHtml, contentHtml, url);
+    const feedHasFullText = Boolean(contentHtml) && articleBlocksTextLength(fullBlocks) > 0;
 
-    const description = toPlainText(pick("description"));
-    const body = toPlainText(pick("content:encoded"));
-    const summary = (description.length > 20 ? description : body) || "Read more at By The Belt.";
-    const author = cleanAuthor(pick("dc:creator") || pick("author"));
-
-    const mediaImage =
-      block.match(/<(?:media:content|media:thumbnail)\b[^>]*\burl=["']([^"']+)["']/i)?.[1] ??
-      block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["']/i)?.[1] ??
-      pick("content:encoded").match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
-
-    items.push({
+    const item: NewsItem = {
       id: `bythebelt-${hashText(url)}`,
       schoolId: "bythebelt",
       source: BY_THE_BELT_SOURCE,
       title,
-      summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
+      summary,
       publishedAt: published.toISOString(),
       url,
-      imageUrl: mediaImage ? decodeFeedUrl(mediaImage) : undefined,
+      imageUrl: fields.imageUrl,
       author: author || undefined,
+    };
+    entries.push({
+      item,
+      seed: {
+        url,
+        title,
+        author: author || undefined,
+        publishedAt: published.toISOString(),
+        imageUrl: fields.imageUrl,
+        siteName: BY_THE_BELT_SOURCE,
+        summary,
+        blocks: fullBlocks,
+        excerptBlocks,
+        feedHasFullText,
+      },
     });
   }
 
-  return dedupeAndSort(items);
+  const deduped = dedupeEntryPairs(entries);
+  return { items: deduped.map((entry) => entry.item), seeds: deduped.map((entry) => entry.seed) };
+}
+
+/** Parse By The Belt's Ghost RSS feed. Exported for tests. */
+export function parseByTheBeltFeed(xml: string): NewsItem[] {
+  return parseByTheBeltEntries(xml).items;
 }
 
 function runByTheBeltFetch(key: string, cached: CacheEntry | undefined): Promise<NewsItem[]> {
@@ -724,13 +845,16 @@ function runByTheBeltFetch(key: string, cached: CacheEntry | undefined): Promise
   const promise = (async () => {
     try {
       const xml = await getText(BY_THE_BELT_FEED);
-      const items = parseByTheBeltFeed(xml);
+      const parsed = parseByTheBeltEntries(xml);
+      const items = parsed.items;
       if (items.length === 0) throw new Error("By The Belt returned no stories.");
       const fetchedAt = Date.now();
       cache.set(key, { items, fetchedAt });
       failures.delete(key);
       hydratedKeys.delete(key);
+      rememberNewsItems(key, items);
       void saveFeedSnapshot("news:bythebelt", items, fetchedAt);
+      await registerFeedArticles("bythebelt", parsed.seeds);
       recordNewsHealth(true, startedAt);
       return items;
     } catch (error) {
@@ -758,6 +882,8 @@ export async function fetchByTheBeltNews(
     if (saved) {
       cache.set(key, { items: saved.data, fetchedAt: saved.fetchedAt });
       hydratedKeys.add(key);
+      rememberNewsItems(key, saved.data);
+      await hydrateSourceArticles("bythebelt");
     }
   }
   const cached = cache.get(key);
@@ -843,8 +969,7 @@ function readEmbeddedJson(text: string, start: number): string | null {
   return null;
 }
 
-/** Parse conference homepage story components. Exported for tests. */
-export function parseConferenceHome(html: string): NewsItem[] {
+function parseConferenceHomeEntries(html: string): { items: NewsItem[]; seeds: FeedArticleSeed[] } {
   const stories: EmbeddedStory[] = [];
   const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
   for (const script of scripts) {
@@ -869,38 +994,61 @@ export function parseConferenceHome(html: string): NewsItem[] {
     }
   }
 
-  const items: NewsItem[] = [];
+  const entries: Array<{ item: NewsItem; seed: FeedArticleSeed }> = [];
   for (const story of stories) {
     const title = toPlainText(story.headline || story.title);
     const rawUrl = String(story.url ?? "").trim();
     const dateRaw = String(story.date ?? "").trim();
     if (!title || !rawUrl || !dateRaw) continue;
     const url = absoluteUrl(CONFERENCE_HOME, rawUrl);
-    if (!url || !sameHost(CONFERENCE_HOME, url) || !isNewsPath(url)) continue;
+    if (!url || !sameHost(CONFERENCE_HOME, url) || !isNewsPath(url) || !isSafePublisherUrl(url)) continue;
     const published = new Date(dateRaw);
     if (Number.isNaN(published.getTime())) continue;
 
-    const summary =
+    const summaryText =
       toPlainText(story.teaser) ||
       toPlainText(story.sub_headline) ||
       "Read more from the Mid-American Conference.";
+    const summary = trimCardSummary(summaryText);
     const image = story.image?.url || story.image?.path;
+    const imageUrl = image ? absoluteUrl(CONFERENCE_HOME, image) : undefined;
     const author = cleanAuthor(story.byline);
+    const excerptBlocks = htmlToArticleBlocks(story.teaser || story.sub_headline || "", url);
 
-    items.push({
-      id: `conference-${story.id ?? hashText(url)}`,
-      schoolId: CONFERENCE_SOURCE_ID,
-      source: CONFERENCE_SOURCE,
-      title,
-      summary: summary.length > 200 ? `${summary.slice(0, 197)}...` : summary,
-      publishedAt: published.toISOString(),
-      url,
-      imageUrl: image ? absoluteUrl(CONFERENCE_HOME, image) : undefined,
-      author: author || undefined,
-      sport: story.sport?.title || undefined,
+    entries.push({
+      item: {
+        id: `conference-${story.id ?? hashText(url)}`,
+        schoolId: CONFERENCE_SOURCE_ID,
+        source: CONFERENCE_SOURCE,
+        title,
+        summary,
+        publishedAt: published.toISOString(),
+        url,
+        imageUrl,
+        author: author || undefined,
+        sport: story.sport?.title || undefined,
+      },
+      seed: {
+        url,
+        title,
+        author: author || undefined,
+        publishedAt: published.toISOString(),
+        imageUrl,
+        siteName: CONFERENCE_SOURCE,
+        summary,
+        blocks: excerptBlocks,
+        excerptBlocks,
+        feedHasFullText: false,
+      },
     });
   }
-  return dedupeAndSort(items);
+  const deduped = dedupeEntryPairs(entries);
+  return { items: deduped.map((entry) => entry.item), seeds: deduped.map((entry) => entry.seed) };
+}
+
+/** Parse conference homepage story components. Exported for tests. */
+export function parseConferenceHome(html: string): NewsItem[] {
+  return parseConferenceHomeEntries(html).items;
 }
 
 function runConferenceFetch(key: string, cached: CacheEntry | undefined): Promise<NewsItem[]> {
@@ -909,13 +1057,16 @@ function runConferenceFetch(key: string, cached: CacheEntry | undefined): Promis
   const promise = (async () => {
     try {
       const html = await getText(CONFERENCE_HOME);
-      const items = parseConferenceHome(html);
+      const parsed = parseConferenceHomeEntries(html);
+      const items = parsed.items;
       if (items.length === 0) throw new Error("The conference site returned no stories.");
       const fetchedAt = Date.now();
       cache.set(key, { items, fetchedAt });
       failures.delete(key);
       hydratedKeys.delete(key);
+      rememberNewsItems(CONFERENCE_SOURCE_ID, items);
       void saveFeedSnapshot("news:conference", items, fetchedAt);
+      await registerFeedArticles(CONFERENCE_SOURCE_ID, parsed.seeds);
       recordNewsHealth(true, startedAt);
       return items;
     } catch (error) {
@@ -944,6 +1095,8 @@ export async function fetchConferenceNews(
     if (saved) {
       cache.set(key, { items: saved.data, fetchedAt: saved.fetchedAt });
       hydratedKeys.add(key);
+      rememberNewsItems(key, saved.data);
+      await hydrateSourceArticles(key);
     }
   }
   const cached = cache.get(key);
@@ -1003,4 +1156,87 @@ export async function fetchNews(
     );
   }
   return uniqueAndSortNews(lists.flat());
+}
+
+async function waitForNewsRefresh(sourceId: string, timeoutMs = 3500): Promise<void> {
+  const running =
+    sourceId === "bythebelt"
+      ? byTheBeltInFlight
+      : sourceId === "conference"
+        ? conferenceInFlight
+        : inFlight.get(sourceId);
+  if (!running) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      running.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Find the feed item behind an article URL. Hydrates the matching source when
+ * needed so article taps resolve from the same cached feed without extra
+ * publisher requests.
+ */
+export async function findNewsItemByUrl(
+  url: string,
+): Promise<{ item: NewsItem; sourceId: string } | null> {
+  const existing = findNewsItemContext(url);
+  if (existing) {
+    await hydrateSourceArticles(existing.sourceId);
+    if (["espn", "ap", "cbs", "yahoo", "athlon", "footballscoop", "247sports", "on3"].includes(existing.sourceId)) {
+      await waitForNationalNewsRefresh();
+    } else {
+      await waitForNewsRefresh(existing.sourceId);
+    }
+    await hydrateSourceArticles(existing.sourceId);
+    return existing;
+  }
+
+  const config = getNewsSourceForUrl(url);
+  if (!config) return null;
+
+  const waitForProvider = async (promise: Promise<unknown>): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        promise.catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 3500);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  if (SCHOOL_SITES[config.id]) {
+    await waitForProvider(fetchSchoolNews(config.id));
+  } else if (config.id === "conference") {
+    await waitForProvider(fetchConferenceNews());
+  } else if (config.id === "bythebelt") {
+    await waitForProvider(fetchByTheBeltNews());
+  } else if (
+    ["espn", "ap", "cbs", "yahoo", "athlon", "footballscoop", "247sports", "on3"].includes(
+      config.id,
+    )
+  ) {
+    await waitForProvider(fetchNationalNews());
+  }
+
+  const found = findNewsItemContext(url);
+  if (found) {
+    await hydrateSourceArticles(found.sourceId);
+    await waitForNewsRefresh(found.sourceId);
+    await hydrateSourceArticles(found.sourceId);
+    return found;
+  }
+  await hydrateSourceArticles(config.id);
+  return null;
 }

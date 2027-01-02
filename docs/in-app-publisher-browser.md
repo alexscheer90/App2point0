@@ -7,66 +7,51 @@ synced into the iOS and Android projects. Automated source and routing checks
 pass. The in-app browser is **NOT VERIFIED on physical devices** in this Linux
 workspace.
 
-## Reader behavior
+## Role after restoring the native reader
 
-Tapping a story opens it immediately for reading with no confirmation step:
+The publisher browser is no longer the default destination for a story tap.
+Every safe story URL opens the native Mobile #MACtion reader immediately with
+no confirmation step. The publisher browser opens only when the reader
+explicitly taps an original-source action:
 
-- **Authorized full-text reader:** when the story is on a shared allowlisted
-  host, is not marked external, and the server has `NEWS_READER_MODE=full`, the
-  existing themed reader opens.
-- **Every other story:** a non-native publisher, national outlet, fan blog,
-  or an allowlisted story in the default `summary` mode automatically opens the
-  original publisher page in the shared in-app browser. The publisher's ads,
-  attribution, subscription prompts and paywall stay as published.
-- **Optional external browser:** Safari or Chrome opens as a separate app only
-  when the reader chooses **Open in External Browser** from the failure
-  recovery UI. It is never the default.
-- **Failure recovery:** if the in-app browser cannot open, the app shows a
-  Retry button and the optional external-browser fallback. The app WebView is
-  never navigated to third-party content.
+- **Read original story on …** in the native reader footer (and in the reader
+  error card);
+- **Read original post on …** in a native fan blog post;
+- **Open on {platform}** on a fan blog source card;
+- **Open in External Browser** in the failure recovery dialog.
 
-This applies to Today, the News feed (Conference News, National Media, school
-filters and all other filters), school news on School Profiles, Fan Blogs post
-cards and source cards, external fan blog post links, championship and
-standings source links, news notification clicks, shared article links and
-app-link alert taps.
+All news entry points (Today, News feed filters including Conference and
+National Media, School Profiles, Fan Blogs, championship/standings source
+links, notifications, shared article links and app-link alerts) route to the
+native reader. The publisher's ads, subscription prompts and paywall appear
+only after an explicit source tap. The app WebView is never navigated to
+third-party content.
 
-## Why an external prompt could still appear
+## Why a TestFlight prompt was reported earlier
 
-The prompt reported from TestFlight is consistent with three source findings,
-not just one installation issue:
-
-1. **Routing required a second tap.** Before this refinement, NewsPage and
-   SchoolProfile opened a news dialog with a **Read Full Article** link or
-   **Read Full Story on …** / **Open in External Browser** buttons. The article
-   route showed a publisher-preview card with buttons, and
-   `ExternalFanBlogPostPage` also required a manual button press.
-2. **Summary mode still used the preview route.** `NEWS_READER_MODE` defaults
-   to `summary`, so allowlisted native hosts returned a short publisher preview
-   instead of a full story. Tapping those stories led to a preview card rather
-   than directly to the publisher page.
-3. **The native build must contain the Browser plugin.** The in-app browser
-   implementation and `@capacitor/browser` dependency were added in the 2.2.0
-   work. A TestFlight build from 2.1.1 or earlier predates that plugin and the
-   new web bundle. The installed TestFlight build number cannot be inspected
-   from this workspace, so a new Codemagic build and TestFlight install are
-   required to verify the new behavior on hardware.
+An earlier 2.2.0 pass auto-opened the publisher page in the shared in-app
+browser for non-native and preview-mode stories. That flow has been replaced
+by the native reader with per-source permissions and an explicit original-source
+link. A TestFlight build from before this change, or from 2.1.1 or earlier,
+does not contain the current bundle. The installed build number cannot be
+inspected from this workspace, so a new Codemagic build and TestFlight install
+are required to verify the new behavior on hardware.
 
 ## Components
 
-- `shared/newsReader.ts` holds the allowlist, URL safety check, reader-mode
-  target decision and `/news/article` route parser.
-- `server/lib/urlAllowlist.ts` imports the same allowlist, so the server proxy
-  and the client reader route cannot drift apart.
-- `server/routes.ts` exposes `GET /api/news/reader-mode` and returns the
-  current server mode. The default remains `summary`.
-- `client/src/lib/newsReaderMode.ts` preloads the mode at launch. Network
-  failures fail closed to summary mode, so a story opens in the publisher's
-  original page instead of exposing full text without authorization.
+- `shared/newsReader.ts` holds the authorized host allowlist, URL safety check,
+  native-reader target decision and `/news/article` route parser.
+- `shared/newsSources.ts` holds the per-source policy table.
+- `server/lib/urlAllowlist.ts` imports the same allowlist, so page/API reads
+  and client routing cannot drift apart. Non-authorized publishers are never
+  fetched by the article service.
+- `server/services/newsContentStore.ts` stores article blocks separately from
+  card summaries under `news-content:*` snapshots.
+- `server/services/articleService.ts` resolves permitted full text from cache,
+  RSS, Sidearm detail API or authorized pages, and falls back to feed
+  excerpts/summaries otherwise.
 - `client/src/lib/articleLauncher.ts` and `client/src/hooks/useArticleOpener.ts`
-  make the routing decision for every entry point. Feed taps open the browser
-  directly without changing the route, so closing it returns to the exact feed
-  and scroll position. Authorized native reader taps pass a safe return path.
+  route every article tap to the native reader with a safe return target.
 - `client/src/lib/publisherBrowser.ts` uses the official
   `@capacitor/browser` plugin. On iOS this is `SFSafariViewController`; on
   Android this is Chrome Custom Tabs. It requests a full-screen view with
@@ -77,15 +62,15 @@ not just one installation issue:
 - `client/src/components/PublisherBrowserFailureDialog.tsx` is mounted once in
   `App.tsx`. It shows the publisher, **Retry** and optional **Open in External
   Browser**.
-- `client/src/pages/NewsArticlePage.tsx` uses the themed reader only for an
-  authorized full story. It automatically opens the in-app browser for
-  summary/non-native links and on full-article fetch failure, with an inline
-  Retry / optional external fallback card.
-- `client/src/pages/ExternalFanBlogPostPage.tsx` automatically opens the
-  original blog post in the in-app browser for shared links, with the same
-  Retry / external fallback.
-- `shared/legal.ts` Privacy Policy and FAQ text describe automatic opening,
-  direct publisher connection and the optional external browser fallback. The
+- `client/src/pages/NewsArticlePage.tsx` always renders the themed native
+  reader. It loads permitted content from the API, uses a saved local copy
+  immediately, shows a notice when only an excerpt/summary is permitted, and
+  opens the publisher browser only from **Read original story on …**.
+- `client/src/pages/ExternalFanBlogPostPage.tsx` renders the native fan-blog
+  post and opens the original post only from **Read original post on …**.
+- `shared/legal.ts` Privacy Policy and FAQ text describe native-reader content,
+  per-source permissions, explicit publisher opening, direct publisher
+  connection on that tap and the optional external browser fallback. The
   policy date is January 2, 2027.
 - `docs/third-party-privacy-inventory.md` and
   `docs/privacy-data-inventory.md` list direct publisher connections, cookies,
@@ -93,12 +78,12 @@ not just one installation issue:
 
 ## Privacy and isolation
 
-Publisher pages load in the phone's system browser view, not in the Capacitor
-WebView. They receive no Capacitor bridge, JavaScript interface, app tokens,
-saved teams, notification tokens or push credentials. The app does not inject
-scripts or cookies into the publisher page. Publishers may still use their own
-cookies or local storage under their policy and the device browser's cookie
-settings.
+When the reader chooses the original-source action, the publisher page loads
+in the phone's system browser view, not in the Capacitor WebView. It receives
+no Capacitor bridge, JavaScript interface, app tokens, saved teams, notification
+tokens or push credentials. The app does not inject scripts or cookies into the
+publisher page. Publishers may still use their own cookies or local storage
+under their policy and the device browser's cookie settings.
 
 The app only accepts `http` or `https` URLs without a username or password. A
 failed in-app browser call returns false and shows Retry plus the optional
@@ -106,12 +91,11 @@ external browser fallback; it never loads the publisher in the app WebView.
 
 ## Returning to the app
 
-The system browser view is presented over the app. Closing it with Done or
-Close returns the reader to the same React screen and scroll position. Feed
-taps and news push alerts on the phone open the browser over the current screen
-instead of replacing the route, so the previous feed position is preserved.
-When an authorized full story uses the themed reader, its return link restores
-the saved feed route and position.
+The system browser view is presented over the native reader. Closing it with
+Done or Close returns the reader to the same scroll position. The reader's
+return link restores the saved feed route and scroll position through the
+existing `App.tsx` scroll map. Opening a story from a notification or shared
+link uses the native reader route as well.
 
 ## Automated checks
 
@@ -121,21 +105,22 @@ the saved feed route and position.
 - `@capacitor/browser` dependency and iOS/Android plugin sync
 - use of `Browser.open`, full-screen presentation, the external `_system`
   target and a safe web-tab fallback, with no iframe or WebView navigation
-- routing of Today, school news, News, Fan Blogs, championship/standings
-  sources, article page and notification clicks
-- preview-by-default article extraction and the reader-mode endpoint
-- policy date, policy text, privacy inventory rows and this checklist
+- native routing from Today, school news, News, Fan Blogs, championship and
+  standings sources, notifications and shared links
+- explicit-only publisher browser actions, no automatic open, fallback
+  recovery dialog and the removed global client reader mode
+- updated policy date, privacy text, data inventory and this document
 - `test:services` includes the check
 
 `scripts/verify-article-routing.ts` adds runtime and source regression checks:
 
-- summary-by-default and explicit full reader mode
-- native host, external story, national outlet and unsafe URL target choices
+- every safe story routes to the native reader; unsafe URLs are rejected
+- per-source policy table (authorized-full, feed-excerpt, summary-only,
+  awaiting-permission) and verified RSS availability
 - article path parsing, safe return targets and unsafe return rejection
 - rejected in-app open, invalid URL input, shared failure state, subscriber
   notifications and clear
-- every article entry point uses the shared automatic launcher; article pages
-  and the shared dialog keep Retry and the optional external fallback
+- no automatic publisher browser launch anywhere in the client
 
 `scripts/verify-native-readiness.ts` checks that the Browser plugin is present
 in `ios/App/CapApp-SPM/Package.swift`, `android/capacitor.settings.gradle` and
@@ -144,53 +129,26 @@ native build workflow definitions.
 
 ## Physical-device checklist — NOT VERIFIED
 
-No iOS or Android device was available in the workspace. Run this checklist on
-real hardware before a store release:
+No iOS or Android device was available in the workspace. Run the full checklist
+in `docs/native-article-reader.md` on real hardware before a store release. It
+covers both platforms:
 
-### iOS (physical iPhone)
-
-1. Open a non-native story from Today, the News feed, school news, National
-   Media, a Fan Blog post card/source card and a championship or standings
-   source link. Confirm tapping the story opens the browser immediately with no
-   confirmation step.
-2. Confirm Safari View Controller opens in-app with a visible Done button.
-3. Confirm the complete publisher page loads with its ads, subscription prompt
-   or paywall unchanged.
-4. Confirm the publisher page cannot call app functions or read saved teams,
-   app storage or push credentials.
-5. Confirm Share opens the system share sheet with the publisher URL.
-6. Close the in-app browser with Done and confirm the previous feed and exact
-   scroll position return.
-7. Tap a news push notification for a non-native source while the feed is
-   scrolled. Confirm the browser opens over the current feed and closing it
-   returns to the same position.
-8. With `NEWS_READER_MODE=full`, open a native allowlisted source (for example
-   `gozips.com`) and confirm the themed reader opens and its return link
-   restores the previous feed position. With the default summary mode, confirm
-   it opens the publisher page in the in-app browser instead.
-9. Force an in-app browser failure where testable and confirm **Retry** and
-   **Open in External Browser** appear; confirm external Safari opens only when
-   that option is chosen.
-10. Confirm a news alert or shared article link opens the article directly in
-    the app/browser rather than an old preview dialog.
-
-### Android (physical Android phone)
-
-1. Repeat the same link paths from Today, News, school news, National Media,
-   Fan Blogs, championship/standings sources and notifications.
-2. Confirm Chrome Custom Tabs opens immediately with the close/Done control and
-   the system back gesture closes the browser back to the same feed position.
-3. Confirm the full publisher page, ads and paywall stay intact and the page
-   has no access to the Capacitor bridge, app storage, saved teams or push
-   credentials.
-4. Confirm Share opens the Android share sheet.
-5. Force a browser failure where testable and confirm Retry and the optional
-   external-browser fallback; confirm Chrome opens only when chosen.
-6. Confirm a native allowlisted source still opens the themed reader when full
-   mode is authorized and the in-app browser in the default summary mode.
-7. Repeat with the device in dark mode and with a slow or offline connection;
-   confirm the app shows its failure recovery instead of loading the publisher
-   in the app WebView.
+1. Every story tap opens the native reader immediately with no automatic
+   publisher page, browser sheet, ad or pop-up.
+2. The reader shows permitted complete text, headings, lists, images, Share
+   and the explicit original-source button; partial sources show a notice and
+   summary/excerpt.
+3. **Read original story on …** opens Safari View Controller with a visible
+   Done button on iOS, or Chrome Custom Tabs on Android, only after that tap.
+4. Closing the browser view returns to the reader; the return link restores
+   the feed and exact scroll position.
+5. A forced browser failure shows **Retry** and **Open in External Browser**;
+   external Safari/Chrome opens only when that option is chosen.
+6. Fan Blog cards open the native post; only the explicit original-post or
+   source-site action opens the platform page.
+7. News alerts and shared article links land in the native reader.
+8. Slow/offline behavior loads cached permitted content immediately and shows
+   a retry card with an explicit source button instead of a blank screen.
 
 ## Verification results
 
@@ -201,10 +159,11 @@ reported after the build runs.
 
 ## Limitations
 
-- Device behavior is not verified until the checklist above is run on physical
-  iOS and Android hardware.
-- Web browsers open a new tab; embedded iframes are not used because publishers
-  commonly block them. If the web browser blocks the new tab, the page shows
-  Retry and the optional external-browser fallback.
+- Device behavior is not verified until the checklist is run on physical iOS
+  and Android hardware.
+- Web browsers open a new tab for the explicit original-source action;
+  embedded iframes are not used because publishers commonly block them. If the
+  web browser blocks the new tab, the reader shows Retry and the optional
+  external-browser fallback.
 - Signed release builds, TestFlight and Google Play submission are separate
   release steps.

@@ -19,7 +19,7 @@ import path from "node:path";
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "maction-news-experience-"));
 process.env.DATA_DB_PATH = path.join(tempDir, "news.sqlite");
-process.env.NEWS_READER_MODE = "summary";
+delete process.env.NEWS_READER_MODE;
 
 const newsService = await import("../server/services/newsService");
 const articleService = await import("../server/services/articleService");
@@ -218,7 +218,8 @@ async function run(): Promise<void> {
   assert.equal(btbItems[1].title, "Older note");
   console.log("ok - By The Belt feed keeps its author and publication order");
 
-  // 5. Article metadata from meta tags and URL date.
+  // 5. Authorized page extraction keeps metadata; By The Belt full text comes
+  // from RSS content:encoded with no publisher page request.
   const sidearmHtml = `<html><head>
     <meta property="og:title" content="Falcons Win Late - Bowling Green State University Athletics">
     <meta property="og:site_name" content="Bowling Green State University Athletics">
@@ -227,31 +228,22 @@ async function run(): Promise<void> {
     <div class="c-scoreboard"><time datetime="2027-02-19">Feb 19</time></div>
     <p class="story-page__content__byline"> By: <span>by Sam Hughes, BGSU Athletics</span></p>
     <div class="story-page__content__body">
+      <script>window.evil = true;</script>
+      <h2>Second-half run</h2>
       <p>Bowling Green scored in the final minute to win its conference opener on the road.</p>
       <p>The Falcons return home for their next game with a full week to prepare and a short ride across the conference.</p>
-      <p>Ticket information for the next home game is available through the athletics office.</p>
+      <ul><li>Final score: BGSU 74, opponent 71</li><li>Next game: home on Saturday</li></ul>
+      <figure><img src="/images/photo.jpg" alt="Game action"><figcaption>Falcons celebrate the win.</figcaption></figure>
     </div>
   </body></html>`;
-  const ghostHtml = `<html><head>
-    <meta property="og:title" content="Bowl Preview">
-    <meta property="og:image" content="https://storage.ghost.io/c/74/content/images/bowl.jpg">
-    <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"Article",
-       "publisher":{"@type":"Organization","name":"By The Belt"},
-       "author":{"@type":"Person","name":"J.H. Jimenez"},
-       "datePublished":"2027-01-01T02:30:00.000Z",
-       "image":"https://storage.ghost.io/c/74/content/images/bowl.jpg"}
-    </script>
-  </head><body>
-    <div class="gh-content">
-      <p>The Ohio Bobcats meet North Dakota State in the Arizona Bowl after a strong finish to the conference season.</p>
-      <p>The preview looks at both offenses, the special teams battle and the players who could decide the game late.</p>
-    </div>
-  </body></html>`;
+  let sidearmPageRequests = 0;
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input);
-    const html = url.includes("bythebelt.com") ? ghostHtml : sidearmHtml;
-    return new Response(html, {
+    if (url.includes("/api/v2/") || url.includes("/rss?")) {
+      return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
+    }
+    sidearmPageRequests += 1;
+    return new Response(sidearmHtml, {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -260,20 +252,79 @@ async function run(): Promise<void> {
     "https://bgsufalcons.com/news/2026/12/31/falcons-win-late",
   );
   assert.ok(sidearmArticle);
+  assert.equal(sidearmArticle.fullText, true, "authorized school page returns the full story");
+  assert.equal(sidearmArticle.contentSource, "page");
+  assert.equal(sidearmArticle.sourcePolicy, "authorized-full");
+  assert.equal(sidearmArticle.summaryOnly, false);
   assert.equal(sidearmArticle.author, "Sam Hughes, BGSU Athletics");
   assert.equal(sidearmArticle.siteName, "Bowling Green State University Athletics");
-  assert.equal(sidearmArticle.publishedAt, "2026-12-31T12:00:00.000Z");
+  assert.equal(sidearmArticle.publishedAt, "2026-12-31T12:00:00.000Z", "scoreboard time is not the article date");
   assert.equal(sidearmArticle.imageUrl, "https://images.sidearmdev.com/photo.jpg?x=1&y=2");
-  assert.equal(sidearmArticle.summaryOnly, true);
+  assert.ok(sidearmPageRequests >= 1);
+  assert.ok(sidearmArticle.blocks.some((block) => block.type === "heading" && block.text === "Second-half run"));
+  assert.ok(sidearmArticle.blocks.some((block) => block.type === "list" && block.items.length === 2));
+  const figureBlock = sidearmArticle.blocks.find((block) => block.type === "image");
+  assert.equal(figureBlock?.type === "image" ? figureBlock.src : "", "https://bgsufalcons.com/images/photo.jpg");
+  assert.equal(
+    figureBlock?.type === "image" ? figureBlock.caption : "",
+    "Falcons celebrate the win.",
+  );
+  assert.equal(
+    sidearmArticle.blocks.some((block) => block.type === "paragraph" && block.text.includes("window.evil")),
+    false,
+    "scripts are removed from article HTML",
+  );
+
+  const fullBtbBody = `The full preview looks at both offenses, the special teams battle and the players who could decide the game late. ${'Full analysis paragraph. '.repeat(12)}BTB_FULL_SENTINEL`;
+  const btbFeedXml = `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/"><channel>
+<item>
+  <title><![CDATA[Bowl Preview]]></title>
+  <link>https://www.bythebelt.com/bowl-preview/</link>
+  <pubDate>Fri, 01 Jan 2027 02:30:00 GMT</pubDate>
+  <dc:creator><![CDATA[J.H. Jimenez]]></dc:creator>
+  <description><![CDATA[Short feed excerpt for the card.]]></description>
+  <media:content url="https://storage.ghost.io/c/74/content/images/bowl.jpg" />
+  <content:encoded><![CDATA[<h2>How to watch</h2><p>${fullBtbBody}</p><ul><li>Kickoff at 7:30 PM</li></ul>]]></content:encoded>
+</item>
+</channel></rss>`;
+  const btbCard = newsService.parseByTheBeltFeed(btbFeedXml)[0];
+  assert.ok(btbCard.summary.length <= 200, "the news card summary keeps the 200-character cap");
+  assert.equal(btbCard.summary.includes("BTB_FULL_SENTINEL"), false);
+
+  let btbPageRequests = 0;
+  let btbFeedRequests = 0;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("/rss")) {
+      btbFeedRequests += 1;
+      return new Response(btbFeedXml, {
+        status: 200,
+        headers: { "content-type": "application/rss+xml; charset=utf-8" },
+      });
+    }
+    btbPageRequests += 1;
+    return new Response("<html></html>", { status: 500 });
+  }) as typeof fetch;
   const ghostArticle = await articleService.fetchArticle(
     "https://www.bythebelt.com/bowl-preview/",
   );
   assert.ok(ghostArticle);
+  assert.equal(ghostArticle.fullText, true, "By The Belt uses full RSS content");
+  assert.equal(ghostArticle.contentSource, "rss");
+  assert.equal(ghostArticle.sourcePolicy, "authorized-full");
   assert.equal(ghostArticle.author, "J.H. Jimenez");
   assert.equal(ghostArticle.siteName, "By The Belt");
   assert.equal(ghostArticle.publishedAt, "2027-01-01T02:30:00.000Z");
   assert.equal(ghostArticle.imageUrl, "https://storage.ghost.io/c/74/content/images/bowl.jpg");
-  console.log("ok - articles keep author, source, publication date and lead image");
+  assert.ok(ghostArticle.blocks.some((block) => block.type === "heading" && block.text === "How to watch"));
+  assert.ok(ghostArticle.blocks.some((block) => block.type === "list"));
+  assert.ok(
+    ghostArticle.blocks.some((block) => block.type === "paragraph" && block.text.includes("BTB_FULL_SENTINEL")),
+    "complete RSS body is kept out of the card summary but present in the reader",
+  );
+  assert.ok(btbFeedRequests >= 1, "feed is read once to seed the article");
+  assert.equal(btbPageRequests, 0, "no publisher page request is made when RSS has full text");
+  console.log("ok - authorized reader uses full RSS or page content with sanitized blocks");
 
   // 6. The feed filter keeps the conference and sorts by publication date.
   const feed = [
@@ -333,10 +384,10 @@ async function run(): Promise<void> {
   assert.equal(newsArticlePath("javascript:alert(1)"), "/news", "only web URLs become article links");
   assert.equal(
     newsShareTarget({ url: "https://www.espn.com/story", external: true }),
-    "https://www.espn.com/story",
-    "external outlet stories share the outlet link",
+    `/news/article?url=${encodeURIComponent("https://www.espn.com/story")}`,
+    "national outlet stories share the native reader link too",
   );
-  console.log("ok - sharing produces a working article or outlet link");
+  console.log("ok - sharing produces a working native article link for every source");
 
   // 8. National cache-first: a fresh cache does not hit providers again.
   const outlet = (await import("../shared/nationalNews")).NATIONAL_NEWS_OUTLETS.find(

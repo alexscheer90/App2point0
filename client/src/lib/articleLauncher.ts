@@ -1,15 +1,10 @@
-import { Capacitor } from "@capacitor/core";
 import {
-  chooseArticleOpenTarget,
   isSafePublisherUrl,
   parseArticleReaderPath,
   publisherHostLabel,
   type ArticleOpenTarget,
 } from "@shared/newsReader";
-import { getNewsReaderMode, peekNewsReaderMode } from "./newsReaderMode";
 import { articleReaderPath, newsArticlePath } from "./newsShare";
-import { openPublisherInApp } from "./publisherBrowser";
-import { reportPublisherFailure } from "./publisherBrowserCore";
 
 export interface OpenArticleInput {
   url: unknown;
@@ -31,58 +26,32 @@ export function normalizeReturnTo(value: string | undefined): string | undefined
 }
 
 /**
- * Open a tapped story with no confirmation step.
+ * Open a tapped story in the native reader immediately.
  *
- * - A permitted native host in full-reproduction mode opens the existing
- *   themed reader.
- * - Every other story opens immediately in the shared in-app browser over the
- *   current screen, so closing it returns to the exact feed position.
- * - A failed browser open raises the shared Retry / optional External Browser
- *   dialog and never navigates the app WebView to the publisher.
+ * There is no mode prefetch and no automatic publisher browser launch. The
+ * reader fetches permitted content from the article API (with an immediate
+ * local cache copy) and shows the original-source link for explicit opening.
+ * The optional return target lets the reader come back to the exact feed page.
  */
 export async function openArticleForReading(
   input: OpenArticleInput,
 ): Promise<ArticleOpenTarget | "none"> {
-  const { url, external = false, label, from, returnTo, navigate } = input;
+  const { url, from, returnTo, navigate } = input;
   if (!isSafePublisherUrl(url)) return "none";
   const clean = url.trim();
-
-  let mode = peekNewsReaderMode();
-  if (mode === null) {
-    // On a phone a short wait for the reader mode is safe. On the web the
-    // browser tab must be requested inside the click gesture, so unknown mode
-    // falls back to opening the publisher page directly.
-    mode = Capacitor.isNativePlatform() ? await getNewsReaderMode() : "summary";
-  }
-
-  const target = chooseArticleOpenTarget({ url: clean, external, readerMode: mode });
-  if (!target) return "none";
-
-  if (target === "native-reader") {
-    const safeReturn = normalizeReturnTo(returnTo);
-    const path =
-      safeReturn || from === "championships"
-        ? articleReaderPath(clean, { from, returnTo: safeReturn })
-        : newsArticlePath(clean);
-    navigate(path);
-    return target;
-  }
-
-  const opened = await openPublisherInApp(clean);
-  if (!opened) {
-    reportPublisherFailure({
-      url: clean,
-      label: label || publisherHostLabel(clean),
-      reason: "in-app",
-    });
-  }
-  return target;
+  const safeReturn = normalizeReturnTo(returnTo);
+  const path =
+    safeReturn || from === "championships"
+      ? articleReaderPath(clean, { from, returnTo: safeReturn })
+      : newsArticlePath(clean);
+  navigate(path);
+  return "native-reader";
 }
 
 /**
- * Handle a tapped alert or shared app link. Article links open the native
- * reader or in-app browser directly, so a browser overlays the current feed
- * instead of replacing the reader's place in the app.
+ * Handle a tapped alert or shared app link. Article links route to the native
+ * reader, which replaces the current screen instead of overlaying a publisher
+ * browser.
  */
 export function openArticleFromAppPath(
   path: string,

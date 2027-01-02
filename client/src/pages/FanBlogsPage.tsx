@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   Check,
   ChevronDown,
@@ -17,7 +17,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
-import { useArticleOpener } from "../hooks/useArticleOpener";
+import { openPublisherInApp } from "../lib/publisherBrowser";
+import { reportPublisherFailure } from "../lib/publisherBrowserCore";
 import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
@@ -193,20 +194,9 @@ function BlogDropdown({
 }
 
 function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
-  const openArticle = useArticleOpener();
   return (
-    <a
-      href={post.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => {
-        event.preventDefault();
-        void openArticle({
-          url: post.url,
-          external: true,
-          label: post.sourceName,
-        });
-      }}
+    <Link
+      href={`/blogs/${encodeURIComponent(post.sourceId)}/${encodeURIComponent(post.slug)}`}
       className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen hover:bg-green-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
     >
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -243,7 +233,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </div>
-    </a>
+    </Link>
   );
 }
 
@@ -258,9 +248,18 @@ function BlogSourceCard({
   latestPostAt?: string;
   unavailable?: boolean;
 }) {
-  const openArticle = useArticleOpener();
   const latestTime = latestPostAt ? Date.parse(latestPostAt) : NaN;
   const outdated = Number.isFinite(latestTime) && Date.now() - latestTime > OUTDATED_POST_MS;
+  const openSourceSite = async () => {
+    const opened = await openPublisherInApp(source.siteUrl);
+    if (!opened) {
+      reportPublisherFailure({
+        url: source.siteUrl,
+        label: source.name,
+        reason: "in-app",
+      });
+    }
+  };
   return (
     <a
       href={source.siteUrl}
@@ -268,11 +267,7 @@ function BlogSourceCard({
       rel="noopener noreferrer"
       onClick={(event) => {
         event.preventDefault();
-        void openArticle({
-          url: source.siteUrl,
-          external: true,
-          label: source.name,
-        });
+        void openSourceSite();
       }}
       className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
     >
