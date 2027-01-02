@@ -370,7 +370,7 @@ const SettingsPage = () => {
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <p className="font-medium">Mobile MACtion</p>
+            <p className="font-medium">Mobile #MACtion</p>
             <p className="text-xs leading-relaxed text-muted-foreground">{SHORT_IP_DISCLAIMER}</p>
             <button
               type="button"

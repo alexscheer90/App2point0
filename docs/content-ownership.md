@@ -1,19 +1,26 @@
 # Content and intellectual property inventory
 
-Status: December 31, 2026. Scope: Mobile #MACtion 2.2.0 in this repository.
+Status: January 2, 2027. Scope: Mobile #MACtion 2.2.0 in this repository.
 
-2.2.0 note: the default news reader is now publisher-preview only (at most two
-blocks and 480 characters) with a link to the complete story. The full-text
-reader described in section 6 applies only if the owner sets
-`NEWS_READER_MODE=full` after written rights are established. See
-`docs/content-rights-register.md` and `docs/intellectual-property-audit.md` for
-the current consolidated review. A full IP and trademark disclaimer is now in
-`shared/legal.ts`, the About card, the public footer and the store listing
-draft.
-The 2.1.0 notification and Live Activity work and the 2.1.1 fixes do not change
-ownership or grant any new content permissions; every unresolved item below
-still needs review. Section 16 adds a consolidated rights register for the
-2.1.1 review and section 13 has current dependency metadata.
+January 2027 legal update: `shared/legal.ts` now uses the revised independent
+status, institutional relationships, IP, news, rights-holder inquiry, warranty,
+liability and support language. The owner reports that participating schools
+supplied athletic branding assets, institutional news feeds and related
+information directly with their knowledge and authorization. Retain that
+evidence privately and distinguish the scope of each school's permission; it is
+not stored in the public repository. Do not classify independent media
+providers as authorized solely because institutional school permissions exist.
+The current consolidated register is `docs/ip-content-rights-register.md`.
+Publisher policies in `shared/newsSources.ts` and the code licence are
+unchanged by this legal revision.
+
+2.2.0 reader note: the native reader follows the per-source policies in
+`shared/newsSources.ts`. `authorized-full` sources show complete text where
+available; other sources show only a permitted excerpt or summary, with an
+explicit original-source link. Publisher pages open only on that explicit link.
+The older preview-only and global `NEWS_READER_MODE=full` descriptions in this
+file are superseded. Section 16 keeps the consolidated rights register for the
+2.1.1 review; section 13 has current dependency metadata.
 
 This page lists the main code, content, data, media and third-party items in
 the project. It records what the repository shows and what still needs review.
@@ -74,11 +81,14 @@ items before a commercial transfer or a public store release.
   splash image sets under `ios/App/App/Assets.xcassets/`, and Android icons and
   splash resources under `android/app/src/main/res/`.
 - The MAC shield, "MACtion" name and school marks belong to the Mid-American
-  Conference or its schools. The repository has no permission letter,
-  trademark license or clearance record for these marks.
+  Conference or its schools. The owner reports that participating schools
+  supplied branding assets with knowledge and authorization; private evidence
+  and scope per school must be retained separately. Conference marks, the MAC
+  shield and independent media remain separately reviewed.
 - `docs/store-compliance.md` lists trademark and logo clearance as an
-  owner/counsel action. It also says the app is independent and not endorsed by
-  the MAC or its schools. Keep that disclaimer.
+  owner/counsel action. The revised independent-status and short-form
+  disclaimer is in `shared/legal.ts`, the About card, the public footer and
+  store listing drafts.
 - Source and authorship of the MACtion wordmark file and icon exports are not
   recorded. Flag this for owner confirmation.
 
@@ -99,13 +109,15 @@ items before a commercial transfer or a public store release.
 - Runtime game images can come from ESPN (`a.espncdn.com`) or Sidearm CDN
   hosts such as `dxbhsrqyrr690.cloudfront.net`. Those images are loaded from
   the third-party servers.
-- No script or note in the repository records where the local
+- No script or note in the repository records the source of every local
   `public/school-logos/`, `attached_assets/` or `client/src/assets/logos/`
-  files came from. No permission or license file is stored with them.
-- Status: source is partly documented for ESPN data. Rights for school and
-  conference logos, including local copies, are unresolved. Confirm a
-  nominative use position or obtain permission, and record the source of each
-  local file.
+  file. No private permission evidence is stored with them in this repository.
+- Status: the owner reports participating schools supplied school branding
+  assets with knowledge and authorization; retain private evidence and confirm
+  scope per school (app, Live Activity/widget, derived copies, commercial use
+  and transfer). Opponent, affiliate, remote and conference logo rights remain
+  separately reviewed; confirm a nominative-use position where needed and record
+  the source of each local file.
 
 ## 5. Fonts and graphics
 
@@ -135,13 +147,17 @@ items before a commercial transfer or a public store release.
   story containers or the Ghost `.gh-content` block. `NewsArticlePage.tsx`
   shows those blocks as the full story.
 - School releases and By The Belt posts are copyrighted by their publishers.
-  The repository has no license or permission for full-text reproduction.
-  `docs/store-compliance.md` says "Keep linking to the source; do not host
-  full articles", but the current reader does show full article text. Treat
-  this as a high-priority rights question. Confirm permission for full text,
-  or limit the reader to summaries and link to the publisher.
+  The owner reports that participating schools supplied their institutional
+  news feeds and related information with knowledge and authorization; retain
+  private evidence and confirm each school's scope covers complete text,
+  images, caching, commercial use and transfer. By The Belt is an independent
+  publisher and is not covered by school permissions; the repository has no
+  written permission record for it. Per-source policies stay as configured in
+  `shared/newsSources.ts` unless a permission record supports a change.
 - News images are loaded from the publisher's feed or CDN. Their rights stay
-  with the publisher. No image license record is stored.
+  with the publisher. No image license record is stored. The same scope
+  confirmation applies to school-supplied images; independent outlets and CDNs
+  remain separate.
 
 ### National Media
 
@@ -349,9 +365,12 @@ From `package.json` and `package-lock.json` (checked December 31, 2026, 2.1.1):
 - `package.json`: `"license": "MIT"`. No `LICENSE` file is present, and the
   license is not mentioned in `README.md`.
 - The app Terms of Use give a narrow personal license and prohibit copying and
-  distribution. The privacy policy and terms say team names, logos and marks
-  belong to their owners and are used only to identify teams. They also say
-  the app is independent and not affiliated with the MAC or its schools.
+  distribution. The revised Privacy Policy and Terms say third-party names,
+  logos and marks remain their rights holders' property and are used for
+  identification, attribution, information or under applicable authorization.
+  They also state that the app operates independently and is not an official
+  publication or service of the MAC, NCAA or member institutions unless
+  expressly stated.
 - Do not change the license field, add a LICENSE file, or make ownership
   promises without the owner's approval. The open question is whether the
   code is meant to be open source under MIT, all rights reserved, or under a
@@ -363,19 +382,18 @@ From `package.json` and `package-lock.json` (checked December 31, 2026, 2.1.1):
    `LICENSE` file if approved, and resolve the mismatch between the MIT field
    and the personal-use Terms of Use. Confirm what the public repository may
    expose.
-2. **Full article text:** decide whether to keep the in-app full story reader
-   or switch to summaries plus links. Obtain permission from schools, Sidearm
-   sites and By The Belt if full text stays. This is a high-priority issue
-   because `docs/store-compliance.md` says not to host full articles. A
-   ready-to-use fallback is implemented: setting `NEWS_READER_MODE=summary` on
-   the server limits the reader to a short publisher-attributed excerpt (at
-   most 2 blocks / 480 characters) with a notice and the existing "Open
-   original on <publisher>" link; the default remains full text until the
-   owner decides. The reader also already falls back to the publisher link
-   when the story text cannot be read.
+2. **Full article text:** the native reader follows per-source policies in
+   `shared/newsSources.ts`. The owner reports participating schools supplied
+   institutional feeds with authorization; retain private evidence and confirm
+   per-school scope for full text, images, caching, commercial use and transfer.
+   By The Belt, the conference and national outlets are independent publishers
+   and are not covered by school permissions; obtain separate permission or
+   adjust that source's policy. `NEWS_READER_MODE=summary` remains an emergency
+   cap; publisher pages open only from the explicit original-source link.
 3. **Trademarks and logos:** review use of MAC, school and affiliate logos,
-   the MACtion name, app icons and the public logo library. Record the source
-   and permission for local logo files.
+   the MACtion name, app icons and the public logo library. School-supplied
+   assets are owner-reported with private evidence and scope per school;
+   conference marks, opponent logos and remote library sources remain separate.
 4. **Feed and API terms:** review ESPN, NCAA, NCAA mirror, Sidearm, Google
    News, YouTube and podcast feed terms for commercial use, caching,
    redistribution and attribution.
@@ -414,12 +432,12 @@ It summarizes the sections above and is not legal advice.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Original source code | `client/`, `server/`, `shared/`, `scripts/`, `ios/`, `android/` | Repository author(s); no assignment record found | Runs the app, API and native shells | `package.json` says MIT; no `LICENSE` file; Terms of Use grant a narrow personal license | No written assignment or CLA located | Confirm ownership, contributor assignments, license scope and `LICENSE` file | Keep repository private or replace unowned contributions |
 | Mobile #MACtion branding | `public/maction-logo.svg`, app icons, splash, store assets | Artwork author not recorded; name/brand associated with owner | App icon, wordmark, marketing and theme | No license record | No | Confirm authorship and permission for wordmark and artwork | Replace with owner-created or licensed artwork |
-| Mid-American Conference branding | Local MAC shield files (`mac-logo*.png`, `client/src/assets/mac-logo.png`) | Mid-American Conference | Conference identity, history, #MSCnarios, GameDay | No trademark license in repo; disclaimer says independent and not affiliated | No | Trademark clearance / nominative-use review | Remove shield assets and rely on text references |
-| School and affiliate logos | `public/school-logos/`, `attached_assets/`, `client/src/assets/logos/`, `espnTeamLogos.ts`, widget `Assets.xcassets` | MAC schools, affiliates and opponents; local file provenance partly unrecorded | School profiles, scores, news, Live Activity widget (168 bundled keys) | ESPN gist/source noted for URL map; no local-file license records | No | Record source/permission for local logos and nominative-use position | Show school initials/monograms only |
+| Mid-American Conference branding | Local MAC shield files (`mac-logo*.png`, `client/src/assets/mac-logo.png`) | Mid-American Conference | Conference identity, history, #MSCnarios, GameDay | No trademark license in repo; revised disclaimer states independent status | No conference authorization recorded; not covered by school permissions | Trademark clearance / nominative-use review | Remove shield assets and rely on text references |
+| School and affiliate logos | `public/school-logos/`, `attached_assets/`, `client/src/assets/logos/`, `espnTeamLogos.ts`, widget `Assets.xcassets` | MAC schools, affiliates and opponents; local file provenance partly unrecorded | School profiles, scores, news, Live Activity widget (168 bundled keys) | ESPN gist/source noted for URL map | Owner-reported school authorization for supplied assets; private evidence and scope per school to confirm | Retain private evidence and confirm asset/use scope; review opponent, affiliate and remote assets separately | Show school initials/monograms only |
 | Opponent logos | Same local library and remote ESPN/Sidearm image URLs | Opponent schools / ESPN / Sidearm CDNs | Game cards, Game Details, Live Activity widget | Remote provider terms not reviewed; local copies for 168 keys | No | Same as school logos; confirm remote image hotlink terms | Use monograms or no opponent logo |
 | Sports data providers | ESPN public API, NCAA API mirror (`ncaa-api.henrygd.me`, MIT noted), NCAA GraphQL (`sdataprod.ncaa.com`), MAC and school Sidearm sites | ESPN, NCAA, MAC, schools, mirror operator | Scores, schedules, standings, stats, box scores, Live Activity state | No written data agreement or terms review; public access only | No | Review API/feed terms, caching, attribution and commercial use | Use official MAC/school sources or licensed data |
-| School news feeds | School Sidearm/RSS feeds, By The Belt RSS | Schools, athletics departments, By The Belt | Story titles, summaries, images and links | No written permission or license | No | Terms for feed use and image thumbnails | Link out only, or use official feeds with permission |
-| Full-text news articles | `articleService.ts` reader for MAC school and By The Belt pages | Publishers (schools, athletics, By The Belt) | In-app full story reader extracts article body; `NEWS_READER_MODE=summary` limits it to a publisher-attributed summary + external link | No license or permission record; store-compliance says do not host full articles | No | High-priority: obtain permission or set `NEWS_READER_MODE=summary` | Publisher-attributed summary plus external link (implemented, opt-in) |
+| School news feeds | School Sidearm/RSS feeds, By The Belt RSS | Schools, athletics departments, By The Belt | Story titles, summaries, images and links | Per-source policy in `shared/newsSources.ts`; owner reports schools supplied feeds with authorization | Owner-reported for participating school feeds, private evidence and scope per school; By The Belt not covered by school permissions | Confirm private scope per school; obtain separate By The Belt permission or adjust policy | Link out only, or retain only permitted feed content with explicit original-source link |
+| Full-text news articles | `articleService.ts` reader for school, conference and By The Belt sources | Publishers (schools, athletics, conference, By The Belt) | Native reader complete text only for `authorized-full` sources; others excerpt/summary; publisher page opens only on explicit original-source tap | Per-source policy documented; owner reports school authorization for school feeds, scope to confirm | Owner-reported for school sources with private evidence; conference and By The Belt independent and not authorized by school permissions | Confirm school scope per school; obtain separate conference/By The Belt permission or adjust that source's policy | Publisher-attributed excerpt/summary plus explicit original-source link |
 | National Media feeds | Google News RSS and direct RSS for ESPN, AP, CBS Sports, Yahoo, Athlon, FootballScoop, 247Sports, On3 | Outlets and Google News | Headlines, short summaries, dates, links, images | Feed terms not legally reviewed | No | Review redistribution and attribution terms | Headlines and external links only |
 | Fan blogs | Ball State of the Union (Substack), BG Football Talk (Medium) RSS | Blog authors and platforms | Preview blocks up to about 1,200 words and source links | Operational notes in `docs/fan-blogs.md`; no legal review | No | Confirm preview length and platform terms; takedown path | Short excerpt and external link only |
 | Podcast content | Eight public RSS feeds; show artwork references in `client/src/data/macPodcasts.ts` | Show owners / hosts | Episode listings, playback via RSS enclosures, links | No permission record; playback does not host files | No | Review feed, artwork and player terms | Directory links to official show pages |

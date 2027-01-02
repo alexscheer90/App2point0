@@ -5,6 +5,16 @@ This document is an evidence-based preparation worksheet, not legal advice.
 Submit store forms only after the final build is chosen and counsel/owner review
 is complete.
 
+**January 2027 legal revision:** `shared/legal.ts` now carries the revised
+independent status, institutional relationships, IP, news, rights-holder
+inquiry, warranty, liability and support wording, effective January 2, 2027.
+The owner reports participating schools supplied branding assets and news feeds
+with authorization; retain evidence privately and confirm scope per school.
+Independent media providers are not authorized by institutional school
+permissions. Store listing copy and disclaimers are in `docs/store-compliance.md`;
+the production `/privacy` and `/support` pages need redeployment and recheck.
+Earlier live-check notes below record the prior December 31, 2026 page text.
+
 Status labels used here: `PASS`, `FAIL`, `NOT VERIFIED`,
 `NOT SUPPORTED`, and `OWNER ACTION REQUIRED`.
 
@@ -22,10 +32,10 @@ Status labels used here: `PASS`, `FAIL`, `NOT VERIFIED`,
 | iOS deployment target | iOS 16.0 app, iOS 16.2 widget extension | `project.pbxproj` |
 | Production API | `https://mobile-maction-api.onrender.com` | `.env.example`, `codemagic.yaml`, `render.yaml` |
 | Production push status | `web: true`, `ios: true`, `android: false` | `/api/push/config` on January 2, 2027 |
-| Privacy Policy URL | `https://mobile-maction-api.onrender.com/privacy` | HTTP 200 on January 2, 2027; title `Privacy Policy & Terms of Use | Mobile MACtion` |
-| Support URL | `https://mobile-maction-api.onrender.com/support` | HTTP 200 on January 2, 2027; title `Support | Mobile MACtion` |
+| Privacy Policy URL | `https://mobile-maction-api.onrender.com/privacy` | HTTP 200 on January 2, 2027 before the legal revision; redeploy and recheck the revised page |
+| Support URL | `https://mobile-maction-api.onrender.com/support` | HTTP 200 on January 2, 2027 before the legal revision; redeploy and recheck the revised page |
 | Support email | `Mobilemaction@gmail.com` | `shared/legal.ts` `DEFAULT_SUPPORT_EMAIL` |
-| Policy date | December 31, 2026 | `shared/legal.ts` `LEGAL_LAST_UPDATED`; live page shows the same date |
+| Policy date | January 2, 2027 | `shared/legal.ts` `LEGAL_LAST_UPDATED`; production page previously showed December 31, 2026 and needs redeploy |
 | App targets | iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`) | `project.pbxproj` |
 | Native privacy manifests | Present in app and widget targets | `ios/App/App/PrivacyInfo.xcprivacy` and `ios/App/LiveActivityWidget/PrivacyInfo.xcprivacy`, both registered in `project.pbxproj`; checked by CI |
 | Store screenshots in repository | None; only `store-assets/play-icon-512.png` (512×512 RGB) | `store-assets/` |
@@ -137,10 +147,13 @@ developer are explained in the note below.
   device, but **reporting a failed check is off by default and requires
   explicit opt-in** (`shared/legal.ts` §10; `client/src/lib/securityChecks.ts`).
   Do not tell readers or Play that reports are always collected.
-- The older `docs/store-compliance.md` also says full article text is shown.
-  The current default is publisher-preview only with a link to the source.
-  Full mode requires the owner to set `NEWS_READER_MODE=full` after written
-  rights are established (`docs/store-compliance.md` header).
+- The native reader follows per-source policies in `shared/newsSources.ts`:
+  `authorized-full` sources show complete text where available; others show a
+  permitted excerpt or summary. The old preview-only default and global
+  `NEWS_READER_MODE=full` descriptions are superseded. Owner-reported school
+  authorization for supplied school feeds has private evidence and scope to
+  confirm per school; independent media providers are not covered by school
+  permissions.
 
 ## 4. Native permissions inventory
 
@@ -326,9 +339,9 @@ privacy report / App Store review).
 
 | Check | Result on January 2, 2027 | Status |
 | --- | --- | --- |
-| `https://mobile-maction-api.onrender.com/privacy` | HTTP 200; page title `Privacy Policy & Terms of Use | Mobile MACtion`; shows `Last updated: December 31, 2026` | PASS (live check) |
-| `https://mobile-maction-api.onrender.com/support` | HTTP 200; page title `Support | Mobile MACtion`; shows `Mobilemaction@gmail.com` | PASS (live check) |
-| Source of truth | `shared/legal.ts`; policy date matches live page | PASS (source check) |
+| `https://mobile-maction-api.onrender.com/privacy` | HTTP 200 before revision; previously showed `Last updated: December 31, 2026`. Source now shows `January 2, 2027` | SOURCE PASS; PRODUCTION RECHECK REQUIRED AFTER DEPLOY |
+| `https://mobile-maction-api.onrender.com/support` | HTTP 200 before revision; support email and category links present. Source now includes the revised Copyright & Content Rights procedure | SOURCE PASS; PRODUCTION RECHECK REQUIRED AFTER DEPLOY |
+| Source of truth | `shared/legal.ts`; local tests check revised date and wording; policy date source = `January 2, 2027` | PASS (source check); live page recheck pending |
 | Render free-plan behavior | Free services spin down after 15 minutes without inbound traffic and take about a minute to wake; the first page load may show a loading page | OWNER ACTION / infrastructure limitation (see §11) |
 | Support mailbox monitored | Not verifiable from repository | OWNER ACTION REQUIRED |
 | Legal review of policy/terms | Not recorded as complete | OWNER ACTION REQUIRED |
@@ -379,10 +392,10 @@ Also complete these Play Console declarations:
 
 ### 10.1 Apple App Review notes (draft)
 
-> Mobile #MACtion is an independent sports information app for Mid-American
-> Conference fans. It has no account, login, purchases, ads or subscriptions.
-> Users can choose a favorite school, follow teams and sports, read scores,
-> standings and news previews, play audio, and watch YouTube highlights.
+> Mobile #MACtion is an independently developed sports information application
+> for Mid-American Conference fans. It has no account, login, purchases, ads or
+> subscriptions. Users can choose a favorite school, follow teams and sports,
+> read scores, standings and news, play audio, and watch YouTube highlights.
 >
 > Notifications are optional and off by default. Settings asks for notification
 > permission only after the user turns alerts on. Live Activities are optional
@@ -404,8 +417,13 @@ Also complete these Play Console declarations:
 > `https://mobile-maction-api.onrender.com/privacy` and support is at
 > `https://mobile-maction-api.onrender.com/support`.
 >
-> Mobile #MACtion is not affiliated with, sponsored by or endorsed by the
-> Mid-American Conference, the NCAA or any member institution.
+> Mobile #MACtion operates independently of the Mid-American Conference, the
+> NCAA, their member institutions and third-party media organizations. Certain
+> institutional materials were furnished by participating institutions with
+> their knowledge and authorization; that does not imply endorsement,
+> sponsorship, joint venture or agency, and the app is not an official
+> publication or service of the MAC, the NCAA or their member institutions
+> unless expressly stated otherwise.
 
 ### 10.2 Google Play review notes (draft)
 
@@ -567,12 +585,17 @@ the owner and qualified counsel before public distribution:
    the app icon, splash, wordmark or app name. The icon uses the MAC shield.
    Counsel must decide whether a licence, renaming or artwork replacement is
    needed.
-2. **School and opponent logos:** local logo library, remote ESPN/Sidearm logo
-   URLs and bundled Live Activity team logos have no recorded permission files.
-   Nominative identification may be argued, but bundled copies need review.
-3. **News content:** default mode is publisher-preview only (short excerpt and
-   source link). Do not set `NEWS_READER_MODE=full` without written publisher
-   rights. Older docs that say full article text is shown need updating.
+2. **School and opponent logos:** the owner reports participating schools
+   supplied branding assets with knowledge and authorization; retain private
+   evidence and confirm scope per school (app display, Live Activity/widget,
+   derived copies, commercial use and transfer). Opponent, affiliate, remote
+   ESPN/Sidearm and conference logo rights remain separately reviewed.
+3. **News content:** the native reader follows per-source policies in
+   `shared/newsSources.ts`. The owner reports schools supplied institutional
+   feeds with authorization; retain private evidence and confirm scope per
+   school for complete text, images, caching and transfer. Independent media
+   providers (conference, By The Belt, national outlets, Google News, fan blogs)
+   are not authorized by school permissions and need separate records.
 4. **Podcasts, radio streams and LeanStream proxy:** no written rebroadcast or
    proxy permission record found; review provider terms and disable any proxy
    that is not permitted.
@@ -587,14 +610,19 @@ the owner and qualified counsel before public distribution:
    licence and add contributor/ownership evidence before transfer.
 9. **Operator identity and policy review:** Privacy Policy §1 says the app is
    operated by its developer with no separate company and no postal address.
-   Confirm legal entity, jurisdiction, privacy contact process,
-   international-transfer wording and policy/terms with counsel.
+   The revised Terms and Privacy Policy are prepared for final owner/attorney
+   review; confirm legal entity, jurisdiction, privacy contact process,
+   international-transfer wording, governing law and policy/terms with counsel.
 10. **Support mailbox:** confirm `Mobilemaction@gmail.com` is monitored and
     ready for store, privacy and content-rights requests. Do not claim a fixed
-    response time.
-11. **DMCA/notice process:** the policy describes a practical removal process
-    but does not claim statutory notice-and-takedown compliance. Confirm this
-    position with counsel.
+    response time. Support channels are not official correspondence channels
+    for the MAC, NCAA or their member institutions.
+11. **DMCA/notice process:** Terms §9 and the Copyright & Content Rights
+    category use the six-item rights-holder inquiry procedure (material,
+    location/link/screenshot, rights holder, basis, action requested, contact
+    information) and state that an inquiry is not an admission. The policy does
+    not claim statutory notice-and-takedown compliance; confirm this with
+    counsel.
 12. **Store forms:** owner must submit Apple App Privacy, Google Play Data
     Safety, content rating and declarations only after checking the final
     signed build and counsel guidance.

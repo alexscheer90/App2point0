@@ -473,7 +473,22 @@ try {
   for (const paragraph of legalShared.IP_DISCLAIMER_PARAGRAPHS) {
     assert.ok(legalBlob.includes(paragraph), "full IP disclaimer is present in legal text");
   }
-  assert.ok(legalShared.SHORT_IP_DISCLAIMER.includes("not affiliated"));
+  assert.ok(
+    legalShared.SHORT_IP_DISCLAIMER.includes("not an official publication or service"),
+    "short disclaimer identifies the app as unofficial",
+  );
+  for (const required of [
+    "independently developed and operated digital sports information platform",
+    "furnished directly to the Application by participating institutions with their knowledge and authorization",
+    "Submission of an inquiry does not constitute an admission of infringement",
+    "AS IS",
+    "not official correspondence channels",
+  ]) {
+    assert.ok(legalBlob.includes(required), `revised legal text should include: ${required}`);
+  }
+  for (const internalRef of ["docs/", "Working draft", "pending independent attorney review", "should obtain legal advice", "should have it reviewed"]) {
+    assert.equal(legalBlob.includes(internalRef), false, `public legal text must not reference ${internalRef}`);
+  }
   assert.equal(legalBlob.includes("TFRRS"), false, "policy does not name an unused source");
   console.log("ok - legal text avoids inaccurate blanket statements and includes the IP disclaimer");
 

@@ -27,7 +27,7 @@ function supportMailto(subject: string): string {
     `Platform: ${typeof navigator !== "undefined" ? navigator.platform : "unknown"}`,
     "Screen: /legal",
     "",
-    "Please do not include personal information, passwords or payment details.",
+    "Please do not include passwords, authentication credentials, private keys, notification tokens or unnecessary sensitive personal information.",
   ].join("\n");
   return `mailto:${encodeURIComponent(SUPPORT_EMAIL)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
@@ -126,12 +126,16 @@ const LegalPage = () => {
               ))}
             </div>
             <p>
-              Contact{" "}
+              Questions concerning the Application, technical support, privacy
+              practices, data corrections, accessibility, institutional
+              relationships, intellectual property or other legal matters may be
+              directed to{" "}
               <a href={`mailto:${SUPPORT_EMAIL}`} className="gd-article-link">
                 {SUPPORT_EMAIL}
-              </a>{" "}
-              for feedback, privacy questions, a wrong score, a missing schedule,
-              or a content or copyright request.
+              </a>
+              . The Application's support channels are not official correspondence
+              channels for the Mid-American Conference, the NCAA or their
+              respective member institutions.
             </p>
           </div>
         </article>

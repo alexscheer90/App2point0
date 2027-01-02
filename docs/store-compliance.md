@@ -1,16 +1,17 @@
 # Store compliance notes
 
-Status (2.2.0): the default article reader is publisher-preview only (at most
-two blocks and 480 characters) with a link to the complete story on the
-publisher's site. Full text is used only when the owner sets
-`NEWS_READER_MODE=full` after written rights are established. The privacy policy, terms, support page, app icons and draft listing
-text are in the repository. The production backend is live at
-`https://mobile-maction-api.onrender.com`, so the public policy and support
-pages are available at `/privacy` and `/support` (both returned HTTP 200 on
-December 30, 2026). Store screenshots, App Privacy answers, Data Safety
-submission, store records and final legal/branding clearance remain owner
-actions. This file is a checklist and source of facts for the owner, not legal
-advice.
+Status (2.2.0, January 2, 2027): the native article reader shows permitted
+content for each configured source (complete text for `authorized-full`
+sources, excerpts or summaries for other sources) with an explicit
+original-source link. Publisher pages open in the shared in-app browser only
+on that explicit tap. The Privacy Policy, Terms of Use, support page, app
+icons and draft listing text use the revised January 2027 legal language. The
+production backend is live at `https://mobile-maction-api.onrender.com`; the
+public `/privacy` and `/support` pages must be redeployed and rechecked after
+the legal revision. Store screenshots, App Privacy answers, Data Safety
+submission, store records and final owner/attorney legal and branding
+clearance remain owner actions. This file is a checklist and source of facts
+for the owner, not legal advice.
 
 ## 1. Privacy Policy and Terms of Use
 
@@ -20,10 +21,18 @@ advice.
   - public `GET /support`.
 - The page is server-rendered HTML, so it works without the app bundle. Set
   `SUPPORT_EMAIL` on the server for a different contact address.
-- Last updated text: `December 2026`.
-- The policy covers local storage, opt-in beta diagnostics, crash reports,
-  beta feedback, email feedback, push alert data, security flags, third-party
-  sources/YouTube embeds, children, security, retention and contact.
+- Last updated text: `January 2, 2027`.
+- The Privacy Policy covers independent status and institutional
+  relationships, separate processing of athletic information and user
+  information, local storage, opt-in beta diagnostics, crash reports, beta
+  feedback, email feedback, push alert data, security flags, third-party
+  sources/YouTube embeds, children, security, retention, deletion and contact.
+- The Terms of Use contain the proposed sections on independent status,
+  purpose, intellectual property and branding, third-party news, athletic
+  records, #MSCnarios, live services, privacy and institutional sources,
+  rights-holder inquiries, warranties, liability and legal correspondence.
+- Do not include internal documentation references or draft/attorney-review
+  notes in the public pages.
 - **Public URLs:** `https://mobile-maction-api.onrender.com/privacy` and
   `https://mobile-maction-api.onrender.com/support` (HTTP 200 on
   December 30, 2026).
@@ -85,8 +94,12 @@ Other Data Safety answers:
 
 ## 4. Third-party data, media and branding rights
 
-Current sources and uses (also listed in the privacy policy section 5):
+Current sources and uses (also listed in the privacy policy section 12):
 
+- Institutional sources and authorized content providers, including
+  participating schools that supplied branding assets, institutional news
+  feeds and related information with their knowledge and authorization, as
+  reported by the owner;
 - Mid-American Conference and member-school public websites, schedules, news
   RSS feeds and standings;
 - ESPN public score/stat endpoints and NCAA public scoreboard/box score
@@ -99,14 +112,26 @@ Current sources and uses (also listed in the privacy policy section 5):
 - public podcast RSS feeds for in-app episode playback, podcast directory links
   and school radio/audio stream links.
 
+Owner-reported school authorization does not extend to independent media
+providers (conference and national outlets, Google News, By The Belt, fan
+blogs or podcasts). Their source policies in `shared/newsSources.ts` are
+unchanged, and each needs its own permission record before wider use. Private
+school permission evidence and its scope are retained privately as described
+in `docs/ip-content-rights-register.md`.
+
 Status and items to confirm before wide release:
 
-- The app is independent and states it is not affiliated with, endorsed by or
-  sponsored by the MAC or its schools. The disclaimer is in the privacy policy
-  and terms.
+- The app independent-status wording is in the Privacy Policy, Terms of Use,
+  About card, public footer and store listing disclaimer. It states that the
+  app operates independently and is not an official publication or service of
+  the MAC, the NCAA or their member institutions unless expressly stated
+  otherwise. Institutional materials furnished by participating institutions
+  with knowledge and authorization do not themselves imply endorsement,
+  sponsorship, joint venture or agency.
 - **Trademark and logo clearance:** owner or counsel must confirm permission
-  or a nominative fair-use position for conference and school marks. Do not
-  suggest sponsorship.
+  or a nominative-use position for conference and school marks, and confirm
+  the per-school scope of owner-reported branding and feed authorization. Do
+  not suggest sponsorship.
 - **Feed and media terms:** owner or counsel must review the terms of use and
   robots/API policies for NCAA, ESPN, Sidearm/school sites, YouTube and
   podcast/radio streams. Keep linking to the source; do not host full articles
@@ -158,7 +183,7 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 
 ### Draft listing copy
 
-**App name:** Mobile MACtion
+**App name:** Mobile #MACtion
 
 **iOS subtitle (≤30 characters):** MAC scores, news & radio
 
@@ -166,11 +191,12 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 
 **Full description (draft):**
 
-> Mobile MACtion is an independent fan app for Mid-American Conference sports.
-> Follow your favorite MAC schools and sports, then see Today, live and recent
-> scores, schedules, standings, school pages, conference championship
-> scenarios and news in one place. Listen to school radio streams, read fan
-> blogs and podcasts, and turn on game-start alerts for the schools you follow.
+> Mobile #MACtion is an independently developed sports information
+> application for Mid-American Conference sports. Follow your favorite MAC
+> schools and sports, then see Today, live and recent scores, schedules,
+> standings, school pages, conference championship scenarios and news in one
+> place. Listen to school radio streams, read fan blogs and podcasts, and turn
+> on game-start alerts for the schools you follow.
 >
 > Features:
 > - Today page with your favorite school, live games, news and highlights
@@ -180,22 +206,31 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 > - Fan blogs, podcasts, school songs and radio links
 > - Optional game-start alerts and opt-in optional beta diagnostics
 >
-> Scores, schedules, logos and stories come from public conference, school,
-> NCAA and ESPN sources. Mobile #MACtion is an independent sports information
-> app. It is not affiliated with, sponsored by, endorsed by or operated by the
-> Mid-American Conference, the NCAA, any member institution or any third-party
-> media organization. All third-party names, logos, trademarks and branding
-> belong to their respective owners and are used for identification and
-> information. Always check the official source for the latest score, time or
-> event detail.
+> Scores, schedules, logos and stories come from institutional sources,
+> authorized content providers, publicly accessible resources and other
+> identified third-party sources, including conference, school, NCAA and ESPN
+> sources. Always check the official source for the latest score, time or event
+> detail.
+>
+> Mobile #MACtion is an independently developed sports information application
+> providing centralized access to collegiate athletic information. All
+> third-party names, logos, trademarks, service marks and associated branding
+> remain the property of their respective rights holders and are used for
+> identification, informational purposes or pursuant to applicable
+> authorization. The Application is not an official publication or service of
+> the Mid-American Conference, the NCAA or their member institutions unless
+> expressly stated otherwise.
 
 **Store description disclaimer (use in both App Store and Google Play drafts):**
 
-> Mobile #MACtion is an independent sports information app. It is not affiliated
-> with, sponsored by, endorsed by or operated by the Mid-American Conference,
-> the NCAA, any member institution or any third-party media organization. All
-> third-party names, logos, trademarks and branding belong to their respective
-> owners and are used for identification and information.
+> Mobile #MACtion is an independently developed sports information application
+> providing centralized access to collegiate athletic information. All
+> third-party names, logos, trademarks, service marks and associated branding
+> remain the property of their respective rights holders and are used for
+> identification, informational purposes or pursuant to applicable
+> authorization. The Application is not an official publication or service of
+> the Mid-American Conference, the NCAA or their member institutions unless
+> expressly stated otherwise.
 
 **Keywords (iOS draft):** MACtion, MAC football, MAC basketball, Mid-American Conference, college scores, MAC standings, Toledo, Ohio, Miami OH, Akron, Kent State, Buffalo
 
@@ -235,6 +270,14 @@ Scores, Standings, a School page, #MSCnarios, News and Settings.
 - [ ] Age rating and children's policy confirmed.
 - [ ] App icons exported and checked at store sizes.
 - [ ] Real screenshots captured from a functional build.
-- [ ] Store description, keywords and support contact entered.
-- [ ] Third-party logo/feed/audio rights reviewed by the owner or counsel.
+- [ ] Store description, keywords and support contact entered with the revised
+      short-form disclaimer.
+- [ ] Revised legal language reviewed and approved by the owner and attorney
+      before store publication.
+- [ ] Redeploy the server and verify `/privacy`, `/support` and in-app legal
+      routes show `January 2, 2027` and the revised text.
+- [ ] Third-party logo/feed/audio rights reviewed by the owner or counsel,
+      including private evidence of each school's permission scope.
+- [ ] Confirm independent media providers are not treated as authorized by
+      institutional school permissions.
 - [ ] TestFlight and Play internal/closed testing tracks configured.

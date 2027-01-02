@@ -1,7 +1,10 @@
 # Commercial ownership and transfer readiness
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026. Working draft. This is not
-legal advice.
+Status: Mobile #MACtion 2.2.0, January 2, 2027. Working draft. This is not
+legal advice. The owner reports that participating schools supplied assets and
+news feeds with authorization; retain evidence privately and confirm scope per
+school as recorded in `docs/ip-content-rights-register.md`. Do not treat
+independent media providers as authorized by institutional school permissions.
 
 ## 1. Assets the owner appears to own
 
@@ -26,9 +29,14 @@ Subject to confirming authorship and assignments:
 
 - MAC shield, MACtion name and conference marks.
 - School, affiliate and opponent names, logos and marks.
-- Local logo files and bundled Live Activity logos.
+- Local logo files and bundled Live Activity logos (school-supplied assets are
+  owner-reported; confirm private scope per school, and review opponent,
+  affiliate and conference marks separately).
 - ESPN, NCAA, MAC and school data feeds.
-- News previews, headlines, images and full text if enabled.
+- News previews, headlines, images and full text (school authorization is
+  owner-reported with private evidence and scope to verify; independent media
+  providers including the conference, By The Belt, national outlets, Google
+  News, fan blogs and podcasts need separate permission records).
 - Fan blog previews.
 - Podcast artwork and audio.
 - Radio stream playback and proxy.
@@ -99,5 +107,12 @@ No paid analytics, advertising SDK or third-party crash SDK is included.
 - No `LICENSE` file or contributor assignment is present.
 - `package.json` says MIT while the Terms grant a narrow personal licence.
 - The public repository exposes assets that may need permission.
-- No written permission records for logos, radio, lyrics or data feeds.
+- No private permission records are stored in the repository. The owner
+  reports that participating schools supplied branding assets and news feeds
+  with knowledge and authorization; retain that evidence privately and confirm
+  scope per school (display, widget, caching, full text, commercial use and
+  transfer).
+- No separate records are recorded for radio, lyrics, ESPN/NCAA data feeds,
+  conference marks or independent media providers. School permissions do not
+  extend to independent media providers.
 - Resolve these gaps before representing the asset as transferable.

@@ -1,7 +1,9 @@
 # Content rights register
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026. Working draft for attorney
-review.
+Status: Mobile #MACtion 2.2.0, January 2, 2027. Working draft for owner and
+attorney review. This summary points to `docs/ip-content-rights-register.md`
+for the current consolidated register, owner-reported school authorization,
+private evidence retention and scope tracking.
 
 ## 1. Ownership split
 
@@ -33,6 +35,24 @@ review.
 - Historical compilations, record-book tables and Wikipedia-derived text.
 - Open-source dependencies under their own licences.
 
+### Owner-reported institutional authorization (January 2027)
+
+- The owner reports that participating schools supplied athletic branding
+  assets, institutional news feeds and related information directly to the app
+  with their knowledge and authorization.
+- Retain the evidence privately per school. It is not stored in this public
+  repository. For each school, distinguish scope: specific assets and feeds,
+  app display, Live Activity/widget use, caching, complete article text,
+  images, commercial use, transfer and termination.
+- This authorization applies only to materials supplied by the relevant
+  participating school. **Do not classify independent media providers as
+  authorized solely because institutional school permissions exist.** The
+  conference, By The Belt, national outlets, Google News, fan blogs and
+  podcasts need separate permission records.
+- `shared/newsSources.ts` publisher policies and the code licence are unchanged
+  by this legal revision. See `docs/ip-content-rights-register.md` sections 0
+  and 2 for the status by category.
+
 ### Contributions from outside developers
 
 No contributor licence agreement, copyright assignment or list of outside
@@ -50,28 +70,45 @@ outside contributions exist and document their ownership before transfer.
 
 Do not change the licence or ownership declarations without owner approval.
 
-## 3. Rights-holder concern process
+## 3. Rights-holder inquiry process
+
+Public procedure: Terms of Use section 9 and the Copyright & Content Rights
+support category.
 
 - **Contact:** the support address in `shared/legal.ts`
   (`Mobilemaction@gmail.com` by default), with subject
   "Mobile MACtion content rights request".
-- **Information requested:** the item, where it appears in the app or website,
-  the rights holder, a contact address and the action requested.
-- **Review:** the reviewer checks the item, source and available permission
-  records. The reviewer removes or restricts the item while reviewing when
-  appropriate.
-- **Response:** the reviewer records the date, decision and action. We do not
-  promise a fixed response time or statutory compliance that has not been
-  established.
+- **Information requested:** identification of the material; its location in
+  the app or website, including a relevant link or screenshot where available;
+  identification of the applicable rights holder; the basis for the inquiry or
+  requested correction; the action requested; and contact information
+  sufficient for correspondence.
+- **Review:** the operator evaluates the matter in accordance with applicable
+  law, relevant permissions and the circumstances presented.
+- **Interim action:** the operator reserves the right to modify, restrict,
+  temporarily suspend or remove disputed material while an inquiry is being
+  evaluated.
+- **No admission:** submission of an inquiry does not constitute an admission
+  of infringement, liability or wrongdoing by any party.
+- **Response:** the reviewer records the date, decision and action. The
+  operator responds as reasonably practicable; no fixed response time or
+  statutory notice-and-takedown compliance is promised beyond the process the
+  operator can administer.
 - **Escalation:** unresolved disputes go to the owner and legal counsel.
 
 ## 4. Priority list
 
-1. MAC shield as app icon and "MACtion" in the app name.
-2. Local school and opponent logo files and bundled widget logos.
-3. Radio stream playback and LeanStream proxy.
-4. Fight song and alma mater lyrics.
-5. Full-text news only if enabled; keep preview-only default.
-6. Historical text and Wikipedia-derived passages.
-7. Sports data feed terms.
-8. Dependency notices and licence declaration.
+1. MAC shield as app icon and "MACtion" in the app name (not covered by school
+   permissions).
+2. Owner-reported school authorization evidence and scope per school for local
+   school logos, feeds, complete text, caching and bundled widget logos; check
+   opponent/affiliate logos separately.
+3. Independent media permissions: conference content, By The Belt, national
+   outlets, Google News and fan blogs. Do not infer these from school
+   permissions.
+4. Radio stream playback and LeanStream proxy.
+5. Fight song and alma mater lyrics.
+6. Historical text, Hall of Fame adapted notes and Wikipedia-derived passages.
+7. Sports data feed terms (ESPN, NCAA and conference sources).
+8. Dependency notices and licence declaration (no change to package licence
+   without owner approval).

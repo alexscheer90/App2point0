@@ -1,11 +1,11 @@
 /**
- * Legal and support text for Mobile MACtion.
+ * Legal and support text for Mobile #MACtion.
  *
  * The in-app Privacy & Support page and the public /privacy and /support pages
  * both read this file, so the store pages and the app always say the same
  * thing. Every statement here describes the behavior implemented in this
- * repository. Items that need legal review are listed in docs/privacy-*.md and
- * docs/ip-content-rights-register.md.
+ * repository. Internal review notes and private permission evidence stay
+ * outside this public-facing file.
  */
 
 export const LEGAL_LAST_UPDATED = "January 2, 2027";
@@ -14,18 +14,21 @@ export const LEGAL_LAST_UPDATED = "January 2, 2027";
 export const DEFAULT_SUPPORT_EMAIL = "Mobilemaction@gmail.com";
 
 /**
- * Full third-party intellectual property and trademark disclaimer.
- * Working draft pending independent attorney review.
+ * Full third-party intellectual property and institutional branding disclaimer.
+ * Used in the Terms of Use. The short form is used on About, public footers
+ * and store listings.
  */
 export const IP_DISCLAIMER_PARAGRAPHS: string[] = [
-  "All third-party names, logos, trademarks, service marks and associated branding displayed within Mobile #MACtion are the property of their respective institutions, conferences, organizations and rights holders. Such materials are used for identification and informational purposes.",
-  "Mobile #MACtion is an independently developed sports information platform and is not officially affiliated with, sponsored by, endorsed by or operated by the Mid-American Conference, the NCAA, any member institution or any third-party media organization, unless expressly stated otherwise.",
-  "Mobile #MACtion does not claim ownership of third-party intellectual property displayed within the application. Rights holders with questions or concerns regarding the use of their intellectual property may contact us through the application's designated support channels.",
+  "All third-party names, trademarks, service marks, logos, insignia, emblems, visual identities, photographs, publications and other proprietary materials remain the property of their respective institutions, organizations, licensors or other applicable rights holders.",
+  "Such materials are displayed for identification, attribution, informational and editorial purposes, or pursuant to authorization granted by the applicable institution or rights holder, where such authorization exists.",
+  "No provision of these Terms shall be construed as asserting ownership of third-party intellectual property or transferring any right, title or interest in such property to the Application or its users.",
+  "The inclusion of institutional branding shall not imply official endorsement, sponsorship or affiliation beyond any relationship expressly disclosed by the Application.",
+  "All rights not expressly granted by the applicable rights holder are reserved.",
 ];
 
 /** Condensed disclaimer for About, website footer and store listings. */
 export const SHORT_IP_DISCLAIMER =
-  "Mobile #MACtion is an independent sports information app. It is not affiliated with, sponsored by, endorsed by or operated by the Mid-American Conference, the NCAA, any member institution or any third-party media organization. All third-party names, logos, trademarks and branding belong to their respective owners and are used for identification and information.";
+  "Mobile #MACtion is an independently developed sports information application providing centralized access to collegiate athletic information. All third-party names, logos, trademarks, service marks and associated branding remain the property of their respective rights holders and are used for identification, informational purposes or pursuant to applicable authorization. The Application is not an official publication or service of the Mid-American Conference, the NCAA or their member institutions unless expressly stated otherwise.";
 
 export interface LegalSection {
   title: string;
@@ -33,14 +36,16 @@ export interface LegalSection {
 }
 
 export const PRIVACY_INTRO =
-  'This policy explains what Mobile MACtion ("the app", "we", "us") stores, what it sends, who receives it, how long it is kept and the choices you have. It applies to the app on its website, iPhone and Android versions. It does not cover the publisher sites, media players or app stores you may reach from the app.';
+  'This policy explains what Mobile #MACtion ("the app", "we", "us") stores, what it sends, who receives it, how long it is kept and the choices you have. It applies to the app on its website, iPhone and Android versions. It does not cover the publisher sites, media players or app stores you may reach from the app.';
 
 export const PRIVACY_SECTIONS: LegalSection[] = [
   {
-    title: "1. Operator and contact",
+    title: "1. Operator, independent status and institutional relationships",
     paragraphs: [
-      "Mobile MACtion is an independent sports information platform operated by its developer. It is not officially affiliated with, sponsored by, endorsed by or operated by the Mid-American Conference, the NCAA, any member institution or any third-party media organization, unless expressly stated otherwise. We have not formed a separate company for the app. The operator can be contacted at the support address at the end of this policy. Legal questions about the operator's identity or postal address can be sent there.",
-      ...IP_DISCLAIMER_PARAGRAPHS,
+      "Mobile #MACtion is an independently developed and operated digital sports information platform established to facilitate convenient, centralized access to athletic information concerning the Mid-American Conference, its member institutions, affiliated athletic programs and related organizations. The platform is operated by its developer. We have not formed a separate company for the app. The operator can be contacted at the support address at the end of this policy. Legal questions about the operator's identity or postal address can be sent there.",
+      "The Application operates independently of the Mid-American Conference, the National Collegiate Athletic Association (NCAA), their respective member institutions and third-party media organizations, except to the extent that a specific affiliation, partnership or relationship has been expressly established and disclosed.",
+      "Certain institutional materials, including athletic branding assets, institutional news feeds and related information, have been furnished directly to the Application by participating institutions with their knowledge and authorization. The provision of such materials shall not, in and of itself, be construed as an endorsement, sponsorship, joint venture, agency relationship or representation that the Application constitutes an official publication or digital service of any participating institution or organization.",
+      "The Application's collection and processing of athletic information is separate from its collection and processing of information relating to users. More information about third-party providers and institutional sources appears in section 12. Intellectual property, warranty, liability and service provisions are in the Terms of Use.",
     ],
   },
   {
@@ -53,7 +58,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "3. Information the app stores and accesses",
     paragraphs: [
-      "On your device, the app saves the choices you make: your favorite school, the schools and sports you follow, the team filter setting, the four bottom bar shortcuts, and your notification preferences (alert types, schools, sports, games, conference-wide choice, frequency and quiet hours). It also saves the last public content it loaded, such as scores, schedules, standings, news previews, current champions, the championship tracker and the Hall of Fame list. These local values stay on your device unless a feature described below sends them.",
+      "On your device, the app saves the choices you make: your favorite school, the schools and sports you follow, the team filter setting, the four bottom bar shortcuts, and your notification preferences (alert types, schools, sports, games, conference-wide choice, frequency and quiet hours). It also saves the last public content it loaded, such as scores, schedules, standings, permitted reader content, current champions, the championship tracker and the Hall of Fame list. These local values stay on your device unless a feature described below sends them.",
       "Optional beta diagnostics are off by default. If you turn them on, the app creates a random beta ID in local storage and sends it with a platform, app version, broad screen category and, for a script error, a redacted error message and stack trace. When the server stores usage counts, it keeps only a one-way hash of that beta ID.",
       "Optional device security reports are off by default. The phone apps run integrity checks on the device at launch. If you turn on optional security reports and a check fails, the app sends a one-way identifier derived from the installation secret, the platform, the check name, the app version, whether the build is a debug build and the check time.",
       "If you turn on push notifications, the app stores and sends the push delivery token or browser push address, its platform, a one-way subscription identifier, any web push key material and the notification preferences you choose. If you follow a game live on a phone, the app stores a local activity record with a random activity ID, the game ID, the platform and a separate device-held credential, and the server stores the activity ID, game ID, platform, a separate Live Activity push token, the one-way installation key and the current score state.",
@@ -70,8 +75,8 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "5. Local and server-side storage",
     paragraphs: [
-      "Local storage on your device holds the preferences and identifiers listed in section 3. You can see which categories are stored in Settings, under Privacy & Data. The app also keeps a saved copy of public content so it can show scores and news when the connection is slow or offline. From version 2.2.0, saved reader copies hold the headline, publication date, attribution, image and permitted article blocks. Complete story text is saved only for authorized-full sources whose feeds, rated APIs or pages already provide it; other sources save only their feed excerpt or summary. Saved reader copies use a separate cache from the news cards.",
-      "On the server, our service stores: push subscriptions and their preference copy; alert and notification delivery records; Live Activity registrations and delivery records; optional beta usage counts, crash reports and feedback; optional security reports; basic operational error records; and database backups. The server does not store your followed teams unless notifications are on, and it does not store a copy of your favorite school.",
+      "Local storage on your device holds the preferences and identifiers listed in section 3. You can see which categories are stored in Settings, under Privacy & Data. The app also keeps a saved copy of public content so it can show scores and news when the connection is slow or offline. From version 2.2.0, saved reader copies hold the headline, publication date, attribution, image and permitted article content. Complete story text is saved only where the applicable source's current content setting permits it; other sources save only their permitted excerpt or summary. Saved reader copies use a separate cache from the news cards.",
+      "On the server, our service stores: push subscriptions and their preference copy; alert and notification delivery records; Live Activity registrations and delivery records; optional beta usage counts, crash reports and feedback; optional security reports; last-good public-content snapshots and permitted reader payloads; basic operational error records; and database backups. The server does not store your followed teams unless notifications are on, and it does not store a copy of your favorite school.",
       "The server sets no cookies and has no login. The website's own pages do not embed advertising cookies. Embedded third-party media players may set their own cookies (see section 12).",
     ],
   },
@@ -124,9 +129,9 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: "12. Third-party services and recipients",
     paragraphs: [
       "Our data service runs on Render, which hosts the database and backups and may process standard server logs under its own terms. Push notifications are delivered through Apple Push Notification service and TestFlight on iPhone, Firebase Cloud Messaging on Android, and browser push services chosen by your browser. Those providers receive the device token or push endpoint and delivery content and handle it under their own policies.",
-      "Scores, schedules, standings, statistics, team pages, images and stories come from public sources that our server reads: ESPN, the NCAA scoreboard, the Mid-American Conference and member-school websites. Some watch links point to providers such as FloWrestling, ESPN+, CBS Sports Network or YouTube. Reading those public pages from our server does not send them information about you. When you open a link, the publisher's own policy applies.",
+      "Scores, schedules, standings, statistics, team pages, images and stories come from institutional sources, authorized content providers, publicly accessible resources and other identified third-party sources, including ESPN, the NCAA scoreboard, the Mid-American Conference and member-school websites. Certain institutional materials, including athletic branding assets, institutional news feeds and related information, have been furnished directly to the Application by participating institutions with their knowledge and authorization. Public availability alone is not treated as authorization for full republication; article display follows applicable authorization, source-specific content restrictions and legal requirements. Some watch links point to providers such as FloWrestling, ESPN+, CBS Sports Network or YouTube. Reading those public pages from our server does not send them information about you. When you open a link, the publisher's own policy applies.",
       "Hall of Fame entries, championship history, current champions and the championship tracker are compiled from public pages on the Mid-American Conference site and school athletics sites, including the official MAC Hall of Fame at getsomemaction.com/hof.aspx. Hall of Fame summaries are short notes adapted from the opening text of the official MAC bio, and each entry links to the official bio. Championship lists can change after a correction, and the official MAC or school page controls.",
-      "Stories open immediately in the app's native reader, which shows the headline, publication date, author and publisher attribution, a permitted lead image, sanitized article blocks, a Share button and an explicit original-source link. Each publisher has its own content setting. Authorized-full sources show the complete story when it is available from the publisher's feed, structured story API or page. Sources set to feed-excerpt or awaiting-permission show only the permitted feed excerpt, and summary-only sources show only the headline and summary; those readers say what is shown and keep the original-source link for the complete article. The publisher's own page does not load automatically. It opens in the shared in-app browser only when you tap the original-source link: Safari View Controller on iPhone and Chrome Custom Tabs on Android. That page connects your device directly to the publisher, which may receive your IP address, device and browser details, cookies or local storage, and may show ads, require a subscription or ask you to sign in. The in-app browser does not give the publisher access to the app's native features, saved preferences or push credentials. The publisher's own privacy policy and terms apply, including its paywalls and access restrictions. If the in-app browser cannot open, the app offers Retry and an optional Open in External Browser choice to use your phone's browser instead. Highlight videos play through the YouTube embedded player, supplied by Google. Google may set cookies or collect data under its own privacy policy when you use the player, and third-party advertising or data collection may be part of that player. The app does not pass your saved teams or favorite school to the player. Podcasts and radio streams are played from the providers that publish them, which may see your IP address and device type when your device connects.",
+      "Stories open in the app's native reader, which may present complete articles, excerpts, summaries, headlines, photographs and associated metadata in a standardized reading format, subject to applicable authorization, source-specific content restrictions and legal requirements. The reader shows the headline, publication date, author and publisher attribution, a permitted lead image, sanitized article content, a Share button and an explicit original-source link. Article authorship, publisher attribution and original-source references are preserved where reasonably available. Where only limited content is permitted, the reader says what is shown and keeps the original-source link for the complete article. The publisher's own page does not load automatically. It opens in the shared in-app browser only when you tap the original-source link: Safari View Controller on iPhone and Chrome Custom Tabs on Android. That page connects your device directly to the publisher, which may receive your IP address, device and browser details, cookies or local storage, and may show ads, require a subscription or ask you to sign in. The in-app browser does not give the publisher access to the app's native features, saved preferences or push credentials. The publisher's own privacy policy and terms apply, including its paywalls and access restrictions. If the in-app browser cannot open, the app offers Retry and an optional Open in External Browser choice to use your phone's browser instead. Highlight videos play through the YouTube embedded player, supplied by Google. Google may set cookies or collect data under its own privacy policy when you use the player, and third-party advertising or data collection may be part of that player. The app does not pass your saved teams or favorite school to the player. Podcasts and radio streams are played from the providers that publish them, which may see your IP address and device type when your device connects.",
       "We do not sell, rent or share personal information. We disclose server-held records only to the service providers above as needed to run the app, or when the law requires it.",
     ],
   },
@@ -156,7 +161,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: "16. Privacy rights",
     paragraphs: [
       "Privacy laws differ by country, state and region. Depending on where you live, you may have rights to access, correct, delete, restrict or object to processing, to withdraw consent, to data portability, or to complain to a local privacy authority. Because the app has no accounts and keeps most information on your device, the local controls in section 14 and the installation-scoped deletion in section 13 are the fastest way to exercise many of these choices. You can also contact us at the privacy address for a request or question.",
-      "We do not sell personal information or use it for targeted advertising. Some embedded third-party media players are controlled by their providers, as described in section 12. This policy does not claim that a particular law applies to us or that we have certified compliance with any law; the operator should obtain legal advice for the jurisdictions where the app is distributed.",
+      "We do not sell personal information or use it for targeted advertising. Some embedded third-party media players are controlled by their providers, as described in section 12. The operator does not employ its own behavioral advertising or cross-application tracking technology; third-party services may maintain separate advertising, analytics and data-processing practices. This policy does not claim that a particular law applies to us or that we have certified compliance with any law.",
     ],
   },
   {
@@ -181,111 +186,144 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     title: "20. Privacy inquiries",
     paragraphs: [
-      "Questions about this policy, a privacy request, or a report about content that belongs to you can be sent to the contact at the end of this policy. We review privacy requests and rights-holder complaints under the process described in docs/privacy-requests-process.md.",
+      "Questions about this policy or a privacy request can be sent to the contact at the end of this policy. Rights-holder inquiries, including requests for correction, additional attribution, restriction or removal of material, are handled under the procedure in the Terms of Use. We review privacy requests and rights-holder inquiries under the processes described in this policy and the Terms of Use.",
     ],
   },
 ];
 
 export const PRIVACY_CLOSING =
-  "Mobile MACtion is an independent sports information app. It is not officially affiliated with, sponsored by, endorsed by or operated by the Mid-American Conference, the NCAA, any member institution or any third-party media organization. Team names, logos and other marks belong to their owners and are used for identification and information. This policy is provided for transparency and is not legal advice; the operator should have it reviewed by qualified counsel before public distribution.";
+  "Mobile #MACtion is an independently developed sports information application providing centralized access to collegiate athletic information. It operates independently of the Mid-American Conference, the NCAA, their member institutions and third-party media organizations, except where a specific relationship has been expressly established and disclosed. Team names, logos, trademarks and other marks remain the property of their respective rights holders and are used for identification, information or under applicable authorization. The Application is not an official publication or service of the Mid-American Conference, the NCAA or their member institutions unless expressly stated otherwise.";
 
 export const TERMS_SECTIONS: LegalSection[] = [
   {
-    title: "1. Acceptance and independent status",
+    title: "1. Acceptance, independent status and institutional relationships",
     paragraphs: [
-      "By installing or using Mobile MACtion, you agree to these terms and to the Privacy Policy above. If you do not agree, do not use the app. Mobile MACtion is an independently developed sports information platform operated by its developer. It is not officially affiliated with, sponsored by, endorsed by or operated by the Mid-American Conference, the NCAA, any member institution or any third-party media organization, unless expressly stated otherwise.",
-      ...IP_DISCLAIMER_PARAGRAPHS,
+      "By installing or using Mobile #MACtion, you agree to these Terms of Use and to the Privacy Policy above. If you do not agree, do not use the Application.",
+      "Mobile #MACtion (the Application) is an independently developed and operated digital sports information platform established to facilitate convenient, centralized access to athletic information concerning the Mid-American Conference, its member institutions, affiliated athletic programs and related organizations.",
+      "The Application operates independently of the Mid-American Conference, the National Collegiate Athletic Association (NCAA), their respective member institutions and third-party media organizations, except to the extent that a specific affiliation, partnership or relationship has been expressly established and disclosed.",
+      "Certain institutional materials, including athletic branding assets, institutional news feeds and related information, have been furnished directly to the Application by participating institutions with their knowledge and authorization.",
+      "The provision of such materials shall not, in and of itself, be construed as an endorsement, sponsorship, joint venture, agency relationship or representation that the Application constitutes an official publication or digital service of any participating institution or organization.",
     ],
   },
   {
-    title: "2. Your licence to use the app",
+    title: "2. Purpose and nature of the Application",
     paragraphs: [
-      "We give you a personal, non-exclusive, non-transferable and revocable licence to use the app on devices you control, for your own non-commercial use. The app's original code, design, arrangement and original news summaries are our proprietary functionality and are protected by applicable law. You may not copy, modify, distribute, sell or lease any part of the app, its data or its design, or reverse engineer the app except where the law says you may.",
-      "Some components are open-source software under their own licences; those licences apply to those components and nothing in these terms overrides them. The package licence declaration and dependency information are described in docs/content-ownership.md and docs/ip-content-rights-register.md.",
+      "Mobile #MACtion has been developed for informational, educational and recreational purposes, with the objective of improving accessibility to collegiate athletic information and expanding public awareness of the Mid-American Conference and its sponsored sports.",
+      "The Application aggregates, organizes, formats and presents information obtained from institutional sources, authorized content providers, publicly accessible resources and other identified third-party sources.",
+      "Access to the Application's core informational services is presently provided without a subscription fee or proprietary content paywall.",
+      "The Application does not represent that it owns the underlying third-party information solely by virtue of its aggregation, organization, formatting or presentation within the Application.",
     ],
   },
   {
-    title: "3. Permitted and prohibited use",
+    title: "3. Intellectual property and institutional branding",
+    paragraphs: [...IP_DISCLAIMER_PARAGRAPHS],
+  },
+  {
+    title: "4. Third-party news and editorial content",
     paragraphs: [
-      "You may use the app to read public athletic information and to share links to its pages. You may not use automated tools to collect the app's data, attempt to overload or bypass the data service, probe administrative routes, interfere with other users, or use the app in a way that breaks the law or the rights of others.",
+      "Mobile #MACtion provides access to athletic news, institutional announcements, press releases, editorial coverage and related materials obtained through institutional news feeds, RSS feeds, structured content services and other identified sources.",
+      "The Application may present complete articles, excerpts, summaries, headlines, photographs and associated metadata in a standardized reading format, subject to applicable authorization, source-specific content restrictions and legal requirements.",
+      "Article authorship, publisher attribution and original-source references shall be preserved where reasonably available.",
+      "The Application does not claim authorship or ownership of third-party editorial content merely because such content is displayed within its native reading interface.",
+      "The Application does not intentionally circumvent publisher subscription requirements, access restrictions, authentication requirements or technological access controls.",
+      "Users may access the original publisher's source through the corresponding article link. Any interaction with a third-party website or service remains subject to that provider's applicable terms and privacy practices.",
     ],
   },
   {
-    title: "4. Information, not an official record",
+    title: "5. Athletic information and official records",
     paragraphs: [
-      "Scores, schedules, standings, rosters, stories, championship history, current champions, the championship tracker, Hall of Fame entries and other content are provided for information only. They are gathered from public sources and can be delayed, incomplete or wrong. A source page always controls. The app is not an official record of any conference, school, game or athlete. Updates may be delayed while a provider feed is slow, changed or unavailable.",
+      "Scores, schedules, standings, rosters, statistics, results, historical records, championship information and other athletic data are provided for general informational purposes.",
+      "Although reasonable efforts are undertaken to present accurate and current information, the Application makes no representation or guarantee that all information will be complete, uninterrupted, contemporaneous or free from error.",
+      "Information may be subject to subsequent revision, correction, postponement, cancellation or other modification by its originating institution, conference or governing organization.",
+      "In the event of a discrepancy, the official records and announcements of the applicable institution, conference or governing body should be consulted.",
+      "The Application shall not be construed as an official statistical authority, governing body or certifying entity.",
     ],
   },
   {
-    title: "5. #MSCnarios projections and unresolved tiebreakers",
+    title: "6. Championship scenarios and predictive information",
     paragraphs: [
-      "#MSCnarios shows possible conference tournament scenarios based on the official tiebreaker rules loaded for a sport. Projections are calculations, not guarantees. A sport may have an unresolved tiebreaker, an incomplete rule set, a game in progress or a later correction that changes the outcome. Always check the conference's official standings and tiebreaker announcements before relying on a scenario.",
+      "The Application's #MSCnarios functionality and related championship projections are provided as informational and analytical tools.",
+      "Such projections are based upon available athletic results, scheduled events, documented competition procedures and applicable tiebreaking criteria to the extent those criteria can be implemented and verified. A sport may have an unresolved tiebreaker, an incomplete rule set, a game in progress or a later correction that changes the outcome.",
+      "Projected outcomes are conditional and do not constitute official determinations, guarantees of qualification, representations of final standings or binding interpretations of conference regulations.",
+      "Official championship qualification, postseason participation and tiebreaker determinations remain the responsibility of the applicable governing organization.",
     ],
   },
   {
-    title: "6. Live scoring and notifications",
+    title: "7. Live scores, notifications and media services",
     paragraphs: [
-      "Live scores, Live Activities, ongoing notifications and push alerts depend on outside score feeds, the device, the operating system and push delivery providers. Updates can be delayed, missed, duplicated or wrong, and notifications can be blocked or suppressed by device settings. Live tracking is provided as a convenience and is not a real-time official score service.",
+      "Live scoring updates, push notifications, Live Activities, audio broadcasts, video highlights and other time-sensitive features are dependent upon third-party data sources, communications networks, operating systems and external service providers.",
+      "The availability, timing, accuracy and uninterrupted delivery of such services cannot be guaranteed.",
+      "Users acknowledge that scores, notifications and media availability may be delayed, interrupted, corrected or otherwise affected by circumstances outside the reasonable control of the Application's operator.",
+      "The Application is not intended to serve as an official wagering, gambling, financial or emergency information service. Do not rely on the Application for betting, gambling, wagering, travel, ticketing, safety or any decision where a wrong score, time, statistic, scenario or location would cause loss. Check the official source before you act.",
     ],
   },
   {
-    title: "7. No reliance for wagering or financial decisions",
+    title: "8. Privacy and third-party institutional sources",
     paragraphs: [
-      "Do not rely on the app for betting, gambling, wagering, travel, ticketing, safety or any decision where a wrong score, time, statistic, scenario or location would cause loss. Check the school, conference or official source before you act. Any use of the information for wagering or financial decisions is at your own risk and may be restricted by law where you live.",
+      "The Application's collection and processing of athletic information is separate from its collection and processing of information relating to users. Institutional news feeds, logos, athletic statistics and other published materials are obtained for the purpose of presenting athletic information and facilitating access to the Application's informational services.",
+      "The Application does not require users to establish an account or provide conventional account-registration credentials to access its core informational features.",
+      "Certain optional functionalities, including push notifications, Live Activities, beta diagnostics and security reporting, may require the processing of installation identifiers, technical information, notification preferences and related operational data, as described in the Application's Privacy Policy.",
+      "Third-party media players, remotely hosted images, original-source links and external services may facilitate direct communications between the user's device and the applicable provider. Such providers may process information in accordance with their own privacy policies and applicable terms.",
+      "The operator does not sell personal information or employ its own behavioral advertising or cross-application tracking technology. Third-party services may maintain separate advertising, analytics and data-processing practices.",
+      "The Application's provisions in the Privacy Policy concerning data retention, consent, security, deletion and user privacy rights remain applicable.",
     ],
   },
   {
-    title: "8. External content and media availability",
+    title: "9. Rights-holder inquiries and content review",
     paragraphs: [
-      "Stories open immediately in the native reader: authorized-full sources show the complete story when available, while other sources show the permitted feed excerpt or summary with a link to the original. The original publisher page opens in the in-app or external browser only when you choose the original-source link. Highlight videos play through the provider's embedded player, such as YouTube, and podcasts and radio streams come from third-party providers. Those services may be unavailable, may change their terms, may show advertising or collect data under their own policies, and may stop allowing playback at any time. We do not control their availability or content.",
+      "Mobile #MACtion respects the intellectual property rights of participating institutions, content providers and other rights holders.",
+      "Any institution, organization, individual or authorized representative who believes that material displayed within the Application requires correction, additional attribution, restriction or removal may submit a written inquiry to the designated support contact.",
+      "To facilitate review, an inquiry should include: identification of the material in question; the location of the material within the Application, including a relevant link or screenshot where available; identification of the applicable rights holder; the basis for the inquiry or requested correction; the action requested; and contact information sufficient to facilitate correspondence.",
+      "Upon receipt of an appropriately detailed inquiry, the operator will evaluate the matter in accordance with applicable law, relevant permissions and the circumstances presented.",
+      "The operator reserves the right to modify, restrict, temporarily suspend or remove disputed material while an inquiry is being evaluated.",
+      "Submission of an inquiry does not constitute an admission of infringement, liability or wrongdoing by any party.",
     ],
   },
   {
-    title: "9. Third-party intellectual property and rights-holder complaints",
+    title: "10. Your licence to use the Application",
     paragraphs: [
-      "Stories, images, videos, audio, podcasts, trademarks, logos and other third-party material belong to their owners. They are shown only to identify teams, events and public information, and the app links to the original source where available. Public accessibility does not by itself grant permission for republication; see docs/ip-content-rights-register.md and docs/content-rights-register.md for the current rights review. If you own content shown in the app and believe its use is wrong, or want it removed or corrected, contact us through the support address below with the item, where it appears, and the action you request. We review each request and may remove or restrict the item while we review it. We do not claim statutory notice-and-takedown compliance beyond the process we can actually administer.",
+      "We give you a personal, non-exclusive, non-transferable and revocable licence to use the Application on devices you control, for your own non-commercial use. The Application's original code, design, arrangement and original news summaries are our proprietary functionality and are protected by applicable law. You may not copy, modify, distribute, sell or lease any part of the Application, its data or its design, or reverse engineer the Application except where the law says you may.",
+      "Some components are open-source software under their own licences. Those licences apply to those components, and nothing in these Terms overrides them.",
     ],
   },
   {
-    title: "10. Experimental beta features",
+    title: "11. Permitted and prohibited use",
     paragraphs: [
-      "Beta features, including diagnostics, new notification types, Live Activities and early layouts, may be incomplete, may change or may be removed without notice. They are offered for testing and are provided without any promise of availability, accuracy or continued support.",
+      "You may use the Application to read public athletic information and to share links to its pages. You may not use automated tools to collect the Application's data, attempt to overload or bypass the data service, probe administrative routes, interfere with other users, or use the Application in a way that breaks the law or the rights of others.",
     ],
   },
   {
-    title: "11. Service availability and changes",
+    title: "12. Disclaimer of warranties",
     paragraphs: [
-      "The app and its data service are provided as available. Features may change, be suspended or be withdrawn, and a source may stop publishing in a form the app can read. We do not promise that any screen, sport or school will always have data, or that the service will be uninterrupted or error-free.",
-    ],
-  },
-  {
-    title: "12. No warranty",
-    paragraphs: [
-      'To the fullest extent the law allows, the app is provided "as is" and "as available", without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. Nothing in these terms excludes a warranty or right that cannot be excluded by law.',
+      "To the fullest extent permitted by applicable law, the Application and its associated services are provided on an AS IS and AS AVAILABLE basis, without warranties or representations of any kind, whether express, implied or statutory.",
+      "The operator disclaims, to the extent permitted by law, implied warranties of merchantability, fitness for a particular purpose, non-infringement, accuracy, availability and uninterrupted operation.",
+      "Nothing in these Terms shall exclude, restrict or modify any warranty, protection or statutory right that cannot lawfully be excluded, restricted or modified.",
     ],
   },
   {
     title: "13. Limitation of liability",
     paragraphs: [
-      "To the fullest extent the law allows, we are not liable for indirect, incidental, special, consequential or punitive damages, or for lost data, lost profits or lost opportunities, arising from your use of or inability to use the app. Nothing in these terms limits a right or remedy that cannot be limited by law.",
+      "To the fullest extent permitted by applicable law, the operator of Mobile #MACtion shall not be liable for indirect, incidental, special, consequential or punitive damages arising from or relating to the use of, inability to use, or reliance upon the Application or its associated services.",
+      "This limitation includes, where permitted by law, damages arising from inaccurate or delayed information, interrupted service, unavailable third-party content, missed notifications, loss of data or reliance upon projected athletic outcomes.",
+      "Nothing in this provision shall limit liability to the extent that such limitation is prohibited by applicable law.",
     ],
   },
   {
-    title: "14. Platform terms and open-source licences",
+    title: "14. Platform terms, beta features and changes",
     paragraphs: [
-      "Your use of the iPhone app is also subject to Apple's applicable App Store and Media Services terms, and your use of the Android app is also subject to Google Play's applicable terms. Apple and Google are not parties to these terms and have no maintenance or support duty for the app. Open-source components remain under their own licences.",
+      "Your use of the iPhone Application is also subject to Apple's applicable App Store and Media Services terms, and your use of the Android Application is also subject to Google Play's applicable terms. Apple and Google are not parties to these Terms and have no maintenance or support duty for the Application. Open-source components remain under their own licences.",
+      "Beta features, including diagnostics, new notification types, Live Activities and early layouts, may be incomplete, may change or may be removed without notice. They are offered for testing and are provided without any promise of availability, accuracy or continued support.",
+      "The Application and its data service are provided as available. Features may change, be suspended or be withdrawn, and a source may stop publishing in a form the Application can read. We do not promise that any screen, sport or school will always have data, or that the service will be uninterrupted or error-free.",
+      "We may update these Terms. The date at the top of this page shows the current version. Continuing to use the Application after a change means you accept the updated Terms. If a change requires your consent under law, the Application or its website will ask for it.",
     ],
   },
   {
-    title: "15. Changes to these terms",
+    title: "15. Support and legal correspondence",
     paragraphs: [
-      "We may update these terms. The date at the top of this page shows the current version. Continuing to use the app after a change means you accept the updated terms. If a change requires your consent under law, the app or the website will ask for it.",
-    ],
-  },
-  {
-    title: "16. Support and contact",
-    paragraphs: [
-      "Questions about these terms, privacy, support or content that belongs to you can be sent to the support contact below. We do not promise a fixed response time.",
+      "Questions concerning the Application, technical support, privacy practices, data corrections, accessibility, institutional relationships, intellectual property or other legal matters may be directed to: Mobile #MACtion, Email: Mobilemaction@gmail.com.",
+      "The operator will review correspondence and respond as reasonably practicable, subject to the nature of the inquiry and applicable legal requirements.",
+      "Users should not include passwords, authentication credentials, private keys, notification tokens or unnecessary sensitive personal information in support correspondence.",
+      "The Application's support channels are not official correspondence channels for the Mid-American Conference, the NCAA or their respective member institutions.",
     ],
   },
 ];
@@ -376,12 +414,13 @@ export const SUPPORT_CATEGORIES: SupportCategory[] = [
   {
     id: "rights",
     title: "Copyright & Content Rights",
-    description: "Attribution, corrections and rights-holder requests",
+    description: "Corrections, attribution, restriction and removal inquiries",
     subject: "Mobile MACtion content rights request",
     tips: [
-      "Email the support address with the subject 'Mobile MACtion content rights request'. Tell us the item, where it appears in the app or website, who owns it, your contact address and what action you request.",
-      "We review each request and may remove or restrict the disputed item while we review it. We do not promise a fixed response time or a statutory notice process that has not been established.",
-      "Stories are shown as publisher-attributed previews with a link to the official source, or open on the original publisher page in the in-app browser when the full story is not available in the native reader. Hall of Fame notes are short summaries adapted from the official MAC bio and link to that bio.",
+      "Email the support address with the subject 'Mobile MACtion content rights request'. To facilitate review, include identification of the material in question; its location in the app or website, including a relevant link or screenshot where available; identification of the applicable rights holder; the basis for the inquiry or requested correction; the action requested; and contact information sufficient to facilitate correspondence.",
+      "Upon receipt of an appropriately detailed inquiry, the operator will evaluate the matter in accordance with applicable law, relevant permissions and the circumstances presented. The operator reserves the right to modify, restrict, temporarily suspend or remove disputed material while an inquiry is being evaluated.",
+      "Submission of an inquiry does not constitute an admission of infringement, liability or wrongdoing by any party.",
+      "Stories open in the native reader with the headline, publication date, publisher attribution and content permitted by the source's current setting. The original publisher page opens only when you tap the original-source link. Hall of Fame notes are short summaries adapted from the official MAC bio and link to that bio.",
     ],
   },
   {
@@ -396,11 +435,12 @@ export const SUPPORT_CATEGORIES: SupportCategory[] = [
 ];
 
 export const SUPPORT_PARAGRAPHS: string[] = [
-  "The app shows data published by the conference and the schools. If a score, schedule or story looks wrong, the source page has the newest version, and each item links to it.",
+  "Mobile #MACtion is an independently developed sports information application. It is not an official publication or service of the Mid-American Conference, the NCAA or their member institutions, and these support channels are not official correspondence channels for those organizations.",
+  "The app shows data obtained from institutional sources, authorized content providers, publicly accessible resources and other identified third-party sources. If a score, schedule or story looks wrong, the source page has the newest version, and each item links to it where available.",
   "Some sources publish schedules and articles in a form the app cannot read yet. A missing schedule for one school is usually that case.",
   "Championship history, current champions, the championship tracker and the Hall of Fame list are loaded from our server, so they can update without a new app release. The Hall of Fame list is checked against the official MAC page each day, and new inductees are added from that page.",
   "For privacy and data controls, open Settings and go to Privacy & Data. For support, pick a category below and review the email draft before you send it.",
 ];
 
 export const SUPPORT_BEFORE_SEND_NOTE =
-  "Every email option opens a draft in your own email app. Review and edit any included details before you send. Please do not include passwords, notification tokens, private keys or other sensitive information.";
+  "Every email option opens a draft in your own email app. Review and edit any included details before you send. Please do not include passwords, authentication credentials, notification tokens, private keys or unnecessary sensitive personal information.";

@@ -21,7 +21,7 @@ import {
  * same text as the in-app Privacy & Support page.
  */
 
-const APP_NAME = "Mobile MACtion";
+const APP_NAME = "Mobile #MACtion";
 
 const STYLES = `
 :root { color-scheme: light; }
@@ -128,7 +128,8 @@ function privacyBody(): string {
 
 function supportBody(): string {
   const email = supportEmail();
-  const contact = `<p>Contact <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a> for feedback, privacy questions, a wrong score, a missing schedule, or a content or copyright request.</p>`;
+  const contact = `<p>Questions concerning the Application, technical support, privacy practices, data corrections, accessibility, institutional relationships, intellectual property or other legal matters may be directed to <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>.</p>
+        <p>The Application's support channels are not official correspondence channels for the Mid-American Conference, the NCAA or their respective member institutions.</p>`;
   const categories = SUPPORT_CATEGORIES.map(
     (category) => `<section>
         <h3>${escapeHtml(category.title)}</h3>
@@ -158,7 +159,7 @@ export function registerPublicPages(app: Express): void {
       .send(
         layout(
           "Privacy Policy & Terms of Use",
-          "The Mobile MACtion privacy policy and terms of use.",
+          "The Mobile #MACtion privacy policy and terms of use.",
           privacyBody(),
         ),
       );
@@ -172,7 +173,7 @@ export function registerPublicPages(app: Express): void {
       .send(
         layout(
           "Support",
-          "Get help with Mobile MACtion.",
+          "Get help with Mobile #MACtion.",
           supportBody(),
         ),
       );
