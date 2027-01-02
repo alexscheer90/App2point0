@@ -91,7 +91,7 @@ const MoreMenu = ({ open, onOpenChange }: MoreMenuProps) => {
           {/* Teams the reader follows, kept in one compact list. */}
           <div className="gd-sheet-kicker">
             <h3>Following</h3>
-            <Link href="/settings" onClick={() => onOpenChange(false)}>
+            <Link href="/settings?edit=teams" onClick={() => onOpenChange(false)}>
               Edit
             </Link>
           </div>

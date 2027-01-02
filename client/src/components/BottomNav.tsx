@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { MoreHorizontal } from "lucide-react";
 import MoreMenu from "./MoreMenu";
@@ -12,6 +12,7 @@ const SECTION_TAB_IDS = new Set<string>(BOTTOM_TAB_SECTIONS.map((section) => sec
 
 const BottomNav = ({ activeTab }: BottomNavProps) => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const { tabs } = useBottomTabs();
   // The Podcasts directory uses /podcasts, but its saved shortcut id is
   // "podcast". Treat both as the same section for the active highlight.
@@ -43,6 +44,7 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
           );
         })}
         <button
+          ref={moreButtonRef}
           type="button"
           onClick={() => setMoreMenuOpen(true)}
           aria-label="More"
@@ -55,7 +57,14 @@ const BottomNav = ({ activeTab }: BottomNavProps) => {
         </button>
       </nav>
 
-      <MoreMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen} />
+      <MoreMenu
+        open={moreMenuOpen}
+        onOpenChange={(open) => {
+          setMoreMenuOpen(open);
+          // Return keyboard focus to the button that opened the sheet.
+          if (!open) window.setTimeout(() => moreButtonRef.current?.focus(), 0);
+        }}
+      />
     </>
   );
 };

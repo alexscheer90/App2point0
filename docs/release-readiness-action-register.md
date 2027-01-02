@@ -1,6 +1,6 @@
 # Release-readiness action register
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026.
+Status: Mobile #MACtion 2.2.0, January 2, 2027.
 
 Status values: implemented, verified, partially resolved, blocked, not started.
 "Owner" means the application owner. "Counsel" means independent legal counsel.
@@ -17,9 +17,10 @@ Status values: implemented, verified, partially resolved, blocked, not started.
 
 | Requirement | Current deficiency | Corrective action | Responsible | Dependencies / owner actions | Acceptance criteria | Verification evidence | Status |
 |---|---|---|---|---|---|---|---|
-| Automated accessibility checks | Thin browser UI coverage | Add focused checks for key routes and contrast | Developer | Test tooling | Key screens have no unnamed controls or obvious contrast failures | `docs/accessibility-qa.md` and test output | Partially resolved |
+| Automated accessibility checks | Browser and static checks expanded 2027-01-02 | Keep the UX regression script in `test:services` and rerun after UI changes | Developer | Test tooling | Key screens have no unnamed controls or contrast failures | `docs/ux-accessibility-audit-2027-01-02.md`, `docs/accessibility-qa.md`, `scripts/verify-ux-refinement.ts` (322 assertions); PASS | Verified locally |
 | Screen reader and device checks | No physical VoiceOver/TalkBack run recorded | Run on real iPhone and Android device | Owner | Physical devices and signed builds | Core flows usable with screen reader | Device notes with OS and app version | Not started |
-| Responsive layouts | Desktop/mobile code checks exist; physical device not fully verified | Check common phone sizes, safe areas and landscape | Owner / developer | Devices or emulators | No clipped controls or hidden content | Screenshots or device notes | Partially resolved |
+| Responsive layouts | Browser audit covers 320/375/390/430/768/1024 px plus 844 x 390 landscape and 768 x 1024 tablet; physical device safe areas/rotation not verified | Complete physical-device safe-area, Dynamic Island and rotation checks | Owner / developer | Devices or simulators | No clipped controls or hidden content | Browser results, before/after screenshots in `docs/ux-audit-2027-01-02/`, and `docs/ux-accessibility-audit-2027-01-02.md`; device notes pending | Partially resolved |
+| Touch targets, keyboard, reduced motion and contrast | Implemented 2027-01-02; 44 px floors, dialog focus return, 20 px root text scaling and theme contrast verified in browser/automated checks | Confirm dynamic type, VoiceOver/TalkBack and device focus behavior on hardware | Developer / owner | Physical devices | Accessible controls and readable text on all school themes | Browser sweep: 0 unnamed/0 sub-44 px at 320/390, 0 overflow at all widths; palette contrast pass; device checks pending | Partially resolved |
 
 ## 3. Production reliability, persistent storage and disaster recovery
 

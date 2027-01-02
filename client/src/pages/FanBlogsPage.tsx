@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
 interface BlogOption {
@@ -134,7 +134,7 @@ function BlogDropdown({
           else openMenu("selected");
         }}
         onKeyDown={onButtonKeyDown}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-left text-sm font-semibold text-gray-800 focus:border-macgreen focus:outline-none focus:ring-2 focus:ring-macgreen/30"
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-left text-sm font-semibold text-gray-800 focus:border-macgreen focus:outline-none focus:ring-2 focus:ring-macgreen/30"
       >
         <span id="fan-blog-value" className="min-w-0 truncate">
           {selected.label}
@@ -169,7 +169,7 @@ function BlogDropdown({
                   setOpen(false);
                   onChange(option.value);
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen ${
+                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen ${
                   isSelected ? "bg-green-50 font-bold" : "text-gray-700 hover:bg-gray-50"
                 }`}
                 style={isSelected ? { color: MAC_NAVY } : undefined}
@@ -200,7 +200,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span
           className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-          style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
+          style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN_DARK }}
         >
           {post.schoolLabel}
         </span>
@@ -225,7 +225,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
         </span>
         <span
           className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
-          style={{ color: MAC_GREEN }}
+          style={{ color: MAC_GREEN_DARK }}
         >
           Read
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -260,7 +260,7 @@ function BlogSourceCard({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-              style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
+              style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN_DARK }}
             >
               {source.schoolLabel}
             </span>
@@ -288,7 +288,7 @@ function BlogSourceCard({
       </div>
       <span
         className="mt-3 inline-flex items-center gap-1 text-xs font-semibold"
-        style={{ color: MAC_GREEN }}
+        style={{ color: MAC_GREEN_DARK }}
       >
         Open on {source.platform}
         <ExternalLink className="h-3 w-3" aria-hidden="true" />

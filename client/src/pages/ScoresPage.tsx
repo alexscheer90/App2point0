@@ -25,6 +25,7 @@ import { useMacCalendar } from "../hooks/useMacCalendar";
 import { useEspnRecentScores, localDateKey } from "../hooks/useEspnDailyScores";
 import { useLiveBoardScores } from "../hooks/useLiveBoardScores";
 import { useFollowing } from "../hooks/useFollowing";
+import { usePersistentState } from "../hooks/usePersistentState";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { favoriteFirstGames } from "../lib/favoritePriority";
 import { gameMatchesFollowing, gameMatchesSports } from "../lib/sportMatch";
@@ -156,9 +157,9 @@ function EmptyState({
 }
 
 const ScoresPage = () => {
-  const [selectedSport, setSelectedSport] = useState<string>("all");
-  const [selectedTeam, setSelectedTeam] = useState<string>("all");
-  const [chosenTab, setChosenTab] = useState<ScoreTab | null>(null);
+  const [selectedSport, setSelectedSport] = usePersistentState<string>("scores:sport", "all");
+  const [selectedTeam, setSelectedTeam] = usePersistentState<string>("scores:team", "all");
+  const [chosenTab, setChosenTab] = usePersistentState<ScoreTab | null>("scores:tab", null);
   const [upcomingLimit, setUpcomingLimit] = useState(PAGE_SIZE);
   const [resultsLimit, setResultsLimit] = useState(PAGE_SIZE);
   const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));

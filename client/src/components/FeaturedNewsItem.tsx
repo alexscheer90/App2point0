@@ -6,6 +6,7 @@ import { useMacSchools } from "../hooks/useSchool";
 import { formatDistanceToNow } from "date-fns";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import ShareButton from "./ShareButton";
 import { META_SEPARATOR } from "../lib/formatDate";
 import { newsShareTarget } from "../lib/newsShare";
@@ -21,13 +22,13 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
   
   if (!schools) {
     return (
-      <div className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 mb-4 animate-pulse">
-        <div className="w-full h-48 bg-gray-200"></div>
-        <div className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-1/4 mb-2"></div>
-          <div className="h-6 bg-gray-200 rounded w-3/4 mb-2"></div>
-          <div className="h-4 bg-gray-200 rounded w-full mb-3"></div>
-          <div className="h-4 bg-gray-200 rounded w-1/4"></div>
+      <div className="mb-4 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-md">
+        <Skeleton className="h-48 w-full rounded-none" />
+        <div className="space-y-2 p-4">
+          <Skeleton className="h-4 w-1/4" />
+          <Skeleton className="h-6 w-3/4" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-1/4" />
         </div>
       </div>
     );
@@ -126,7 +127,7 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
         <div className="flex justify-between items-center">
           <Button 
             variant="link" 
-            className="p-0 h-auto min-h-11 inline-flex items-center text-[#C8102E] text-sm font-medium"
+            className="inline-flex min-h-[44px] items-center px-0 py-0 text-sm font-medium text-[#C8102E]"
             onClick={() => onClick(news)}
           >
             Read More

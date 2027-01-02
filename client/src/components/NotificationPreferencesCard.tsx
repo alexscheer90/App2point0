@@ -446,7 +446,7 @@ export default function NotificationPreferencesCard() {
                         type="button"
                         onClick={() => removeEvent(gameId)}
                         aria-label={`Remove game ${gameId} from specific game alerts`}
-                        className="rounded-full p-1 text-muted-foreground hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                        className="hit-area rounded-full p-1 text-muted-foreground hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -514,6 +514,7 @@ export default function NotificationPreferencesCard() {
                   Start
                   <input
                     type="time"
+                    aria-label="Quiet hours start"
                     value={prefs.quietHours.start}
                     disabled={!prefs.quietHours.enabled}
                     onChange={(event) => setQuietTime("start", event.target.value)}
@@ -524,6 +525,7 @@ export default function NotificationPreferencesCard() {
                   End
                   <input
                     type="time"
+                    aria-label="Quiet hours end"
                     value={prefs.quietHours.end}
                     disabled={!prefs.quietHours.enabled}
                     onChange={(event) => setQuietTime("end", event.target.value)}

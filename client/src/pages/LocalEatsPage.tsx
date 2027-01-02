@@ -10,13 +10,14 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LocalEats } from '@shared/schema';
+import { usePersistentState } from '../hooks/usePersistentState';
 
 // MAC colors
 
 const LocalEatsPage = () => {
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
-  const [priceFilter, setPriceFilter] = useState<string>("all");
-  const [searchTerm, setSearchTerm] = useState('');
+  const [priceFilter, setPriceFilter] = usePersistentState<string>("eats:price", "all");
+  const [searchTerm, setSearchTerm] = usePersistentState('eats:search', '');
   // One city open at a time, the way an accordion works.
   const [openSchoolId, setOpenSchoolId] = useState<string | null>(null);
   // One place inside the open city, shown with its full details.
@@ -80,10 +81,11 @@ const LocalEatsPage = () => {
 
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <div className="relative flex-1">
-            <Search className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
             <Input
               type="text"
               placeholder="Search restaurants or cuisine..."
+              aria-label="Search local restaurants or cuisine"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9"
@@ -91,7 +93,7 @@ const LocalEatsPage = () => {
           </div>
 
           <Select value={priceFilter} onValueChange={setPriceFilter}>
-            <SelectTrigger className="w-full sm:w-[130px]" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
+            <SelectTrigger className="w-full sm:w-[130px]" aria-label="Filter by price" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
               <SelectValue placeholder="All Prices" />
             </SelectTrigger>
             <SelectContent>
@@ -218,7 +220,7 @@ const LocalEatsPage = () => {
                                     href={place.websiteUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-macnavy hover:underline"
+                                    className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-macnavy hover:underline"
                                   >
                                     Visit website
                                     <ExternalLink className="h-3 w-3" />

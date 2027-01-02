@@ -20,7 +20,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
     --muted: 210 20% 96%;
-    --muted-foreground: 215 16% 45%;
+    --muted-foreground: 215 19% 38%;
     --secondary: 210 20% 96%;
     --secondary-foreground: 222 47% 11%;
     --accent: 210 20% 94%;
@@ -113,9 +113,18 @@
   html {
     scroll-behavior: smooth;
     /* Narrow phones get a slightly smaller base size, so long team names and
-       scores keep their space. A wide screen stays at 16px. */
-    font-size: clamp(13.5px, 4.1vw, 16px);
+       scores keep their space. The rem term follows the reader's browser or
+       system base text size, so larger text settings are respected instead of
+       being capped at a fixed 16px. */
+    font-size: clamp(13.5px, calc(0.45rem + 2.1vw), 100%);
     -webkit-text-size-adjust: 100%;
+  }
+
+  /* iOS WebView: follow Dynamic Type when the system text size changes. */
+  @supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+    html {
+      font: -apple-system-body;
+    }
   }
 
   /* Nothing may grow past its box and cover a neighbour. */
@@ -163,6 +172,27 @@
   :where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
     outline: 2px solid var(--team-hi, hsl(var(--ring)));
     outline-offset: 2px;
+  }
+
+  /* Dark surfaces use a white ring so focus never blends into the theme. */
+  .app-header :focus-visible,
+  .app-bottom-nav :focus-visible,
+  .app-audio-bar :focus-visible {
+    outline-color: #ffffff;
+  }
+
+  /* Invisible expansion for small icon controls that keep a compact visual. */
+  .hit-area {
+    position: relative;
+  }
+  .hit-area::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 
   @media (prefers-reduced-motion: reduce) {

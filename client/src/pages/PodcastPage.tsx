@@ -541,7 +541,7 @@ const PodcastPage = () => {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-white hover:bg-white/10"
+                        className="min-h-[44px] min-w-[44px] p-0 text-white hover:bg-white/10"
                         aria-label="Open episode audio"
                         disabled={!featuredEpisode.audioUrl}
                         onClick={() =>
@@ -554,7 +554,7 @@ const PodcastPage = () => {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-white hover:bg-white/10"
+                        className="min-h-[44px] min-w-[44px] p-0 text-white hover:bg-white/10"
                         aria-label="Share episode"
                         onClick={() => sharePodcast(featuredEpisode)}
                       >
@@ -596,7 +596,7 @@ const PodcastPage = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 w-8 rounded-full p-0"
+                            className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-full p-0"
                             aria-label={state.ariaLabel}
                             onClick={() => togglePlay(episode)}
                           >
@@ -613,7 +613,7 @@ const PodcastPage = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-8 w-8 rounded-full p-0"
+                            className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-full p-0"
                             aria-label={
                               expandedEpisode === episode.id
                                 ? `Hide details for ${episode.title}`

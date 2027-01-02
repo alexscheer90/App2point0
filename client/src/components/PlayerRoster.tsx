@@ -149,10 +149,11 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
         {/* Search and filters */}
         <div className="mb-4 space-y-3">
           <div className="relative">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               placeholder="Search players..."
-              className="pl-8"
+              aria-label="Search players"
+              className="pl-9"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -162,9 +163,9 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
             {/* Sport filter - only show if there are multiple sports */}
             {uniqueSports.length > 1 && (
               <Select value={selectedSport} onValueChange={setSelectedSport}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-label="Filter players by sport">
                   <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4" />
+                    <Filter className="h-4 w-4" aria-hidden="true" />
                     <SelectValue placeholder="Sport" />
                   </div>
                 </SelectTrigger>
@@ -182,7 +183,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
             {/* Position filter - only if positions exist */}
             {positions.length > 0 && (
               <Select value={selectedPosition} onValueChange={setSelectedPosition}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-label="Filter players by position">
                   <div className="flex items-center gap-2">
                     <Filter className="h-4 w-4" />
                     <SelectValue placeholder="Position" />
@@ -202,7 +203,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
             {/* Year filter - only if years exist */}
             {years.length > 0 && (
               <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-label="Filter players by class year">
                   <div className="flex items-center gap-2">
                     <UserPlus className="h-4 w-4" />
                     <SelectValue placeholder="Year" />
@@ -226,7 +227,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
                 if (value.startsWith('stat:')) setSortDirection('desc');
               }}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-label="Sort players">
                 <div className="flex items-center gap-2">
                   <ArrowUpDown className="h-4 w-4" />
                   <SelectValue placeholder="Sort" />
@@ -247,7 +248,7 @@ const PlayerRoster: React.FC<PlayerRosterProps> = ({ players, title = 'Player Ro
                 value={sortDirection}
                 onValueChange={(value) => setSortDirection(value as 'asc' | 'desc')}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-label="Sort direction">
                   <SelectValue placeholder="Direction" />
                 </SelectTrigger>
                 <SelectContent>

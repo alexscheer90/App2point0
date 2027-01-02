@@ -1,4 +1,4 @@
-import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import { MAC_NAVY, MAC_GREEN_DARK } from "../theme/brand";
 import PageHero from "../components/PageHero";
 import SafeImage from "@/components/SafeImage";
 import LogoPlate from "@/components/LogoPlate";
@@ -16,6 +16,7 @@ import {
   MAC_YOUTUBE_URL,
 } from "../data/macSocial";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
+import { usePersistentState } from "../hooks/usePersistentState";
 
 
 function hostLabel(url: string): string {
@@ -36,7 +37,7 @@ export default function HighlightsPage() {
     refetch,
   } = useHighlights();
   const { data: schools } = useMacSchools();
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = usePersistentState("highlights:search", "");
   const [openSchoolId, setOpenSchoolId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -64,10 +65,11 @@ export default function HighlightsPage() {
       <div className="p-4">
 
       <div className="relative mb-5">
-        <Search className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
         <Input
           type="text"
           placeholder="Search highlights, for example “Toledo”"
+          aria-label="Search highlight videos"
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           className="pl-9"
@@ -101,8 +103,8 @@ export default function HighlightsPage() {
               href={MAC_YOUTUBE_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm font-medium"
-              style={{ color: MAC_GREEN }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium"
+              style={{ color: MAC_GREEN_DARK }}
             >
               Watch on the MAC YouTube channel <ExternalLink className="h-4 w-4" />
             </a>
@@ -118,8 +120,8 @@ export default function HighlightsPage() {
               href={MAC_YOUTUBE_URL}
               target="_blank"
               rel="noreferrer"
-              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium"
-              style={{ color: MAC_GREEN }}
+              className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium"
+              style={{ color: MAC_GREEN_DARK }}
             >
               Open the MAC YouTube channel <ExternalLink className="h-4 w-4" />
             </a>
@@ -175,7 +177,7 @@ export default function HighlightsPage() {
             href={account.url}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-between p-3.5"
+            className="flex min-h-[44px] items-center justify-between p-3.5"
           >
             <span className="text-sm">
               <span className="font-semibold" style={{ color: MAC_NAVY }}>{account.platform}</span>{" "}
@@ -222,7 +224,7 @@ export default function HighlightsPage() {
                       href={account.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center justify-between py-1.5 text-sm"
+                      className="flex min-h-[44px] items-center justify-between py-2 text-sm"
                     >
                       <span>
                         <span className="font-medium" style={{ color: MAC_NAVY }}>{account.platform}</span>{" "}

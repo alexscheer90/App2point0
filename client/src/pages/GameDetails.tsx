@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { usePersistentState } from '../hooks/usePersistentState';
 import LogoPlate from "@/components/LogoPlate";
 import { Link, useParams, useSearch } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { Game } from '@shared/schema';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Spinner } from '@/components/ui/spinner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMacSchools } from '../hooks/useSchool';
 import {
@@ -78,7 +78,7 @@ const GameDetails: React.FC = () => {
   const search = useSearch();
   // Set by a game-start alert: start the radio stream as soon as it is ready.
   const wantsListen = new URLSearchParams(search).get('listen') === '1';
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = usePersistentState<string>(`game:${gameId}:tab`, 'overview');
   const { currentTrack, status: audioStatus, play: playAudio, pause: pauseAudio, resume: resumeAudio } = useAudioTransport();
   const queryClient = useQueryClient();
   const gameQueryKey = [`/api/games/${gameId}`];
@@ -342,13 +342,18 @@ const GameDetails: React.FC = () => {
     return (
       <div className="pb-6 page-enter">
         <PageHero kicker="Game Center" title="Loading Game" watermark="GAME DAY" />
-        <div className="p-4">
-          <div className="gd-plain-card gd-padded" aria-label="Loading game details">
-            <div className="flex justify-center py-8">
-              <Spinner size="large" />
+        <div className="space-y-3 p-4" aria-busy="true" aria-label="Loading game details">
+          <div className="gd-panel space-y-4 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-12 w-12 rounded-full" />
+              <Skeleton className="h-8 w-20" />
+              <Skeleton className="h-12 w-12 rounded-full" />
             </div>
-            <p className="text-center text-sm text-muted-foreground">Loading game details…</p>
+            <Skeleton className="mx-auto h-5 w-2/3" />
+            <Skeleton className="mx-auto h-4 w-1/2" />
           </div>
+          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-40 w-full rounded-xl" />
         </div>
       </div>
     );

@@ -15,11 +15,12 @@ import NewsItem from "../components/NewsItem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NewsItem as NewsItemType } from "@shared/schema";
 import { readableText } from "../lib/colorContrast";
+import { usePersistentState } from "../hooks/usePersistentState";
 
 const NewsPage = () => {
   // One school, By The Belt, or everything. The feed opens on All News and stays
   // there until the reader picks a school here. The shared switch narrows it further.
-  const [favoriteFilter, setFavoriteFilter] = useState("all");
+  const [favoriteFilter, setFavoriteFilter] = usePersistentState("news:filter", "all");
   const [selectedNews, setSelectedNews] = useState<NewsItemType | null>(null);
   const [showNewsDialog, setShowNewsDialog] = useState(false);
 

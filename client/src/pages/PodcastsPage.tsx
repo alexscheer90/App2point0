@@ -5,7 +5,7 @@ import {
   type MacPodcast,
   type PodcastCategory,
 } from "../data/macPodcasts";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import { MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
 function sortKey(name: string): string {
@@ -47,7 +47,7 @@ function PodcastCard({ podcast }: { podcast: MacPodcast }) {
         <div className="min-w-0">
           <span
             className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
-            style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
+            style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN_DARK }}
           >
             {podcast.schoolLabel}
           </span>
@@ -93,7 +93,7 @@ function PodcastCard({ podcast }: { podcast: MacPodcast }) {
             <Link
               key={link.label}
               href={link.url}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
               style={{ backgroundColor: MAC_NAVY }}
             >
               <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -105,7 +105,7 @@ function PodcastCard({ podcast }: { podcast: MacPodcast }) {
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-macnavy transition-colors hover:border-macgreen hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-macnavy transition-colors hover:border-macgreen hover:bg-green-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
             >
               {link.label}
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -146,7 +146,7 @@ export default function PodcastsPage() {
               <Link
                 key={group.id}
                 href={`/podcasts?group=${group.id}`}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                 style={
                   group.id === activeGroup
                     ? { backgroundColor: MAC_NAVY, borderColor: MAC_NAVY, color: "#ffffff" }
@@ -158,7 +158,7 @@ export default function PodcastsPage() {
             ))}
             <Link
               href="/podcasts"
-              className="inline-flex items-center rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-macnavy transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-macnavy transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
             >
               Show all
             </Link>
@@ -187,13 +187,13 @@ export default function PodcastsPage() {
                     )}
                   </span>
                   <div className="min-w-0">
-                    <h1
+                    <h2
                       id={`podcast-group-${group.id}`}
                       className="text-lg font-bold"
                       style={{ color: MAC_NAVY }}
                     >
                       {group.title}
-                    </h1>
+                    </h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {group.text} {shows.length} {shows.length === 1 ? "show" : "shows"}.
                     </p>

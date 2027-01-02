@@ -3,27 +3,7 @@ import { Link, useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { useGoBack } from "../hooks/useGoBack";
 import { useTeamTheme } from "../hooks/useTeamTheme";
-
-/**
- * The app title: "Mobile" in italic, with the MACtion wordmark underneath.
- * The whole block is one link back to the Today home screen.
- */
-const HOME_PATH = "/today";
-
-/** Where the back arrow goes when the page was opened with no history. */
-function backFallback(location: string): string {
-  if (location.startsWith("/games/")) return "/scores";
-  if (location.startsWith("/schools/")) return "/schools";
-  if (location.startsWith("/news/article")) return "/news";
-  if (location.startsWith("/highlights/")) return "/highlights";
-  if (location.startsWith("/blogs/")) return "/media";
-  if (location.startsWith("/podcasts/") || location === "/podcast") return "/podcasts";
-  if (location === "/championship-history") return "/legacy";
-  if (location === "/championships") return "/legacy";
-  if (location === "/history" || location === "/beyond" || location === "/rivalries") return "/legacy";
-  if (location === "/legal" || location === "/settings") return location === "/legal" ? "/settings" : "/today";
-  return HOME_PATH;
-}
+import { backFallback, HOME_PATH } from "../lib/navigationFallback";
 
 const Header = () => {
   // The wordmark file may not be there yet; fall back to styled text.

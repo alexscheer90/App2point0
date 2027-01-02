@@ -197,9 +197,14 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, compact = false, highli
             </div>
             <Dialog>
               <DialogTrigger asChild>
-                <Button variant="outline" size="sm" className="ml-auto flex items-center gap-1">
-                  <Info className="h-4 w-4" />
-                  <span className="hidden sm:inline">Details</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ml-auto flex min-h-[44px] min-w-[44px] items-center gap-1"
+                  aria-label={`Details for ${player.name}`}
+                >
+                  <Info className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline" aria-hidden="true">Details</span>
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[425px]">

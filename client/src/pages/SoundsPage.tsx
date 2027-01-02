@@ -12,14 +12,15 @@ import { Music, SearchIcon } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SchoolSound } from '@shared/schema';
+import { usePersistentState } from '../hooks/usePersistentState';
 
 // MAC colors
 
 const SoundsPage = () => {
   const { data: schools, isLoading: isSchoolsLoading } = useMacSchools();
   const [selectedSchool, setSelectedSchool] = useFavoriteSchoolOption();
-  const [soundType, setSoundType] = useState<string>("all");
-  const [searchTerm, setSearchTerm] = useState('');
+  const [soundType, setSoundType] = usePersistentState<string>("sounds:type", "all");
+  const [searchTerm, setSearchTerm] = usePersistentState('sounds:search', '');
   
   const { data: sounds, isLoading: isSoundsLoading } = useSchoolSounds(selectedSchool || "");
   const isLoading = isSchoolsLoading || isSoundsLoading;
@@ -90,10 +91,11 @@ const SoundsPage = () => {
       <div className="p-4">
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
-          <SearchIcon className="absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
           <Input
             type="text"
             placeholder="Search songs or lyrics..."
+            aria-label="Search school songs and lyrics"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9"
@@ -105,7 +107,7 @@ const SoundsPage = () => {
             value={selectedSchool || "all"} 
             onValueChange={(value) => setSelectedSchool(value === "all" ? null : value)}
           >
-            <SelectTrigger className="w-full sm:w-[180px]" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
+            <SelectTrigger className="w-full sm:w-[180px]" aria-label="Filter by school" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
               <SelectValue placeholder="Select a school" />
             </SelectTrigger>
             <SelectContent>
@@ -130,7 +132,7 @@ const SoundsPage = () => {
           </Select>
           
           <Select value={soundType} onValueChange={setSoundType}>
-            <SelectTrigger className="w-full sm:w-[140px]" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
+            <SelectTrigger className="w-full sm:w-[140px]" aria-label="Filter by song type" style={{ backgroundColor: "white", borderColor: MAC_NAVY }}>
               <SelectValue placeholder="All Types" />
             </SelectTrigger>
             <SelectContent>

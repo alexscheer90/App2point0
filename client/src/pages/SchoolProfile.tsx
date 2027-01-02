@@ -48,6 +48,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Game, NewsItem as NewsItemType } from "@shared/schema";
 import { MAC_AFFILIATE_MEMBERSHIPS, isAffiliateMembershipActive } from "@shared/conferenceMembership";
 import { Fragment, useState } from "react";
+import { usePersistentState } from "../hooks/usePersistentState";
 import { mergeSchoolSchedule } from "../lib/schoolSchedule";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
@@ -153,13 +154,24 @@ const SchoolProfile = () => {
     new URLSearchParams(search.replace(/^\?/, "")).get("sport") || "all";
   const [selectedNews, setSelectedNews] = useState<NewsItemType | null>(null);
   const [showNewsDialog, setShowNewsDialog] = useState(false);
-  const [selectedSportForStats, setSelectedSportForStats] = useState<string | null>(
+  // A deep-linked sport (?sport=...) gets its own saved picker, so it always
+  // opens on that sport without erasing the reader's usual choices. Otherwise
+  // tabs and sport pickers come back exactly as they were left.
+  const sportKeySuffix = sportParam === "all" ? "" : `:${sportParam}`;
+  const [selectedSportForStats, setSelectedSportForStats] = usePersistentState<string | null>(
+    `school:${schoolId}:stats${sportKeySuffix}`,
     sportParam === "all" ? null : sportParam,
   );
-  const [selectedSportForPlayers, setSelectedSportForPlayers] = useState<string | null>(sportParam);
-  const [selectedSportForSchedule, setSelectedSportForSchedule] = useState<string>(sportParam);
+  const [selectedSportForPlayers, setSelectedSportForPlayers] = usePersistentState<string | null>(
+    `school:${schoolId}:players${sportKeySuffix}`,
+    sportParam,
+  );
+  const [selectedSportForSchedule, setSelectedSportForSchedule] = usePersistentState<string>(
+    `school:${schoolId}:schedule${sportKeySuffix}`,
+    sportParam,
+  );
   // Only the visible tab loads its network data. Schedule is the default tab.
-  const [activeTab, setActiveTab] = useState("schedule");
+  const [activeTab, setActiveTab] = usePersistentState<string>(`school:${schoolId}:tab`, "schedule");
   
   const {
     data: school,
@@ -453,7 +465,10 @@ const SchoolProfile = () => {
           <span className="text-xs font-semibold text-gray-600">
             Viewing <span className="font-extrabold" style={{ color: "var(--ink)" }}>{sportLabel(sportParam)}</span>
           </span>
-          <Link href={`/schools/${schoolId}`} className="gd-card-footlink mt-0">
+          <Link
+            href={`/schools/${schoolId}`}
+            className="gd-card-footlink mt-0 inline-flex min-h-[44px] items-center px-1"
+          >
             Show all sports
           </Link>
         </div>
@@ -679,7 +694,7 @@ const SchoolProfile = () => {
                     value={statsSportId ?? teamStats[0].sportId}
                     onValueChange={setSelectedSportForStats}
                   >
-                    <SelectTrigger className="gd-filter w-[180px]">
+                    <SelectTrigger className="gd-filter w-[180px]" aria-label="Choose a sport for team stats">
                       <SelectValue placeholder="Select sport" />
                     </SelectTrigger>
                     <SelectContent>
@@ -729,9 +744,9 @@ const SchoolProfile = () => {
             <>
               {/* Sport filter for players */}
               {players.filter(player => player.sportId).length > 1 && (
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-lg flex items-center">
-                    <Users className="h-5 w-5 mr-2 text-indigo-500" />
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center text-lg font-semibold">
+                    <Users className="mr-2 h-5 w-5 text-indigo-500" aria-hidden="true" />
                     {school.name} Players
                   </h3>
                   
@@ -740,7 +755,7 @@ const SchoolProfile = () => {
                     value={selectedSportForPlayers || "all"}
                     onValueChange={setSelectedSportForPlayers}
                   >
-                    <SelectTrigger className="gd-filter w-[180px]">
+                    <SelectTrigger className="gd-filter w-[180px]" aria-label="Choose a sport for players">
                       <SelectValue placeholder="All Sports" />
                     </SelectTrigger>
                     <SelectContent>

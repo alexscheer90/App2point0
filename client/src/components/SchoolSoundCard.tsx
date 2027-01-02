@@ -52,7 +52,7 @@ const SchoolSoundCard = ({ sound }: SchoolSoundCardProps) => {
       <div className="flex items-center gap-2 p-3">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-controls={lyricsId}

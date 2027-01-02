@@ -1,4 +1,4 @@
-import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import { MAC_NAVY, MAC_GREEN, MAC_GREEN_DARK } from "../theme/brand";
 import PageHero from "../components/PageHero";
 import { Sparkles } from "lucide-react";
 
@@ -86,7 +86,7 @@ export default function BeyondMacPage() {
         watermark="BEYOND"
       />
       <div className="p-4">
-      <p className="mb-4 text-xs font-semibold uppercase tracking-wide" style={{ color: MAC_GREEN }}>
+      <p className="mb-4 text-xs font-semibold uppercase tracking-wide" style={{ color: MAC_GREEN_DARK }}>
         Varsity sports only. Club and intramural teams are not included.
       </p>
 
@@ -118,7 +118,7 @@ export default function BeyondMacPage() {
                   </div>
                   <span
                     className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                    style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
+                    style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN_DARK }}
                   >
                     {school.conference}
                   </span>

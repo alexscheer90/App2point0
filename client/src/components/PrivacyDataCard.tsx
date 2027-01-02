@@ -214,11 +214,11 @@ export default function PrivacyDataCard() {
         <div className="space-y-2 border-t pt-4">
           <p className="font-medium">Local actions</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={handleClearCache}>
-              <RefreshCw className="h-4 w-4" />
+            <Button variant="outline" size="sm" className="whitespace-normal text-left" onClick={handleClearCache}>
+              <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
               Clear cached athletic content
             </Button>
-            <Button variant="outline" size="sm" onClick={handleResetPersonalization}>
+            <Button variant="outline" size="sm" className="whitespace-normal text-left" onClick={handleResetPersonalization}>
               Reset personalization preferences
             </Button>
           </div>
@@ -232,8 +232,8 @@ export default function PrivacyDataCard() {
           <p className="text-sm text-muted-foreground">
             Send your device-held installation credential over HTTPS to remove push subscriptions, Live Activity registrations, beta usage rows and security reports tied to this installation. Crash reports and feedback hold no installation ID and cannot be matched to one installation. Clearing local data alone does not delete server data.
           </p>
-          <Button variant="destructive" size="sm" onClick={() => void handleDeleteServerData()} disabled={deleting}>
-            <Trash2 className="h-4 w-4" />
+          <Button variant="destructive" size="sm" className="max-w-full whitespace-normal text-left" onClick={() => void handleDeleteServerData()} disabled={deleting}>
+            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             {deleting ? "Deleting..." : "Delete eligible server-held data"}
           </Button>
           {deletionMessage && (

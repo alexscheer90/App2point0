@@ -1,4 +1,4 @@
-import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import { MAC_NAVY, MAC_GREEN, MAC_GREEN_DARK } from "../theme/brand";
 import PageHero from "../components/PageHero";
 import { useEffect, useState } from "react";
 import { Redirect, useSearch } from "wouter";
@@ -692,7 +692,7 @@ export default function ConferenceHistoryPage() {
       <div className="bg-white rounded-lg shadow-md border border-gray-200 divide-y divide-gray-100 mb-6">
         {moments.map((moment, index) => (
           <div key={`${moment.date}-${index}`} className="p-3.5 flex gap-3">
-            <span className="shrink-0 text-xs font-bold w-24 pt-0.5" style={{ color: MAC_GREEN }}>
+            <span className="shrink-0 text-xs font-bold w-24 pt-0.5" style={{ color: MAC_GREEN_DARK }}>
               {moment.date}
             </span>
             <p className="text-sm text-gray-700 leading-relaxed">{moment.text}</p>

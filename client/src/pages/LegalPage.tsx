@@ -112,7 +112,7 @@ const LegalPage = () => {
                     </div>
                     <a
                       href={supportMailto(category.subject)}
-                      className="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-macnavy hover:bg-gray-50"
+                      className="inline-flex min-h-[44px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-macnavy hover:bg-gray-50"
                     >
                       Email support
                     </a>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import LogoPlate from "@/components/LogoPlate";
 import PageHero from "../components/PageHero";
 import { Capacitor } from "@capacitor/core";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { LayoutGrid, MessageSquare, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +31,7 @@ const SUPPORT_EMAIL =
   (import.meta.env.VITE_SUPPORT_EMAIL ?? "").trim() || DEFAULT_SUPPORT_EMAIL;
 
 const SettingsPage = () => {
+  const search = useSearch();
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [showBottomTabs, setShowBottomTabs] = useState(false);
   const [showDataSources, setShowDataSources] = useState(false);
@@ -40,6 +41,14 @@ const SettingsPage = () => {
   const [feedbackResult, setFeedbackResult] = useState<{ ok: boolean; text: string } | null>(null);
   const versionTapCount = useRef(0);
   const versionTapTimer = useRef<number | null>(null);
+
+  // The Today hero links here with ?edit=teams so a first-time reader lands
+  // straight on the school and sport picker.
+  useEffect(() => {
+    if (new URLSearchParams(search).get("edit") === "teams") {
+      setShowTeamsModal(true);
+    }
+  }, [search]);
 
   const {
     filterOn,
@@ -133,7 +142,7 @@ const SettingsPage = () => {
         watermark="SETTINGS"
       />
       <div className="p-4">
-      <Card className="mb-4">
+      <Card id="my-teams" className="mb-4 scroll-mt-20">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-lg flex items-center gap-2">
@@ -190,7 +199,7 @@ const SettingsPage = () => {
                     type="button"
                     onClick={() => removeSchool(school.id)}
                     aria-label={`Remove ${school.name} from my teams`}
-                    className="rounded-full p-0.5 text-muted-foreground hover:bg-black/5"
+                    className="hit-area rounded-full p-0.5 text-muted-foreground hover:bg-black/5"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -209,7 +218,7 @@ const SettingsPage = () => {
                     type="button"
                     onClick={() => toggleSport(sport.id)}
                     aria-label={`Remove ${sport.displayName || sport.name} from my teams`}
-                    className="rounded-full p-0.5 text-muted-foreground hover:bg-black/5"
+                    className="hit-area rounded-full p-0.5 text-muted-foreground hover:bg-black/5"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -366,7 +375,7 @@ const SettingsPage = () => {
             <button
               type="button"
               onClick={handleVersionTap}
-              className="block text-left text-sm text-muted-foreground"
+              className="hit-area block text-left text-sm text-muted-foreground"
             >
               Version {APP_VERSION}
             </button>

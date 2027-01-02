@@ -614,14 +614,14 @@ const TodayPage = () => {
   } else {
     nextStrip = (
       <Link
-        href="/settings"
+        href="/settings?edit=teams"
         className="gd-hero-next"
-        aria-label="Choose your favorite school in Settings"
+        aria-label="Choose your favorite school"
       >
         <LogoPlate size="sm" src={macLogo} teamName="Mid-American Conference" />
         <span className="gd-next-copy">
           <span className="gd-next-kicker">Next up · Make it yours</span>
-          <span className="gd-next-matchup">Pick your favorite school</span>
+          <span className="gd-next-matchup">Pick your team</span>
         </span>
         <span className="gd-next-right">
           <span className="gd-next-when">Choose</span>
@@ -651,7 +651,7 @@ const TodayPage = () => {
             <span className="gd-hero-top-right">
               <span className="gd-record-chip">{favoriteSchool ? recordText ?? "MAC" : "No account"}</span>
               {favoriteSchool && (
-                <Link href="/settings" className="gd-hero-edit" aria-label="Change favorite school">
+                <Link href="/settings?edit=teams" className="gd-hero-edit hit-area" aria-label="Change favorite school">
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               )}

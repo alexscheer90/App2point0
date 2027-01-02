@@ -78,9 +78,10 @@ const ShareButton = ({ url, title, description, compact = false }: ShareButtonPr
         variant="ghost" 
         size={compact ? "sm" : "default"}
         onClick={handleShare}
-        className={compact ? "p-1 h-auto" : ""}
+        aria-label={compact ? "Share" : undefined}
+        className={compact ? "p-1 h-auto min-h-[44px] min-w-[44px]" : ""}
       >
-        <Share2 className={compact ? "h-4 w-4" : "h-5 w-5 mr-2"} />
+        <Share2 className={compact ? "h-4 w-4" : "h-5 w-5 mr-2"} aria-hidden="true" />
         {!compact && <span>Share</span>}
       </Button>
     );
@@ -93,9 +94,10 @@ const ShareButton = ({ url, title, description, compact = false }: ShareButtonPr
         <Button 
           variant="ghost" 
           size={compact ? "sm" : "default"}
-          className={compact ? "p-1 h-auto" : ""}
+          aria-label={compact ? "Share" : undefined}
+          className={compact ? "p-1 h-auto min-h-[44px] min-w-[44px]" : ""}
         >
-          <Share2 className={compact ? "h-4 w-4" : "h-5 w-5 mr-2"} />
+          <Share2 className={compact ? "h-4 w-4" : "h-5 w-5 mr-2"} aria-hidden="true" />
           {!compact && <span>Share</span>}
         </Button>
       </DropdownMenuTrigger>

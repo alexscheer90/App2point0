@@ -131,7 +131,7 @@ const BottomTabsDialog = ({ open, onOpenChange }: BottomTabsDialogProps) => {
                     onClick={() => move(index, -1)}
                     disabled={index === 0}
                     aria-label={`Move ${section.name} up`}
-                    className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                    className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -140,7 +140,7 @@ const BottomTabsDialog = ({ open, onOpenChange }: BottomTabsDialogProps) => {
                     onClick={() => move(index, 1)}
                     disabled={index === draft.length - 1}
                     aria-label={`Move ${section.name} down`}
-                    className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                    className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -148,7 +148,7 @@ const BottomTabsDialog = ({ open, onOpenChange }: BottomTabsDialogProps) => {
                     type="button"
                     onClick={() => remove(id)}
                     aria-label={`Remove ${section.name} from the bottom bar`}
-                    className="rounded-md p-1.5 text-gray-600 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                    className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -176,7 +176,7 @@ const BottomTabsDialog = ({ open, onOpenChange }: BottomTabsDialogProps) => {
                   onClick={() => add(section.id)}
                   disabled={full}
                   aria-label={`Add ${section.name} to the bottom bar`}
-                  className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-left text-sm transition-colors hover:border-macgreen hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-gray-200 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-left text-sm transition-colors hover:border-macgreen hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-gray-200 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
                 >
                   <Icon className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate font-medium">{section.name}</span>

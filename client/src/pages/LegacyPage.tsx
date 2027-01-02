@@ -10,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import PageHero from "../components/PageHero";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 
 interface HubCardProps {
   href: string;
@@ -145,7 +145,7 @@ export default function LegacyPage() {
                   </p>
                   <p
                     className="text-[11px] font-extrabold italic uppercase tracking-wide"
-                    style={{ color: MAC_GREEN }}
+                    style={{ color: MAC_GREEN_DARK }}
                   >
                     {person.school}
                   </p>

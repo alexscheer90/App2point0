@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ExternalLink, Search, Trophy } from "lucide-react";
 import PageHero from "../components/PageHero";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import { useHallOfFame } from "../lib/liveContent";
+import { usePersistentState } from "../hooks/usePersistentState";
 
 type ClassFilter = { kind: "all" } | { kind: "year"; year: number } | { kind: "decade"; decade: number };
 
@@ -14,9 +15,9 @@ function matchesClass(year: number, filter: ClassFilter): boolean {
 
 export default function HallOfFamePage() {
   const { members: allMembers, updated, established, sourceUrl } = useHallOfFame();
-  const [query, setQuery] = useState("");
-  const [sport, setSport] = useState("all");
-  const [classValue, setClassValue] = useState("all");
+  const [query, setQuery] = usePersistentState("hall-of-fame:query", "");
+  const [sport, setSport] = usePersistentState("hall-of-fame:sport", "all");
+  const [classValue, setClassValue] = usePersistentState("hall-of-fame:class", "all");
 
   /** Classes and decades for the browse menu. */
   const classYears = useMemo(
@@ -173,7 +174,7 @@ export default function HallOfFamePage() {
                   setSport("all");
                   setClassValue("all");
                 }}
-                className="text-xs font-semibold underline"
+                className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold underline"
                 style={{ color: MAC_NAVY }}
               >
                 Clear filters
@@ -210,7 +211,7 @@ export default function HallOfFamePage() {
                           className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
                           style={{
                             backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)",
-                            color: MAC_GREEN,
+                            color: MAC_GREEN_DARK,
                           }}
                         >
                           {memberSport}
@@ -222,7 +223,7 @@ export default function HallOfFamePage() {
                     href={member.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                     aria-label={`Open ${member.name}'s official MAC Hall of Fame bio`}
                   >
                     <Trophy className="h-3.5 w-3.5" aria-hidden="true" />

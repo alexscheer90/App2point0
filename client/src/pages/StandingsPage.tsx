@@ -62,7 +62,7 @@ function StandingsLoadError({
         type="button"
         onClick={onRetry}
         disabled={retrying}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-gray-300 px-3.5 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-gray-300 px-4 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${retrying ? "animate-spin" : ""}`} aria-hidden="true" />
         Try again
@@ -178,12 +178,12 @@ const StandingsPage = () => {
               />
             </div>
             <p className="text-sm text-muted-foreground mb-2">
-              First place in each sport. Rows with a trophy show the current champion.
-              Tap a sport for full standings.
+              First place in each sport. Rows with a trophy show the current champion. Tap a
+              sport for full standings.
             </p>
             <p className="mb-4 text-[11px] leading-4 text-gray-500">
-              Each row shows the official table for that sport's season; spring sports keep the
-              last completed table until the new season begins. {STANDINGS_SOURCE_NOTE}
+              Spring sports keep the last completed table until the new season begins.{" "}
+              {STANDINGS_SOURCE_NOTE}
             </p>
             {isAllStandingsError && Object.keys(allStandings).length === 0 && (
               <StandingsLoadError
@@ -230,15 +230,15 @@ const StandingsPage = () => {
                         onClick={() => selectSport(sport.id)}
                         className={cn("gd-plain-row", favoriteChampion && "is-favorite")}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="text-sm font-medium text-gray-900 truncate">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span className="break-words text-sm font-medium leading-tight text-gray-900">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <div className="flex flex-col items-end flex-shrink-0">
-                          <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 max-w-full flex-col items-end">
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
                             {logo ? <LogoPlate size="xs" src={logo} teamName={champion.schoolName} /> : null}
-                            <span className="text-sm font-semibold text-gray-800">
+                            <span className="min-w-0 break-words text-right text-sm font-semibold leading-tight text-gray-800">
                               {champion.schoolName}
                             </span>
                             {favoriteChampion && (
@@ -250,7 +250,7 @@ const StandingsPage = () => {
                               />
                             )}
                           </div>
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                          <span className="mt-0.5 inline-flex flex-wrap items-center justify-end gap-1 text-right text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                             <Trophy size={10} aria-hidden="true" />
                             {champion.title} · {champion.season}
                           </span>
@@ -266,12 +266,12 @@ const StandingsPage = () => {
                         onClick={() => selectSport(sport.id)}
                         className="gd-plain-row"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="text-sm font-medium text-gray-900 truncate">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span className="break-words text-sm font-medium leading-tight text-gray-900">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-right text-xs text-gray-400">
                           {allUnavailableSports.includes(sport.id) ? "Not available" : "Not listed"}
                         </span>
                       </button>
@@ -286,12 +286,12 @@ const StandingsPage = () => {
                         onClick={() => selectSport(sport.id)}
                         className="gd-plain-row"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="text-sm font-medium text-gray-900 truncate">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span className="break-words text-sm font-medium leading-tight text-gray-900">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <span className="text-xs text-gray-400">Conference play not started</span>
+                        <span className="text-right text-xs text-gray-400">Conference play not started</span>
                       </button>
                     );
                   }
@@ -312,8 +312,8 @@ const StandingsPage = () => {
                       onClick={() => selectSport(sport.id)}
                       className={cn("gd-plain-row", favoriteLeader && "is-favorite")}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-sm font-medium text-gray-900 truncate">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="break-words text-sm font-medium leading-tight text-gray-900">
                           {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           {tiedLeaders && (
                             <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
@@ -323,13 +323,13 @@ const StandingsPage = () => {
                         </span>
                       </div>
                       {leaderEntries.every(({ school }) => Boolean(school)) ? (
-                        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+                        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
                           {leaderEntries.map(({ leader, school }) => (
-                            <span key={leader.schoolId} className="inline-flex items-center gap-1.5">
+                            <span key={leader.schoolId} className="inline-flex min-w-0 max-w-full items-center gap-1.5">
                               {school?.logoUrl ? (
                                 <LogoPlate size="xs" src={school.logoUrl} teamName={school.name!} />
                               ) : null}
-                              <span className="text-sm font-semibold text-gray-800">{school!.name}</span>
+                              <span className="min-w-0 break-words text-right text-sm font-semibold leading-tight text-gray-800">{school!.name}</span>
                             </span>
                           ))}
                           {favoriteLeader && (
@@ -373,16 +373,13 @@ const StandingsPage = () => {
               />
             </div>
 
-            <p className="mb-2 text-xs text-muted-foreground">
-              Tap a team for its season schedule, stats and players.
-            </p>
             <p className="mb-2 text-[11px] leading-4 text-gray-500">
               {selectedSeasonText}. {STANDINGS_SOURCE_NOTE}
             </p>
             {favoriteSchoolId && shownStandings.some((row) => row.schoolId === favoriteSchoolId) && (
               <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-macgreenDark">
                 <Star size={12} fill="currentColor" aria-hidden="true" />
-                Your favorite team is marked. Standings order is unchanged.
+                Your favorite team is marked.
               </p>
             )}
             {selectedChampion && (

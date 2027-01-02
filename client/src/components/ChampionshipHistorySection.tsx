@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronDown, Trophy } from "lucide-react";
 import { sportIcons } from "../data/sportIcons";
+import { usePersistentState } from "../hooks/usePersistentState";
 import {
   getChampionLists,
   type ChampionKind,
@@ -96,14 +97,20 @@ function ChampionYearRow({ entry }: { entry: ChampionYear }) {
  * championship-game winner on record, grouped by decade.
  */
 export default function ChampionshipHistorySection() {
-  const [sportId, setSportId] = useState("football");
+  const [storedSportId, setStoredSportId] = usePersistentState("championship-history:sport", "football");
+  const sportId = CHAMPIONSHIP_SPORTS.some((item) => item.id === storedSportId)
+    ? storedSportId
+    : "football";
   const lists = useMemo(() => listsForSport(sportId), [sportId]);
-  const [listId, setListId] = useState(() => listsForSport("football")[0]?.id ?? "");
+  const [listId, setListId] = usePersistentState(
+    "championship-history:list",
+    listsForSport("football")[0]?.id ?? "",
+  );
   const activeList = lists.find((list) => list.id === listId) ?? lists[0];
   const sport = CHAMPIONSHIP_SPORTS.find((item) => item.id === sportId) ?? CHAMPIONSHIP_SPORTS[0];
 
   const changeSport = (nextSportId: string) => {
-    setSportId(nextSportId);
+    setStoredSportId(nextSportId);
     setListId(listsForSport(nextSportId)[0]?.id ?? "");
   };
 
@@ -194,7 +201,7 @@ export default function ChampionshipHistorySection() {
                       aria-selected={selected}
                       aria-controls="champion-list-panel"
                       onClick={() => setListId(list.id)}
-                      className={`min-h-10 rounded-md border px-3 py-2 text-left text-sm font-semibold leading-tight transition-colors ${
+                      className={`min-h-[44px] rounded-md border px-3 py-2 text-left text-sm font-semibold leading-tight transition-colors ${
                         selected
                           ? "border-macnavy bg-macnavy text-white"
                           : "border-gray-300 bg-white text-gray-700 hover:border-gray-400 hover:text-macnavy"

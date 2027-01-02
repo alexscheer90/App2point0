@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { ChevronRight, Trophy } from "lucide-react";
-import { MAC_NAVY, MAC_GREEN } from "../theme/brand";
+import { MAC_NAVY, MAC_GREEN, MAC_GREEN_DARK } from "../theme/brand";
 import PageHero from "../components/PageHero";
 import { TITLE_TYPE_LABELS, getPhaseProgress, isSeasonComplete } from "../data/championshipTracker";
 import type { ChampionshipEntry, TitleType } from "../data/championshipTracker";
@@ -37,11 +37,11 @@ function titleCount(count: number) {
 
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-xl font-bold leading-none" style={{ color: MAC_NAVY }}>
         {value}
       </p>
-      <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+      <p className="mt-1 break-words text-[10px] font-medium uppercase leading-tight tracking-wide text-gray-500">
         {label}
       </p>
     </div>
@@ -231,7 +231,7 @@ export default function ChampionshipTrackerPage() {
               type="button"
               onClick={() => setView(option.value)}
               aria-pressed={active}
-              className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+              className={`inline-flex min-h-[44px] items-center justify-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
                 active ? "bg-white shadow-sm" : "text-gray-500"
               }`}
               style={active ? { color: MAC_NAVY } : undefined}
@@ -259,7 +259,7 @@ export default function ChampionshipTrackerPage() {
                   </h2>
                   <span
                     className="shrink-0 text-sm font-bold"
-                    style={{ color: MAC_GREEN }}
+                    style={{ color: MAC_GREEN_DARK }}
                   >
                     {titleCount(group.total)}
                   </span>
@@ -308,7 +308,7 @@ export default function ChampionshipTrackerPage() {
                 </h2>
                 <span
                   className="shrink-0 text-sm font-bold"
-                  style={{ color: MAC_GREEN }}
+                  style={{ color: MAC_GREEN_DARK }}
                 >
                   {titleCount(group.entries.length)}
                 </span>

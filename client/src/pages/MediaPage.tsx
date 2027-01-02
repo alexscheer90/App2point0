@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
-import { MAC_GREEN, MAC_NAVY } from "../theme/brand";
+import { MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
 interface HubCardProps {
@@ -124,8 +124,8 @@ export default function MediaPage() {
           </h2>
           <Link
             href="/blogs"
-            className="text-sm font-semibold hover:underline"
-            style={{ color: MAC_GREEN }}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold hover:underline"
+            style={{ color: MAC_GREEN_DARK }}
           >
             All blogs
           </Link>
@@ -143,7 +143,7 @@ export default function MediaPage() {
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span
                         className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                        style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN }}
+                        style={{ backgroundColor: "rgb(var(--mac-green-rgb) / 0.094)", color: MAC_GREEN_DARK }}
                       >
                         {post.schoolLabel}
                       </span>
@@ -200,8 +200,8 @@ export default function MediaPage() {
                       )}
                       <Link
                         href="/blogs"
-                        className="inline-flex text-sm font-semibold hover:underline"
-                        style={{ color: MAC_GREEN }}
+                        className="inline-flex min-h-[44px] items-center text-sm font-semibold hover:underline"
+                        style={{ color: MAC_GREEN_DARK }}
                       >
                         Open Fan Blogs
                       </Link>

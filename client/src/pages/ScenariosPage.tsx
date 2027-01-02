@@ -779,7 +779,7 @@ export default function ScenariosPage() {
               <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <p>
-                  The provider's game results do not match the current MAC standings. Check the
+                  The latest game results do not match the current MAC standings. Check the
                   review notes below before trusting a tiebreaker.
                 </p>
               </div>
@@ -1027,7 +1027,7 @@ export default function ScenariosPage() {
                         href={group.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
+                        className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
                       >
                         Official MAC tiebreaker
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -1049,7 +1049,7 @@ export default function ScenariosPage() {
                   href={officialRules.formatSource.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
+                  className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-macgreenDark underline underline-offset-2"
                 >
                   2027 format
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -1215,20 +1215,20 @@ export default function ScenariosPage() {
                   href={officialRules.rulesSource.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                  className="flex min-h-[44px] items-center gap-1 font-semibold text-macgreenDark underline underline-offset-2"
                 >
                   {officialRules.rulesSource.title}
-                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
                 <p>{officialRules.rulesSource.note}</p>
                 <a
                   href={officialRules.formatSource.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                  className="flex min-h-[44px] items-center gap-1 font-semibold text-macgreenDark underline underline-offset-2"
                 >
                   {officialRules.formatSource.title}
-                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
                 <p>{officialRules.formatSource.note}</p>
                 {officialRules.clarificationSource && (
@@ -1237,10 +1237,10 @@ export default function ScenariosPage() {
                       href={officialRules.clarificationSource.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                      className="flex min-h-[44px] items-center gap-1 font-semibold text-macgreenDark underline underline-offset-2"
                     >
                       {officialRules.clarificationSource.title}
-                      <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                     <p>{officialRules.clarificationSource.note}</p>
                   </>
@@ -1249,10 +1249,10 @@ export default function ScenariosPage() {
                   href={officialRules.scheduleSource.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-start gap-1 font-semibold text-macgreenDark underline underline-offset-2"
+                  className="flex min-h-[44px] items-center gap-1 font-semibold text-macgreenDark underline underline-offset-2"
                 >
                   {officialRules.scheduleSource.title}
-                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
                 <p>{officialRules.scheduleSource.note}</p>
                 <p>{officialRules.unresolvedNote}</p>

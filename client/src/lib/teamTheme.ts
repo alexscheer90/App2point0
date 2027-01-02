@@ -206,9 +206,49 @@ export function buildSchoolTheme(school: {
   });
 }
 
+/** WCAG contrast ratio between two hex colours. */
+function contrastRatio(first: string, second: string): number {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/**
+ * Dark scrim for the team-colour heroes.
+ *
+ * Some school primaries (for example Bowling Green orange) are too light for
+ * white hero text. The scrim darkens the gradient just enough for white text
+ * and the highlight-colour tagline to stay readable, and stays transparent
+ * for dark palettes so the original look is unchanged.
+ */
+function requiredHeroScrim(theme: TeamTheme): number {
+  const source = hexToRgb(theme.barTop);
+  const ink = [4, 12, 24];
+  for (let step = 0; step <= 85; step += 1) {
+    const alpha = step / 100;
+    const mixed =
+      "#" +
+      source
+        .map((value, index) => Math.round(value * (1 - alpha) + ink[index] * alpha))
+        .map((value) => Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0"))
+        .join("");
+    if (contrastRatio("#ffffff", mixed) >= 5 && contrastRatio(theme.hiTop, mixed) >= 4.5) {
+      return alpha;
+    }
+  }
+  return 0.85;
+}
+
 /** CSS custom properties for a theme. RGB triplets feed Tailwind tokens. */
 export function themeCssVars(theme: TeamTheme): Record<string, string> {
+  const scrim = requiredHeroScrim(theme);
+  const scrimColor = (extra: number): string =>
+    scrim <= 0
+      ? "rgba(4, 12, 24, 0)"
+      : `rgba(4, 12, 24, ${Math.min(0.85, scrim + extra).toFixed(2)})`;
   return {
+    "--hero-scrim-a": scrimColor(0.18),
+    "--hero-scrim-b": scrimColor(0.08),
     "--mac-navy-rgb": theme.inkRgb,
     "--mac-green-rgb": theme.accentRgb,
     "--mac-green-dark-rgb": theme.accentDarkRgb,

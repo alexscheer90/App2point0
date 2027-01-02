@@ -1,4 +1,5 @@
 import LogoPlate from "@/components/LogoPlate";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useLocation } from "wouter";
 import { Star } from "lucide-react";
 import { StandingsEntry } from "@shared/schema";
@@ -30,10 +31,10 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   // Handle loading state
   if (!schools) {
     return (
-      <div className="gd-plain-card p-4 animate-pulse">
-        <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
-        <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
-        <div className="h-4 bg-gray-200 rounded w-full"></div>
+      <div className="gd-plain-card space-y-2 p-4">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
       </div>
     );
   }

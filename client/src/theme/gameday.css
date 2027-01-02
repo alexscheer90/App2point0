@@ -924,7 +924,9 @@ body {
   padding: 18px 16px 20px;
   color: #fff;
   background-color: var(--team);
-  background-image: linear-gradient(135deg, var(--bar-top) 0%, var(--team) 46%, var(--team-deep) 100%);
+  background-image:
+    linear-gradient(100deg, var(--hero-scrim-a, rgba(4, 12, 24, 0)) 0%, var(--hero-scrim-b, rgba(4, 12, 24, 0)) 100%),
+    linear-gradient(135deg, var(--bar-top) 0%, var(--team) 46%, var(--team-deep) 100%);
   border-bottom: 3px solid var(--line);
 }
 
@@ -936,7 +938,7 @@ body {
   margin-top: 6px;
   font-size: 11.5px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.75);
+  color: #fff;
 }
 
 .gd-page-hero-stripes {
@@ -1009,7 +1011,7 @@ body {
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.45;
-  color: rgba(255, 255, 255, 0.88);
+  color: #fff;
 }
 
 .gd-page-hero-meta {
@@ -1018,7 +1020,7 @@ body {
   gap: 4px 12px;
   margin-top: 10px;
   font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.72);
+  color: #fff;
 }
 
 .gd-page-hero-meta .gd-page-hero-chip {
@@ -1063,7 +1065,9 @@ body {
   isolation: isolate;
   color: #fff;
   background-color: var(--team);
-  background-image: linear-gradient(160deg, var(--bar-top) 0%, var(--team) 38%, var(--team-deep) 100%);
+  background-image:
+    linear-gradient(100deg, var(--hero-scrim-a, rgba(4, 12, 24, 0)) 0%, var(--hero-scrim-b, rgba(4, 12, 24, 0)) 100%),
+    linear-gradient(160deg, var(--bar-top) 0%, var(--team) 38%, var(--team-deep) 100%);
   border: 2px solid var(--line);
   border-radius: 12px;
   box-shadow: 4px 4px 0 var(--line);
@@ -1216,7 +1220,7 @@ body {
   font-style: italic;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.92);
+  color: #fff;
 }
 
 .gd-hero-plate-wrap {
@@ -3864,4 +3868,276 @@ body {
   background: linear-gradient(180deg, var(--hi-top), var(--hi-bot)) !important;
   color: var(--team-hi-ink) !important;
   box-shadow: 0 2px 0 var(--line) !important;
+}
+
+/* ============================================================
+   UX refinement pass (January 2027)
+   Tablet shell, touch targets, overflow safety and hit areas.
+   The game-day visual language is unchanged.
+   ============================================================ */
+
+/* Tablets: use the room the sm:/md: layouts already expect. */
+@media (min-width: 768px) {
+  .app-shell {
+    max-width: 42rem !important;
+  }
+}
+
+.gd-sheet {
+  max-width: 42rem;
+  max-height: 88dvh;
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 16px 16px 0 0;
+}
+
+/* Today: stop the decorative watermark bleeding 4px into the page. */
+.gd-today,
+.gd-spotlight {
+  overflow-x: clip;
+}
+
+.gd-spot-watermark {
+  right: 0;
+}
+
+/* Comfortable touch floors are set in CSS px so they never shrink on narrow
+   phones with a smaller root font size. */
+.app-header-back {
+  width: 44px;
+  height: 44px;
+}
+
+.app-nav-item {
+  min-height: 48px;
+}
+
+.gd-btn {
+  min-height: 44px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.gd-mini-btn {
+  min-height: 44px;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 11px;
+}
+
+.gd-more-link,
+.gd-rivalry-cta {
+  min-height: 44px;
+  align-items: center;
+}
+
+.gd-tab {
+  min-height: 44px !important;
+}
+
+.gd-tabs-scroll > [role="tab"] {
+  min-height: 44px !important;
+}
+
+.gd-sheet-close {
+  width: 44px;
+  height: 44px;
+}
+
+.gd-sheet-chip {
+  min-height: 44px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.gd-sheet-row {
+  min-height: 48px;
+}
+
+.gd-list-row > a:first-child {
+  min-height: 44px;
+}
+
+/* Compact text links get a 44px hit area without changing their underline. */
+.gd-head-link {
+  position: relative;
+}
+
+.gd-head-link::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% + 16px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.gd-seg-btn {
+  min-height: 44px;
+}
+
+.gd-champ-row {
+  min-height: 48px;
+}
+
+/* Raw buttons and links that used Tailwind rem heights shrink on small phones. */
+.app-main button.h-11,
+.app-main button.min-h-11,
+.app-main a.h-11,
+.app-main a.min-h-11 {
+  min-height: 44px;
+}
+
+/* Pills, filters and toggle buttons (teams, sports, frequency, MACnarios). */
+.app-main button[aria-pressed],
+[role="dialog"] button[aria-pressed] {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* More sheet: compact text link with a full touch height and width. */
+.gd-sheet-kicker a {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* Every select-style trigger, including the plain h-11 ones. */
+.app-main [role="combobox"] {
+  min-height: 44px;
+}
+
+/* Legal and footer links in the More sheet. */
+.gd-sheet-legal {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+}
+
+.gd-card-footlink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+/* Form fields and native selects. */
+body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+body select {
+  min-height: 44px;
+}
+
+/* Switches keep the familiar 44 x 24 track, with a 48 x 44 hit area. */
+.app-shell [role="switch"] {
+  position: relative;
+  width: 44px;
+  min-width: 44px;
+  height: 24px;
+  min-height: 24px;
+}
+
+.app-shell [role="switch"] > span {
+  width: 20px;
+  height: 20px;
+}
+
+.app-shell [role="switch"][data-state="checked"] > span {
+  transform: translateX(20px);
+}
+
+.app-shell [role="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* Audio player controls and the scrubber. */
+.app-audio-play,
+.app-audio-stop {
+  width: 44px;
+  height: 44px;
+}
+
+.app-audio-skip {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+}
+
+.app-audio-rate select,
+.app-audio-panel-primary,
+.app-audio-external {
+  min-height: 44px;
+}
+
+.app-audio-seek {
+  margin-top: 4px;
+}
+
+.app-audio-seek input[type="range"] {
+  height: 44px;
+  padding: 19px 0;
+  background-clip: content-box;
+  background-repeat: no-repeat;
+}
+
+.app-audio-seek input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.app-audio-seek input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.app-audio-seek input[type="range"]::-webkit-slider-thumb {
+  margin-top: -5px;
+}
+
+.app-audio-times {
+  margin-top: -15px;
+}
+
+/* Standings and other plain rows wrap instead of clipping long names. */
+.gd-plain-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-height: 48px;
+}
+
+.gd-plain-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Secondary and muted utility text keeps at least 4.5:1 on white and
+   team-tinted cards. The brand grey stays close to the original tone. */
+.app-main .text-gray-400,
+[role="dialog"] .text-gray-400,
+[role="menu"] .text-gray-400 {
+  color: #5b6778;
+}
+
+.app-main .text-gray-500,
+[role="dialog"] .text-gray-500,
+[role="menu"] .text-gray-500 {
+  color: #566174;
+}
+
+/* Warning text uses a deeper amber on tinted team cards and sheets. */
+.app-main .text-amber-700,
+[role="dialog"] .text-amber-700,
+[role="menu"] .text-amber-700 {
+  color: #92400e;
 }
