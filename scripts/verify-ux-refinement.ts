@@ -374,7 +374,6 @@ includesAll("Standings loading/recovery", standings, [
   'import { Skeleton } from "@/components/ui/skeleton";',
   "function StandingsLoadError(",
   "Try again",
-  "Conference play not started",
   "Not listed",
 ]);
 // Standings leader rows keep the sport label in a stable column and wrap
@@ -383,7 +382,12 @@ includesAll("Standings leader rows", standings, [
   "gd-plain-row gd-leader-row",
   "gd-leader-head",
 ]);
-excludesAll("Standings truncated labels", standings, ["text-gray-900 truncate"]);
+excludesAll("Standings truncated labels", standings, [
+  "text-gray-900 truncate",
+  "Conference play not started",
+]);
+const standingsTable = read("client/src/components/StandingsTable.tsx");
+excludesAll("Standings pre-play table", standingsTable, ["Conference play has not started yet"]);
 includesAll("Game details loading", read("client/src/pages/GameDetails.tsx"), [
   "aria-busy=\"true\" aria-label=\"Loading game details\"",
   "<Skeleton className=\"h-24 w-full rounded-xl\" />",

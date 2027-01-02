@@ -82,11 +82,13 @@ export function rankStandings(entries: StandingsEntry[]): RankedStandingsEntry[]
 
 /**
  * Regular-season leaders for the all-sports view. Returns every team tied for
- * the best conference percentage after conference play has started, and an
- * empty list before the first conference game.
+ * the best conference percentage after conference play starts. Before the
+ * first conference game, returns the first team in the official table so the
+ * row still names a team and shows its 0-0 record.
  */
 export function standingsLeaders(entries: StandingsEntry[]): RankedStandingsEntry[] {
   const ranked = rankStandings(entries);
-  if (ranked.length === 0 || ranked[0].rank === 0) return [];
+  if (ranked.length === 0) return [];
+  if (ranked[0].rank === 0) return [ranked[0]];
   return ranked.filter((entry) => entry.rank === 1);
 }

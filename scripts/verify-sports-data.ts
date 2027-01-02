@@ -456,7 +456,7 @@ assert.ok(xcHistorical.length > 0, "2025 cross country results remain in season 
 assert.ok(bySport.get("rowing")?.players > 0, "rowing rosters are imported");
 assert.ok(bySport.get("rowing").currentWithStats === 0, "rowing never receives fabricated statistics");
 
-// Standings display: no leader before conference play, shared ranks for ties.
+// Standings display: teams still appear before conference play, shared ranks for ties.
 const standingsEntry = (
   schoolId: string,
   confWins: number,
@@ -472,7 +472,12 @@ const standingsEntry = (
 });
 const prePlay = [standingsEntry("akron", 0, 0, 0), standingsEntry("toledo", 0, 0, 0)];
 assert.equal(conferencePlayStarted(prePlay), false, "0-0 rows mean conference play has not started");
-assert.deepEqual(standingsLeaders(prePlay), [], "no leader is named before conference play");
+assert.deepEqual(
+  standingsLeaders(prePlay).map((row) => row.schoolId),
+  ["akron"],
+  "the first listed team is shown before conference play",
+);
+assert.equal(rankStandings(prePlay).length, 2, "all teams stay in the table before conference play");
 assert.equal(rankStandings(prePlay)[0].rankLabel, "—", "pre-play rows carry no rank");
 const tiedTable = [
   standingsEntry("toledo", 3, 1, 0.75),

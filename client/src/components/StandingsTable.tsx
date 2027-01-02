@@ -59,16 +59,9 @@ const StandingsTable = ({ sport, entries, favoriteSchoolId }: StandingsTableProp
   // The MAC site publishes one conference table for every sport here; it does
   // not split wrestling or women's tennis into East/West divisions. Keep the
   // official order for teams with equal winning percentage and show shared
-  // ranks (T1) for ties. Before conference play, no leader is shown.
+  // ranks (T1) for ties. Before conference play, every team still appears with
+  // a dash for rank and its 0-0 record.
   const processedEntries = rankStandings(memberEntries);
-
-  if (processedEntries.length > 0 && processedEntries[0].rank === 0) {
-    return (
-      <div className="gd-plain-card p-4 text-sm text-muted-foreground">
-        Conference play has not started yet. Standings will appear after the first conference contest.
-      </div>
-    );
-  }
 
   const renderTeamRow = (entry: StandingsEntry) => {
     const school = schools.find(s => s.id === entry.schoolId) ?? (() => {

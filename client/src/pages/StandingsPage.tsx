@@ -13,7 +13,7 @@ import { useFavoriteSchoolId } from "../lib/favoriteSchool";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Sport } from "@shared/schema";
-import { conferencePlayStarted, standingsLeaders } from "@shared/standingsDisplay";
+import { standingsLeaders } from "@shared/standingsDisplay";
 import macLogo from "@assets/IMG_0693.png";
 
 const SPORT_DISPLAY_NAMES: Record<string, string> = {
@@ -213,7 +213,6 @@ const StandingsPage = () => {
               <div className="gd-plain-card">
                 {standingsSports.map((sport: Sport) => {
                   const entries = allStandings?.[sport.id] ?? [];
-                  const conferenceStarted = conferencePlayStarted(entries);
                   const leaders = standingsLeaders(entries);
                   const champion = championBySport.get(sport.id);
 
@@ -279,24 +278,6 @@ const StandingsPage = () => {
                         <span className="break-words text-right text-xs text-gray-400">
                           {allUnavailableSports.includes(sport.id) ? "Not available" : "Not listed"}
                         </span>
-                      </button>
-                    );
-                  }
-
-                  // Before the first conference contest there is no leader.
-                  if (!conferenceStarted) {
-                    return (
-                      <button
-                        key={sport.id}
-                        onClick={() => selectSport(sport.id)}
-                        className="gd-plain-row gd-leader-row"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="break-words text-sm font-medium leading-tight text-gray-900">
-                            {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
-                          </span>
-                        </div>
-                        <span className="break-words text-right text-xs text-gray-400">Conference play not started</span>
                       </button>
                     );
                   }
