@@ -20,6 +20,7 @@ import {
   type NotificationFrequency,
 } from "@shared/notifications";
 import {
+  getNotificationPreferences,
   getServerNotificationPreferences,
   notificationScopeProblem,
   saveNotificationPreferences,
@@ -84,6 +85,27 @@ export default function NotificationPreferencesCard() {
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Permission can change in phone or browser settings while the app is in
+  // the background. Refresh when the reader returns and resync or withdraw
+  // the server copy to match the new permission state.
+  useEffect(() => {
+    const refreshPermission = () => {
+      if (document.visibilityState === "hidden") return;
+      getGameAlertState()
+        .then((state) => {
+          setAlertState(state);
+          if (getNotificationPreferences().enabled) void syncNotificationPreferences();
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", refreshPermission);
+    window.addEventListener("focus", refreshPermission);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshPermission);
+      window.removeEventListener("focus", refreshPermission);
     };
   }, []);
 

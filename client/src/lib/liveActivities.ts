@@ -411,6 +411,82 @@ async function syncStoredTokens(): Promise<void> {
   }
 }
 
+const PENDING_STOPS_KEY = "mac-live-activity-stops-pending-v1";
+
+interface PendingLiveStop {
+  activityId: string;
+  activitySecret?: string;
+}
+
+function readPendingStops(): PendingLiveStop[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(PENDING_STOPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const items: PendingLiveStop[] = [];
+    for (const value of parsed) {
+      if (!value || typeof value !== "object") continue;
+      const item = value as Record<string, unknown>;
+      const activityId = typeof item.activityId === "string" ? item.activityId : "";
+      if (!isValidLiveActivityId(activityId) || seen.has(activityId)) continue;
+      seen.add(activityId);
+      const secret =
+        typeof item.activitySecret === "string" && isValidLiveActivitySecret(item.activitySecret)
+          ? item.activitySecret
+          : undefined;
+      items.push({ activityId, ...(secret ? { activitySecret: secret } : {}) });
+    }
+    return items.slice(-MAX_LIVE_ACTIVITIES_PER_DEVICE);
+  } catch {
+    return [];
+  }
+}
+
+function writePendingStops(items: PendingLiveStop[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (items.length === 0) window.localStorage.removeItem(PENDING_STOPS_KEY);
+    else window.localStorage.setItem(PENDING_STOPS_KEY, JSON.stringify(items));
+  } catch {
+    // Blocked storage still lets the direct stop request run.
+  }
+}
+
+function queuePendingStop(activityId: string, activitySecret?: string): void {
+  if (!isValidLiveActivityId(activityId)) return;
+  const existing = readPendingStops().filter((item) => item.activityId !== activityId);
+  writePendingStops([...existing, { activityId, ...(activitySecret ? { activitySecret } : {}) }]);
+}
+
+function clearPendingStop(activityId: string): void {
+  const pending = readPendingStops();
+  const next = pending.filter((item) => item.activityId !== activityId);
+  if (next.length !== pending.length) writePendingStops(next);
+}
+
+async function sendStopRequest(activityId: string, activitySecret?: string): Promise<boolean> {
+  const result = await requestJson(`/api/live-activities/${encodeURIComponent(activityId)}`, {
+    method: "DELETE",
+    headers: activityHeaders(activitySecret),
+  });
+  // 404, 409 and 403 mean the server already ended, forgot or protects this activity.
+  return result.ok || result.status === 403 || result.status === 404 || result.status === 409;
+}
+
+async function flushPendingStops(): Promise<void> {
+  const pending = readPendingStops();
+  if (pending.length === 0) return;
+  const remaining: PendingLiveStop[] = [];
+  for (const item of pending) {
+    const done = await sendStopRequest(item.activityId, item.activitySecret);
+    if (!done) remaining.push(item);
+  }
+  writePendingStops(remaining);
+}
+
 async function stopServerRecord(
   activityId: string,
   activitySecret: string | undefined = activitySecretFor(activityId),
@@ -418,12 +494,11 @@ async function stopServerRecord(
   pendingTokens.delete(activityId);
   latestTokens.delete(activityId);
   postedTokens.delete(activityId);
-  const result = await requestJson(`/api/live-activities/${encodeURIComponent(activityId)}`, {
-    method: "DELETE",
-    headers: activityHeaders(activitySecret),
-  });
-  // 404, 409 and 403 mean the server already ended, forgot or protects this activity.
-  void result;
+  // Save the stop before the request so a manual stop while offline, or an app
+  // kill during the request, still reaches the server on a later launch.
+  queuePendingStop(activityId, activitySecret);
+  const done = await sendStopRequest(activityId, activitySecret);
+  if (done) clearPendingStop(activityId);
 }
 
 // ---------------------------------------------------------------------------
@@ -628,13 +703,18 @@ export async function initLiveActivitiesOnLaunch(): Promise<void> {
   }
   initialized = true;
   hookTokenRotation();
+  await flushPendingStops();
   await reconcileNativeActivities(true);
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => {
+      void flushPendingStops();
       void reconcileNativeActivities(true);
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void reconcileNativeActivities();
+      if (document.visibilityState === "visible") {
+        void flushPendingStops();
+        void reconcileNativeActivities();
+      }
     });
   }
 }

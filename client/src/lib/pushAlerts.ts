@@ -61,6 +61,22 @@ async function queuePendingUnsubscribe(item: PendingUnsubscribe): Promise<void> 
   writePendingUnsubscribes([...existing, item]);
 }
 
+/** Clear a queued removal after the same device is subscribed again. */
+function removePendingUnsubscribe(
+  platform: AlertPlatform,
+  match: { endpoint?: string; token?: string },
+): void {
+  const pending = readPendingUnsubscribes();
+  const next = pending.filter((item) => {
+    if (item.platform !== platform) return true;
+    if (platform === "web") {
+      return !match.endpoint || item.endpoint !== match.endpoint;
+    }
+    return !match.token || item.token !== match.token;
+  });
+  if (next.length !== pending.length) writePendingUnsubscribes(next);
+}
+
 /** Retry server removals that could not reach the service while the user was offline. */
 export async function flushPendingUnsubscribes(): Promise<void> {
   const pending = readPendingUnsubscribes();
@@ -308,13 +324,31 @@ function cacheNativeToken(token: string): void {
 async function postNativeSubscription(token: string, preferences?: NotificationPreferences): Promise<void> {
   const prefs = preferences ?? serverPreferences(true);
   const installationId = await getInstallationId();
+  const platform = currentPlatform();
   await postJson("/api/push/subscribe", {
-    platform: currentPlatform(),
+    platform,
     token,
     schools: prefs.scope.schools,
     preferences: prefs,
     ...(installationId ? { installationId } : {}),
   });
+  removePendingUnsubscribe(platform, { token });
+}
+
+/**
+ * Remove the server row for this device when the OS permission is denied or
+ * revoked. Local preferences stay enabled so alerts return automatically when
+ * the reader grants permission again.
+ */
+async function withdrawNativePushSubscription(platform: AlertPlatform): Promise<void> {
+  const token = nativeToken || readCachedNativeToken();
+  if (!token) return;
+  try {
+    await postJson("/api/push/unsubscribe", { platform, token });
+    removePendingUnsubscribe(platform, { token });
+  } catch {
+    await queuePendingUnsubscribe({ platform, token });
+  }
 }
 
 async function loadNativePush(): Promise<NativePushModule> {
@@ -413,7 +447,24 @@ async function performSync(): Promise<void> {
   if (!prefs.enabled) return;
 
   if (target === "web") {
-    if (!webPushSupported() || Notification.permission !== "granted") return;
+    if (!webPushSupported()) return;
+    if (Notification.permission !== "granted") {
+      if (Notification.permission === "denied") {
+        const subscription = await currentWebSubscription();
+        if (subscription) {
+          try {
+            await postJson("/api/push/unsubscribe", {
+              platform: "web",
+              endpoint: subscription.endpoint,
+            });
+            removePendingUnsubscribe("web", { endpoint: subscription.endpoint });
+          } catch {
+            await queuePendingUnsubscribe({ platform: "web", endpoint: subscription.endpoint });
+          }
+        }
+      }
+      return;
+    }
     const subscription = await currentWebSubscription();
     if (!subscription) return;
     const server = serverPreferences(true);
@@ -424,9 +475,18 @@ async function performSync(): Promise<void> {
       preferences: server,
       ...(installationId ? { installationId } : {}),
     });
+    removePendingUnsubscribe("web", { endpoint: subscription.endpoint });
     return;
   }
 
+  const module = await loadNativePush();
+  const permission = await module.PushNotifications.checkPermissions();
+  if (permission.receive !== "granted") {
+    if (permission.receive === "denied") {
+      await withdrawNativePushSubscription(target);
+    }
+    return;
+  }
   const token = await registerNativeToken(false);
   await postNativeSubscription(token);
 }
@@ -460,16 +520,36 @@ export async function syncNotificationPreferences(): Promise<void> {
  * old beta game-alert settings to the new preference model, and refreshes the
  * device token and preferences when notifications are on.
  */
+let alertLifecycleHooked = false;
+
+function hookAlertLifecycle(): void {
+  if (alertLifecycleHooked || typeof window === "undefined") return;
+  alertLifecycleHooked = true;
+  window.addEventListener("online", () => {
+    void flushPendingUnsubscribes();
+    if (getNotificationPreferences().enabled) void syncNotificationPreferences();
+  });
+}
+
 export async function initGameAlertsOnLaunch(): Promise<void> {
-  if (!isNative()) return;
+  hookAlertLifecycle();
   try {
     // Reading preferences also runs the one-time migration from 2.0.x.
     getNotificationPreferences();
-    await loadNativePush();
     await flushPendingUnsubscribes();
+    if (!isNative()) {
+      if (getNotificationPreferences().enabled) await syncNotificationPreferences();
+      return;
+    }
+    const module = await loadNativePush();
     if (!getNotificationPreferences().enabled) return;
-    const token = await registerNativeToken(true);
-    if (token) await postNativeSubscription(token);
+    const permission = await module.PushNotifications.checkPermissions();
+    if (permission.receive === "granted") {
+      const token = await registerNativeToken(true);
+      if (token) await postNativeSubscription(token);
+    } else if (permission.receive === "denied") {
+      await withdrawNativePushSubscription(currentPlatform());
+    }
   } catch {
     // Alerts stay as they are when the network or push service is down.
   }
@@ -499,16 +579,20 @@ export async function getGameAlertState(): Promise<GameAlertState> {
     supported = true;
   }
 
-  let blocked = false;
+  let permissionState = "granted";
   try {
     const module = await loadNativePush();
     const permission = await module.PushNotifications.checkPermissions();
-    blocked = permission.receive === "denied";
+    permissionState = permission.receive || "prompt";
   } catch {
     // No permission answer; the enable step asks again.
   }
-
-  return { enabled: masterOn && !blocked, supported, blocked };
+  const blocked = permissionState === "denied";
+  return {
+    enabled: masterOn && supported && !blocked && permissionState === "granted",
+    supported,
+    blocked,
+  };
 }
 
 export async function enableGameAlerts(
@@ -605,6 +689,7 @@ export async function enableGameAlerts(
         preferences: server,
         ...(installationId ? { installationId } : {}),
       });
+      removePendingUnsubscribe("web", { endpoint: subscription.endpoint });
     } catch (error) {
       if (created && subscription) {
         try {
@@ -645,6 +730,7 @@ export async function enableGameAlerts(
       preferences: server,
       ...(installationId ? { installationId } : {}),
     });
+    removePendingUnsubscribe(target, { token });
     saveNotificationPreferences({ ...base, enabled: true });
     return { ok: true };
   } catch (error) {

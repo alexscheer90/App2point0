@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -143,10 +144,17 @@ public final class LiveActivityNotificationService {
     }
 
     static boolean isAllowedLink(String link) {
-        if (link == null || link.length() > 2048 || !link.startsWith("/") || link.startsWith("//")) {
-            return false;
-        }
-        return link.matches("^/(games|schools|news|scores|standings|championships|podcasts|highlights|scenarios)(/|\\?|$).*");
+        if (link == null || link.length() > 2048 || !link.startsWith("/")) return false;
+        if (link.startsWith("//") || link.contains("#") || link.contains("\\")) return false;
+        String pathOnly = link;
+        int query = link.indexOf('?');
+        if (query >= 0) pathOnly = link.substring(0, query);
+        if (pathOnly.contains("..")) return false;
+        return pathOnly.matches("^/(games|schools|highlights)/[^/]+$")
+            || pathOnly.matches("^/(podcast|podcasts)(/[^/]+)?$")
+            || pathOnly.matches("^/blogs/[^/]+/[^/]+$")
+            || pathOnly.matches("^/(scenarios|championships|news|scores|standings|settings|today)$")
+            || pathOnly.equals("/news/article");
     }
 
     /** Stable positive notification id for one live activity. */
@@ -253,7 +261,7 @@ public final class LiveActivityNotificationService {
             ? new Notification.Builder(context, CHANNEL_ID)
             : new Notification.Builder(context);
         builder
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_stat_maction)
             .setContentTitle(title)
             .setContentText(summary)
             .setStyle(new Notification.BigTextStyle().bigText(big.toString()))
@@ -305,6 +313,12 @@ public final class LiveActivityNotificationService {
     }
 
     private static void applyPromotedOngoing(Notification.Builder builder, String shortText) {
+        // The documented extras key requests promotion on Android 16.0 and
+        // newer. The setter was added in Android 16 QPR1, so also call it by
+        // reflection when it exists.
+        Bundle extras = new Bundle();
+        extras.putBoolean("android.requestPromotedOngoing", true);
+        builder.addExtras(extras);
         try {
             Method requestPromoted = Notification.Builder.class.getMethod(
                 "setRequestPromotedOngoing",
@@ -312,7 +326,7 @@ public final class LiveActivityNotificationService {
             );
             requestPromoted.invoke(builder, true);
         } catch (Throwable ignored) {
-            // Not present on this SDK or OEM build.
+            // Not present on this SDK or OEM build; the extras key still asks.
         }
         if (shortText != null && !shortText.isEmpty()) {
             try {

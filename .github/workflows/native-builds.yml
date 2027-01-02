@@ -95,10 +95,10 @@ jobs:
         run: |
           cd android
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
       - name: Verify the merged Android manifest keeps backups disabled
         run: |
-          manifest=$(find android/app/build/intermediates -path '*merged_manifests*' -name AndroidManifest.xml -type f | sort | head -n 1)
+          manifest=$(find android/app/build/intermediates -path '*merged_manifest*' -name AndroidManifest.xml -type f | sort | head -n 1)
           if [ -z "$manifest" ]; then
             echo "::error::The merged Android manifest was not found."
             find android/app/build/intermediates -maxdepth 5 -type d | sort | head -n 80
@@ -108,7 +108,14 @@ jobs:
           grep -q 'android:allowBackup="false"' "$manifest"
           ! grep -q 'android:allowBackup="true"' "$manifest"
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$manifest"
-          echo "Merged manifest keeps allowBackup=false and the data extraction rules."
+          grep -q 'android:enableOnBackInvokedCallback="true"' "$manifest"
+          grep -q 'android.permission.POST_PROMOTED_NOTIFICATIONS' "$manifest"
+          if grep -Eq 'android\.permission\.(READ_CONTACTS|RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|AD_ID)' "$manifest"; then
+            echo "::error::The merged manifest contains an unexpected sensitive permission."
+            grep -E 'uses-permission' "$manifest"
+            exit 1
+          fi
+          echo "Merged manifest keeps allowBackup=false, the data extraction rules and only expected permissions."
       - name: Verify the debug APK exists
         run: |
           apk="android/app/build/outputs/apk/debug/app-debug.apk"
@@ -206,6 +213,13 @@ jobs:
           test "$WIDGET_EXTENSION" = "com.apple.widgetkit-extension"
           test "$APP_LIVE_ACTIVITIES" = "true"
           test -f "$widget/Assets.car"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$widget/PrivacyInfo.xcprivacy"
+          if /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$app/Info.plist" >/dev/null 2>&1; then
+            echo "::error::The app must not request microphone access."
+            exit 1
+          fi
+          echo "Privacy manifests are present and no microphone permission string is declared."
       - name: Package the simulator app
         run: |
           app="$RUNNER_TEMP/AppDerivedData/Build/Products/Debug-iphonesimulator/App.app"

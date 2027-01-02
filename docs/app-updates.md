@@ -9,7 +9,7 @@ is actually available for that platform and audience.
 ## One version source
 
 `package.json` `version` is the only place to change the app version. The
-current version is `2.0.2` on the web app, server, iOS and Android.
+current version is `2.2.0` on the web app, server, iOS and Android.
 
 - The web app gets it as `__APP_VERSION__` at build time (`vite.config.ts`).
   `__APP_BUILD__` comes from `VITE_APP_BUILD` when a numeric build is set.
@@ -25,8 +25,9 @@ current version is `2.0.2` on the web app, server, iOS and Android.
 
 ## Native build numbers in release workflows
 
-Version `2.0.2` keeps iOS `MARKETING_VERSION` `2.0.2` and Android `versionName`
-`2.0.2`. The Android `versionCode` is `2` for this round. The Xcode project's
+Version `2.2.0` keeps iOS `MARKETING_VERSION` `2.2.0` and Android `versionName`
+`2.2.0`. The repository Android `versionCode` is `5`; release builds derive a
+higher number before Gradle runs. The Xcode project's
 default `CURRENT_PROJECT_VERSION` stays `1` for unsigned simulator builds; the
 signed TestFlight build overrides it with the final build number calculated by
 the release workflow.
@@ -55,6 +56,20 @@ The Android debug build in `.github/workflows/native-builds.yml` reads
 `dist/public` and `android/app/src/main/assets/public`. The iOS simulator CI job
 does the same with the Xcode project's default build number and checks the
 built simulator app's `CFBundleVersion` and embedded marker.
+
+The Codemagic `android-play-beta` signed AAB workflow calculates the next
+`versionCode` **before** it builds the web files:
+
+1. `scripts/native-build-number.ts next-android` picks one more than the highest
+   of the latest Play testing-track build (only when the optional Play service
+   account is configured), the project `versionCode` and the Codemagic
+   `BUILD_NUMBER`.
+2. `android-set` writes that number into `android/app/build.gradle`, and the
+   same number goes into `VITE_APP_BUILD` before `npm run build:web`.
+3. After `npx cap sync android` and `bundleRelease`, the workflow checks the
+   signed AAB's version code, version name and embedded web build marker. A
+   mismatch fails the build before artifact upload. The workflow does not
+   upload to Google Play.
 
 Do not edit `MARKETING_VERSION` or `versionName` by hand.
 
@@ -173,7 +188,7 @@ public stores. Then:
 ## Release checklist
 
 1. Raise `package.json` `version` only, for example
-   `npm version 2.0.2 --no-git-tag-version --ignore-scripts`.
+   `npm version 2.2.0 --no-git-tag-version --ignore-scripts`.
 2. Run `npm run sync:version` and commit `package.json`, `package-lock.json`,
    `android/app/build.gradle` and `ios/App/App.xcodeproj/project.pbxproj`.
    `npm run check:version` must pass.
@@ -182,8 +197,9 @@ public stores. Then:
    TestFlight build (Codemagic build number as fallback) before building the
    web files, sets `VITE_APP_BUILD`, and verifies that the signed app's
    `CFBundleVersion` matches the embedded web build marker. Android CI embeds
-   the bumped `versionCode` the same way. The build number is part of the
-   release commit's checklist; a mismatch fails the build.
+   the repository `versionCode` the same way; the Codemagic signed AAB workflow
+   calculates and writes the next `versionCode` before its web build and checks
+   the signed artifact. A mismatch fails the build.
 4. During beta, leave `APP_LATEST_VERSION`, `APP_TESTER_VERSION`,
    `APP_IOS_TESTER_VERSION`, `APP_ANDROID_TESTER_VERSION` and
    `APP_MIN_VERSION` unset. TestFlight and Play testing notify testers

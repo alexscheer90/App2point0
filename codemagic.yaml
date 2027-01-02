@@ -97,6 +97,8 @@ workflows:
         script: npm ci
       - name: Dependency security check
         script: npm run verify:deps
+      - name: Native readiness checks
+        script: npx tsx scripts/verify-native-readiness.ts
       - name: Calculate iOS build number
         script: |
           set -e
@@ -184,6 +186,13 @@ workflows:
           test "$APP_LIVE_ACTIVITIES" = "true"
           test -f "$WIDGET_PATH/Assets.car"
           echo "Embedded widget logo assets: present"
+          test -f "$APP_PATH/PrivacyInfo.xcprivacy"
+          test -f "$WIDGET_PATH/PrivacyInfo.xcprivacy"
+          echo "Privacy manifests: app and widget present"
+          if /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP_PATH/Info.plist" >/dev/null 2>&1; then
+            echo "The signed app must not request microphone access."
+            exit 1
+          fi
           test -f "$APP_PATH/embedded.mobileprovision"
           test -f "$WIDGET_PATH/embedded.mobileprovision"
 
@@ -231,3 +240,184 @@ workflows:
         expire_build_submitted_for_review: false
         # Never submit the app for public App Store release.
         submit_to_app_store: false
+
+  # Signed Android App Bundle for Google Play internal or closed testing.
+  #
+  # Setup in Codemagic before the first Android build:
+  # 1. In Code signing identities -> Android keystore, upload the upload
+  #    keystore with the reference name "mobile-maction-upload".
+  # 2. In the existing "production" variable group, add the secret
+  #    GOOGLE_SERVICES_JSON_BASE64 (base64 of android/app/google-services.json).
+  #    Optionally add GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS if the workflow
+  #    should read the latest versionCode from the Play internal/testing track.
+  #    Without that credential, the Codemagic BUILD_NUMBER and project
+  #    versionCode still produce a strictly increasing versionCode.
+  # 3. Do not commit the keystore, passwords, Firebase files or service account
+  #    JSON. The workflow builds and verifies the AAB artifact only; it never
+  #    uploads to a Play track. The owner uploads the AAB manually for testing.
+  #
+  # Application ID com.mobilemaction.app is unchanged. Production API origin
+  # must be https://mobile-maction-api.onrender.com.
+  android-play-beta:
+    name: Android Signed Build and Google Play Beta
+    max_build_duration: 120
+    instance_type: linux_x2
+    environment:
+      groups:
+        - production
+      android_signing:
+        - mobile-maction-upload
+      vars:
+        PACKAGE_NAME: "com.mobilemaction.app"
+        ANDROID_GOOGLE_PLAY_TRACK: "internal"
+      node: 24
+      java: 21
+    scripts:
+      - name: Check production VITE_API_BASE_URL
+        script: |
+          set -e
+          PRODUCTION_API_BASE_URL="https://mobile-maction-api.onrender.com"
+          if [ -z "${VITE_API_BASE_URL:-}" ]; then
+            echo "VITE_API_BASE_URL is not set. Add $PRODUCTION_API_BASE_URL to the Codemagic production variable group."
+            exit 1
+          fi
+          case "$VITE_API_BASE_URL" in
+            https://*) ;;
+            *) echo "VITE_API_BASE_URL must start with https://."; exit 1 ;;
+          esac
+          case "$VITE_API_BASE_URL" in
+            *"@"*) echo "Do not put credentials in VITE_API_BASE_URL."; exit 1 ;;
+          esac
+          if [ "$VITE_API_BASE_URL" != "$PRODUCTION_API_BASE_URL" ]; then
+            echo "VITE_API_BASE_URL must be the production API origin $PRODUCTION_API_BASE_URL."
+            exit 1
+          fi
+          echo "Build API base URL: $VITE_API_BASE_URL"
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Dependency security check
+        script: npm run verify:deps
+      - name: Native readiness checks
+        script: npx tsx scripts/verify-native-readiness.ts
+      - name: Decode Firebase configuration for Android
+        script: |
+          set -e
+          if [ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 is not set. Add the base64 of android/app/google-services.json to the Codemagic production variable group as a secret."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          test -s android/app/google-services.json
+          node -e "const fs=require('fs'); const j=JSON.parse(fs.readFileSync('android/app/google-services.json','utf8')); const names=(Array.isArray(j.client)?j.client:[]).map(c=>c&&c.client_info&&c.client_info.android_client_info&&c.client_info.android_client_info.package_name); if(!names.includes('com.mobilemaction.app')){ console.error('google-services.json does not contain package com.mobilemaction.app'); process.exit(1); } console.log('Firebase configuration package verified: com.mobilemaction.app');"
+      - name: Resolve Android versionCode before the web build
+        script: |
+          set -e
+          LATEST_PLAY_VERSION_CODE=""
+          if [ -n "${GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS:-}" ] && command -v google-play >/dev/null 2>&1; then
+            LATEST_PLAY_VERSION_CODE=$(timeout 45 google-play get-latest-build-number --package-name "$PACKAGE_NAME" --tracks "$ANDROID_GOOGLE_PLAY_TRACK" 2>/dev/null | tr -d '[:space:]' || true)
+          fi
+          PROJECT_VERSION_CODE=$(npx tsx scripts/native-build-number.ts android-version-code)
+          FALLBACK_BUILD_NUMBER="${BUILD_NUMBER:-1}"
+          NEXT_VERSION_CODE=$(npx tsx scripts/native-build-number.ts next-android --latest "${LATEST_PLAY_VERSION_CODE:-0}" --project "$PROJECT_VERSION_CODE" --fallback "$FALLBACK_BUILD_NUMBER")
+          npx tsx scripts/native-build-number.ts android-set --code "$NEXT_VERSION_CODE"
+          grep -q "versionCode $NEXT_VERSION_CODE" android/app/build.gradle
+          echo "Latest Play testing versionCode: ${LATEST_PLAY_VERSION_CODE:-none}; project versionCode: $PROJECT_VERSION_CODE; Codemagic build number: $FALLBACK_BUILD_NUMBER"
+          echo "Final Android versionCode: $NEXT_VERSION_CODE"
+          echo "$NEXT_VERSION_CODE" > "$CM_BUILD_DIR/android_version_code.txt"
+          if [ -n "${CM_ENV:-}" ]; then
+            echo "VITE_APP_BUILD=$NEXT_VERSION_CODE" >> "$CM_ENV"
+          fi
+      - name: Build web app with the final Android versionCode
+        script: |
+          set -e
+          NEXT_VERSION_CODE=$(cat "$CM_BUILD_DIR/android_version_code.txt")
+          export VITE_APP_BUILD="$NEXT_VERSION_CODE"
+          echo "Building web app with VITE_APP_BUILD=$VITE_APP_BUILD"
+          npm run build:web
+          npx tsx scripts/verify-native-build.ts --web-dir dist/public --expect "$NEXT_VERSION_CODE"
+      - name: Sync Capacitor Android project
+        script: |
+          set -e
+          NEXT_VERSION_CODE=$(cat "$CM_BUILD_DIR/android_version_code.txt")
+          npx cap sync android
+          npx tsx scripts/verify-native-build.ts --web-dir android/app/src/main/assets/public --expect "$NEXT_VERSION_CODE"
+      - name: Run Android unit tests and build signed App Bundle
+        script: |
+          set -e
+          cd android
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest bundleRelease --no-daemon --stacktrace
+      - name: Verify signed AAB, merged manifest, version and 16 KB page support
+        script: |
+          set -e
+          NEXT_VERSION_CODE=$(cat "$CM_BUILD_DIR/android_version_code.txt")
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -f "$AAB"
+          echo "Signed AAB: $AAB"
+          ls -lh "$AAB"
+
+          # Verify the upload-key signature on the App Bundle.
+          VERIFY_LOG="$CM_BUILD_DIR/aab-jarsigner.log"
+          jarsigner -verify -verbose -certs "$AAB" > "$VERIFY_LOG" 2>&1
+          grep -q "jar verified" "$VERIFY_LOG"
+          echo "AAB JAR signature: verified"
+
+          # The release versionCode was set in Gradle before the build and is
+          # also compiled into the embedded web build marker.
+          grep -q "versionCode $NEXT_VERSION_CODE" android/app/build.gradle
+          grep -q "versionName \"$EXPECTED_VERSION\"" android/app/build.gradle
+          EXTRACT_DIR="$CM_BUILD_DIR/aab-verify"
+          rm -rf "$EXTRACT_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          unzip -q "$AAB" -d "$EXTRACT_DIR"
+          npx tsx scripts/verify-native-build.ts --web-dir "$EXTRACT_DIR/base/assets/public" --expect "$NEXT_VERSION_CODE"
+          if command -v bundletool >/dev/null 2>&1; then
+            BUNDLE_MANIFEST=$(bundletool dump manifest --bundle "$AAB")
+            echo "$BUNDLE_MANIFEST" | grep -q "package=\"$PACKAGE_NAME\""
+            echo "$BUNDLE_MANIFEST" | grep -q "android:versionCode=\"$NEXT_VERSION_CODE\""
+            echo "$BUNDLE_MANIFEST" | grep -q "android:versionName=\"$EXPECTED_VERSION\""
+            echo "AAB manifest package, versionCode and versionName: verified"
+          else
+            echo "bundletool is not installed; Gradle versionCode/versionName and the embedded web build marker were verified."
+          fi
+
+          # Review the merged production manifest and reject unexpected permissions.
+          MANIFEST=$(find android/app/build/intermediates -path '*merged_manifest*' -path '*release*' -name AndroidManifest.xml -type f | sort | head -n 1)
+          if [ -z "$MANIFEST" ]; then
+            echo "The merged release Android manifest was not found."
+            exit 1
+          fi
+          echo "Merged release manifest: $MANIFEST"
+          grep -q 'android:allowBackup="false"' "$MANIFEST"
+          grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$MANIFEST"
+          grep -q 'android:enableOnBackInvokedCallback="true"' "$MANIFEST"
+          for permission in android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.POST_PROMOTED_NOTIFICATIONS; do
+            grep -q "$permission" "$MANIFEST"
+          done
+          if grep -Eq 'android\.permission\.(READ_CONTACTS|RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|AD_ID)' "$MANIFEST"; then
+            echo "The merged manifest contains an unexpected sensitive permission."
+            grep -E 'uses-permission' "$MANIFEST"
+            exit 1
+          fi
+          echo "Merged manifest keeps backups off and has no unexpected sensitive permissions."
+
+          # Native libraries must use 16 KB ELF segment alignment for the
+          # Google Play requirement taking effect on 1 February 2027.
+          SO_COUNT=0
+          while IFS= read -r so; do
+            test -n "$so" || continue
+            SO_COUNT=$((SO_COUNT + 1))
+            for align in $(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }' | sort -u); do
+              if [ $((align)) -lt 16384 ]; then
+                echo "Native library is not 16 KB aligned: $so (LOAD align $align)"
+                exit 1
+              fi
+            done
+          done < <(find "$EXTRACT_DIR/base/lib" -name '*.so' -type f 2>/dev/null | sort)
+          echo "16 KB page support: $SO_COUNT native librar$( [ "$SO_COUNT" = "1" ] && echo y || echo ies ) checked."
+          rm -rf "$EXTRACT_DIR"
+    artifacts:
+      - android/app/build/outputs/bundle/release/*.aab
+      - android/app/build/outputs/mapping/release/mapping.txt

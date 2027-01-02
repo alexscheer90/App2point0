@@ -361,13 +361,49 @@ export async function upsertSubscription(input: {
   // A stale or in-flight sync with a deleted installation key must not
   // recreate a subscription that the reader just deleted.
   if (installKey && (await isInstallationDeleted(installKey))) return null;
-  await dbRun(
-    `INSERT INTO push_subscriptions (id, record, created_at, updated_at, install_key)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at,
-       install_key = COALESCE(excluded.install_key, push_subscriptions.install_key)`,
-    [id, JSON.stringify(record), record.createdAt, now, installKey],
-  );
+
+  // A renewed device token is a new row. Remove older rows for the same
+  // installation and platform so one device does not get each alert twice.
+  // Rows from legacy clients without an installation key stay untouched.
+  const staleIds: string[] = [];
+  if (installKey) {
+    const rows = await dbAll<{ id: string; record: string }>(
+      "SELECT id, record FROM push_subscriptions WHERE install_key = ? AND id != ?",
+      [installKey, id],
+    );
+    for (const row of rows) {
+      const other = parseSubscription(row.record);
+      if (other?.platform === input.platform) staleIds.push(row.id);
+    }
+  }
+
+  const statements: Array<{ sql: string; params?: unknown[] }> = [
+    {
+      sql: `INSERT INTO push_subscriptions (id, record, created_at, updated_at, install_key)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at,
+              install_key = COALESCE(excluded.install_key, push_subscriptions.install_key)`,
+      params: [id, JSON.stringify(record), record.createdAt, now, installKey],
+    },
+  ];
+  if (staleIds.length > 0) {
+    const placeholders = staleIds.map(() => "?").join(",");
+    statements.push(
+      {
+        sql: `DELETE FROM notification_deliveries WHERE subscription_id IN (${placeholders})`,
+        params: staleIds,
+      },
+      {
+        sql: `DELETE FROM alert_deliveries WHERE subscription_id IN (${placeholders})`,
+        params: staleIds,
+      },
+      {
+        sql: `DELETE FROM push_subscriptions WHERE id IN (${placeholders}) AND install_key = ? AND id != ?`,
+        params: [...staleIds, installKey, id],
+      },
+    );
+  }
+  await dbTransaction(statements, { retries: 4 });
   return record;
 }
 

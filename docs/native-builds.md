@@ -1,5 +1,10 @@
 # Native app builds (GitHub Actions)
 
+> For the January 2, 2027 native readiness work (version `2.2.0`), including
+> the Codemagic `android-play-beta` signed App Bundle workflow, see
+> `docs/native-readiness-2027-01-02.md`. The text below records the earlier
+> 2.1.1 native build runs.
+
 `.github/workflows/native-builds.yml` builds both phone shells on every push
 to `main`, on every pull request and on manual runs. It uses Node 24 and Java
 21 (Temurin).

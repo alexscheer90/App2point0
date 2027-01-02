@@ -1262,6 +1262,10 @@ async function run(): Promise<void> {
   assert.doesNotMatch(corsSource, /Access-Control-Allow-Origin", "\*"/, "origins are never wildcarded");
   assert.match(clientLive, /body: \{\s*platform,\s*gameId: id,\s*activityId,\s*activitySecret/);
   assert.match(clientLive, /stopServerRecord\(activityId, activitySecret\)/, "a failed native start cleans up with its credential");
+  assert.match(clientLive, /PENDING_STOPS_KEY/, "manual stops are saved before the network request");
+  assert.match(clientLive, /queuePendingStop\(activityId, activitySecret\)/, "a stop is queued before it is sent");
+  assert.match(clientLive, /flushPendingStops\(\)/, "queued stops retry when the app starts or reconnects");
+  assert.match(clientLive, /window\.addEventListener\("online"/, "queued stops retry on reconnect");
   console.log("ok - iOS/Android/server source contracts align with the shared Live Activity state");
 
   // APNs credential parsing, sanitized status and rotation-safe JWT cache.

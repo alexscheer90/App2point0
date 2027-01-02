@@ -586,6 +586,34 @@ async function run(): Promise<void> {
     const reread = await pushStore.getSubscription("web", "https://push.example.test/store-legacy");
     assert.deepEqual(reread?.preferences?.scope.events, ["g1"]);
 
+    // A renewed native token replaces the old row for the same installation.
+    const installKey = "a".repeat(64);
+    const oldToken = `rotated-old-${"x".repeat(30)}`;
+    const newToken = `rotated-new-${"y".repeat(30)}`;
+    const oldIos = await pushStore.upsertSubscription({
+      platform: "ios",
+      token: oldToken,
+      installationId: installKey,
+      preferences: makePrefs(),
+    });
+    const newIos = await pushStore.upsertSubscription({
+      platform: "ios",
+      token: newToken,
+      installationId: installKey,
+      preferences: makePrefs(),
+    });
+    assert.ok(oldIos && newIos);
+    assert.equal(
+      await pushStore.getSubscription("ios", oldToken),
+      null,
+      "a renewed device token replaces the older row for the same installation",
+    );
+    assert.equal(
+      (await pushStore.getSubscription("ios", newToken))?.id,
+      newIos.id,
+      "the renewed device token stays registered",
+    );
+
     const eventKey = "test:store:event:1";
     assert.equal(await pushStore.hasNotificationEvent(eventKey), false);
     await pushStore.markNotificationEventProcessed(eventKey, "live_scores", iso(BASE));
@@ -1134,6 +1162,24 @@ async function run(): Promise<void> {
     await sqlite.closeDatabase();
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
+
+  // Client lifecycle contracts: pending removals survive offline use, are
+  // flushed on launch and reconnect, and do not delete a later re-subscribe.
+  const pushAlertsSource = fs.readFileSync("client/src/lib/pushAlerts.ts", "utf8");
+  assert.match(pushAlertsSource, /function removePendingUnsubscribe\(/);
+  assert.match(pushAlertsSource, /removePendingUnsubscribe\(platform, \{ token \}\)/);
+  assert.match(pushAlertsSource, /window\.addEventListener\("online"/);
+  assert.match(pushAlertsSource, /await flushPendingUnsubscribes\(\);/);
+  assert.match(pushAlertsSource, /withdrawNativePushSubscription/);
+  assert.match(pushAlertsSource, /permission\.receive !== "granted"/);
+  assert.match(pushAlertsSource, /permission\.receive === "denied"/);
+  const pushCardSource = fs.readFileSync(
+    "client/src/components/NotificationPreferencesCard.tsx",
+    "utf8",
+  );
+  assert.match(pushCardSource, /document\.addEventListener\("visibilitychange"/);
+  assert.match(pushCardSource, /window\.addEventListener\("focus"/);
+  console.log("ok - offline removals, permission revocation and token rotation stay consistent");
 
   console.log("All notification checks passed.");
 }
