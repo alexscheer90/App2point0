@@ -127,6 +127,12 @@ includesAll("gameday.css", gameday, [
   ".app-audio-seek input[type=\"range\"] {\n  height: 44px;",
   ".gd-plain-row {\n  flex-wrap: wrap;\n  row-gap: 4px;\n  min-height: 48px;\n}",
   ".gd-plain-row > * {\n  min-width: 0;\n  max-width: 100%;\n}",
+  ".gd-plain-row.gd-leader-row {\n  display: grid;\n  grid-template-columns: minmax(7.25rem, 1fr) minmax(0, 1.55fr);",
+  ".gd-leader-head {\n  display: grid;\n  grid-template-columns: minmax(7.25rem, 1fr) minmax(0, 1.55fr);",
+  ".gd-leader-row > :last-child {\n  justify-self: end;\n  text-align: right;\n}",
+  ".app-nav-label {\n  margin-top: 3px;",
+  "font-size: clamp(8.5px, 2.7vw, 10.5px);",
+  "white-space: nowrap;",
   ".app-main .text-gray-400,",
   "color: #5b6778;",
   "color: #566174;",
@@ -371,6 +377,13 @@ includesAll("Standings loading/recovery", standings, [
   "Conference play not started",
   "Not listed",
 ]);
+// Standings leader rows keep the sport label in a stable column and wrap
+// champions or tied leaders in the second column instead of clipping them.
+includesAll("Standings leader rows", standings, [
+  "gd-plain-row gd-leader-row",
+  "gd-leader-head",
+]);
+excludesAll("Standings truncated labels", standings, ["text-gray-900 truncate"]);
 includesAll("Game details loading", read("client/src/pages/GameDetails.tsx"), [
   "aria-busy=\"true\" aria-label=\"Loading game details\"",
   "<Skeleton className=\"h-24 w-full rounded-xl\" />",

@@ -196,7 +196,7 @@ const StandingsPage = () => {
             )}
             {!(isAllStandingsError && Object.keys(allStandings).length === 0) && (
               <>
-            <div className="flex items-center justify-between px-4 pb-1">
+            <div className="gd-leader-head px-4 pb-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sport</span>
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Leader / Tournament Champion
@@ -228,7 +228,7 @@ const StandingsPage = () => {
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className={cn("gd-plain-row", favoriteChampion && "is-favorite")}
+                        className={cn("gd-plain-row gd-leader-row", favoriteChampion && "is-favorite")}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className="break-words text-sm font-medium leading-tight text-gray-900">
@@ -250,9 +250,14 @@ const StandingsPage = () => {
                               />
                             )}
                           </div>
-                          <span className="mt-0.5 inline-flex flex-wrap items-center justify-end gap-1 text-right text-[10px] font-semibold uppercase tracking-wide text-amber-700">
-                            <Trophy size={10} aria-hidden="true" />
-                            {champion.title} · {champion.season}
+                          <span className="mt-0.5 block text-right text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            <Trophy
+                              size={10}
+                              aria-hidden="true"
+                              className="mr-1 inline-block shrink-0 align-[-1px]"
+                            />
+                            {champion.title} ·{" "}
+                            <span className="whitespace-nowrap">{champion.season}</span>
                           </span>
                         </div>
                       </button>
@@ -264,14 +269,14 @@ const StandingsPage = () => {
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className="gd-plain-row"
+                        className="gd-plain-row gd-leader-row"
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <span className="break-words text-sm font-medium leading-tight text-gray-900">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <span className="text-right text-xs text-gray-400">
+                        <span className="break-words text-right text-xs text-gray-400">
                           {allUnavailableSports.includes(sport.id) ? "Not available" : "Not listed"}
                         </span>
                       </button>
@@ -284,14 +289,14 @@ const StandingsPage = () => {
                       <button
                         key={sport.id}
                         onClick={() => selectSport(sport.id)}
-                        className="gd-plain-row"
+                        className="gd-plain-row gd-leader-row"
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <span className="break-words text-sm font-medium leading-tight text-gray-900">
                             {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           </span>
                         </div>
-                        <span className="text-right text-xs text-gray-400">Conference play not started</span>
+                        <span className="break-words text-right text-xs text-gray-400">Conference play not started</span>
                       </button>
                     );
                   }
@@ -310,9 +315,9 @@ const StandingsPage = () => {
                     <button
                       key={`${sport.id}-${row.schoolId}`}
                       onClick={() => selectSport(sport.id)}
-                      className={cn("gd-plain-row", favoriteLeader && "is-favorite")}
+                      className={cn("gd-plain-row gd-leader-row", favoriteLeader && "is-favorite")}
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <span className="break-words text-sm font-medium leading-tight text-gray-900">
                           {SPORT_DISPLAY_NAMES[sport.id] || sport.name}
                           {tiedLeaders && (

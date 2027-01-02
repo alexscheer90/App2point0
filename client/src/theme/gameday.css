@@ -229,13 +229,13 @@ body {
   margin-top: 3px;
   max-width: 100%;
   text-align: center;
-  font-size: 10.5px;
+  font-size: clamp(8.5px, 2.7vw, 10.5px);
   line-height: 1.15;
   font-weight: 800;
   font-style: italic;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   text-transform: uppercase;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 /* ---------- Audio player ---------- */
@@ -4117,6 +4117,38 @@ body select {
 }
 
 .gd-plain-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Standings leader rows use two clear columns. The sport stays readable
+   in the first column, and long champion or tied-leader lists wrap inside
+   the second column instead of squeezing the sport or clipping the list. */
+.gd-plain-row.gd-leader-row {
+  display: grid;
+  grid-template-columns: minmax(7.25rem, 1fr) minmax(0, 1.55fr);
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+
+.gd-leader-head {
+  display: grid;
+  grid-template-columns: minmax(7.25rem, 1fr) minmax(0, 1.55fr);
+  column-gap: 10px;
+  align-items: end;
+}
+
+.gd-leader-head > :last-child {
+  text-align: right;
+}
+
+.gd-leader-row > :last-child {
+  justify-self: end;
+  text-align: right;
+}
+
+.gd-leader-row > * > * {
   min-width: 0;
   max-width: 100%;
 }
