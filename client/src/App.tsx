@@ -11,10 +11,13 @@ import Header from "./components/Header";
 import BottomNav from "./components/BottomNav";
 import AudioPlayerBar from "./components/AudioPlayerBar";
 import UpdateDialog from "./components/UpdateDialog";
+import PublisherBrowserFailureDialog from "./components/PublisherBrowserFailureDialog";
 import { AudioPlayerProvider } from "./context/AudioPlayerContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { lazyLoad } from "./utils/lazyLoad";
 import { listenForAppLinks } from "./lib/appDeepLink";
+import { openArticleFromAppPath } from "./lib/articleLauncher";
+import { preloadNewsReaderMode } from "./lib/newsReaderMode";
 import { syncAppHistoryDepth } from "./hooks/useGoBack";
 import { initGameAlertsOnLaunch } from "./lib/pushAlerts";
 import { initLiveActivitiesOnLaunch } from "./lib/liveActivities";
@@ -86,9 +89,18 @@ function App() {
   useEffect(() => {
     return listenForAppLinks((path) => {
       openedFromAlert.current = true;
+      // Article alerts open the native reader or overlay the in-app browser
+      // on the current screen, so closing the story returns to the feed.
+      if (openArticleFromAppPath(path, setLocation)) return;
       setLocation(path);
     });
   }, [setLocation]);
+
+  // Read the reader mode before the first article tap, so a tap opens the
+  // themed reader or in-app browser immediately with no confirmation step.
+  useEffect(() => {
+    preloadNewsReaderMode();
+  }, []);
 
   // Track in-app history depth so a header back arrow never exits the app on
   // a direct or shared-link launch.
@@ -247,6 +259,7 @@ function App() {
           </div>
           <Toaster />
           <UpdateDialog />
+          <PublisherBrowserFailureDialog />
         </AudioPlayerProvider>
       </QueryClientProvider>
     );

@@ -1,5 +1,6 @@
 import { ExternalLink, BookOpen } from "lucide-react";
 import { openPublisherExternal, openPublisherInApp } from "../lib/publisherBrowser";
+import { reportPublisherFailure } from "../lib/publisherBrowserCore";
 
 interface PublisherBrowserActionsProps {
   url: string;
@@ -11,8 +12,9 @@ interface PublisherBrowserActionsProps {
 }
 
 /**
- * Shared publisher-page controls: in-app browser by default, with an optional
- * external-browser button. The article share button stays separate.
+ * Optional publisher-page controls for fallback surfaces. Normal article taps
+ * open automatically; a failed in-app open raises the shared Retry / External
+ * Browser dialog.
  */
 export default function PublisherBrowserActions({
   url,
@@ -22,7 +24,14 @@ export default function PublisherBrowserActions({
 }: PublisherBrowserActionsProps) {
   const openInside = () => {
     onOpenInApp?.();
-    void openPublisherInApp(url);
+    void openPublisherInApp(url).then((opened) => {
+      if (!opened) reportPublisherFailure({ url, label, reason: "in-app" });
+    });
+  };
+  const openOutside = () => {
+    if (!openPublisherExternal(url)) {
+      reportPublisherFailure({ url, label, reason: "external" });
+    }
   };
 
   return (
@@ -37,7 +46,7 @@ export default function PublisherBrowserActions({
       </button>
       <button
         type="button"
-        onClick={() => openPublisherExternal(url)}
+        onClick={openOutside}
         className="gd-btn min-h-[44px] w-full"
       >
         <ExternalLink className="h-4 w-4" aria-hidden="true" />

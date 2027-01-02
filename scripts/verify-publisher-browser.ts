@@ -1,10 +1,12 @@
 /**
  * Offline regression checks for the shared in-app publisher browser.
  *
- * These checks cover URL classification, native plugin sync, routing of every
- * news entry point, privacy text and the physical-device checklist. Device
- * behavior itself is NOT VERIFIED until it is run on real iOS and Android
- * hardware; see docs/in-app-publisher-browser.md.
+ * These checks cover URL classification, native plugin sync, browser helper
+ * safety, routing of every article entry point, privacy text and the
+ * physical-device checklist. Runtime target/failure checks live in
+ * scripts/verify-article-routing.ts. Device behavior itself is NOT VERIFIED
+ * until it is run on real iOS and Android hardware; see
+ * docs/in-app-publisher-browser.md.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,6 +15,7 @@ import {
   NATIVE_NEWS_READER_HOSTS,
   hostMatchesDomain,
   isNativeNewsReaderUrl,
+  isSafePublisherUrl,
   publisherHostLabel,
 } from "../shared/newsReader";
 import { isAllowedNewsUrl } from "../server/lib/urlAllowlist";
@@ -42,6 +45,7 @@ for (const url of [
   "http://getsomemaction.com/news/story",
 ]) {
   check(isNativeNewsReaderUrl(url), `native reader should accept ${url}`);
+  check(isSafePublisherUrl(url), `publisher URL check should accept ${url}`);
   check(isAllowedNewsUrl(url), `server allowlist should accept ${url}`);
 }
 for (const url of [
@@ -54,6 +58,15 @@ for (const url of [
 ]) {
   check(!isNativeNewsReaderUrl(url), `native reader should reject ${url}`);
   check(!isAllowedNewsUrl(url), `server allowlist should reject ${url}`);
+}
+for (const url of [
+  "https://gozips.com.evil.example/news/story",
+  "https://example.com/news/story",
+]) {
+  check(isSafePublisherUrl(url), `publisher URL check should safely allow any web URL: ${url}`);
+}
+for (const url of ["https://user:pass@gozips.com/news/story", "javascript:alert(1)", "file:///etc/passwd"]) {
+  check(!isSafePublisherUrl(url), `publisher URL check should reject unsafe URL: ${url}`);
 }
 check(hostMatchesDomain("GOZIPS.COM.", ["gozips.com"]), "host matching should be case-insensitive and allow a trailing dot");
 check(
@@ -88,67 +101,126 @@ includes("Android app build", read("android/app/capacitor.build.gradle"), [
 const helper = read("client/src/lib/publisherBrowser.ts");
 includes("publisherBrowser", helper, [
   "import { Browser } from \"@capacitor/browser\"",
-  "Browser.open({ url: target, presentationStyle: \"fullscreen\" })",
+  "attemptInAppOpen",
+  "Browser.open({ url: next, presentationStyle: \"fullscreen\" })",
   "Capacitor.isNativePlatform()",
+  "window.open(\"\", \"_blank\")",
+  "opened.opener = null",
   "window.open(target, \"_system\", \"noopener,noreferrer\")",
-  "url.username || url.password",
-  "url.protocol !== \"https:\" && url.protocol !== \"http:\"",
   "isNativeNewsReaderUrl(url)",
+  "isSafePublisherUrl(url)",
 ]);
-excludes("publisherBrowser", helper, ["<iframe", "iframe", "loadUrl(", "location.href", "allowNavigation"]);
+excludes("publisherBrowser", helper, [
+  "<iframe",
+  "iframe",
+  "loadUrl(",
+  "allowNavigation",
+  "window.location",
+  "location.assign",
+]);
+const core = read("client/src/lib/publisherBrowserCore.ts");
+includes("publisherBrowserCore", core, [
+  "export async function attemptInAppOpen",
+  "return false",
+  "export function reportPublisherFailure",
+  "export function clearPublisherFailure",
+  "export function subscribePublisherFailure",
+]);
+const failureDialog = read("client/src/components/PublisherBrowserFailureDialog.tsx");
+includes("PublisherBrowserFailureDialog", failureDialog, [
+  "Retry",
+  "Open in External Browser",
+  "openPublisherInApp(failure.url)",
+  "openPublisherExternal(failure.url)",
+  "publisherHostLabel",
+  "clearPublisherFailure",
+  "role=\"alertdialog\"",
+]);
 const actions = read("client/src/components/PublisherBrowserActions.tsx");
 includes("PublisherBrowserActions", actions, [
   "openPublisherInApp",
   "openPublisherExternal",
   "Open in External Browser",
-  "Read full story on",
+  "reportPublisherFailure",
 ]);
 
-// 4. Every news entry point sends non-native stories to the in-app browser,
-//    while permitted native sources keep the existing native reader.
+// 4. Every article entry point opens automatically. Non-native and summary
+//    mode stories use the in-app browser; allowed full stories use the reader.
 const nativeReaderPage = read("client/src/pages/NewsArticlePage.tsx");
 includes("NewsArticlePage", nativeReaderPage, [
   "hasNativeArticleReader(articleUrl)",
-  "useArticle(nativeReader ? articleUrl : null)",
-  "PublisherBrowserActions",
+  "useArticle(shouldFetchArticle ? articleUrl : null)",
+  "getNewsReaderMode",
+  "openPublisherInApp(browserTarget)",
+  "openPublisherExternal(browserTarget)",
+  "Retry",
+  "Open in External Browser",
+  "role={failed ? \"alert\" : undefined}",
   "Return to the news feed",
   "fromChampionships",
 ]);
+excludes("NewsArticlePage", nativeReaderPage, ["PublisherBrowserActions", "Read full story on"]);
 includes("TodayPage", read("client/src/pages/TodayPage.tsx"), [
-  "hasNativeArticleReader(item.url, item.external)",
-  "openPublisherInApp(item.url)",
+  "useArticleOpener",
+  "external: item.external",
+  "void openArticle({",
 ]);
 includes("NewsPage", read("client/src/pages/NewsPage.tsx"), [
-  "hasNativeArticleReader",
-  "PublisherBrowserActions",
+  "useArticleOpener",
+  "external: newsItem.external",
+  "void openArticle({",
 ]);
+excludes("NewsPage", read("client/src/pages/NewsPage.tsx"), ["Dialog", "PublisherBrowserActions", "Read Full Article"]);
 includes("SchoolProfile", read("client/src/pages/SchoolProfile.tsx"), [
-  "hasNativeArticleReader(selectedNews.url, selectedNews.external)",
+  "useArticleOpener",
+  "external: newsItem.external",
+  "void openArticle({",
+]);
+excludes("SchoolProfile", read("client/src/pages/SchoolProfile.tsx"), [
+  "Dialog",
   "PublisherBrowserActions",
+  "Read Full Article",
 ]);
 includes("FanBlogsPage", read("client/src/pages/FanBlogsPage.tsx"), [
-  "openPublisherInApp(source.siteUrl)",
-  "event.preventDefault()",
+  "useArticleOpener",
+  "post.url",
+  "source.siteUrl",
+  "external: true",
 ]);
 includes("ExternalFanBlogPostPage", read("client/src/pages/ExternalFanBlogPostPage.tsx"), [
-  "PublisherBrowserActions",
+  "openPublisherInApp(postUrl)",
+  "openPublisherExternal(postUrl)",
+  "Retry",
+  "Open in External Browser",
 ]);
 includes("ChampionshipTrackerPage", read("client/src/pages/ChampionshipTrackerPage.tsx"), [
-  "hasNativeArticleReader(entry.sourceUrl)",
-  "openPublisherInApp(entry.sourceUrl)",
+  "useArticleOpener",
+  "entry.sourceUrl",
+  "from: \"championships\"",
+  "returnTo: \"/championships\"",
 ]);
 includes("StandingsPage", read("client/src/pages/StandingsPage.tsx"), [
-  "hasNativeArticleReader(selectedChampion.sourceUrl)",
-  "openPublisherInApp(selectedChampion.sourceUrl)",
+  "useArticleOpener",
+  "selectedChampion.sourceUrl",
+  "void openArticle({",
 ]);
 includes("notificationService", read("client/src/services/notificationService.ts"), [
-  "hasNativeArticleReader(newsItem.url, newsItem.external)",
-  "openPublisherInApp(newsItem.url)",
-  "newsArticlePath(newsItem.url)",
+  "openArticleForReading",
+  "external: newsItem.external",
+  "window.location.assign(path)",
+]);
+includes("App deep-link routing", read("client/src/App.tsx"), [
+  "openArticleFromAppPath(path, setLocation)",
+  "preloadNewsReaderMode()",
+  "<PublisherBrowserFailureDialog />",
+]);
+includes("server reader-mode route", read("server/routes.ts"), [
+  "app.get(\"/api/news/reader-mode\"",
+  "getNewsReaderMode()",
 ]);
 
 // 5. Full-text extraction stays off by default; only the allowlisted native
-//    hosts use the native article route.
+//    hosts with full mode use the native article route.
 const articleService = read("server/services/articleService.ts");
 includes("articleService default mode", articleService, [
   "process.env.NEWS_READER_MODE ?? \"\"",
@@ -189,10 +261,17 @@ includes("in-app browser document", doc, [
   "Chrome Custom Tabs",
   "Open in External Browser",
   "Done",
+  "Retry",
+  "no confirmation",
+  "TestFlight",
 ]);
 check(
   String(pkg.scripts?.["test:services"] ?? "").includes("verify-publisher-browser.ts"),
   "test:services should run verify-publisher-browser.ts",
+);
+check(
+  String(pkg.scripts?.["test:services"] ?? "").includes("verify-article-routing.ts"),
+  "test:services should run verify-article-routing.ts",
 );
 
 console.log(`Publisher browser checks passed (${checks} assertions).`);

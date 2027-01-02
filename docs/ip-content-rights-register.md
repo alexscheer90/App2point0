@@ -5,12 +5,14 @@ review. It is not legal advice.
 
 ## 1. Content use changes in 2.2.0
 
-- **News reader:** the default is now preview-only. `articleService.ts` returns
-  at most two blocks and 480 characters with publisher attribution and a link
-  to the complete story. Full text is used only when the owner sets
-  `NEWS_READER_MODE=full` after written rights are established. This resolves
-  the mismatch between the Terms (which described summaries) and the reader
-  (which showed full articles).
+- **News reader:** the default is now preview-only. `articleService.ts` caps
+  preview data at two blocks and 480 characters; the client does not stop at a
+  preview screen. Full text in the themed reader is used only when the owner
+  sets `NEWS_READER_MODE=full` after written rights are established. All other
+  stories automatically open the complete original publisher page in the
+  shared in-app browser, preserving ads, attribution, subscriptions and
+  paywalls. This resolves the mismatch between the Terms (which described
+  summaries) and the reader (which showed full articles).
 - **Offline cache:** the cache prefix moved from `mac-cache:v2:` to
   `mac-cache:v3:`, so old cached full articles are no longer served. The app
   ignores old entries.
@@ -20,7 +22,8 @@ review. It is not legal advice.
   that bio; existing notes are kept. The app discloses that notes are adapted
   from the official bio and does not claim them as original prose. Review
   excerpting and derivative-use questions before commercial distribution.
-- **Fan blogs:** preview blocks remain capped and link to the source.
+- **Fan blogs:** preview blocks remain capped; tapping a post opens the
+  original blog post in the shared in-app browser.
 
 ## 2. Rights register
 
@@ -32,7 +35,7 @@ review. It is not legal advice.
 | School and affiliate logos | `public/school-logos/`, `attached_assets/`, widget assets | Schools, affiliates, opponents | Team identification | No local license records | No | Record provenance and nominative-use position | Monograms |
 | Sports data | ESPN, NCAA, MAC, school Sidearm | ESPN, NCAA, MAC, schools | Scores, schedules, stats | Public access only | No | Review terms and commercial use | Official sources or licensed data |
 | School and fan news feeds | Sidearm/RSS, By The Belt | Publishers | Titles, previews, links | No written permission | No | Review feed and image terms | Links only |
-| Full-text articles | Publisher pages | Publishers | Preview-only by default; full only with `NEWS_READER_MODE=full` | Preview mode implemented; other publishers open the complete original page in the shared in-app browser, preserving ads and paywalls | No for full-text republication | Keep preview default unless written rights; do not globally enable full extraction | Publisher preview plus in-app browser (external browser optional) |
+| Full-text articles | Publisher pages | Publishers | Preview-only by default; full only with `NEWS_READER_MODE=full` | Unauthorized, non-native and preview stories automatically open the complete original page in the shared in-app browser, preserving ads and paywalls | No for full-text republication | Keep preview default unless written rights; do not globally enable full extraction | Automatic in-app browser plus optional external browser fallback |
 | National media | Google News RSS and direct RSS | Outlets, Google News | Headlines, summaries, links | Not legally reviewed | No | Review redistribution terms | Headlines and links only |
 | Fan blogs | Substack, Medium RSS | Authors, platforms | Short previews, links | Operational notes only | No | Confirm preview length and platform terms | Short excerpt and link |
 | Podcasts | Public RSS feeds | Show owners | Listings and playback | No permission record | No | Review feed, artwork, player terms | Directory links |

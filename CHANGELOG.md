@@ -5,6 +5,83 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Store build numbers (Android
 `versionCode`, iOS `CURRENT_PROJECT_VERSION`) increase by one for each upload,
 even when the marketing version stays the same.
 
+## [2.2.0] - 2027-01-02 (In-app article reading and rivalry record refinements)
+
+### Changes
+
+- **Immediate in-app article reading:** Every article tap now opens directly
+  with no confirmation dialog or second button press. The themed full reader
+  is used only when the source is allowlisted, not external, and
+  `NEWS_READER_MODE=full` authorizes full reproduction. Every other story
+  automatically opens the complete original publisher page in the shared
+  in-app browser (`SFSafariViewController` on iOS, Chrome Custom Tabs on
+  Android), preserving ads, attribution, subscriptions and paywalls.
+- **All entry points:** Applied consistently to Today, the News feed
+  (Conference News, National Media and school filters), School Profiles, Fan
+  Blogs post and source cards, external fan blog posts, championship and
+  standings source links, news notification clicks, shared article links and
+  app-link alert taps. Removed the forced news dialogs from NewsPage and
+  SchoolProfile; Featured News cards are tappable as a whole.
+- **Scroll position and notifications:** Feed taps open the in-app browser
+  over the current screen without changing the route, so closing it returns to
+  the exact feed and scroll position. News push alert taps on the phone go
+  through the same direct launcher. Authorized full-reader links carry a safe
+  return path back to the previous feed.
+- **Failure recovery:** A failed in-app browser open shows a shared recovery
+  dialog with Retry as the primary action and an optional **Open in External
+  Browser** fallback. Safari or Chrome never opens as the default. The article
+  route and shared fan-blog post route also show inline Retry and optional
+  external fallback. The app WebView is never navigated to third-party content.
+- **Reader mode preload:** Added `GET /api/news/reader-mode` and client preload
+  at launch. Network failures fail closed to summary mode, which opens the
+  original publisher page in the in-app browser.
+- **Rivalry records:** Cards, series summaries, head-to-head ring center and
+  legend, and three-way win lists now show the leading school's win total
+  first. Favoriting a school reorders card sides without changing win totals
+  or reversing the summary record.
+- **Rivalry archive accuracy:** Corrected Wagon Wheel from the 27-game 15–12
+  listing to the verified 69-game all-time archive total, Akron 37–30–2, with
+  a transparent record note. Battle of the Bricks now counts only the 98
+  played meetings (55–41–2) while retaining its unplayed 2020 archive row as
+  "No result." Every published series total agrees with its verified archive;
+  the three conflicting series still publish no single win total and keep
+  their record notes and sources.
+- **Tests:** Added `scripts/verify-article-routing.ts` for routing, reader mode,
+  return targets, rejected in-app browser opens, shared failure state and all
+  article entry points. Updated `verify-publisher-browser.ts` and
+  `verify-rivalries.ts` for automatic routing, failure recovery, archive
+  agreement, leader-first presentation and favorite reordering.
+- **Docs:** Updated `docs/in-app-publisher-browser.md` (including the source
+  investigation of the external prompt and TestFlight build requirement),
+  `docs/rivalries-expansion-2027-01-02.md` and the IP content rights register.
+
+### Verification
+
+- Automated checks: `npm run check`, `npm run build` and `npm run test:services`
+  all PASS. Focused results: `verify-article-routing.ts` 123 assertions,
+  `verify-publisher-browser.ts` 151 assertions, `verify-rivalries.ts` 1451
+  assertions (28 rivalries, 13 external opponents), `verify-native-readiness.ts`
+  169 assertions, `verify-release-readiness.ts` PASS,
+  `verify-news-experience.ts` PASS, `verify-publisher-preview.ts` PASS,
+  `verify-privacy.ts` and `verify-privacy-client.ts` PASS,
+  `verify-ux-refinement.ts` PASS, `verify-reliability.ts` PASS. Also
+  `npm run verify:data` PASS, `npm run verify:deps` PASS, `npm run cap:sync`
+  PASS and `SMOKE_READ_ONLY=1 npm run smoke` PASS (50 passed, 0 failed,
+  9 read-only skips).
+- Live preview: tapping a `/news` story opened the original publisher URL in a
+  new browser tab with no dialog and kept the feed URL and scroll position
+  unchanged. `/rivalries` showed leader-first totals (Wagon Wheel 37–30–2 with
+  69 meetings; Battle of the Bricks 55–41–2 with 98 played meetings and the
+  2020 No result row; Victory Bell `Cincinnati leads 62–60–7`). With Kent State
+  set as favorite, the Wagon Wheel side order moved Kent State first while the
+  summary still read `Akron leads 37–30–2`.
+- Native workflow readiness: Codemagic `ios-testflight` and `android-play-beta`
+  definitions and the GitHub native-build workflow are validated by
+  `verify-native-readiness.ts` and `verify-release-readiness.ts`.
+- Physical-device testing (iOS/Android in-app browser, push tap return, Retry
+  and external fallback) and signed TestFlight/Play builds are **NOT VERIFIED**
+  in this Linux workspace; a new Codemagic build is required.
+
 ## [2.1.1] - 2026-12-31 (iOS Live Activities and Dynamic Island fix; internal TestFlight candidate)
 
 ### Fixes

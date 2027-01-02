@@ -68,6 +68,7 @@ export const macRivalries: Rivalry[] = [
       ties: 2
     },
     firstGame: "1908-11-28",
+    recordNote: "The archive includes a 2020 scheduled game with no result; series totals and the series record count only the 98 played meetings through 2026.",
     description: "The Battle of the Bricks is contested between Miami University and Ohio University, two of the oldest universities in Ohio. The name references the brick architecture that both historic campuses share. The rivalry began in 1908 and is one of the oldest in the MAC."
   },
   {
@@ -92,12 +93,13 @@ export const macRivalries: Rivalry[] = [
     team1Id: "akron",
     team2Id: "kentstate",
     series: {
-      team1Wins: 15,
-      team2Wins: 12,
-      ties: 0
+      team1Wins: 37,
+      team2Wins: 30,
+      ties: 2
     },
     trophyName: "Wagon Wheel",
     firstGame: "1923-11-09",
+    recordNote: "All-time series uses the verified 69-game archive from 1923. Older listings showing 15–12 over 27 games are not the all-time total.",
     description: "The Battle for the Wagon Wheel is contested between Kent State and Akron. The trophy originated when Dr. Kenneth Clement found a small wooden wagon wheel in an Akron barn that is believed to have been part of the carriage that carried John R. Buchtel, the founder of what became the University of Akron."
   },
   {

@@ -8,6 +8,12 @@ import { useFavoriteSchoolId } from "@/lib/favoriteSchool";
 import { macRivalryHistory } from "../data/macRivalryHistory";
 import { darken, lighten, luminance, normalizeHex, readableOn } from "../lib/teamTheme";
 import {
+  leadingFirst,
+  leaderFirstThreeWay,
+  orderSidesForFavorite,
+  seriesScore,
+} from "../lib/rivalrySeriesPresentation";
+import {
   RIVALRY_CATEGORY_LABELS,
   RIVALRY_SPORT_LABELS,
   RIVALRY_STATUS_LABELS,
@@ -141,32 +147,31 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
     : 0;
 
   // Favorite side goes on the left, so the reader's team leads the card.
-  let ordered = numericSides;
-  if (favoriteSchoolId) {
-    const index = ordered.findIndex((side) => side.team.id === favoriteSchoolId);
-    if (index > 0) {
-      ordered = [ordered[index], ...ordered.filter((_, i) => i !== index)];
-    }
-  }
+  // Win totals stay attached to their school; the summary score is computed
+  // leader-first from the original sides, never from this display order.
+  const ordered = orderSidesForFavorite(numericSides, favoriteSchoolId);
 
   let seriesLead = "";
   let seriesTail = "";
   if (isThreeWayRivalry && hasNumericData) {
     seriesLead = "Three-way trophy series";
-    seriesTail = numericSides.map((side) => `${side.team.shortName} ${side.wins ?? "—"}`).join(" · ");
+    seriesTail = leaderFirstThreeWay(numericSides)
+      .map((side) => `${side.team.shortName} ${side.wins ?? "—"}`)
+      .join(" · ");
   } else if (hasNumericData) {
     const [a, b] = numericSides;
     const aWins = a.wins ?? 0;
     const bWins = b.wins ?? 0;
-    const tieText = ties && ties > 0 ? `–${ties}` : "";
-    seriesTail = `${aWins}–${bWins}${tieText}`;
     if (numericKind === "partial") {
       seriesLead = "Recorded meetings";
-      seriesTail += " (partial archive)";
+      seriesTail = `${seriesScore(aWins, bWins, ties)} (partial archive)`;
     } else if (aWins === bWins) {
       seriesLead = "Series tied";
+      seriesTail = seriesScore(aWins, bWins, ties);
     } else {
-      seriesLead = `${aWins > bWins ? a.team.name : b.team.name} leads`;
+      const [leader, trailer] = leadingFirst(a, b);
+      seriesLead = `${leader.team.name} leads`;
+      seriesTail = seriesScore(leader.wins, trailer.wins, ties);
     }
   } else if (recordStatus === "conflicting") {
     seriesLead = "All-time record";

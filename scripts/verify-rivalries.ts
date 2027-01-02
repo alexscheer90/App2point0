@@ -16,6 +16,12 @@ import { espnTeamLogos } from "../client/src/data/espnTeamLogos";
 import { rivalryOpponents, rivalryOpponentsById } from "../client/src/data/rivalryOpponents";
 import { MAC_FULL_MEMBER_IDS } from "../shared/conferenceMembership";
 import { rivalrySchema } from "../shared/schema";
+import {
+  leadingFirst,
+  leaderFirstThreeWay,
+  orderSidesForFavorite,
+  seriesScore,
+} from "../client/src/lib/rivalrySeriesPresentation";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (relative: string): string => readFileSync(path.join(root, relative), "utf8");
@@ -122,7 +128,7 @@ const existingMac: Record<
     name: "Battle for the Wagon Wheel",
     team1Id: "akron",
     team2Id: "kentstate",
-    wins: [15, 12, undefined, 0],
+    wins: [37, 30, undefined, 2],
     trophyName: "Wagon Wheel",
     firstGame: "1923-11-09",
   },
@@ -296,6 +302,81 @@ for (const id of noNonConRival) {
   check(!covered.has(id), `${id} should not have an unsupported non-conference rivalry`);
 }
 
+// 5c. Every published series total agrees with its verified game archive.
+for (const rivalry of macRivalries) {
+  const rows = macRivalryHistory[rivalry.id] ?? [];
+  const tally = tallyGames(rows);
+  const played = rows.filter(
+    (game) => game.homeScore !== undefined && game.awayScore !== undefined,
+  ).length;
+  if (rivalry.recordStatus === "conflicting") {
+    check(rivalry.series === undefined, `${rivalry.id} conflicting record must not publish series numbers`);
+    continue;
+  }
+  const s = rivalry.series;
+  if (!s) continue;
+  check(tally[rivalry.team1Id]?.w === s.team1Wins, `${rivalry.id} team1 series wins should match the archive`);
+  check(tally[rivalry.team2Id]?.w === s.team2Wins, `${rivalry.id} team2 series wins should match the archive`);
+  if (rivalry.team3Id) {
+    check((tally[rivalry.team3Id]?.w ?? 0) === (s.team3Wins ?? 0), `${rivalry.id} team3 series wins should match the archive`);
+  }
+  check((tally[rivalry.team1Id]?.t ?? 0) === s.ties, `${rivalry.id} ties should match the archive`);
+  if (rivalry.team2Id) {
+    check((tally[rivalry.team2Id]?.t ?? 0) === s.ties, `${rivalry.id} both schools should have the same tie count`);
+  }
+  if (rivalry.team3Id) {
+    check((tally[rivalry.team3Id]?.t ?? 0) === s.ties, `${rivalry.id} three-way ties should match for every school`);
+  }
+  const seriesTotal = s.team1Wins + s.team2Wins + (s.team3Wins ?? 0) + s.ties;
+  check(seriesTotal === played, `${rivalry.id} series total ${seriesTotal} should equal ${played} played archive games`);
+}
+
+// 5d. Presentation puts the leading school's win total first and favoriting
+// never reverses the record or detaches a win total from its school.
+for (const rivalry of macRivalries) {
+  const s = rivalry.series;
+  if (!s) continue;
+  const sides = [
+    { team: { id: rivalry.team1Id }, name: rivalry.team1Id, wins: s.team1Wins },
+    { team: { id: rivalry.team2Id }, name: rivalry.team2Id, wins: s.team2Wins },
+    ...(rivalry.team3Id
+      ? [{ team: { id: rivalry.team3Id }, name: rivalry.team3Id, wins: s.team3Wins ?? 0 }]
+      : []),
+  ];
+  if (sides.length === 2) {
+    const expectedLeaderWins = Math.max(s.team1Wins, s.team2Wins);
+    const [leader, trailer] = leadingFirst(sides[0], sides[1]);
+    check((leader.wins ?? 0) === expectedLeaderWins, `${rivalry.id} should put the leading school first`);
+    const score = seriesScore(leader.wins, trailer.wins, s.ties);
+    check(score.startsWith(`${expectedLeaderWins}–`), `${rivalry.id} summary should start with the leader's wins: ${score}`);
+    const reversed = [...sides].reverse();
+    const [reversedLeader, reversedTrailer] = leadingFirst(reversed[0], reversed[1]);
+    check(
+      seriesScore(reversedLeader.wins, reversedTrailer.wins, s.ties) === score,
+      `${rivalry.id} leader-first score must not depend on display order`,
+    );
+    for (const favorite of [rivalry.team1Id, rivalry.team2Id]) {
+      const ordered = orderSidesForFavorite(sides, favorite);
+      check(ordered[0].team.id === favorite, `${rivalry.id} favorite side should move first`);
+      check(
+        ordered.every((side) => side.wins === sides.find((entry) => entry.team.id === side.team.id)?.wins),
+        `${rivalry.id} favorite ordering must keep each win total with its school`,
+      );
+      const [favoriteLeader, favoriteTrailer] = leadingFirst(ordered[0], ordered[1]);
+      check(
+        seriesScore(favoriteLeader.wins, favoriteTrailer.wins, s.ties) === score,
+        `${rivalry.id} favoriting must not reverse the leader-first record`,
+      );
+    }
+  } else if (sides.length === 3) {
+    const ordered = leaderFirstThreeWay(sides);
+    check(
+      (ordered[0].wins ?? 0) === Math.max(...sides.map((side) => side.wins ?? 0)),
+      `${rivalry.id} three-way series should list the leading win total first`,
+    );
+  }
+}
+
 // 5. Incomplete or disputed records are identified and explained.
 for (const id of ["ball-state-northern-illinois", "ohio-marshall", "umass-rhode-island"]) {
   const rivalry = byId.get(id);
@@ -372,6 +453,22 @@ check(Boolean(ballSac?.sources?.some((s) => s.url === "https://ballstatesports.c
 check(Boolean(ballSac?.sources?.some((s) => s.url.includes("hornetsports.com/news/2026/10/25"))), "Ball-Sac Rivalry should cite Sacramento State's 2026 recap");
 const ballSacGame = macRivalryHistory["ball-sac-rivalry"]?.[0];
 check(ballSacGame?.date === "2026-10-24" && ballSacGame?.season === "2026" && ballSacGame?.homeTeamId === "ballstate" && ballSacGame?.awayTeamId === "sacramentostate" && ballSacGame?.homeScore === 34 && ballSacGame?.awayScore === 17 && Boolean(ballSacGame?.location?.includes("Scheumann")), "Ball-Sac archive should have the 34-17 Ball State win at Scheumann Stadium");
+
+// 5a. Corrected legacy totals explain their archive scope.
+const wagonWheel = byId.get("wagon-wheel");
+check(
+  Boolean(wagonWheel?.recordNote?.includes("69-game") && wagonWheel?.recordNote?.includes("27 games")),
+  "wagon-wheel should explain the 69-game all-time archive versus the older 27-game listing",
+);
+check(
+  wagonWheel?.series?.team1Wins === 37 && wagonWheel?.series?.team2Wins === 30 && wagonWheel?.series?.ties === 2,
+  "wagon-wheel series should match the verified all-time archive: Akron 37-30-2",
+);
+const bricksRivalry = byId.get("battle-of-the-bricks");
+check(
+  Boolean(bricksRivalry?.recordNote?.includes("2020") && bricksRivalry?.recordNote?.includes("98")),
+  "battle-of-the-bricks should explain its unplayed 2020 row and 98 played meetings",
+);
 
 // 5b. Complete year-by-year results for every rivalry, MAC and non-conference.
 const expectedHistoryCounts: Record<string, number> = {
@@ -510,7 +607,13 @@ includes("RivalryCard", card, [
   "getRivalryRecordStatus(rivalry)",
   "official totals conflict",
   "getRivalrySportId(rivalry)",
+  "leadingFirst",
+  "seriesScore",
+  "orderSidesForFavorite",
+  "leaderFirstThreeWay",
+  "const ordered = orderSidesForFavorite(numericSides, favoriteSchoolId)",
 ]);
+check(!card.includes("seriesTail = `${aWins}–${bWins}"), "RivalryCard must not format the summary in fixed team order");
 check(!card.includes("rivalry.series.ties"), "RivalryCard must not assume series exists");
 const dialog = read("client/src/components/RivalryDetailsDialog.tsx");
 includes("RivalryDetailsDialog", dialog, [
@@ -525,6 +628,11 @@ includes("RivalryDetailsDialog", dialog, [
   "Year by year",
   "season.trophyWinner",
   "game.note",
+  "leadingFirst",
+  "seriesScore",
+  "leaderFirstThreeWay",
+  "const playedGames = games.filter(",
+  "seriesScore(ringSides[0].wins, ringSides[1].wins)",
 ]);
 check(!/rivalry\.series\.(ties|team1Wins|team2Wins)/.test(dialog), "RivalryDetailsDialog must not dereference series without a guard");
 check(!dialog.includes("RIVALRY_CATEGORY_LABELS") && !dialog.includes("RIVALRY_SCOPE_LABELS") && !dialog.includes("RIVALRY_STATUS_LABELS"), "RivalryDetailsDialog must not render classification badge chips");

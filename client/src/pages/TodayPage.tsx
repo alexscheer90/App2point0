@@ -38,7 +38,7 @@ import { useAllStandings } from "../hooks/useStandings";
 import { useTeamTheme } from "../hooks/useTeamTheme";
 import { getSportDisplayName, resolveGameTeam } from "../components/ScoreListRow";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
-import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
+import { useArticleOpener } from "../hooks/useArticleOpener";
 import { gameScores, todayFavoriteNews, todayFavoriteResult } from "../lib/todayFavorite";
 import { isConferenceMatchup } from "../utils/macSchoolFilters";
 import { macSchools } from "../data/macSchools";
@@ -97,14 +97,6 @@ const staticSchoolIds = new Set(macSchools.map((school) => school.id));
 
 function articleHref(item: NewsItem): string {
   return item.url ? `/news/article?url=${encodeURIComponent(item.url)}` : "/news";
-}
-
-/** External publisher stories open in the shared in-app browser, not the system browser. */
-function openNewsRow(event: React.MouseEvent, item: NewsItem): void {
-  if (!item.url) return;
-  if (hasNativeArticleReader(item.url, item.external)) return;
-  event.preventDefault();
-  void openPublisherInApp(item.url);
 }
 
 function newsMeta(item: NewsItem): string {
@@ -228,8 +220,21 @@ function ResultRow({ game, favoriteSchoolId }: { game: Game; favoriteSchoolId: s
 }
 
 function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: boolean }) {
+  const openArticle = useArticleOpener();
   return (
-    <Link href={articleHref(item)} className="gd-news-row" onClick={(event) => openNewsRow(event, item)}>
+    <Link
+      href={articleHref(item)}
+      className="gd-news-row"
+      onClick={(event) => {
+        if (!item.url) return;
+        event.preventDefault();
+        void openArticle({
+          url: item.url,
+          external: item.external,
+          label: item.source,
+        });
+      }}
+    >
       {item.imageUrl ? (
         <SafeImage
           src={item.imageUrl}
@@ -257,6 +262,7 @@ function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: bool
 
 const TodayPage = () => {
   useLiveBoardScores();
+  const openArticle = useArticleOpener();
   const currentChampions = useCurrentChampions();
   const favoriteSchoolId = useFavoriteSchoolId();
   const { favoriteSchool, theme } = useTeamTheme();
@@ -1091,7 +1097,15 @@ const TodayPage = () => {
                   <Link
                     href={articleHref(leadNews.item)}
                     className="gd-news-lead"
-                    onClick={(event) => openNewsRow(event, leadNews.item)}
+                    onClick={(event) => {
+                      if (!leadNews.item.url) return;
+                      event.preventDefault();
+                      void openArticle({
+                        url: leadNews.item.url,
+                        external: leadNews.item.external,
+                        label: leadNews.item.source,
+                      });
+                    }}
                   >
                     {leadNews.item.imageUrl && (
                       <SafeImage

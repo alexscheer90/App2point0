@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useLocation, useSearch } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import {
   Check,
   ChevronDown,
@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
-import { openPublisherInApp } from "../lib/publisherBrowser";
+import { useArticleOpener } from "../hooks/useArticleOpener";
 import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
@@ -193,9 +193,20 @@ function BlogDropdown({
 }
 
 function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
+  const openArticle = useArticleOpener();
   return (
-    <Link
-      href={`/blogs/${post.sourceId}/${post.slug}`}
+    <a
+      href={post.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        void openArticle({
+          url: post.url,
+          external: true,
+          label: post.sourceName,
+        });
+      }}
       className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen hover:bg-green-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
     >
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -232,7 +243,7 @@ function ExternalPostCard({ post }: { post: FanBlogPostSummary }) {
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </div>
-    </Link>
+    </a>
   );
 }
 
@@ -247,6 +258,7 @@ function BlogSourceCard({
   latestPostAt?: string;
   unavailable?: boolean;
 }) {
+  const openArticle = useArticleOpener();
   const latestTime = latestPostAt ? Date.parse(latestPostAt) : NaN;
   const outdated = Number.isFinite(latestTime) && Date.now() - latestTime > OUTDATED_POST_MS;
   return (
@@ -256,7 +268,11 @@ function BlogSourceCard({
       rel="noopener noreferrer"
       onClick={(event) => {
         event.preventDefault();
-        void openPublisherInApp(source.siteUrl);
+        void openArticle({
+          url: source.siteUrl,
+          external: true,
+          label: source.name,
+        });
       }}
       className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
     >
@@ -544,7 +560,7 @@ export default function FanBlogsPage() {
         />
         <p className="text-xs leading-relaxed text-muted-foreground">
           Posts from Ball State of the Union and BG Football Talk come from their
-          public RSS feeds and open here in the app. Each post links to the original.
+          public RSS feeds and open on the original blog in the in-app browser.
         </p>
       </div>
       </div>

@@ -7,6 +7,11 @@ import { ExternalLink, Flame, Trophy } from "lucide-react";
 import { macRivalryHistory, RivalryGame } from "../data/macRivalryHistory";
 import { useSchool } from "../hooks/useSchool";
 import {
+  leadingFirst,
+  leaderFirstThreeWay,
+  seriesScore,
+} from "../lib/rivalrySeriesPresentation";
+import {
   RIVALRY_RECORD_STATUS_LABELS,
   RIVALRY_SPORT_LABELS,
   getRivalryExternalOpponent,
@@ -226,12 +231,17 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     hasVerifiedTotal = true;
   }
 
+  // A scheduled game with no result is kept in the year-by-year archive for
+  // transparency, but it is not a played meeting and never inflates a total.
+  const playedGames = games.filter(
+    (game) => game.homeScore !== undefined && game.awayScore !== undefined,
+  ).length;
   const recordedMeetings = hasVerifiedTotal
     ? archived && legacyMode
-      ? games.length
+      ? playedGames
       : teamIds.reduce((total, id) => total + (seriesWins[id] ?? 0), 0) + (seriesTies ?? 0)
     : totalsArePartial
-      ? games.length
+      ? playedGames
       : undefined;
   const firstSeason =
     summary.first?.season ??
@@ -249,21 +259,25 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
       const aw = seriesWins[a] ?? 0;
       const bw = seriesWins[b] ?? 0;
       const tail = seriesTies && seriesTies > 0 ? `–${seriesTies}` : "";
-      return `Recorded archive only: ${names[a] ?? fallbackName(a)} ${aw}–${bw}${tail} in ${games.length} recorded games. The all-time total is not verified.`;
+      return `Recorded archive only: ${names[a] ?? fallbackName(a)} ${aw}–${bw}${tail} in ${playedGames} recorded games. The all-time total is not verified.`;
     }
     if (isThreeWay) {
-      return teamIds
-        .map((id) => `${names[id] ?? fallbackName(id)} ${seriesWins[id] ?? "—"}`)
+      return leaderFirstThreeWay(
+        teamIds.map((id) => ({ id, wins: seriesWins[id] ?? 0 })),
+      )
+        .map((side) => `${names[side.id] ?? fallbackName(side.id)} ${side.wins ?? "—"}`)
         .join(" · ");
     }
     const [a, b] = teamIds;
     const aw = seriesWins[a];
     const bw = seriesWins[b];
     if (aw === undefined || bw === undefined) return null;
-    const tail = seriesTies && seriesTies > 0 ? `–${seriesTies}` : "";
-    if (aw === bw) return `Series tied ${aw}–${bw}${tail}`;
-    const leader = aw > bw ? names[a] : names[b];
-    return `${leader} leads the series ${Math.max(aw, bw)}–${Math.min(aw, bw)}${tail}`;
+    if (aw === bw) return `Series tied ${seriesScore(aw, bw, seriesTies)}`;
+    const [leader, trailer] = leadingFirst(
+      { name: names[a] ?? fallbackName(a), wins: aw },
+      { name: names[b] ?? fallbackName(b), wins: bw },
+    );
+    return `${leader.name} leads the series ${seriesScore(leader.wins, trailer.wins, seriesTies)}`;
   })();
 
   const latestScore = summary.latest
@@ -336,6 +350,10 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
           const bw = summary.wins[b] ?? 0;
           const total = aw + bw + summary.ties;
           if (total === 0) return null;
+          const ringSides = leadingFirst(
+            { id: a, name: names[a], wins: aw, color: colors[a] ?? MAC_NAVY },
+            { id: b, name: names[b], wins: bw, color: colors[b] ?? MAC_GRAY },
+          );
           const r = 36;
           const c = 2 * Math.PI * r;
           const aLen = (aw / total) * c;
@@ -369,20 +387,17 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
                   />
                 )}
                 <text x="44" y="48" textAnchor="middle" fontSize="12" fontWeight="bold" fill={MAC_NAVY}>
-                  {aw}–{bw}
+                  {seriesScore(ringSides[0].wins, ringSides[1].wins)}
                 </text>
               </svg>
               <div className="flex-1 text-xs space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: colors[a] ?? MAC_NAVY }} />
-                  <span className="font-medium">{names[a]}</span>
-                  <span className="ml-auto font-bold">{aw}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: colors[b] ?? MAC_GRAY }} />
-                  <span className="font-medium">{names[b]}</span>
-                  <span className="ml-auto font-bold">{bw}</span>
-                </div>
+                {ringSides.map((side) => (
+                  <div key={side.id} className="flex items-center gap-2">
+                    <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: side.color }} />
+                    <span className="font-medium">{side.name}</span>
+                    <span className="ml-auto font-bold">{side.wins}</span>
+                  </div>
+                ))}
                 {summary.ties > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="inline-block w-3 h-3 rounded-full bg-gray-300" />

@@ -31,9 +31,8 @@ import { useSchoolSiteSchedule, type SchoolSiteGame } from "../hooks/useSchoolSi
 import GameScoreCard from "../components/GameScoreCard";
 import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
-import PublisherBrowserActions from "../components/PublisherBrowserActions";
 import PageHero from "../components/PageHero";
-import { hasNativeArticleReader } from "../lib/publisherBrowser";
+import { useArticleOpener } from "../hooks/useArticleOpener";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { sportIcon } from "../data/sportIcons";
 import StandingsTable from "../components/StandingsTable";
@@ -54,7 +53,6 @@ import { usePersistentState } from "../hooks/usePersistentState";
 import { mergeSchoolSchedule } from "../lib/schoolSchedule";
 import { format } from "date-fns";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { getTicketUrl } from "../lib/ticketLinks";
 
 const SPORT_LABELS: Record<string, string> = {
@@ -154,8 +152,7 @@ const SchoolProfile = () => {
   const search = useSearch();
   const sportParam =
     new URLSearchParams(search.replace(/^\?/, "")).get("sport") || "all";
-  const [selectedNews, setSelectedNews] = useState<NewsItemType | null>(null);
-  const [showNewsDialog, setShowNewsDialog] = useState(false);
+  const openArticle = useArticleOpener();
   // A deep-linked sport (?sport=...) gets its own saved picker, so it always
   // opens on that sport without erasing the reader's usual choices. Otherwise
   // tabs and sport pickers come back exactly as they were left.
@@ -267,12 +264,12 @@ const SchoolProfile = () => {
   };
   
   const handleNewsClick = (newsItem: NewsItemType) => {
-    setSelectedNews(newsItem);
-    setShowNewsDialog(true);
-  };
-  
-  const handleCloseNewsDialog = () => {
-    setShowNewsDialog(false);
+    if (!newsItem.url) return;
+    void openArticle({
+      url: newsItem.url,
+      external: newsItem.external,
+      label: newsItem.source ?? school?.name,
+    });
   };
   
   // Function to get the school logo based on school ID
@@ -882,65 +879,6 @@ const SchoolProfile = () => {
         
       </Tabs>
       
-      {/* News dialog */}
-      <Dialog open={showNewsDialog} onOpenChange={handleCloseNewsDialog}>
-        <DialogContent className="max-w-md" aria-describedby="news-dialog-description">
-          <DialogHeader>
-            <DialogTitle>{selectedNews?.title || "News"}</DialogTitle>
-            <DialogDescription id="news-dialog-description" className="sr-only">
-              News article details from {school?.name}
-            </DialogDescription>
-          </DialogHeader>
-          
-          {selectedNews && (
-            <div>
-              {selectedNews.imageUrl && (
-                <SafeImage
-                  src={selectedNews.imageUrl}
-                  alt={selectedNews.title}
-                  fallbackKind="brand"
-                  className="w-full h-48 object-cover rounded-md mb-4"
-                  loading="lazy"
-                />
-              )}
-              
-              <div className="flex items-center mb-3">
-                <LogoPlate
-                  size="xs"
-                  src={getSchoolLogo(school.id)}
-                  teamName={school.name}
-                  alt={`${school.name} logo`}
-                  className="mr-2"
-                />
-                <span className="text-xs text-muted-foreground">
-                  <span className="italic">{school.name}</span>
-                  {formatDate(selectedNews.publishedAt)
-                    ? `${META_SEPARATOR}${formatDate(selectedNews.publishedAt)}`
-                    : ""}
-                </span>
-              </div>
-              
-              <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
-              
-              {selectedNews.url &&
-                (hasNativeArticleReader(selectedNews.url, selectedNews.external) ? (
-                  <Link
-                    href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}
-                    className="gd-btn gd-btn--primary w-full"
-                  >
-                    Read Full Article
-                  </Link>
-                ) : (
-                  <PublisherBrowserActions
-                    url={selectedNews.url}
-                    label={selectedNews.source ?? school?.shortName ?? "the publisher"}
-                    onOpenInApp={() => setShowNewsDialog(false)}
-                  />
-                ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
       </div>
     </div>
   );

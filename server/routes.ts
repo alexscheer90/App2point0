@@ -61,7 +61,7 @@ import {
 } from "./services/newsService";
 import { getNationalNewsProviderStatus } from "./services/nationalNewsService";
 import { fetchSchoolSiteSchedule } from "./services/schoolScheduleService";
-import { fetchArticle } from "./services/articleService";
+import { fetchArticle, getNewsReaderMode } from "./services/articleService";
 import { getHighlightsSnapshot } from "./services/highlightsService";
 import { getKnownFeedHealth, recordFeedResult } from "./services/feedHealth";
 import { getFanBlogPost, getFanBlogsFeed } from "./services/fanBlogService";
@@ -640,6 +640,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // reads those sources through the fixed feeds in newsService and
   // googleSheetsService, so no caller can ask the server to fetch an arbitrary
   // address.
+
+  // Reader mode is public configuration, not an article fetch. The client
+  // reads it before a tap so authorized full stories use the themed reader
+  // while all other stories open the publisher page without a confirmation.
+  app.get("/api/news/reader-mode", newsLimiter, (_req, res) => {
+    res.setHeader("Cache-Control", "private, max-age=60");
+    res.json({ mode: getNewsReaderMode() });
+  });
 
   // Every article from every MAC athletics site, newest first.
   // The client asks for this once per school filter instead of parsing 12 feeds.

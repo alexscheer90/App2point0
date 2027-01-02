@@ -7,7 +7,7 @@ import { TITLE_TYPE_LABELS, getPhaseProgress, isSeasonComplete } from "../data/c
 import type { ChampionshipEntry, TitleType } from "../data/championshipTracker";
 import { useChampionshipTracker } from "../lib/liveContent";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
-import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
+import { useArticleOpener } from "../hooks/useArticleOpener";
 
 type ViewMode = "school" | "sport";
 
@@ -60,13 +60,19 @@ function TitleBadge({ type }: { type: TitleType }) {
 }
 
 function SourceLink({ entry }: { entry: ChampionshipEntry }) {
+  const openArticle = useArticleOpener();
   return (
     <Link
       href={`/news/article?url=${encodeURIComponent(entry.sourceUrl)}&from=championships`}
       onClick={(event) => {
-        if (hasNativeArticleReader(entry.sourceUrl)) return;
         event.preventDefault();
-        void openPublisherInApp(entry.sourceUrl);
+        void openArticle({
+          url: entry.sourceUrl,
+          external: false,
+          label: entry.school,
+          from: "championships",
+          returnTo: "/championships",
+        });
       }}
       aria-label={`Read the source for ${entry.school} ${entry.sport} ${TITLE_TYPE_LABELS[entry.titleType]}`}
       className="-mr-2 inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-800"

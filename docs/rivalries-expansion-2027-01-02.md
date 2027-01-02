@@ -142,9 +142,29 @@ a major rivalry, and its card now uses the trophy name.
 
 The 8 existing MAC Rivalries entries (Anniversary Award, Battle of I-75, Battle
 of the Bricks, Flagship Cup, Wagon Wheel, Red Bird Rivalry, Michigan MAC Trophy
-and Victory Cannon) keep their original names, teams, series numbers, trophy
-names, first games and descriptions. Their game archive rows are unchanged.
-The archive gained a `rivalryHistoryMeta` map with the sport and source URLs.
+and Victory Cannon) keep their original names, teams, trophy names, first
+games and descriptions. Their game archive rows are unchanged. The archive
+gained a `rivalryHistoryMeta` map with the sport and source URLs.
+
+## Series record accuracy audit (January 2, 2027)
+
+- **Leader-first presentation:** cards, series summaries, the head-to-head ring
+  center and legend, and three-way win lists now put the leading school's win
+  total first. Moving a favorite school's side to the left of a card keeps each
+  win total attached to its school and never reverses the summary record.
+- **Wagon Wheel:** `wagon-wheel` now stores the verified 69-game archive total,
+  Akron 37–30–2. The previous 15–12 over 27 games was not an all-time total.
+  The record note explains the difference so the older listing stays
+  transparent.
+- **Battle of the Bricks:** the archive retains the 2020 scheduled game with no
+  result for transparency, but series totals and the series dialog count only
+  played games. The verified total is Miami (OH) 55–41–2 in 98 played meetings
+  through 2026, matching the archive; the record note explains the unplayed
+  2020 row.
+- **Archive agreement:** every published series total now agrees school by
+  school and tie by tie with its verified archive rows. The three conflicting
+  series (Bronze Stalk, Battle for the Bell, Massachusetts–Rhode Island) still
+  publish no single win total and keep their record notes and sources.
 
 ## Record conflicts and incomplete history
 
@@ -161,7 +181,7 @@ The archive gained a `rivalryHistoryMeta` map with the sport and source URLs.
 - **First-meeting dates differ:** UMass–Boston College (1899/1900 vs. 1901)
   and Western Michigan–Marshall (some older listings differ; Marshall's 2026
   record book lists Oct. 2, 1954). The note is shown in series details.
-- **Complete game-by-game archive:** All 26 rivalries now have year-by-year
+- **Complete game-by-game archive:** All 28 rivalries now have year-by-year
   rows in `macRivalryHistory.ts`, including all 18 non-conference series. Cards
   and series details still show "—" instead of 0 when no total is verified,
   and conflicting records still show no win total. Partial archives remain
@@ -356,16 +376,19 @@ Run on January 2, 2027:
 | Check | Result |
 |---|---|
 | `npm run check` | PASS |
-| `tsx scripts/verify-rivalries.ts` | PASS (1090 assertions; 28 rivalries, 13 external opponents; all 28 archives inspected) |
-| `tsx scripts/verify-publisher-browser.ts` | PASS (95 assertions) |
+| `tsx scripts/verify-rivalries.ts` | PASS (1451 assertions; 28 rivalries, 13 external opponents; all 28 archives inspected; leader-first and favorite-order runtime checks) |
+| `tsx scripts/verify-publisher-browser.ts` | PASS (151 assertions) |
+| `tsx scripts/verify-article-routing.ts` | PASS (123 assertions; direct launch, reader mode, return paths, all entry points and failure recovery) |
 | `tsx scripts/verify-native-readiness.ts` | PASS (169 assertions) |
+| `tsx scripts/verify-release-readiness.ts` | PASS |
 | `npm run verify:deps` | PASS (documented accepted cheerio/domutils advisories remain) |
 | `npm run verify:data` | PASS |
 | `npm run build` | PASS |
 | `npm run test:services` | PASS (exit 0, including verify-rivalries and both new checks) |
-| `SMOKE_READ_ONLY=1 npm run smoke` against a local built server | PASS (50 passed, 0 failed, 9 read-only skips) |
+| `SMOKE_READ_ONLY=1 npm run smoke` against the local server | PASS (50 passed, 0 failed, 9 read-only skips) |
 | `npm run cap:sync` | PASS (Browser plugin synced to iOS and Android) |
-| Live preview of `/rivalries` | After reload, tabs show MAC Rivalries 10 and Non-Con Rivals 18; 0 `<select>` elements and no filter block; CMU–EMU shows 66–32–6 and its dialog shows 104 meetings, the 2026 Ford Field game, the 1902 first meeting and the 49-inch trophy note; Ball-Sac Rivalry shows 1–0 and its dialog shows the 34–17 Scheumann Stadium result; Victory Bell renders Cincinnati's side black (`#1f1f1f` to `#000000`) and the series dialog uses an `rgb(0, 0, 0)` Cincinnati color dot; tabs, counts and status line still work |
+| Live preview of `/rivalries` | Tabs show MAC Rivalries 10 and Non-Con Rivals 18; Wagon Wheel card shows AKRON 37 before KENT ST 30 and reads `Akron leads 37–30–2`; its dialog shows `69 meetings on record`, ring center `37–30`, sides in leader-first order and the verification record note. Battle of the Bricks dialog shows `98 meetings on record`, `Miami leads the series 55–41–2`, the 2020 `No result` row and the 98-played-games record note. Victory Bell card shows `Cincinnati leads 62–60–7` with Cincinnati's side black. With favorite school set to Kent State, the Wagon Wheel card moves up and shows KENT ST 30 before AKRON 37 while the summary still reads `Akron leads 37–30–2`; the status line confirms favorite rivalries are listed first. |
+| Live preview of `/news` | Tapping a story opens the original publisher URL directly in a new browser tab (no intermediate dialog or Read Full Article button); the feed URL and scroll position (`751`) are unchanged after the tap. |
 
 Physical-device testing of the native apps is not available in this workspace
 and remains **NOT VERIFIED**. Native compile/CI verification depends on the

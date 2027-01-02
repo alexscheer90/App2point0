@@ -56,7 +56,8 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
   
   return (
     <div
-      className={`bg-white rounded-lg shadow-md overflow-hidden border mb-4 ${
+      onClick={() => onClick(news)}
+      className={`bg-white rounded-lg shadow-md overflow-hidden border mb-4 cursor-pointer ${
         isFavorite ? "border-macgreen/50 ring-1 ring-macgreen/20" : "border-gray-200"
       }`}
     >
@@ -128,7 +129,10 @@ const FeaturedNewsItem = ({ news, onClick, isFavorite = false }: FeaturedNewsIte
           <Button 
             variant="link" 
             className="inline-flex min-h-[44px] items-center px-0 py-0 text-sm font-medium text-[#C8102E]"
-            onClick={() => onClick(news)}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClick(news);
+            }}
           >
             Read More
           </Button>

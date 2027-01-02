@@ -10,7 +10,7 @@ import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useAllStandings, useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
-import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
+import { useArticleOpener } from "../hooks/useArticleOpener";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Sport } from "@shared/schema";
@@ -77,6 +77,7 @@ const StandingsPage = () => {
   const querySport = new URLSearchParams(search).get("sport");
   const [selectedSport, setSelectedSport] = useState<string>(querySport || "all");
   const [, setLocation] = useLocation();
+  const openArticle = useArticleOpener();
 
   const { data: sports } = useMacSports();
   const { data: schools } = useMacSchools();
@@ -388,9 +389,12 @@ const StandingsPage = () => {
                 <Link
                   href={`/news/article?url=${encodeURIComponent(selectedChampion.sourceUrl)}`}
                   onClick={(event) => {
-                    if (hasNativeArticleReader(selectedChampion.sourceUrl)) return;
                     event.preventDefault();
-                    void openPublisherInApp(selectedChampion.sourceUrl);
+                    void openArticle({
+                      url: selectedChampion.sourceUrl,
+                      external: false,
+                      label: selectedChampion.schoolName,
+                    });
                   }}
                   className="text-xs font-medium text-gray-600 underline"
                 >

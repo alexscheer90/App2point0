@@ -1,14 +1,23 @@
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
-import { isNativeNewsReaderUrl } from "@shared/newsReader";
+import { isNativeNewsReaderUrl, isSafePublisherUrl } from "@shared/newsReader";
+import { attemptInAppOpen } from "./publisherBrowserCore";
 
-/** True for an http(s) publisher URL with no embedded credentials. */
-export function isSafePublisherUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !value.trim()) return false;
+export { isSafePublisherUrl };
+
+function openWebPublisherTab(target: string): boolean {
+  if (typeof window === "undefined") return false;
   try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-    if (url.username || url.password) return false;
+    // Open a blank tab inside the user gesture so popup blockers are detected,
+    // then cut the opener link before sending the tab to the publisher.
+    const opened = window.open("", "_blank");
+    if (!opened) return false;
+    try {
+      opened.opener = null;
+    } catch {
+      // Some locked-down browsers make opener read-only.
+    }
+    opened.location.href = target;
     return true;
   } catch {
     return false;
@@ -25,25 +34,18 @@ export function isSafePublisherUrl(value: unknown): value is string {
  * storage, push credentials or other privileged app features.
  *
  * On the web app, a new browser tab is the only safe fallback because most
- * publishers block frames.
+ * publishers block frames. A blocked popup returns false so Retry and the
+ * optional external fallback can be shown.
  */
 export async function openPublisherInApp(url: unknown): Promise<boolean> {
   if (!isSafePublisherUrl(url)) return false;
   const target = url.trim();
   if (Capacitor.isNativePlatform()) {
-    try {
-      await Browser.open({ url: target, presentationStyle: "fullscreen" });
-      return true;
-    } catch {
-      // If the native browser cannot open, let the caller show an error; do
-      // not silently navigate the app WebView to third-party content.
-      return false;
-    }
+    return attemptInAppOpen(target, (next) =>
+      Browser.open({ url: next, presentationStyle: "fullscreen" }),
+    );
   }
-  if (typeof window !== "undefined") {
-    window.open(target, "_blank", "noopener,noreferrer");
-  }
-  return true;
+  return openWebPublisherTab(target);
 }
 
 /** Open the publisher page in the phone's external browser, or a new tab on web. */
@@ -51,12 +53,27 @@ export function openPublisherExternal(url: unknown): boolean {
   if (!isSafePublisherUrl(url)) return false;
   const target = url.trim();
   if (typeof window === "undefined") return false;
-  // Capacitor maps "_system" to the system browser outside the app WebView.
-  window.open(target, "_system", "noopener,noreferrer");
-  return true;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      // Capacitor maps "_system" to the system browser outside the app WebView.
+      window.open(target, "_system", "noopener,noreferrer");
+      return true;
+    }
+    const opened = window.open("", "_blank");
+    if (!opened) return false;
+    try {
+      opened.opener = null;
+    } catch {
+      // Some locked-down browsers make opener read-only.
+    }
+    opened.location.href = target;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** True when this story should use the existing native article reader. */
+/** True when this story belongs to a host with an in-app native reader. */
 export function hasNativeArticleReader(url: unknown, external?: boolean): boolean {
   return !external && isNativeNewsReaderUrl(url);
 }
