@@ -10,6 +10,7 @@ import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { useAllStandings, useStandings, useMacSports } from "../hooks/useStandings";
 import { useMacSchools } from "../hooks/useSchool";
 import { useFavoriteSchoolId } from "../lib/favoriteSchool";
+import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Sport } from "@shared/schema";
@@ -386,6 +387,11 @@ const StandingsPage = () => {
                 </p>
                 <Link
                   href={`/news/article?url=${encodeURIComponent(selectedChampion.sourceUrl)}`}
+                  onClick={(event) => {
+                    if (hasNativeArticleReader(selectedChampion.sourceUrl)) return;
+                    event.preventDefault();
+                    void openPublisherInApp(selectedChampion.sourceUrl);
+                  }}
                   className="text-xs font-medium text-gray-600 underline"
                 >
                   Read source

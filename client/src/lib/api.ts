@@ -49,7 +49,8 @@ export async function getRivalry(id: string): Promise<Rivalry | undefined> {
 
 export async function getSchoolRivalries(schoolId: string): Promise<Rivalry[]> {
   return macRivalries.filter(
-    (rivalry) => rivalry.team1Id === schoolId || rivalry.team2Id === schoolId,
+    (rivalry) =>
+      rivalry.team1Id === schoolId || rivalry.team2Id === schoolId || rivalry.team3Id === schoolId,
   );
 }
 

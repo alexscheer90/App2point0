@@ -4,11 +4,13 @@
  *
  *   npm run fetch:rivalries
  *
- * Source: each school's Sidearm football season archive,
- * https://<host>/sports/football/schedule/<year>. Every season page embeds its
- * whole schedule as __NUXT_DATA__, so each game carries the date, both scores,
- * the venue and whether the school was home, away or neutral. The archive goes
- * back far enough to cover every MAC rivalry series.
+ * Source: each school's Sidearm sport season archive,
+ * https://<host>/sports/<sport>/schedule/<year> (membership of the schedule
+ * path to sport ids is in SPORT_PATHS; football is configured today). Every
+ * season page embeds its whole schedule as __NUXT_DATA__, so each game carries
+ * the date, both scores, the venue and whether the school was home, away or
+ * neutral. The generated file records the sport id and source URL for every
+ * archive series in `rivalryHistoryMeta`.
  *
  * Nothing is estimated. A season with no page, or a season in which the two
  * schools did not meet, simply has no row.
@@ -21,6 +23,8 @@
  *
  * Pass --only=<rivalry-id> to refresh one rivalry and keep the other rows as
  * they are, e.g. node scripts/fetch-rivalry-history.mjs --only=flagship-cup
+ * New rivalries with no online game archive are stored in macRivalries.ts with
+ * their verified all-time totals and source URLs; they do not need rows here.
  */
 
 import { writeFile } from "node:fs/promises";
@@ -31,6 +35,22 @@ const OUT = path.resolve("client/src/data/macRivalryHistory.ts");
 const CACHE_DIR = path.resolve("scripts/.rivalry-cache");
 const CONCURRENCY = 6;
 const LAST_SEASON = new Date().getFullYear();
+const DEFAULT_SPORT_ID = "football";
+
+/** Sidearm schedule path for each sport supported by this importer. */
+const SPORT_PATHS = {
+  football: "/sports/football/schedule",
+};
+
+function sportOf(rivalry) {
+  return rivalry.sportId ?? DEFAULT_SPORT_ID;
+}
+
+function scheduleUrl(host, sportId) {
+  const sportPath = SPORT_PATHS[sportId];
+  if (!sportPath) throw new Error(`Unsupported sport for rivalry archive: ${sportId}`);
+  return `https://${host}${sportPath}`;
+}
 
 const HOSTS = {
   ballstate: "ballstatesports.com",
@@ -73,12 +93,14 @@ const OPPONENTS = {
 const RIVALRIES = [
   {
     id: "anniversary-award",
+    sportId: "football",
     teams: ["bowlinggreen", "kentstate"],
     hosts: ["bowlinggreen", "kentstate"],
     from: 1920,
   },
   {
     id: "battle-of-i75",
+    sportId: "football",
     teams: ["toledo", "bowlinggreen"],
     // Bowling Green's archive fills seasons where Toledo's page omits the game
     // (2016, for example), so both sides are read.
@@ -87,6 +109,7 @@ const RIVALRIES = [
   },
   {
     id: "battle-of-the-bricks",
+    sportId: "football",
     teams: ["miamioh", "ohio"],
     host: "miamioh",
     from: 1908,
@@ -96,6 +119,7 @@ const RIVALRIES = [
     // 2010, so earlier seasons and the pre-1996 meetings come from SEED_GAMES.
     // UMass is read first because its rows carry the game location.
     id: "flagship-cup",
+    sportId: "football",
     teams: ["buffalo", "massachusetts"],
     hosts: ["massachusetts", "buffalo"],
     from: 1964,
@@ -103,6 +127,7 @@ const RIVALRIES = [
   },
   {
     id: "wagon-wheel",
+    sportId: "football",
     teams: ["akron", "kentstate"],
     hosts: ["akron", "kentstate"],
     from: 1923,
@@ -111,18 +136,21 @@ const RIVALRIES = [
     // Red Bird Rivalry. The Bronze Stalk belongs to Ball State-Northern
     // Illinois, and Northern Illinois is not one of the app's schools.
     id: "red-bird-rivalry",
+    sportId: "football",
     teams: ["ballstate", "miamioh"],
     hosts: ["ballstate", "miamioh"],
     from: 1931,
   },
   {
     id: "victory-cannon",
+    sportId: "football",
     teams: ["centralmichigan", "westernmichigan"],
     host: "centralmichigan",
     from: 1907,
   },
   {
     id: "michigan-mac",
+    sportId: "football",
     teams: ["centralmichigan", "westernmichigan", "easternmichigan"],
     hosts: ["centralmichigan", "westernmichigan", "easternmichigan"],
     from: 2005,
@@ -149,15 +177,28 @@ function hostList(rivalry) {
   return rivalry.hosts ?? [rivalry.host];
 }
 
-/** Every season any rivalry needs from a school, so nothing is fetched twice. */
+function hostKey(sportId, host) {
+  return `${sportId}:${host}`;
+}
+
+/**
+ * Every sport/host/season any rivalry needs, so nothing is fetched twice and
+ * two sports on the same host never share a cache entry.
+ */
 function seasonsByHost(rivalries) {
   const wanted = new Map();
   for (const rivalry of rivalries) {
+    const sportId = sportOf(rivalry);
+    scheduleUrl(HOSTS[hostList(rivalry)[0]], sportId);
     for (const host of hostList(rivalry)) {
-      const set = wanted.get(host) ?? new Set();
+      const key = hostKey(sportId, host);
+      let entry = wanted.get(key);
+      if (!entry) {
+        entry = { sportId, host, years: new Set() };
+        wanted.set(key, entry);
+      }
       const start = rivalry.hostFrom?.[host] ?? rivalry.from;
-      for (let year = start; year <= LAST_SEASON; year += 1) set.add(year);
-      wanted.set(host, set);
+      for (let year = start; year <= LAST_SEASON; year += 1) entry.years.add(year);
     }
   }
   return wanted;
@@ -252,11 +293,12 @@ function parseSeasonGames(html, hostSchoolId) {
   return games;
 }
 
-async function fetchSeason(host, year) {
+async function fetchSeason(host, year, sportId) {
   const hostId = Object.keys(HOSTS).find((id) => HOSTS[id] === host);
   if (!hostId) throw new Error(`Unknown host ${host}`);
+  const baseUrl = scheduleUrl(host, sportId);
   await mkdir(CACHE_DIR, { recursive: true });
-  const cachePath = path.join(CACHE_DIR, `${host}-${year}.json`);
+  const cachePath = path.join(CACHE_DIR, `${host}-${sportId}-${year}.json`);
   try {
     const cached = await readFile(cachePath, "utf8");
     return JSON.parse(cached);
@@ -265,7 +307,7 @@ async function fetchSeason(host, year) {
   }
   let games = [];
   try {
-    const response = await fetch(`https://${host}/sports/football/schedule/${year}`, {
+    const response = await fetch(`${baseUrl}/${year}`, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; MAC-app-data/1.0)" },
       signal: AbortSignal.timeout(25000),
     });
@@ -280,21 +322,21 @@ async function fetchSeason(host, year) {
 async function fetchAll(rivalries) {
   const wanted = seasonsByHost(rivalries);
   const jobs = [];
-  for (const [host, seasons] of wanted) {
-    for (const year of seasons) jobs.push({ host, year });
+  for (const [key, entry] of wanted) {
+    for (const year of entry.years) jobs.push({ key, sportId: entry.sportId, host: entry.host, year });
   }
   jobs.sort((a, b) => b.year - a.year);
 
   let done = 0;
-  const results = new Map(); // host -> games[]
-  for (const host of wanted.keys()) results.set(host, []);
+  const results = new Map(); // "sport:host" -> games[]
+  for (const key of wanted.keys()) results.set(key, []);
 
   const total = jobs.length;
   const workers = Array.from({ length: CONCURRENCY }, async () => {
     while (jobs.length) {
       const job = jobs.shift();
-      const games = await fetchSeason(HOSTS[job.host], job.year);
-      results.get(job.host).push(...games);
+      const games = await fetchSeason(HOSTS[job.host], job.year, job.sportId);
+      results.get(job.key).push(...games);
       done += 1;
       if (done % 40 === 0) process.stdout.write(`  ${done}/${total} seasons\n`);
     }
@@ -318,8 +360,9 @@ function buildHistory(results, rivalries) {
       rows.push(game);
     };
     for (const game of SEED_GAMES[rivalry.id] ?? []) add(game);
+    const sportId = sportOf(rivalry);
     for (const host of hostList(rivalry)) {
-      for (const game of results.get(host) ?? []) add(game);
+      for (const game of results.get(hostKey(sportId, host)) ?? []) add(game);
     }
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     history[rivalry.id] = rows;
@@ -350,15 +393,44 @@ function renderBlocks(history) {
   return blocks;
 }
 
-function render(history) {
+function renderMeta(rivalries) {
+  const uniqueSort = (values) => [...new Set(values)].sort();
+  const lines = [
+    "/** Sport and source archive for a generated game-history series. */",
+    "export interface RivalryHistoryMeta {",
+    "  sportId: string;",
+    "  sourceUrls: string[];",
+    "}",
+    "",
+    "export const rivalryHistoryMeta: Record<string, RivalryHistoryMeta> = {",
+  ];
+  for (const rivalry of rivalries) {
+    const sportId = sportOf(rivalry);
+    const sourceUrls = uniqueSort(
+      hostList(rivalry).map((host) => `${scheduleUrl(HOSTS[host], sportId)}/`),
+    );
+    lines.push(`  "${rivalry.id}": {`);
+    lines.push(`    sportId: "${sportId}",`);
+    lines.push("    sourceUrls: [");
+    for (const url of sourceUrls) lines.push(`      "${url}",`);
+    lines.push("    ],");
+    lines.push("  },");
+  }
+  lines.push("};");
+  return lines;
+}
+
+function render(history, rivalries) {
   const lines = [
     "// AUTO-GENERATED by scripts/fetch-rivalry-history.mjs — do not edit by hand.",
     "//",
-    "// One row per meeting, newest first, taken from each school's Sidearm",
-    "// football season archive (/sports/football/schedule/<year>). Scores, dates",
-    "// and venues are as published; a season with no data has no row.",
-    "// Games from before a school's online archive starts come from the seeded",
-    "// series records in the script.",
+    "// One row per meeting, newest first, taken from each school's Sidearm sport",
+    "// season archive. Football is the configured sport today",
+    "// (/sports/football/schedule/<year>); sportId and archive source URLs are",
+    "// stored in rivalryHistoryMeta below. Scores, dates and venues are as",
+    "// published; a season with no data has no row. Games from before a school's",
+    "// online archive starts come from the seeded series records in the script.",
+    "// Series without verified game-by-game rows live in macRivalries.ts instead.",
     "",
     "/** One meeting between two schools. */",
     "export interface RivalryGame {",
@@ -381,6 +453,8 @@ function render(history) {
   for (const block of renderBlocks(history).values()) lines.push(...block);
   lines.push("};");
   lines.push("");
+  lines.push(...renderMeta(rivalries));
+  lines.push("");
   return lines.join("\n");
 }
 
@@ -388,12 +462,24 @@ function render(history) {
  * Replace the given rivalry blocks inside the existing generated file and keep
  * every other row exactly as it is. Used with --only=.
  */
-function mergeIntoExisting(existing, history) {
+function mergeIntoExisting(existing, history, rivalries) {
   const pending = renderBlocks(history);
+  const metaLines = renderMeta(rivalries);
   const lines = existing.split("\n");
   const out = [];
+  let metaWritten = false;
   let i = 0;
   while (i < lines.length) {
+    // Replace the metadata map with the complete configured map. The importer
+    // always knows every rivalry, even during a --only refresh.
+    if (lines[i].startsWith("export const rivalryHistoryMeta")) {
+      let end = i + 1;
+      while (end < lines.length && lines[end] !== "};") end += 1;
+      out.push(...metaLines);
+      metaWritten = true;
+      i = end < lines.length ? end + 1 : lines.length;
+      continue;
+    }
     const start = lines[i].match(/^  "([^"]+)": \[$/);
     if (start) {
       let end = i + 1;
@@ -410,7 +496,14 @@ function mergeIntoExisting(existing, history) {
         continue;
       }
     }
-    if (lines[i] === "};") {
+    if (lines[i] === "};" && !metaWritten && i + 1 >= lines.length) {
+      out.push(...lines.slice(i));
+      out.push("", ...metaLines, "");
+      pending.clear();
+      metaWritten = true;
+      break;
+    }
+    if (lines[i] === "};" && pending.size > 0) {
       for (const block of pending.values()) out.push(...block);
       pending.clear();
     }
@@ -420,6 +513,7 @@ function mergeIntoExisting(existing, history) {
   if (pending.size > 0) {
     throw new Error(`Could not add ${[...pending.keys()].join(", ")} to ${OUT}`);
   }
+  if (!metaWritten) throw new Error("Could not update rivalryHistoryMeta");
   return out.join("\n");
 }
 
@@ -449,9 +543,9 @@ async function main() {
   }
   if (only) {
     const existing = await readFile(OUT, "utf8");
-    await writeFile(OUT, mergeIntoExisting(existing, history));
+    await writeFile(OUT, mergeIntoExisting(existing, history, RIVALRIES));
   } else {
-    await writeFile(OUT, render(history));
+    await writeFile(OUT, render(history, RIVALRIES));
   }
   console.log(`Wrote ${OUT}`);
 }

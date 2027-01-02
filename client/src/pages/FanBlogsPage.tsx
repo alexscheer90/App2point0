@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFanBlogs } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
+import { openPublisherInApp } from "../lib/publisherBrowser";
 import { MAC_GREEN, MAC_GREEN_DARK, MAC_NAVY } from "../theme/brand";
 import PageHero from "../components/PageHero";
 
@@ -253,6 +254,10 @@ function BlogSourceCard({
       href={source.siteUrl}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        void openPublisherInApp(source.siteUrl);
+      }}
       className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-macgreen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-macgreen"
     >
       <div className="flex items-start justify-between gap-3">

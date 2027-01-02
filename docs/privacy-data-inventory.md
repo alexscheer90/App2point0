@@ -1,6 +1,6 @@
 # Privacy data inventory
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026.
+Status: Mobile #MACtion 2.2.0, January 2, 2027.
 
 This inventory records what the web, iPhone, Android and backend applications
 access, process, transmit, store or disclose. "Optional" means the feature is
@@ -73,7 +73,8 @@ re-register them.
 
 | # | Data | Origin | Trigger | Optional / necessary | Reaches server | Purpose | Can identify installation | Stored | Third parties | Retention | Deletion | User control | Policy | Evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 31 | Publisher preview and source link | Public publisher pages | Opening a story | Necessary for feature | Server reads public page | Show publisher-attributed preview | No user data sent to publisher | Cached preview only | Publisher | 24 hours | Clear cache | §12 | `articleService.ts` |
+| 31 | Publisher preview and source link | Public publisher pages | Opening a story | Necessary for feature | Server reads public page for allowed native previews | Show publisher-attributed preview up to two blocks or 480 characters | No user data sent to publisher for server preview | Cached preview only | Publisher | 24 hours | Clear cache | §12 | `articleService.ts` |
+| 34 | Publisher page in shared in-app browser | Original publisher website | Reader opens a story without a native full reader, or taps a publisher preview button | Necessary for feature | Device connects directly to publisher; app server is not in the path | Show the complete original publisher page | Publisher may see IP address, device/browser details, cookies/local storage, login or subscription actions | Publisher-side only; browser view data may persist under device browser cookie settings | Publisher, its ad and analytics providers | Publisher and browser cookie policy | Publisher controls; reader can use Open in External Browser or clear browser data | Reader chooses whether to open; native page has Done/Close; §12 | `publisherBrowser.ts`, `NewsArticlePage.tsx` |
 | 32 | YouTube embedded player data | Reader plays highlight | Play button | Provider-controlled | Browser connects to Google | Play highlight | Google may collect under its policy | Provider-side | Google/YouTube | Provider policy | Provider controls | §12 | YouTube embed |
 | 33 | Podcast/radio stream connection | Reader plays audio | Play button | Provider-controlled | Device connects to provider | Play audio | Provider may see IP/device type | Provider-side | Podcast/radio providers | Provider policy | Provider controls | §12 | Audio player |
 

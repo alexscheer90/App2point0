@@ -30,7 +30,25 @@ const excludes = (label: string, source: string, needles: string[]): void => {
   for (const needle of needles) check(!source.includes(needle), `${label} should not include: ${needle}`);
 };
 
-const pkg = JSON.parse(read("package.json")) as { version: string; scripts?: Record<string, string> };
+const pkg = JSON.parse(read("package.json")) as {
+  version: string;
+  scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+};
+
+// Shared in-app publisher browser plugin is declared and synced into both shells.
+check(Boolean(pkg.dependencies?.["@capacitor/browser"]), "package.json should depend on @capacitor/browser");
+includes("iOS SPM package", read("ios/App/CapApp-SPM/Package.swift"), [
+  "CapacitorBrowser",
+  "@capacitor/browser",
+]);
+includes("Android plugin settings", read("android/capacitor.settings.gradle"), [
+  "include ':capacitor-browser'",
+  "node_modules/@capacitor/browser/android",
+]);
+includes("Android plugin build", read("android/app/capacitor.build.gradle"), [
+  "implementation project(':capacitor-browser')",
+]);
 
 // ---------------------------------------------------------------------------
 // iOS shell and Live Activity extension
@@ -338,6 +356,14 @@ check(
 check(
   String(scripts["test:services"] ?? "").includes("verify-native-readiness.ts"),
   "test:services should run verify-native-readiness.ts",
+);
+check(
+  String(scripts["test:services"] ?? "").includes("verify-publisher-browser.ts"),
+  "test:services should run verify-publisher-browser.ts",
+);
+check(
+  String(scripts["test:services"] ?? "").includes("verify-rivalries.ts"),
+  "test:services should run verify-rivalries.ts",
 );
 
 console.log(`Native readiness checks passed (${checks} assertions).`);

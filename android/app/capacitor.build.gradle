@@ -8,6 +8,7 @@ android {
 }
 
 dependencies {
+    implementation project(':capacitor-browser')
     implementation project(':capacitor-push-notifications')
     implementation project(':capgo-capacitor-youtube-player')
     implementation project(':smartcompanion-native-audio-player')

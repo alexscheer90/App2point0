@@ -5,9 +5,18 @@ import type { Rivalry, School } from "@shared/schema";
 import LogoPlate from "@/components/LogoPlate";
 import { useSchool } from "@/hooks/useSchool";
 import { useFavoriteSchoolId } from "@/lib/favoriteSchool";
-import { macSchools } from "../data/macSchools";
 import { macRivalryHistory } from "../data/macRivalryHistory";
 import { darken, lighten, luminance, normalizeHex, readableOn } from "../lib/teamTheme";
+import {
+  RIVALRY_CATEGORY_LABELS,
+  RIVALRY_SPORT_LABELS,
+  RIVALRY_STATUS_LABELS,
+  getRivalryExternalOpponent,
+  getRivalryRecordStatus,
+  getRivalrySchool,
+  getRivalryScope,
+  getRivalrySportId,
+} from "../lib/rivalries";
 import RivalryDetailsDialog from "./RivalryDetailsDialog";
 
 interface RivalryCardProps {
@@ -15,8 +24,6 @@ interface RivalryCardProps {
   /** Show this school's side on the left. Defaults to the saved favorite. */
   favoriteSchoolId?: string | null;
 }
-
-const staticById = new Map(macSchools.map((school) => [school.id, school]));
 
 function sideStyle(school: School, highlight: string): CSSProperties {
   const primary = normalizeHex(school.primaryColor, "#0b213e");
@@ -40,20 +47,24 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
   const favoriteHook = useFavoriteSchoolId();
   const favoriteSchoolId = favoriteProp === undefined ? favoriteHook : favoriteProp;
 
-  const { data: api1 } = useSchool(rivalry.team1Id);
-  const { data: api2 } = useSchool(rivalry.team2Id);
-  const { data: api3 } = useSchool(rivalry.team3Id ?? "");
+  const static1 = getRivalrySchool(rivalry.team1Id);
+  const static2 = getRivalrySchool(rivalry.team2Id);
+  const static3 = getRivalrySchool(rivalry.team3Id);
+  const { data: api1 } = useSchool(static1 ? "" : rivalry.team1Id);
+  const { data: api2 } = useSchool(static2 ? "" : rivalry.team2Id);
+  const { data: api3 } = useSchool(static3 || !rivalry.team3Id ? "" : rivalry.team3Id);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const team1 = (staticById.get(rivalry.team1Id) ?? api1 ?? null) as School | null;
-  const team2 = (staticById.get(rivalry.team2Id) ?? api2 ?? null) as School | null;
+  const team1 = (static1 ?? api1 ?? null) as School | null;
+  const team2 = (static2 ?? api2 ?? null) as School | null;
   const team3 = rivalry.team3Id
-    ? ((staticById.get(rivalry.team3Id) ?? api3 ?? null) as School | null)
+    ? ((static3 ?? api3 ?? null) as School | null)
     : null;
 
-  // Series results are counted from the game archives, so the card can never
-  // show a stale win-loss record. The published numbers are the fallback for a
-  // rivalry with no archived meetings.
+  // Existing rivalry entries use the game archive when rows are present. New
+  // entries use the verified all-time series total, or show no number at all
+  // when the sources conflict or are incomplete. Missing data is never shown
+  // as 0 wins.
   const record = useMemo(() => {
     const games = macRivalryHistory[rivalry.id] ?? [];
     const wins: Record<string, number> = {};
@@ -72,24 +83,61 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
 
   if (!team1 || !team2) return null;
 
-  const isThreeWayRivalry = Boolean(rivalry.team3Id && team3);
+  const recordStatus = getRivalryRecordStatus(rivalry);
+  const scope = getRivalryScope(rivalry);
+  const sportId = getRivalrySportId(rivalry);
+  const series = rivalry.series;
   const archived = record.games.length > 0;
-  const ties = archived ? record.ties : rivalry.series.ties;
-  const winsFor = (school: School | null, fallback: number | undefined) =>
-    archived ? record.wins[school?.id ?? ""] ?? 0 : fallback ?? 0;
+  const legacyMode = rivalry.recordStatus === undefined && Boolean(series);
+  const isThreeWayRivalry = Boolean(rivalry.team3Id && team3);
 
-  const sides = [
-    { team: team1, wins: winsFor(team1, rivalry.series.team1Wins) },
-    { team: team2, wins: winsFor(team2, rivalry.series.team2Wins) },
-    ...(isThreeWayRivalry && team3
-      ? [{ team: team3, wins: winsFor(team3, rivalry.series.team3Wins) }]
-      : []),
-  ];
-  const maxWins = Math.max(...sides.map((side) => side.wins));
-  const hasSeriesData = archived || sides.some((side) => side.wins > 0) || ties > 0;
+  let numericSides: { team: School; wins: number | undefined }[];
+  let ties: number | undefined = undefined;
+  let numericKind: "complete" | "partial" | "none" = "none";
+
+  if (legacyMode) {
+    // Existing behavior: archived game rows are complete for these series.
+    numericKind = archived || Boolean(series) ? "complete" : "none";
+    ties = archived ? record.ties : series?.ties;
+    numericSides = [
+      { team: team1, wins: archived ? record.wins[team1.id] ?? 0 : series?.team1Wins },
+      { team: team2, wins: archived ? record.wins[team2.id] ?? 0 : series?.team2Wins },
+      ...(isThreeWayRivalry && team3
+        ? [{ team: team3, wins: archived ? record.wins[team3.id] ?? 0 : series?.team3Wins }]
+        : []),
+    ];
+  } else if (recordStatus === "complete" && series) {
+    numericKind = "complete";
+    ties = series.ties;
+    numericSides = [
+      { team: team1, wins: series.team1Wins },
+      { team: team2, wins: series.team2Wins },
+      ...(isThreeWayRivalry && team3 ? [{ team: team3, wins: series.team3Wins }] : []),
+    ];
+  } else if (recordStatus === "partial" && archived) {
+    numericKind = "partial";
+    ties = record.ties;
+    numericSides = [
+      { team: team1, wins: record.wins[team1.id] ?? 0 },
+      { team: team2, wins: record.wins[team2.id] ?? 0 },
+      ...(isThreeWayRivalry && team3 ? [{ team: team3, wins: record.wins[team3.id] ?? 0 }] : []),
+    ];
+  } else {
+    ties = undefined;
+    numericSides = [
+      { team: team1, wins: undefined },
+      { team: team2, wins: undefined },
+      ...(isThreeWayRivalry && team3 ? [{ team: team3, wins: undefined }] : []),
+    ];
+  }
+
+  const hasNumericData = numericKind !== "none";
+  const maxWins = hasNumericData
+    ? Math.max(...numericSides.map((side) => side.wins ?? 0))
+    : 0;
 
   // Favorite side goes on the left, so the reader's team leads the card.
-  let ordered = sides;
+  let ordered = numericSides;
   if (favoriteSchoolId) {
     const index = ordered.findIndex((side) => side.team.id === favoriteSchoolId);
     if (index > 0) {
@@ -99,32 +147,70 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
 
   let seriesLead = "";
   let seriesTail = "";
-  if (isThreeWayRivalry) {
+  if (isThreeWayRivalry && hasNumericData) {
     seriesLead = "Three-way trophy series";
-    seriesTail = sides.map((side) => `${side.team.shortName} ${side.wins}`).join(" · ");
-  } else if (hasSeriesData) {
-    const [a, b] = sides;
-    seriesTail = `${a.wins}–${b.wins}${ties > 0 ? `–${ties}` : ""}`;
-    if (a.wins === b.wins) {
+    seriesTail = numericSides.map((side) => `${side.team.shortName} ${side.wins ?? "—"}`).join(" · ");
+  } else if (hasNumericData) {
+    const [a, b] = numericSides;
+    const aWins = a.wins ?? 0;
+    const bWins = b.wins ?? 0;
+    const tieText = ties && ties > 0 ? `–${ties}` : "";
+    seriesTail = `${aWins}–${bWins}${tieText}`;
+    if (numericKind === "partial") {
+      seriesLead = "Recorded meetings";
+      seriesTail += " (partial archive)";
+    } else if (aWins === bWins) {
       seriesLead = "Series tied";
     } else {
-      seriesLead = `${a.wins > b.wins ? a.team.name : b.team.name} leads`;
+      seriesLead = `${aWins > bWins ? a.team.name : b.team.name} leads`;
     }
+  } else if (recordStatus === "conflicting") {
+    seriesLead = "All-time record";
+    seriesTail = "official totals conflict";
+  } else if (recordStatus === "partial") {
+    seriesLead = "Partial archive";
+    seriesTail = "all-time total not verified";
   } else {
     seriesLead = "Series record";
-    seriesTail = "in the archives";
+    seriesTail = "not verified yet";
   }
 
-  const firstYear = archived
+  const firstYear = legacyMode && archived
     ? String(record.games[record.games.length - 1].season)
     : rivalry.firstGame
       ? String(rivalry.firstGame).slice(0, 4)
-      : "";
-  const lastYear = archived
+      : archived
+        ? String(record.games[record.games.length - 1].season)
+        : "";
+  const lastYearSource = legacyMode && archived
     ? record.games[0]?.season
-      ? String(record.games[0].season)
-      : ""
-    : rivalry.lastPlayed ?? "";
+    : rivalry.lastPlayed ?? record.games[0]?.season;
+  const lastYear = lastYearSource ? String(lastYearSource).slice(0, 4) : "";
+
+  const status = rivalry.status ?? "active";
+  const statusLabel = RIVALRY_STATUS_LABELS[status] ?? status;
+  const categoryLabel = rivalry.category
+    ? RIVALRY_CATEGORY_LABELS[rivalry.category]
+    : "Rivalry";
+  const topTag = rivalry.trophyName ?? categoryLabel;
+  const footLabel = rivalry.trophyName
+    ? /trophy$/i.test(rivalry.trophyName.trim())
+      ? rivalry.trophyName
+      : `${rivalry.trophyName} trophy`
+    : legacyMode
+      ? "Trophy series"
+      : categoryLabel;
+  const winsLabel = isThreeWayRivalry
+    ? "Series wins"
+    : numericKind === "partial"
+      ? "Recorded wins"
+      : hasNumericData
+        ? "Series wins"
+        : "Unverified";
+  const showRecordBadge =
+    recordStatus === "conflicting" || recordStatus === "partial";
+  const externalOpponent = scope === "non-conference" ? getRivalryExternalOpponent(rivalry) : undefined;
+  const canHighlightWinner = hasNumericData && numericKind === "complete";
 
   return (
     <article className="gd-rivalry">
@@ -132,7 +218,7 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
         {ordered.map((side) => (
           <div
             key={side.team.id}
-            className={`gd-rivalry-side${hasSeriesData && side.wins === maxWins && !isThreeWayRivalry ? " is-winner" : ""}`}
+            className={`gd-rivalry-side${canHighlightWinner && side.wins === maxWins && !isThreeWayRivalry ? " is-winner" : ""}`}
             style={sideStyle(side.team, sideHighlight(side.team))}
           >
             <LogoPlate
@@ -144,8 +230,8 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
             <span className="gd-rivalry-name" title={side.team.name}>
               {side.team.shortName}
             </span>
-            <span className="gd-rivalry-wins">{side.wins}</span>
-            <span className="gd-rivalry-wins-label">{isThreeWayRivalry ? "Series wins" : "Series wins"}</span>
+            <span className="gd-rivalry-wins">{side.wins ?? "—"}</span>
+            <span className="gd-rivalry-wins-label">{winsLabel}</span>
           </div>
         ))}
         {!isThreeWayRivalry && (
@@ -157,16 +243,30 @@ const RivalryCard = ({ rivalry, favoriteSchoolId: favoriteProp }: RivalryCardPro
 
       <div className="gd-rivalry-info">
         <span className="gd-rivalry-tag">
-          {rivalry.trophyName ?? "Rivalry"}
+          {topTag}
           {firstYear ? ` · Since ${firstYear}` : ""}
         </span>
+        <div className="gd-rivalry-status-row">
+          <span className={`gd-rivalry-status gd-rivalry-status--${status}`}>{statusLabel}</span>
+          <span className="gd-rivalry-status">{RIVALRY_SPORT_LABELS[sportId] ?? sportId}</span>
+          {showRecordBadge && (
+            <span className={`gd-rivalry-status gd-rivalry-status--${recordStatus}`}>
+              {recordStatus === "conflicting" ? "Records conflict" : "Partial archive"}
+            </span>
+          )}
+        </div>
         <h3 className="gd-rivalry-title">{rivalry.name}</h3>
         <p className="gd-rivalry-series">
           <strong>{seriesLead}</strong> {seriesTail}
         </p>
+        {externalOpponent && (
+          <p className="gd-rivalry-opponent">
+            {externalOpponent.name}: {externalOpponent.membershipLabel}
+          </p>
+        )}
         <div className="gd-rivalry-foot">
           <span className="gd-rivalry-meta">
-            {rivalry.trophyName ? `${rivalry.trophyName} trophy` : "Trophy series"}
+            {footLabel}
             {lastYear ? ` · Last ${lastYear}` : ""}
           </span>
           <button type="button" className="gd-rivalry-cta" onClick={() => setDetailsOpen(true)}>

@@ -1,4 +1,6 @@
 import { Game, NewsItem } from "@shared/schema";
+import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
+import { newsArticlePath } from "../lib/newsShare";
 
 /**
  * Check if the browser supports notifications
@@ -96,9 +98,15 @@ export const sendNewsNotification = (newsItem: NewsItem): void => {
     // Close the notification after 10 seconds
     setTimeout(() => notification.close(), 10000);
 
-    // Click handler
+    // Click handler: native-reader stories open the in-app reader; other
+    // publishers open in the shared in-app browser.
     notification.onclick = () => {
-      window.open(newsItem.url, "_blank");
+      if (!newsItem.url) return;
+      if (hasNativeArticleReader(newsItem.url, newsItem.external)) {
+        window.location.assign(newsArticlePath(newsItem.url));
+      } else {
+        void openPublisherInApp(newsItem.url);
+      }
     };
   } catch (error) {
     console.error("Error sending news notification:", error);

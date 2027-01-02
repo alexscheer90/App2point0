@@ -2059,6 +2059,126 @@ body {
   align-items: stretch;
 }
 
+.gd-rivalry-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.gd-rivalry-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gd-rivalry-tab.is-active {
+  background: linear-gradient(180deg, var(--hi-top), var(--hi-bot));
+  color: var(--team-hi-ink);
+}
+
+.gd-rivalry-tab-count {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.gd-rivalry-filters {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--line);
+}
+
+.gd-rivalry-filter-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.gd-rivalry-filter-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 9px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgb(var(--mac-green-dark-rgb));
+}
+
+.gd-rivalry-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gd-rivalry-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 1px;
+}
+
+.gd-rivalry-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f4f7fb;
+  color: #334155;
+  font-size: 8.5px;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gd-rivalry-status--active {
+  background: #e8f5ee;
+  color: #14532d;
+}
+
+.gd-rivalry-status--conflicting,
+.gd-rivalry-status--partial {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.gd-rivalry-opponent {
+  font-size: 10px;
+  font-weight: 600;
+  color: #5b6778;
+  line-height: 1.3;
+}
+
 .gd-rivalry {
   display: flex;
   flex-direction: column;

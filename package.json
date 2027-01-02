@@ -21,7 +21,7 @@
     "recover:data": "tsx scripts/recover-database.ts",
     "postinstall": "node scripts/patch-native-deps.mjs",
     "patch:native": "node scripts/patch-native-deps.mjs",
-    "test:services": "tsx scripts/verify-services.ts && tsx scripts/verify-notifications.ts && tsx scripts/verify-notification-migration.ts && tsx scripts/verify-live-activities.ts && tsx scripts/verify-scenarios.ts && tsx scripts/verify-standings.ts && tsx scripts/verify-sports-data.ts && tsx scripts/verify-live-scores.ts && tsx scripts/verify-fan-blogs.ts && tsx scripts/verify-national-news.ts && tsx scripts/verify-news-experience.ts && tsx scripts/verify-app-update.ts && tsx scripts/verify-reliability.ts && tsx scripts/verify-cache.ts && tsx scripts/verify-release-readiness.ts && tsx scripts/verify-native-readiness.ts && tsx scripts/verify-security.ts && node scripts/verify-roster-ingestion.mjs && node scripts/verify-data-maintenance.mjs && node scripts/verify-provider-integrations.mjs && node scripts/verify-stats-ingestion.mjs && tsx scripts/verify-stats-presentation.ts && tsx scripts/verify-beta-session.ts && tsx scripts/verify-privacy.ts && tsx scripts/verify-privacy-client.ts && tsx scripts/verify-publisher-preview.ts && node scripts/verify-uptime-checks.mjs && tsx scripts/verify-stabilization.ts && tsx scripts/verify-multimedia-playback.ts && tsx scripts/verify-ux-refinement.ts && tsx scripts/verify-persistence.ts && tsx scripts/verify-database-recovery.ts",
+    "test:services": "tsx scripts/verify-services.ts && tsx scripts/verify-notifications.ts && tsx scripts/verify-notification-migration.ts && tsx scripts/verify-live-activities.ts && tsx scripts/verify-scenarios.ts && tsx scripts/verify-standings.ts && tsx scripts/verify-sports-data.ts && tsx scripts/verify-live-scores.ts && tsx scripts/verify-fan-blogs.ts && tsx scripts/verify-national-news.ts && tsx scripts/verify-news-experience.ts && tsx scripts/verify-app-update.ts && tsx scripts/verify-reliability.ts && tsx scripts/verify-cache.ts && tsx scripts/verify-release-readiness.ts && tsx scripts/verify-native-readiness.ts && tsx scripts/verify-publisher-browser.ts && tsx scripts/verify-rivalries.ts && tsx scripts/verify-security.ts && node scripts/verify-roster-ingestion.mjs && node scripts/verify-data-maintenance.mjs && node scripts/verify-provider-integrations.mjs && node scripts/verify-stats-ingestion.mjs && tsx scripts/verify-stats-presentation.ts && tsx scripts/verify-beta-session.ts && tsx scripts/verify-privacy.ts && tsx scripts/verify-privacy-client.ts && tsx scripts/verify-publisher-preview.ts && node scripts/verify-uptime-checks.mjs && tsx scripts/verify-stabilization.ts && tsx scripts/verify-multimedia-playback.ts && tsx scripts/verify-ux-refinement.ts && tsx scripts/verify-persistence.ts && tsx scripts/verify-database-recovery.ts",
     "verify:data": "node scripts/verify-generated-data.mjs && node scripts/stats-coverage.mjs --check",
     "audit:sports": "tsx scripts/verify-sports-data.ts",
     "verify:deps": "node scripts/verify-dependencies.mjs",
@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
+    "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.0",
     "@capacitor/ios": "^9.2.0",
     "@capacitor/push-notifications": "^9.0.2",

@@ -1,10 +1,11 @@
 import { Link, useParams } from "wouter";
 import SafeImage from "@/components/SafeImage";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { FAN_BLOG_SOURCES, type FanBlogBlock } from "@shared/fanBlogs";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHero from "../components/PageHero";
 import ShareButton from "../components/ShareButton";
+import PublisherBrowserActions from "../components/PublisherBrowserActions";
 import { useFanBlogPost } from "../hooks/useFanBlogs";
 import { formatDate } from "../lib/formatDate";
 
@@ -105,15 +106,13 @@ export default function ExternalFanBlogPostPage() {
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     Try again
                   </button>
-                  <a
-                    href={source.siteUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="gd-btn gd-btn--primary"
-                  >
-                    Open {source.name}
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  </a>
+                  <div className="w-56">
+                    <PublisherBrowserActions
+                      url={source.siteUrl}
+                      label={source.name}
+                      readLabel={false}
+                    />
+                  </div>
                 </>
               )}
             </div>
@@ -184,15 +183,7 @@ export default function ExternalFanBlogPostPage() {
                 description={post.excerpt}
               />
             </div>
-            <a
-              href={post.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="gd-btn gd-btn--primary w-full"
-            >
-              Read on {post.platform}
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            <PublisherBrowserActions url={post.url} label={post.platform} />
           </div>
         </div>
       </div>

@@ -12,6 +12,8 @@ import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import PageHero from "../components/PageHero";
 import FeaturedNewsItem from "../components/FeaturedNewsItem";
 import NewsItem from "../components/NewsItem";
+import PublisherBrowserActions from "../components/PublisherBrowserActions";
+import { hasNativeArticleReader } from "../lib/publisherBrowser";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NewsItem as NewsItemType } from "@shared/schema";
 import { readableText } from "../lib/colorContrast";
@@ -245,23 +247,18 @@ const NewsPage = () => {
               <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
 
               {selectedNews.url &&
-                (selectedNews.external ? (
-                  <Button asChild variant="outline" className="w-full">
-                    <a
-                      href={selectedNews.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Read full story on{" "}
-                      {selectedNews.source ?? newsSchool?.name ?? "the original site"}
-                    </a>
-                  </Button>
-                ) : (
+                (hasNativeArticleReader(selectedNews.url, selectedNews.external) ? (
                   <Button asChild variant="outline" className="w-full">
                     <Link href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}>
                       Read Full Article
                     </Link>
                   </Button>
+                ) : (
+                  <PublisherBrowserActions
+                    url={selectedNews.url}
+                    label={selectedNews.source ?? newsSchool?.name ?? "the publisher"}
+                    onOpenInApp={() => setShowNewsDialog(false)}
+                  />
                 ))}
             </div>
           )}

@@ -1,6 +1,6 @@
 # Proposed store privacy disclosures
 
-Status: Mobile #MACtion 2.2.0, December 31, 2026. Proposed answers for owner
+Status: Mobile #MACtion 2.2.0, January 2, 2027. Proposed answers for owner
 review only. Do not submit automatically.
 
 ## Apple App Store Connect App Privacy
@@ -27,6 +27,14 @@ review only. Do not submit automatically.
 
 Tracking: No. The app does not track users across apps or websites.
 
+News links without a native reader open in the system browser view
+(`SFSafariViewController` on iOS, Chrome Custom Tabs on Android). The app
+does not read or collect the publisher page, but the reader connects directly
+to the publisher. The publisher may receive IP address, device/browser details,
+cookies or local storage, and may show ads or require a subscription. This is
+disclosed in Privacy Policy §12 and `docs/third-party-privacy-inventory.md`;
+the app passes no credentials or saved preferences to the page.
+
 Privacy manifest / required-reason APIs: review any use of file timestamp,
 disk space, system boot time, active keyboard or user defaults APIs before
 submission. The app uses `localStorage` and standard Capacitor plugins.
@@ -36,12 +44,12 @@ submission. The app uses `localStorage` and standard Capacitor plugins.
 | Question | Proposed answer | Evidence |
 |---|---|---|
 | Data collected | Yes, optional and feature-required data as listed | Push tokens, Live Activity tokens, notification preferences, optional beta diagnostics, optional security reports |
-| Data shared | No sale; shared with service providers to run the app | Render, APNs, FCM, browser push |
+| Data shared | No sale; shared with service providers to run the app. Direct publisher connections occur when the reader opens a publisher page in the system browser view; the app passes no app data to the publisher. | Render, APNs, FCM, browser push; Privacy Policy §12 and `docs/third-party-privacy-inventory.md` |
 | Data collection optional vs required | Optional: beta diagnostics, security reports, notifications, Live Activities. Required for those features only. | Consent switches and settings |
 | Encryption in transit | Yes, HTTPS when service is reached over HTTPS | `apiBase.ts`, server routes |
 | Deletion | Users can request deletion of eligible server-held data for the installation | `/api/privacy/delete` |
 | Permissions | Notifications, network; no location, contacts, camera, microphone | `AndroidManifest.xml` |
-| SDK disclosures | Capacitor, web-push, Firebase, Apple push; no ads or analytics SDK | `package.json` |
+| SDK disclosures | Capacitor, Capacitor Browser (system browser view), web-push, Firebase, Apple push; no ads or analytics SDK | `package.json`; `docs/in-app-publisher-browser.md` |
 | Target audience | General audience; not directed to children under 13 | Privacy Policy §15 |
 | Privacy Policy URL | Public `/privacy` page | `publicPages.ts` |
 | Support URL | Public `/support` page | `publicPages.ts` |

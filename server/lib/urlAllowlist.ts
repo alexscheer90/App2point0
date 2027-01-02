@@ -6,6 +6,8 @@
  * can be fooled by a path or query that contains an allowed name.
  */
 
+import { NATIVE_NEWS_READER_HOSTS } from "../../shared/newsReader";
+
 const MAC_SCHOOL_HOSTS = [
   "utrockets.com",
   "bgsufalcons.com",
@@ -23,7 +25,7 @@ const MAC_SCHOOL_HOSTS = [
 ] as const;
 
 const MAC_CONFERENCE_HOSTS = ["getsomemaction.com", "mac-sports.com"] as const;
-const NEWS_HOSTS = [...MAC_CONFERENCE_HOSTS, ...MAC_SCHOOL_HOSTS, "bythebelt.com"] as const;
+const NEWS_HOSTS = NATIVE_NEWS_READER_HOSTS;
 const IMPORT_HOSTS = [...NEWS_HOSTS, "espn.com", "www.espn.com", "ncaa.com", "www.ncaa.com"] as const;
 
 function normalizeHost(hostname: string): string {

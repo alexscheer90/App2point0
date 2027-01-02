@@ -1,12 +1,22 @@
-import { MAC_NAVY, MAC_GREEN, MAC_GRAY } from "../theme/brand";
+import { MAC_NAVY, MAC_GRAY } from "../theme/brand";
 import { useMemo } from "react";
 import { Rivalry } from "@shared/schema";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Flame, Trophy } from "lucide-react";
+import { ExternalLink, Flame, Trophy } from "lucide-react";
 import { macRivalryHistory, RivalryGame } from "../data/macRivalryHistory";
 import { useSchool } from "../hooks/useSchool";
-
+import {
+  RIVALRY_CATEGORY_LABELS,
+  RIVALRY_RECORD_STATUS_LABELS,
+  RIVALRY_SPORT_LABELS,
+  RIVALRY_STATUS_LABELS,
+  getRivalryExternalOpponent,
+  getRivalryRecordStatus,
+  getRivalrySchool,
+  getRivalryScope,
+  getRivalrySportId,
+} from "../lib/rivalries";
 
 /** Pick readable foreground text (white or navy) for a given background colour. */
 function textColorFor(hex: string): string {
@@ -37,25 +47,46 @@ function fallbackName(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
 }
 
+function sourceHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
 const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDialogProps) => {
-  const { data: team1 } = useSchool(rivalry.team1Id);
-  const { data: team2 } = useSchool(rivalry.team2Id);
-  const { data: team3 } = useSchool(rivalry.team3Id ?? "");
+  const static1 = getRivalrySchool(rivalry.team1Id);
+  const static2 = getRivalrySchool(rivalry.team2Id);
+  const static3 = getRivalrySchool(rivalry.team3Id);
+  const { data: api1 } = useSchool(static1 ? "" : rivalry.team1Id);
+  const { data: api2 } = useSchool(static2 ? "" : rivalry.team2Id);
+  const { data: api3 } = useSchool(static3 || !rivalry.team3Id ? "" : rivalry.team3Id);
   const isThreeWay = Boolean(rivalry.team3Id);
+  const recordStatus = getRivalryRecordStatus(rivalry);
+  const scope = getRivalryScope(rivalry);
+  const sportId = getRivalrySportId(rivalry);
+  const externalOpponent = scope === "non-conference" ? getRivalryExternalOpponent(rivalry) : undefined;
 
   const teamIds = useMemo(
     () => [rivalry.team1Id, rivalry.team2Id, rivalry.team3Id].filter(Boolean) as string[],
-    [rivalry.team1Id, rivalry.team2Id, rivalry.team3Id]
+    [rivalry.team1Id, rivalry.team2Id, rivalry.team3Id],
   );
+
+  const resolvedSchools = useMemo(() => {
+    const apiSchools = [api1, api2, api3];
+    const map: Record<string, ReturnType<typeof getRivalrySchool>> = {};
+    for (const id of teamIds) {
+      map[id] = getRivalrySchool(id) ?? apiSchools.find((entry) => entry?.id === id);
+    }
+    return map;
+  }, [teamIds, api1, api2, api3]);
 
   const names = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const id of teamIds) {
-      const school = [team1, team2, team3].find((entry) => entry?.id === id);
-      map[id] = school?.name ?? fallbackName(id);
-    }
+    for (const id of teamIds) map[id] = resolvedSchools[id]?.name ?? fallbackName(id);
     return map;
-  }, [teamIds, team1, team2, team3]);
+  }, [teamIds, resolvedSchools]);
 
   const games = useMemo(() => macRivalryHistory[rivalry.id] ?? [], [rivalry.id]);
 
@@ -75,11 +106,10 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         map[id] = rivalryColourOverride[id];
         continue;
       }
-      const school = [team1, team2, team3].find((entry) => entry?.id === id);
-      map[id] = school?.primaryColor ?? MAC_NAVY;
+      map[id] = resolvedSchools[id]?.primaryColor ?? MAC_NAVY;
     }
     return map;
-  }, [teamIds, team1, team2, team3]);
+  }, [teamIds, resolvedSchools]);
 
   const summary = useMemo(() => {
     const wins: Record<string, number> = {};
@@ -157,39 +187,80 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     return { wins, ties, streakTeam, streak, streakFrom, latest, first, seasons };
   }, [games, teamIds, isThreeWay]);
 
-  // Rivalries without archived game rows fall back to the published series
-  // numbers, so the dialog still shows a real total instead of "0 meetings".
+  // Series totals. Existing entries without recordStatus keep the original
+  // behavior: use the archive when rows exist, otherwise the published total.
+  // New entries with conflicting or incomplete records show no 0-0 placeholder.
   const archived = games.length > 0;
-  const seriesWins: Record<string, number> = {};
-  for (const id of teamIds) {
-    seriesWins[id] = archived
-      ? summary.wins[id] ?? 0
-      : id === rivalry.team1Id
-        ? rivalry.series.team1Wins
-        : id === rivalry.team2Id
-          ? rivalry.series.team2Wins
-          : rivalry.series.team3Wins ?? 0;
+  const series = rivalry.series;
+  const legacyMode = rivalry.recordStatus === undefined && Boolean(series);
+  const seriesWins: Record<string, number | undefined> = {};
+  let seriesTies: number | undefined;
+  let hasVerifiedTotal = false;
+  let totalsArePartial = false;
+
+  if (legacyMode) {
+    if (archived) {
+      for (const id of teamIds) seriesWins[id] = summary.wins[id] ?? 0;
+      seriesTies = summary.ties;
+      hasVerifiedTotal = true;
+    } else if (series) {
+      seriesWins[rivalry.team1Id] = series.team1Wins;
+      seriesWins[rivalry.team2Id] = series.team2Wins;
+      if (rivalry.team3Id) seriesWins[rivalry.team3Id] = series.team3Wins ?? 0;
+      seriesTies = series.ties;
+      hasVerifiedTotal = true;
+    }
+  } else if (recordStatus === "complete" && series) {
+    seriesWins[rivalry.team1Id] = series.team1Wins;
+    seriesWins[rivalry.team2Id] = series.team2Wins;
+    if (rivalry.team3Id) seriesWins[rivalry.team3Id] = series.team3Wins ?? 0;
+    seriesTies = series.ties;
+    hasVerifiedTotal = true;
+  } else if (recordStatus === "partial" && archived) {
+    for (const id of teamIds) seriesWins[id] = summary.wins[id] ?? 0;
+    seriesTies = summary.ties;
+    totalsArePartial = true;
+  } else if (archived && (legacyMode || (recordStatus === "complete" && !series))) {
+    for (const id of teamIds) seriesWins[id] = summary.wins[id] ?? 0;
+    seriesTies = summary.ties;
+    hasVerifiedTotal = true;
   }
-  const seriesTies = archived ? summary.ties : rivalry.series.ties;
-  const recordedMeetings = archived
-    ? games.length
-    : teamIds.reduce((total, id) => total + (seriesWins[id] ?? 0), 0) + seriesTies;
+
+  const recordedMeetings = hasVerifiedTotal
+    ? archived && legacyMode
+      ? games.length
+      : teamIds.reduce((total, id) => total + (seriesWins[id] ?? 0), 0) + (seriesTies ?? 0)
+    : totalsArePartial
+      ? games.length
+      : undefined;
   const firstSeason =
     summary.first?.season ??
     (rivalry.firstGame ? String(rivalry.firstGame).slice(0, 4) : undefined);
-  const lastSeason = summary.latest?.season ?? rivalry.lastPlayed;
+  const lastSeason =
+    summary.latest?.season ??
+    (rivalry.lastPlayed ? String(rivalry.lastPlayed).slice(0, 4) : undefined);
 
   const seriesText = (() => {
-    if (recordedMeetings === 0) return null;
+    if (recordStatus === "conflicting") return null;
+    if (recordStatus === "unavailable" && !hasVerifiedTotal) return null;
+    if (recordedMeetings === undefined) return null;
+    if (totalsArePartial) {
+      const [a, b] = teamIds;
+      const aw = seriesWins[a] ?? 0;
+      const bw = seriesWins[b] ?? 0;
+      const tail = seriesTies && seriesTies > 0 ? `–${seriesTies}` : "";
+      return `Recorded archive only: ${names[a] ?? fallbackName(a)} ${aw}–${bw}${tail} in ${games.length} recorded games. The all-time total is not verified.`;
+    }
     if (isThreeWay) {
       return teamIds
-        .map((id) => `${names[id] ?? fallbackName(id)} ${seriesWins[id] ?? 0}`)
+        .map((id) => `${names[id] ?? fallbackName(id)} ${seriesWins[id] ?? "—"}`)
         .join(" · ");
     }
     const [a, b] = teamIds;
-    const aw = seriesWins[a] ?? 0;
-    const bw = seriesWins[b] ?? 0;
-    const tail = seriesTies > 0 ? `–${seriesTies}` : "";
+    const aw = seriesWins[a];
+    const bw = seriesWins[b];
+    if (aw === undefined || bw === undefined) return null;
+    const tail = seriesTies && seriesTies > 0 ? `–${seriesTies}` : "";
     if (aw === bw) return `Series tied ${aw}–${bw}${tail}`;
     const leader = aw > bw ? names[a] : names[b];
     return `${leader} leads the series ${Math.max(aw, bw)}–${Math.min(aw, bw)}${tail}`;
@@ -199,20 +270,37 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
     ? `${names[summary.latest.homeTeamId] ?? fallbackName(summary.latest.homeTeamId)} ${summary.latest.homeScore ?? "–"}, ${names[summary.latest.awayTeamId] ?? fallbackName(summary.latest.awayTeamId)} ${summary.latest.awayScore ?? "–"}`
     : null;
 
+  const unverifiedText =
+    recordStatus === "conflicting"
+      ? "Official all-time records conflict. See the record notes below."
+      : "The all-time series record is not verified.";
+
   const streakText = (() => {
     if (!summary.streakTeam) {
       if (summary.latest) return "The last meeting ended in a tie.";
-      return seriesText ?? "No meetings on record yet.";
+      return seriesText ?? unverifiedText;
     }
     const team = names[summary.streakTeam] ?? fallbackName(summary.streakTeam);
     const span = summary.streak > 1 ? `${summary.streakFrom}–${summary.latest!.season}` : summary.latest!.season;
-    return summary.streak > 1
+    const text = summary.streak > 1
       ? `${team} has won ${summary.streak} straight (${span})`
       : `${team} won the ${span} meeting`;
+    return totalsArePartial ? `In the recorded archive: ${text}` : text;
   })();
 
   const streakColor = summary.streakTeam ? colors[summary.streakTeam] ?? MAC_NAVY : MAC_NAVY;
   const streakTextColour = summary.streakTeam ? textColorFor(streakColor) : "#ffffff";
+  const sportLabel = RIVALRY_SPORT_LABELS[sportId] ?? sportId;
+  const statusLabel = RIVALRY_STATUS_LABELS[rivalry.status ?? "active"] ?? rivalry.status ?? "Active";
+  const categoryLabel = rivalry.category
+    ? RIVALRY_CATEGORY_LABELS[rivalry.category]
+    : "Rivalry";
+  const recordStatusLabel = RIVALRY_RECORD_STATUS_LABELS[recordStatus];
+  const meetingText = hasVerifiedTotal
+    ? `${recordedMeetings} ${recordedMeetings === 1 ? "meeting" : "meetings"} on record`
+    : totalsArePartial
+      ? `${recordedMeetings} recorded ${recordedMeetings === 1 ? "meeting" : "meetings"} (partial archive)`
+      : "all-time series record unverified";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -222,13 +310,13 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
             {rivalry.name}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {rivalry.trophyName ? `${rivalry.trophyName} · ` : ""}
-            {recordedMeetings} {recordedMeetings === 1 ? "meeting" : "meetings"} on record
+            {sportLabel} · {rivalry.trophyName ? `${rivalry.trophyName} · ` : ""}
+            {meetingText}
             {firstSeason ? ` since ${firstSeason}` : ""}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Who is on the winning streak right now */}
+        {/* Who is on the winning streak right now, or the series total when no game rows exist */}
         <div
           className="rounded-lg p-3"
           style={{ backgroundColor: streakColor, color: streakTextColour }}
@@ -314,8 +402,12 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         {/* Quick history */}
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg border border-gray-200 p-2">
-            <div className="text-[10px] uppercase tracking-wide text-gray-500">Meetings</div>
-            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>{recordedMeetings}</div>
+            <div className="text-[10px] uppercase tracking-wide text-gray-500">
+              {totalsArePartial ? "Recorded" : "Meetings"}
+            </div>
+            <div className="text-sm font-bold" style={{ color: MAC_NAVY }}>
+              {recordedMeetings ?? "—"}
+            </div>
           </div>
           <div className="rounded-lg border border-gray-200 p-2">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">First played</div>
@@ -332,13 +424,74 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         {seriesText && (
           <p className="text-sm font-medium" style={{ color: MAC_NAVY }}>
             {seriesText}
-            {isThreeWay ? " · head-to-head wins since 2005" : ""}
+            {isThreeWay && hasVerifiedTotal ? " · head-to-head wins since 2005" : ""}
+          </p>
+        )}
+        {recordStatus === "conflicting" && (
+          <p className="text-sm font-medium" style={{ color: "#78350f" }}>
+            Official all-time records conflict. No single win total is shown.
+          </p>
+        )}
+        {recordStatus === "unavailable" && !hasVerifiedTotal && (
+          <p className="text-sm font-medium" style={{ color: "#78350f" }}>
+            The all-time series record is not verified. No win total is shown.
           </p>
         )}
 
         {rivalry.description && (
           <p className="text-xs leading-relaxed text-gray-600">{rivalry.description}</p>
         )}
+
+        {rivalry.recordNote && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-900">
+            <strong>Record note:</strong> {rivalry.recordNote}
+          </div>
+        )}
+
+        {/* Classification, record status and sources */}
+        <div className="rounded-lg border border-gray-200 p-2.5 text-[11px] leading-relaxed text-gray-600">
+          <div className="flex flex-wrap gap-1.5">
+            <Badge variant="outline">{sportLabel}</Badge>
+            <Badge variant="outline">{statusLabel}</Badge>
+            <Badge variant="outline">{categoryLabel}</Badge>
+            <Badge variant="outline">{scope === "mac" ? "MAC Rivalry" : "Non-conference rivalry"}</Badge>
+          </div>
+          <p className="mt-2">
+            <strong className="text-gray-800">Record status:</strong> {recordStatusLabel}
+            {rivalry.verifiedAt ? ` · Verified ${rivalry.verifiedAt}` : ""}
+          </p>
+          {externalOpponent && (
+            <p className="mt-1">
+              <strong className="text-gray-800">Opponent:</strong> {externalOpponent.name} —{" "}
+              {externalOpponent.membershipLabel} · {externalOpponent.footballConference}.{" "}
+              {externalOpponent.membershipNote}
+            </p>
+          )}
+          {rivalry.sources && rivalry.sources.length > 0 && (
+            <div className="mt-2">
+              <p className="font-semibold text-gray-800">Sources</p>
+              <ul className="mt-1 space-y-1">
+                {rivalry.sources.map((source) => (
+                  <li key={`${source.url}-${source.title}`}>
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noopener noreferrer external"
+                      className="font-medium underline"
+                      style={{ color: MAC_NAVY }}
+                    >
+                      {source.title}
+                    </a>{" "}
+                    <span className="text-gray-500">
+                      ({sourceHost(source.url)} · checked {source.verifiedAt})
+                    </span>
+                    <ExternalLink className="ml-1 inline h-3 w-3" aria-hidden="true" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
         {/* Year by year */}
         <div>
@@ -347,7 +500,9 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
           </h3>
           {summary.seasons.length === 0 ? (
             <p className="rounded-lg border border-gray-200 p-4 text-center text-sm text-gray-500">
-              No game results on record for this series yet.
+              {hasVerifiedTotal
+                ? "Game-by-game results are not in the archive. The series total above comes from the official school records listed."
+                : "No verified game-by-game results are in the archive for this series."}
             </p>
           ) : (
             <div className="space-y-3">
@@ -416,7 +571,7 @@ const RivalryDetailsDialog = ({ rivalry, open, onOpenChange }: RivalryDetailsDia
         </div>
 
         <p className="text-[10px] leading-snug text-gray-400">
-          Scores, dates and sites come from each school's official football records and schedule archives.
+          Scores, dates and sites come from each school's official football records and schedule archives. All-time totals without game rows come from the official sources listed above.
         </p>
       </DialogContent>
     </Dialog>

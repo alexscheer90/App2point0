@@ -8,7 +8,7 @@
  * docs/ip-content-rights-register.md.
  */
 
-export const LEGAL_LAST_UPDATED = "December 31, 2026";
+export const LEGAL_LAST_UPDATED = "January 2, 2027";
 
 /** Support address used when SUPPORT_EMAIL and VITE_SUPPORT_EMAIL are not set. */
 export const DEFAULT_SUPPORT_EMAIL = "Mobilemaction@gmail.com";
@@ -126,7 +126,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Our data service runs on Render, which hosts the database and backups and may process standard server logs under its own terms. Push notifications are delivered through Apple Push Notification service and TestFlight on iPhone, Firebase Cloud Messaging on Android, and browser push services chosen by your browser. Those providers receive the device token or push endpoint and delivery content and handle it under their own policies.",
       "Scores, schedules, standings, statistics, team pages, images and stories come from public sources that our server reads: ESPN, the NCAA scoreboard, the Mid-American Conference and member-school websites. Some watch links point to providers such as FloWrestling, ESPN+, CBS Sports Network or YouTube. Reading those public pages from our server does not send them information about you. When you open a link, the publisher's own policy applies.",
       "Hall of Fame entries, championship history, current champions and the championship tracker are compiled from public pages on the Mid-American Conference site and school athletics sites, including the official MAC Hall of Fame at getsomemaction.com/hof.aspx. Hall of Fame summaries are short notes adapted from the opening text of the official MAC bio, and each entry links to the official bio. Championship lists can change after a correction, and the official MAC or school page controls.",
-      "Stories open as a publisher-attributed preview with a link to the complete story on the publisher's site. Highlight videos play through the YouTube embedded player, supplied by Google. Google may set cookies or collect data under its own privacy policy when you use the player, and third-party advertising or data collection may be part of that player. The app does not pass your saved teams or favorite school to the player. Podcasts and radio streams are played from the providers that publish them, which may see your IP address and device type when your device connects.",
+      "Stories from sources with an in-app reader open as a publisher-attributed preview, or as the full story when the publisher has given written permission. For other stories, the app opens the publisher's own page in an in-app browser: Safari View Controller on iPhone and Chrome Custom Tabs on Android. That page connects your device directly to the publisher, which may receive your IP address, device and browser details, cookies or local storage, and may show ads, require a subscription or ask you to sign in. The in-app browser does not give the publisher access to the app's native features, saved preferences or push credentials. The publisher's own privacy policy and terms apply, including its paywalls and access restrictions. You can choose Open in External Browser to use your phone's browser instead. Highlight videos play through the YouTube embedded player, supplied by Google. Google may set cookies or collect data under its own privacy policy when you use the player, and third-party advertising or data collection may be part of that player. The app does not pass your saved teams or favorite school to the player. Podcasts and radio streams are played from the providers that publish them, which may see your IP address and device type when your device connects.",
       "We do not sell, rent or share personal information. We disclose server-held records only to the service providers above as needed to run the app, or when the law requires it.",
     ],
   },
@@ -237,7 +237,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     title: "8. External content and media availability",
     paragraphs: [
-      "Stories open as a publisher-attributed preview with a link to the complete story on the publisher's site. Highlight videos play through the provider's embedded player, such as YouTube, and podcasts and radio streams come from third-party providers. Those services may be unavailable, may change their terms, may show advertising or collect data under their own policies, and may stop allowing playback at any time. We do not control their availability or content.",
+      "Stories open as publisher-attributed previews or, for other publishers, as the original page in the in-app browser. Highlight videos play through the provider's embedded player, such as YouTube, and podcasts and radio streams come from third-party providers. Those services may be unavailable, may change their terms, may show advertising or collect data under their own policies, and may stop allowing playback at any time. We do not control their availability or content.",
     ],
   },
   {
@@ -381,7 +381,7 @@ export const SUPPORT_CATEGORIES: SupportCategory[] = [
     tips: [
       "Email the support address with the subject 'Mobile MACtion content rights request'. Tell us the item, where it appears in the app or website, who owns it, your contact address and what action you request.",
       "We review each request and may remove or restrict the disputed item while we review it. We do not promise a fixed response time or a statutory notice process that has not been established.",
-      "Stories are shown as publisher-attributed previews with a link to the official source. Hall of Fame notes are short summaries adapted from the official MAC bio and link to that bio.",
+      "Stories are shown as publisher-attributed previews with a link to the official source, or open on the original publisher page in the in-app browser when the full story is not available in the native reader. Hall of Fame notes are short summaries adapted from the official MAC bio and link to that bio.",
     ],
   },
   {

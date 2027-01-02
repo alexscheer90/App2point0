@@ -28,6 +28,18 @@ export const macRivalries: Rivalry[] = [
       ties: 0
     },
     firstGame: "1899-10-21",
+    lastPlayed: "2021",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Massachusetts lists a 5–22 all-time record in 27 games through 2021. The 2026 UMass record book dates the first game to 1901; older UMass releases date it to 1899 or 1900, and Boston College counts an 1899 game.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
+      { title: "UMass 2007: Battle for Massachusetts", url: "https://umassathletics.com/news/2007/9/24/battle_for_massachusetts_pits_unbeatens_umass_at_boston_college", verifiedAt: "2027-01-02" }
+    ],
     description: "Though Boston College is not a MAC school, the in-state rivalry between Massachusetts and Boston College represents bragging rights for college football in Massachusetts. The two schools have played intermittently since their first meeting in 1899."
   },
   {
@@ -129,6 +141,18 @@ export const macRivalries: Rivalry[] = [
     },
     trophyName: "Minuteman Musket",
     firstGame: "1897-11-09",
+    lastPlayed: "2026",
+    sportId: "football",
+    scope: "non-conference",
+    status: "active",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Massachusetts lists 38–39–2 in 79 games through 2026 in its 2026 record book.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Game Notes vs. UConn", url: "https://umassathletics.com/documents/2026/10/19/2026_FB_Game_Notes_UConn.pdf", verifiedAt: "2027-01-02" },
+      { title: "UConn 2026 recap: Huskies roll past UMass", url: "https://uconnhuskies.com/news/2026/10/24/football-huskies-roll-past-umass", verifiedAt: "2027-01-02" }
+    ],
     description: "The Massachusetts-UConn rivalry is symbolized by the Minuteman Musket, which was introduced in 2004. Though UConn is no longer in the same conference as Massachusetts, the regional rivalry remains an important tradition for both schools."
   },
   {
@@ -137,12 +161,24 @@ export const macRivalries: Rivalry[] = [
     team1Id: "miamioh",
     team2Id: "cincinnati",
     series: {
-      team1Wins: 59,
-      team2Wins: 60,
+      team1Wins: 60,
+      team2Wins: 62,
       ties: 7
     },
     trophyName: "Victory Bell",
     firstGame: "1888-12-08",
+    lastPlayed: "2026",
+    sportId: "football",
+    scope: "non-conference",
+    status: "active",
+    category: "trophy",
+    recordStatus: "complete",
+    recordNote: "Cincinnati leads 62–60–7 in 129 meetings through 2026, per Miami's official series history.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Miami Football Opponent History: Cincinnati", url: "https://miamiredhawks.com/sports/football/opponent-history/university-of-cincinnati/32", verifiedAt: "2027-01-02" },
+      { title: "Cincinnati 2026 recap: Bearcats claim Victory Bell", url: "https://gobearcats.com/news/2026/09/19/cincinnati-overcomes-21-point-deficit-claims-battle-for-the-victory-bell-with-35-31-win", verifiedAt: "2027-01-02" }
+    ],
     description: "Although Cincinnati is not a MAC school, the Victory Bell game between Miami and Cincinnati is one of the oldest non-conference rivalries in college football, dating back to 1888. The bell itself was a gift from Miami's Chi Omega sorority in 1927."
   },
   {
@@ -158,5 +194,390 @@ export const macRivalries: Rivalry[] = [
     trophyName: "Victory Cannon",
     firstGame: "1907-10-16",
     description: "The Victory Cannon is awarded to the winner of the annual Central Michigan-Western Michigan football game. Established in 2008, the Victory Cannon is separate from the Michigan MAC Trophy and specifically celebrates this historic rivalry that dates back to 1907."
+  },
+  {
+    id: "akron-youngstown-state",
+    name: "Akron–Youngstown State Rivalry",
+    team1Id: "akron",
+    team2Id: "youngstownstate",
+    series: { team1Wins: 14, team2Wins: 19, ties: 2 },
+    firstGame: "1940",
+    lastPlayed: "1995",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Youngstown State leads 19–14–2 in 35 meetings (1940–1995), per Youngstown State's record book and Akron's 2020 media guide. Some 1980s meetings were also Ohio Valley Conference games. Fans call the series the Steel Tire, but that trophy name is not verified on official school pages.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Akron 2019: Akron to open 2020 season with Youngstown State", url: "https://gozips.com/news/2019/2/13/akron-to-open-2020-football-season-with-youngstown-state.aspx", verifiedAt: "2027-01-02" },
+      { title: "Akron 2020 Football Media Guide", url: "https://gozips.com/documents/download/2020/11/3/2020_Akron_FB_Guide_Complete.pdf", verifiedAt: "2027-01-02" },
+      { title: "Youngstown State 2026 Football Record Book", url: "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf", verifiedAt: "2027-01-02" }
+    ],
+    description: "Akron calls Youngstown State a long-time football rival. The schools met 35 times from 1940 through 1995, mostly as non-conference opponents, with some Ohio Valley Conference meetings in the 1980s. The series has not been played since 1995."
+  },
+  {
+    id: "kent-state-youngstown-state",
+    name: "Kent State–Youngstown State Rivalry",
+    team1Id: "kentstate",
+    team2Id: "youngstownstate",
+    series: { team1Wins: 4, team2Wins: 6, ties: 0 },
+    trophyName: "Schwebel Challenge Series Trophy",
+    firstGame: "1947-11-21",
+    lastPlayed: "2003",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "trophy",
+    recordStatus: "complete",
+    recordNote: "Youngstown State leads 6–4 in 10 meetings (1947–2003). The Schwebel Challenge Series trophy began in 1988; the trophy games were tied 4–4. Kent State's online series page lists only 2000 and 2003, so the complete total comes from Youngstown State's 2026 record book.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Kent State 2003: Kent State regains Schwebel Challenge Series trophy", url: "https://kentstatesports.com/news/2003/9/13/9_13_2003_2721", verifiedAt: "2027-01-02" },
+      { title: "Youngstown State 2026 Football Record Book", url: "https://ysusports.com/documents/download/2026/7/24/2026_YSU_Football_Record_Book.pdf", verifiedAt: "2027-01-02" }
+    ],
+    description: "Kent State and Youngstown State played for the Schwebel Challenge Series Trophy from 1988 through 2003. Their football series began in 1947 and has not been played since 2003."
+  },
+  {
+    id: "bowling-green-marshall",
+    name: "Bowling Green–Marshall Rivalry",
+    team1Id: "bowlinggreen",
+    team2Id: "marshall",
+    series: { team1Wins: 22, team2Wins: 8, ties: 0 },
+    firstGame: "1954",
+    lastPlayed: "2022",
+    sportId: "football",
+    scope: "non-conference",
+    status: "intermittent",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Bowling Green leads 22–8 in 30 meetings through 2022. The next meeting is scheduled for Sept. 25, 2027, which will be the 31st meeting.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Marshall 2007: Marshall announces football series with Bowling Green", url: "https://herdzone.com/news/2007/4/23/Marshall_Announces_Football_Series_with_Bowling_Green", verifiedAt: "2027-01-02" },
+      { title: "Bowling Green 2027 game center", url: "http://bgsufalcons.com/game-center/25379", verifiedAt: "2027-01-02" }
+    ],
+    description: "Bowling Green and Marshall were MAC football rivals before Marshall left the conference after the 2004 season. Marshall calls the series 'the rivalry.' The schools are scheduled to meet again in 2027."
+  },
+  {
+    id: "ball-state-indiana-state",
+    name: "Blue Key Victory Bell",
+    team1Id: "ballstate",
+    team2Id: "indiana-state",
+    series: { team1Wins: 39, team2Wins: 24, ties: 1 },
+    trophyName: "Blue Key Victory Bell",
+    firstGame: "1924-10-18",
+    lastPlayed: "2023-09-16",
+    sportId: "football",
+    scope: "non-conference",
+    status: "intermittent",
+    category: "trophy",
+    recordStatus: "complete",
+    recordNote: "Ball State leads 39–24–1 in 64 meetings through 2023. The Victory Bell was inaugurated in 1940. The next meeting is scheduled for 2028.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Ball State Football Opponent History: Indiana State", url: "https://ballstatesports.com/sports/football/opponent-history/indiana-state-university/108", verifiedAt: "2027-01-02" },
+      { title: "Indiana State 2023 recap: Ball State tops Indiana State for Blue Key Victory Bell", url: "https://gosycamores.com/news/2023/9/16/football-ball-state-tops-indiana-state-in-the-battle-for-the-blue-key-victory-bell", verifiedAt: "2027-01-02" }
+    ],
+    description: "Ball State and Indiana State play for the Blue Key Victory Bell, a football trophy inaugurated in 1940. The in-state rivals first met in 1924 and have played intermittently in recent seasons."
+  },
+  {
+    id: "ball-state-butler",
+    name: "Ball State–Butler Rivalry",
+    team1Id: "ballstate",
+    team2Id: "butler",
+    series: { team1Wins: 14, team2Wins: 22, ties: 2 },
+    firstGame: "1927-09-24",
+    lastPlayed: "1974-09-21",
+    sportId: "football",
+    scope: "non-conference",
+    status: "historical",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Butler leads 22–14–2 in 38 meetings through 1974, per Ball State's official history. The series was a former Indiana Collegiate Conference matchup; no separate trophy name is verified.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Ball State Football Opponent History: Butler", url: "https://ballstatesports.com/sports/football/opponent-history/butler-university/57", verifiedAt: "2027-01-02" },
+      { title: "Ball State 2026 Football Record Book", url: "https://ballstatesports.com/documents/download/2026/4/18/FootballRecordBook_ADA_Accessible.pdf", verifiedAt: "2027-01-02" }
+    ],
+    description: "Ball State and Butler played 38 football games from 1927 through 1974. The series included Indiana Collegiate Conference games and is counted as a former-conference rivalry."
+  },
+  {
+    id: "ball-state-northern-illinois",
+    name: "Bronze Stalk",
+    team1Id: "ballstate",
+    team2Id: "northernillinois",
+    trophyName: "Bronze Stalk",
+    firstGame: "1941",
+    lastPlayed: "2025",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "trophy",
+    recordStatus: "conflicting",
+    recordNote: "Official totals conflict through 2025: Ball State lists 25–26–2 (53 games); Northern Illinois lists 26–26–2 (54 games). The Bronze Stalk was a MAC football rivalry through 2025. NIU football moved to the Mountain West and other sports moved to the Horizon League on July 1, 2026. No meeting is scheduled.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Ball State Football Opponent History: Northern Illinois", url: "https://ballstatesports.com/sports/football/opponent-history/northern-illinois/160", verifiedAt: "2027-01-02" },
+      { title: "Northern Illinois Football Opponent History: Ball State", url: "https://niuhuskies.com/sports/football/opponent-history/ball-state-university/8", verifiedAt: "2027-01-02" }
+    ],
+    description: "Ball State and Northern Illinois played for the Bronze Stalk, a trophy in a former MAC football rivalry. The schools first met in 1941 and last played in 2025. The series is now cross-conference, and the all-time records disagree."
+  },
+  {
+    id: "central-michigan-western-illinois",
+    name: "Central Michigan–Western Illinois Rivalry",
+    team1Id: "centralmichigan",
+    team2Id: "western-illinois",
+    series: { team1Wins: 12, team2Wins: 15, ties: 0 },
+    firstGame: "1950-09-23",
+    lastPlayed: "1998-09-12",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Western Illinois leads 15–12 in 27 meetings through 1998, per Central Michigan's official history. A 1964 Central Michigan football program called it a close rivalry. The series included Interstate Intercollegiate Athletic Conference games; no trophy name is verified.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Central Michigan Football Opponent History: Western Illinois", url: "https://cmuchippewas.com/sports/football/opponent-history/western-illinois/263", verifiedAt: "2027-01-02" },
+      { title: "Central Michigan 1964 Football Program (Clarke Historical Library)", url: "https://www.cmich.edu/docs/default-source/academic-affairs-division/libraries/clarke-historical-library/explore-online/cmu-history/football-programs/20201118_cmu_1964footballprogram_01212023a94-507e-4833-8c7d-da3433a8c373.pdf?sfvrsn=11d64939_7", verifiedAt: "2027-01-02" }
+    ],
+    description: "Central Michigan and Western Illinois met 27 times from 1950 through 1998. The series was a former Interstate Intercollegiate Athletic Conference rivalry and has not been played since 1998."
+  },
+  {
+    id: "eastern-michigan-illinois-state",
+    name: "Eastern Michigan–Illinois State Rivalry",
+    team1Id: "easternmichigan",
+    team2Id: "illinois-state",
+    series: { team1Wins: 12, team2Wins: 13, ties: 6 },
+    firstGame: "1926",
+    lastPlayed: "2012-09-08",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Illinois State leads 13–12–6 in 31 meetings through 2012. Eastern Michigan dates the first meeting to 1926; Illinois State dates it to Oct. 26, 1935. Both schools agree on the 31-game total. Both official releases describe the series as a rivalry.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Eastern Michigan Football Opponent History: Illinois State", url: "https://emueagles.com/sports/football/opponent-history/illinois-state-university/17", verifiedAt: "2027-01-02" },
+      { title: "Illinois State Football Opponent History: Eastern Michigan", url: "https://goredbirds.com/sports/football/opponent-history/eastern-michigan-university/116", verifiedAt: "2027-01-02" },
+      { title: "Eastern Michigan 2012: Football hosts Illinois State", url: "https://emueagles.com/news/2012/9/3/FB_0902123552", verifiedAt: "2027-01-02" }
+    ],
+    description: "Eastern Michigan and Illinois State were football rivals in the Interstate Intercollegiate Athletic Conference. The schools met 31 times from 1926 through 2012 and have not played since 2012."
+  },
+  {
+    id: "miami-marshall",
+    name: "Miami–Marshall Rivalry",
+    team1Id: "miamioh",
+    team2Id: "marshall",
+    series: { team1Wins: 30, team2Wins: 14, ties: 1 },
+    firstGame: "1905-11-30",
+    lastPlayed: "2018",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Miami leads 30–14–1 in 45 meetings through 2018, per Miami's complete series page. Miami and Marshall were MAC rivals before Marshall left the conference. Both schools described the series as a regional or former-conference rivalry.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Miami Football Opponent History: Marshall", url: "https://miamiredhawks.com/sports/football/opponent-history/marshall-university/88", verifiedAt: "2027-01-02" },
+      { title: "Miami 2011: Miami announces football series extension with Marshall", url: "https://miamiredhawks.com/news/2011/8/9/Miami_Announces_Football_Series_Extension_With_Marshall", verifiedAt: "2027-01-02" }
+    ],
+    description: "Miami and Marshall first met in 1905 and played 45 times through 2018. The series was a MAC and regional football rivalry; it has not been played since 2018."
+  },
+  {
+    id: "ohio-marshall",
+    name: "Battle for the Bell",
+    team1Id: "ohio",
+    team2Id: "marshall",
+    trophyName: "Battle for the Bell",
+    firstGame: "1905-11-11",
+    lastPlayed: "2019",
+    sportId: "football",
+    scope: "non-conference",
+    status: "intermittent",
+    category: "trophy",
+    recordStatus: "conflicting",
+    recordNote: "Official totals conflict after 60 meetings (1905–2019): Ohio's 2026 record book lists 33–21–6; Marshall's 2025 record book lists 34–21–5. The Battle for the Bell bronze riverboat trophy began in 1997. Ohio's online opponent page covers only 1969–2019. The next meeting is scheduled for 2027.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Ohio 2026 Football Record Book", url: "https://ohiobobcats.com/documents/download/2026/7/9/2025_Ohio_FB_Record_Book_-_UPDATED_5.13.26.pdf", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2025 Football Record Book", url: "https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/herdzone.com/documents/2025/9/15/2025_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
+      { title: "Ohio 2019: Battle for the Bell preview", url: "https://ohiobobcats.com/news/2019/9/9/9_9_2019_2359", verifiedAt: "2027-01-02" }
+    ],
+    description: "Ohio and Marshall played for the Battle for the Bell, a bronze riverboat bell trophy introduced in 1997. The former MAC rivals first met in 1905, last played in 2019, and are scheduled to meet again in 2027."
+  },
+  {
+    id: "toledo-marshall",
+    name: "Toledo–Marshall Rivalry",
+    team1Id: "toledo",
+    team2Id: "marshall",
+    series: { team1Wins: 22, team2Wins: 18, ties: 1 },
+    firstGame: "1938-10-22",
+    lastPlayed: "2003-09-12",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Toledo leads 22–18–1 in 41 meetings through 2003. The schools also met in four MAC championship games. A four-game series is scheduled for 2030–33.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Toledo 2026: Rockets announce four-game series with Marshall", url: "https://utrockets.com/news/2026/1/20/football-rockets-announce-four-game-series-with-marshall", verifiedAt: "2027-01-02" },
+      { title: "Toledo Football Opponent History: Marshall", url: "https://utrockets.com/sports/football/opponent-history/marshall/50", verifiedAt: "2027-01-02" }
+    ],
+    description: "Toledo and Marshall were old MAC football rivals. They met 41 times through 2003, including four MAC championship games, and are scheduled to renew the series in 2030."
+  },
+  {
+    id: "western-michigan-marshall",
+    name: "Western Michigan–Marshall Rivalry",
+    team1Id: "westernmichigan",
+    team2Id: "marshall",
+    series: { team1Wins: 22, team2Wins: 13, ties: 0 },
+    firstGame: "1954",
+    lastPlayed: "2024",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Western Michigan leads 22–13 in 35 meetings through 2024, per Marshall's official record book. The schools differ on the first meeting: Western Michigan lists 1954 and Marshall lists Oct. 27, 1962. A 2025 game was announced but not played, and the series is not scheduled.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Marshall 2025 Football Record Book", url: "https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/herdzone.com/documents/2025/9/15/2025_Marshall_Football_Record_Book.pdf", verifiedAt: "2027-01-02" },
+      { title: "Marshall 2024: Marshall hosts Western Michigan", url: "https://herdzone.com/news/2024/9/26/marshall-football-hosts-western-michigan-on-saturday", verifiedAt: "2027-01-02" },
+      { title: "Western Michigan 2025 football schedule", url: "https://wmubroncos.com/sports/football/schedule/2025", verifiedAt: "2027-01-02" }
+    ],
+    description: "Western Michigan and Marshall were MAC football rivals. They met 35 times through 2024, and the series is counted as a former-conference rivalry."
+  },
+  {
+    id: "umass-new-hampshire",
+    name: "Massachusetts–New Hampshire Rivalry",
+    team1Id: "massachusetts",
+    team2Id: "new-hampshire",
+    series: { team1Wins: 44, team2Wins: 27, ties: 3 },
+    firstGame: "1897",
+    lastPlayed: "2011",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Massachusetts leads 44–27–3 in 74 meetings through 2011, per the 2026 UMass record book. A 2008 UMass release called it 'New England's Best Football Rivalry.'",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
+      { title: "UMass 2008: New England's Best Football Rivalry", url: "https://umassathletics.com/news/2008/11/11/New_England_s_Best_Football_Rivalry_UMass_Vs_UNH_Saturday_At_Noon", verifiedAt: "2027-01-02" }
+    ],
+    description: "Massachusetts and New Hampshire were longtime Yankee Conference and CAA football rivals. The series began in 1897 and has not been played since 2011."
+  },
+  {
+    id: "umass-maine",
+    name: "Massachusetts–Maine Rivalry",
+    team1Id: "massachusetts",
+    team2Id: "maine",
+    series: { team1Wins: 42, team2Wins: 18, ties: 1 },
+    firstGame: "1909",
+    lastPlayed: "2021",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "complete",
+    recordNote: "Massachusetts leads 42–18–1 in 61 meetings through 2021, per the 2026 UMass record book.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
+      { title: "UMass 2013: Football hosts longtime rival Maine", url: "https://umassathletics.com/news/2013/9/4/Football_Hosts_Longtime_Rival_Maine_At_Gillette_Stadium_On_Saturday", verifiedAt: "2027-01-02" }
+    ],
+    description: "Massachusetts and Maine were longtime Yankee Conference and CAA football rivals. The series began in 1909 and has not been played since 2021."
+  },
+  {
+    id: "umass-rhode-island",
+    name: "Massachusetts–Rhode Island Rivalry",
+    team1Id: "massachusetts",
+    team2Id: "rhode-island",
+    firstGame: "1903",
+    lastPlayed: "2021",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "former-conference",
+    recordStatus: "conflicting",
+    recordNote: "Official totals conflict: the 2026 UMass record book lists 48–37–2 in 87 games, while Rhode Island's 2021 preview listed 48–37–3 in 89 games. The schools agree the series began in 1903. UMass calls Rhode Island a rival; the series has not been played since 2021.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
+      { title: "Rhode Island 2021: Football heads to Massachusetts", url: "https://gorhody.com/news/2021/11/3/football-heads-to-massachusetts-saturday.aspx", verifiedAt: "2027-01-02" }
+    ],
+    description: "Massachusetts and Rhode Island were longtime Yankee Conference and CAA football rivals. They first met in 1903 and last played in 2021. The schools' all-time records do not agree."
+  },
+  {
+    id: "umass-holy-cross",
+    name: "Massachusetts–Holy Cross Rivalry",
+    team1Id: "massachusetts",
+    team2Id: "holy-cross",
+    series: { team1Wins: 24, team2Wins: 21, ties: 5 },
+    firstGame: "1897",
+    lastPlayed: "2011",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Massachusetts leads 24–21–5 in 50 meetings through 2011, per the 2026 UMass record book. Massachusetts announced the renewal of the football rivalry in 2006; the series has not been played since 2011.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "UMass 2026 Football Record Book", url: "https://umassathletics.com/documents/download/2026/6/18/2026_Football_RecordBook.pdf", verifiedAt: "2027-01-02" },
+      { title: "UMass 2006: UMass to renew football rivalry with Holy Cross", url: "https://umassathletics.com/news/2006/8/7/UMass_To_Renew_Football_Rivalry_With_Holy_Cross", verifiedAt: "2027-01-02" }
+    ],
+    description: "Massachusetts and Holy Cross began their football series in 1897 and met 50 times through 2011. Massachusetts renewed the regional rivalry in 2006."
+  },
+  {
+    id: "causeway-classic",
+    name: "Causeway Classic",
+    team1Id: "sacramentostate",
+    team2Id: "uc-davis",
+    series: { team1Wins: 23, team2Wins: 49, ties: 0 },
+    trophyName: "Causeway Classic Trophy",
+    firstGame: "1954-10-09",
+    lastPlayed: "2025",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "trophy",
+    recordStatus: "complete",
+    recordNote: "UC Davis leads 49–23 in 72 all-time meetings through 2025, per Sacramento State's official series history. The total includes a Division II playoff game in 1988. No meeting is scheduled for 2026 or 2027. The game became non-conference when Sacramento State joined MAC football in 2026.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Sacramento State Football Opponent History: UC Davis", url: "https://hornetsports.com/sports/football/opponent-history/uc-davis/20", verifiedAt: "2027-01-02" },
+      { title: "UC Davis 2025 recap: Aggies secure Causeway Classic", url: "https://ucdavisaggies.com/news/2025/11/22/football-no-15-uc-davis-secures-causeway-classic-with-late-rally.aspx", verifiedAt: "2027-01-02" },
+      { title: "UC Davis 2017: Football crosses Causeway for annual rivalry game", url: "https://ucdavisaggies.com/news/2017/11/15/Football_crosses_Causeway_for_annual_rivalry_game", verifiedAt: "2027-01-02" }
+    ],
+    description: "The Causeway Classic is the football rivalry between Sacramento State and UC Davis, named for the Yolo Causeway that links Sacramento and Davis. UC Davis holds the Causeway Classic Trophy after winning 31–27 in 2025. The game is now non-conference for MAC football member Sacramento State, and no future meeting is scheduled."
+  },
+  {
+    id: "sacramento-state-cal-poly",
+    name: "Sacramento State–Cal Poly Rivalry",
+    team1Id: "sacramentostate",
+    team2Id: "cal-poly",
+    series: { team1Wins: 21, team2Wins: 23, ties: 0 },
+    firstGame: "1967-09-23",
+    lastPlayed: "2025",
+    sportId: "football",
+    scope: "non-conference",
+    status: "dormant",
+    category: "regional",
+    recordStatus: "complete",
+    recordNote: "Cal Poly leads 23–21 in 44 meetings through 2025, per Sacramento State's official series history. Sacramento State calls Cal Poly a longtime rival. No Cal Poly–Sacramento State trophy name is verified; the Battle for the Golden Horseshoe is Cal Poly vs. UC Davis. No future meeting is announced.",
+    verifiedAt: "2027-01-02",
+    sources: [
+      { title: "Sacramento State Football Opponent History: Cal Poly", url: "https://hornetsports.com/sports/football/opponent-history/cal-poly/197", verifiedAt: "2027-01-02" },
+      { title: "Sacramento State 2025: Five facts for football vs. Cal Poly", url: "https://hornetsports.com/news/2025/9/26/football-five-facts-for-football-vs-cal-poly.aspx", verifiedAt: "2027-01-02" }
+    ],
+    description: "Sacramento State calls Cal Poly a longtime football rival. The regional series began in 1967 and includes many Big Sky conference games. Cal Poly leads 23–21 in 44 meetings through 2025, and no future game is scheduled."
   }
 ];

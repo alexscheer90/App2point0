@@ -4,9 +4,12 @@ import { Link, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHero from "../components/PageHero";
 import ShareButton from "../components/ShareButton";
+import PublisherBrowserActions from "../components/PublisherBrowserActions";
 import { useArticle, type ArticleBlock } from "../hooks/useArticle";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
 import { newsShareTarget } from "../lib/newsShare";
+import { hasNativeArticleReader } from "../lib/publisherBrowser";
+import { publisherHostLabel } from "@shared/newsReader";
 
 function Block({ block }: { block: ArticleBlock }) {
   switch (block.type) {
@@ -40,15 +43,6 @@ function Block({ block }: { block: ArticleBlock }) {
   }
 }
 
-function sourceHost(url: string | null): string {
-  if (!url) return "the publisher";
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "the publisher";
-  }
-}
-
 function isHttpUrl(url: string | null): url is string {
   return Boolean(url && /^https?:\/\//i.test(url));
 }
@@ -59,10 +53,12 @@ function firstParagraph(blocks: ArticleBlock[]): string | undefined {
 }
 
 /**
- * Publisher preview and source link. From 2.2.0 the server returns a short
- * publisher-attributed excerpt by default; the complete story opens on the
- * publisher's own site. When the site does not give a preview, the page says
- * so and links to the original publisher, never an empty article.
+ * News reader with three routes:
+ * 1. The existing native full-article reader for permitted native sources.
+ * 2. A native publisher preview when summary mode is active, with the
+ *    complete story one tap away in the in-app publisher browser.
+ * 3. For other publishers, an in-app browser action for the complete original
+ *    page. The publisher's ads, subscription prompts and paywall stay intact.
  */
 export default function NewsArticlePage() {
   const search = useSearch();
@@ -73,21 +69,25 @@ export default function NewsArticlePage() {
   const returnLabel = fromChampionships
     ? "Return to This Year's Champions"
     : "Return to the news feed";
-  const publisher = sourceHost(articleUrl);
+  const publisher = publisherHostLabel(articleUrl);
+  const nativeReader = hasNativeArticleReader(articleUrl);
+  const externalOnly = !nativeReader && isHttpUrl(articleUrl);
   const fallbackText = fromChampionships
-    ? "A preview of this source is not available here. Open the original publisher or go back to This Year's Champions and try another source."
-    : "A preview of this story is not available here. Open the original publisher or go back to the news feed and try another story.";
+    ? "This preview is not available here. Read the complete story on the publisher page or return to This Year's Champions."
+    : "This preview is not available here. Read the complete story on the publisher page or return to the news feed.";
   const fallbackLabel = fromChampionships
     ? "Back to This Year's Champions"
     : "Back to News";
+
   const {
     data: article,
     isLoading,
     isError,
     isFetching,
     refetch,
-  } = useArticle(articleUrl);
-  const shareUrl = newsShareTarget({ url: article?.url || articleUrl || "", external: false });
+  } = useArticle(nativeReader ? articleUrl : null);
+  const fallbackUrl = article?.url || articleUrl || "";
+  const shareUrl = newsShareTarget({ url: fallbackUrl, external: false });
   const contentBlocks = article
     ? article.imageUrl &&
       article.blocks[0]?.type === "image" &&
@@ -100,12 +100,39 @@ export default function NewsArticlePage() {
     <div className="pb-6 page-enter">
       <PageHero
         kicker={fromChampionships ? "This Year's Champions" : "MAC News"}
-        title={fromChampionships ? "Championship Story" : "News Story"}
+        title={
+          fromChampionships ? "Championship Story" : externalOnly ? "Publisher Story" : "News Story"
+        }
         watermark="NEWS"
       />
 
       <div className="p-4">
-        {isLoading && !article ? (
+        {externalOnly ? (
+          <article className="gd-plain-card">
+            <header className="gd-article-head">
+              <p className="gd-article-kicker">Publisher page</p>
+              <h1 className="gd-article-title">Complete story on {publisher}</h1>
+              <p className="gd-article-meta">
+                The original publisher page opens in the in-app browser. Its ads,
+                subscription prompts and paywall stay as published.
+              </p>
+            </header>
+
+            <div className="gd-padded">
+              <PublisherBrowserActions url={articleUrl} label={publisher} />
+              <div className="gd-article-foot mt-3 flex flex-wrap gap-2">
+                <ShareButton
+                  url={shareUrl}
+                  title={`${publisher} story - Mobile #MACtion`}
+                  description={`Read this story from ${publisher} on Mobile #MACtion.`}
+                />
+                <Link href={returnHref} className="gd-btn gd-btn--primary">
+                  {returnLabel}
+                </Link>
+              </div>
+            </div>
+          </article>
+        ) : isLoading && !article ? (
           <div className="gd-plain-card gd-padded" aria-label="Loading story">
             <Skeleton className="h-6 w-4/5" />
             <Skeleton className="h-4 w-2/5" />
@@ -150,21 +177,10 @@ export default function NewsArticlePage() {
                 role="note"
               >
                 Publisher preview. Read the complete story on{" "}
-                {isHttpUrl(article.url || articleUrl) ? (
-                  <a
-                    href={(article.url || articleUrl) as string}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold underline"
-                  >
-                    {article.siteName || article.siteHost || publisher}
-                  </a>
-                ) : (
-                  <span className="font-semibold">
-                    {article.siteName || article.siteHost || publisher}
-                  </span>
-                )}
-                .
+                <span className="font-semibold">
+                  {article.siteName || article.siteHost || publisher}
+                </span>{" "}
+                in the in-app browser.
               </p>
             )}
 
@@ -180,15 +196,14 @@ export default function NewsArticlePage() {
                 title={`${article.title} - Mobile #MACtion`}
                 description={firstParagraph(article.blocks) || article.title}
               />
-              {isHttpUrl(article.url || articleUrl) && (
-                <a
-                  href={(article.url || articleUrl) as string}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="gd-btn"
-                >
-                  Open original on {article.siteHost || publisher}
-                </a>
+              {isHttpUrl(fallbackUrl) && (
+                <div className="w-full">
+                  <PublisherBrowserActions
+                    url={fallbackUrl}
+                    label={article.siteName || article.siteHost || publisher}
+                    readLabel={Boolean(article.summaryOnly)}
+                  />
+                </div>
               )}
               <Link href={returnHref} className="gd-btn gd-btn--primary">
                 {returnLabel}
@@ -197,34 +212,27 @@ export default function NewsArticlePage() {
           </article>
         ) : (
           <div className="gd-plain-card gd-empty" role="alert">
-            <strong>Story not available in the app</strong>
+            <strong>Story preview not available in the app</strong>
             <p>
               {isError
-                ? "We couldn't load this story right now. Try again, or open the original publisher."
+                ? "We couldn't load this story preview right now. Read the original publisher page or try again."
                 : fallbackText}
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {isHttpUrl(articleUrl) && (
-                <a
-                  href={articleUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="gd-btn gd-btn--primary"
-                >
-                  Open original on {publisher}
-                </a>
+            <div className="mt-4 flex w-full max-w-xs flex-col items-stretch gap-2">
+              {isHttpUrl(fallbackUrl) && (
+                <PublisherBrowserActions url={fallbackUrl} label={publisher} />
               )}
-              {articleUrl && (
+              {articleUrl && nativeReader && (
                 <button
                   type="button"
                   onClick={() => void refetch()}
                   disabled={isFetching}
-                  className="gd-btn disabled:opacity-60"
+                  className="gd-btn min-h-[44px] disabled:opacity-60"
                 >
                   {isFetching ? "Trying again…" : "Try again"}
                 </button>
               )}
-              <Link href={returnHref} className="gd-btn">
+              <Link href={returnHref} className="gd-btn gd-btn--primary">
                 {fallbackLabel}
               </Link>
             </div>

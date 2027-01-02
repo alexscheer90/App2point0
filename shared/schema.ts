@@ -168,23 +168,52 @@ export const newsItemSchema = z.object({
   external: z.boolean().optional(),
 });
 
+export const rivalrySourceSchema = z.object({
+  title: z.string(),
+  url: z.string(),
+  verifiedAt: z.string(),
+});
+
+export const rivalryScopeSchema = z.enum(["mac", "non-conference"]);
+export const rivalryStatusSchema = z.enum(["active", "intermittent", "dormant", "historical"]);
+export const rivalryCategorySchema = z.enum(["trophy", "regional", "historical", "former-conference"]);
+export const rivalryRecordStatusSchema = z.enum(["complete", "partial", "conflicting", "unavailable"]);
+
 export const rivalrySchema = z.object({
   id: z.string(),
   name: z.string(),
   team1Id: z.string(),
   team2Id: z.string(),
   team3Id: z.string().optional(),
+  /**
+   * All-time series wins. Omit this when no single official all-time total is
+   * verified, so missing history is never displayed as 0 wins or 0 losses.
+   */
   series: z.object({
     team1Wins: z.number(),
     team2Wins: z.number(),
     team3Wins: z.number().optional(),
     ties: z.number(),
-  }),
+  }).optional(),
   trophyName: z.string().optional(),
   firstGame: z.string().optional(),
   lastPlayed: z.string().optional(),
   description: z.string().optional(),
   lastGameId: z.string().optional(),
+  /** Sport for archive matching and the sport filter. Defaults to football. */
+  sportId: z.string().optional(),
+  /** MAC conference rivalry or non-conference rivalry. Derived when omitted. */
+  scope: rivalryScopeSchema.optional(),
+  status: rivalryStatusSchema.optional(),
+  category: rivalryCategorySchema.optional(),
+  /**
+   * complete: all-time total verified; partial: only some meetings verified;
+   * conflicting: official schools disagree; unavailable: no reliable total.
+   */
+  recordStatus: rivalryRecordStatusSchema.optional(),
+  recordNote: z.string().optional(),
+  verifiedAt: z.string().optional(),
+  sources: z.array(rivalrySourceSchema).optional(),
 });
 
 export const schoolSoundSchema = z.object({
@@ -217,6 +246,7 @@ export type GameStatus = z.infer<typeof gameStatusSchema>;
 export type StandingsEntry = z.infer<typeof standingsEntrySchema>;
 export type NewsItem = z.infer<typeof newsItemSchema>;
 export type Rivalry = z.infer<typeof rivalrySchema>;
+export type RivalrySource = z.infer<typeof rivalrySourceSchema>;
 export const playerSchema = z.object({
   id: z.string(),
   schoolId: z.string(),

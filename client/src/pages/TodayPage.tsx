@@ -38,10 +38,12 @@ import { useAllStandings } from "../hooks/useStandings";
 import { useTeamTheme } from "../hooks/useTeamTheme";
 import { getSportDisplayName, resolveGameTeam } from "../components/ScoreListRow";
 import { formatDate, META_SEPARATOR } from "../lib/formatDate";
+import { hasNativeArticleReader, openPublisherInApp } from "../lib/publisherBrowser";
 import { gameScores, todayFavoriteNews, todayFavoriteResult } from "../lib/todayFavorite";
 import { isConferenceMatchup } from "../utils/macSchoolFilters";
 import { macSchools } from "../data/macSchools";
 import { macRivalries as staticRivalries } from "../data/macRivalries";
+import { isRivalrySupported } from "../lib/rivalries";
 import { useCurrentChampions } from "../lib/liveContent";
 import { CHAMPIONSHIP_HISTORY } from "../data/championshipHistory";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
@@ -95,6 +97,14 @@ const staticSchoolIds = new Set(macSchools.map((school) => school.id));
 
 function articleHref(item: NewsItem): string {
   return item.url ? `/news/article?url=${encodeURIComponent(item.url)}` : "/news";
+}
+
+/** External publisher stories open in the shared in-app browser, not the system browser. */
+function openNewsRow(event: React.MouseEvent, item: NewsItem): void {
+  if (!item.url) return;
+  if (hasNativeArticleReader(item.url, item.external)) return;
+  event.preventDefault();
+  void openPublisherInApp(item.url);
 }
 
 function newsMeta(item: NewsItem): string {
@@ -219,7 +229,7 @@ function ResultRow({ game, favoriteSchoolId }: { game: Game; favoriteSchoolId: s
 
 function NewsRow({ item, highlight = false }: { item: NewsItem; highlight?: boolean }) {
   return (
-    <Link href={articleHref(item)} className="gd-news-row">
+    <Link href={articleHref(item)} className="gd-news-row" onClick={(event) => openNewsRow(event, item)}>
       {item.imageUrl ? (
         <SafeImage
           src={item.imageUrl}
@@ -399,16 +409,12 @@ const TodayPage = () => {
   const leadNews = latestNews[0] ?? null;
   const latestVideo = highlights?.[0] ?? null;
 
-  // Real MAC rivalries. The API list is used when present, with the bundled
-  // list as a fallback, and only rivalries whose schools the app knows render.
+  // Real MAC and non-conference rivalries. The API list is used when present,
+  // with the bundled list as a fallback. Every team must resolve from the MAC
+  // directory or the separate external opponent directory.
   const usableRivalries = useMemo(() => {
     const list = apiRivalries && apiRivalries.length > 0 ? apiRivalries : staticRivalries;
-    return list.filter(
-      (rivalry) =>
-        staticSchoolIds.has(rivalry.team1Id) &&
-        staticSchoolIds.has(rivalry.team2Id) &&
-        (!rivalry.team3Id || staticSchoolIds.has(rivalry.team3Id)),
-    );
+    return list.filter((rivalry) => isRivalrySupported(rivalry));
   }, [apiRivalries]);
 
   const favoriteRivalries = useMemo(
@@ -1082,7 +1088,11 @@ const TodayPage = () => {
             ) : latestNews.length > 0 ? (
               <div className="gd-panel">
                 {leadNews && (
-                  <Link href={articleHref(leadNews.item)} className="gd-news-lead">
+                  <Link
+                    href={articleHref(leadNews.item)}
+                    className="gd-news-lead"
+                    onClick={(event) => openNewsRow(event, leadNews.item)}
+                  >
                     {leadNews.item.imageUrl && (
                       <SafeImage
                         src={leadNews.item.imageUrl}

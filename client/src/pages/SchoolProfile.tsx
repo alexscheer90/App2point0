@@ -31,7 +31,9 @@ import { useSchoolSiteSchedule, type SchoolSiteGame } from "../hooks/useSchoolSi
 import GameScoreCard from "../components/GameScoreCard";
 import ScoreListRow from "../components/ScoreListRow";
 import NewsItem from "../components/NewsItem";
+import PublisherBrowserActions from "../components/PublisherBrowserActions";
 import PageHero from "../components/PageHero";
+import { hasNativeArticleReader } from "../lib/publisherBrowser";
 import { resolveEspnTeamLogo, resolveExactTeamLogo } from "../utils/teamLogo";
 import { sportIcon } from "../data/sportIcons";
 import StandingsTable from "../components/StandingsTable";
@@ -920,14 +922,21 @@ const SchoolProfile = () => {
               
               <p className="text-sm text-gray-700 mb-4">{selectedNews.content || selectedNews.summary}</p>
               
-              {selectedNews.url && (
-                <Link
-                  href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}
-                  className="gd-btn gd-btn--primary w-full"
-                >
-                  Read Full Article
-                </Link>
-              )}
+              {selectedNews.url &&
+                (hasNativeArticleReader(selectedNews.url, selectedNews.external) ? (
+                  <Link
+                    href={`/news/article?url=${encodeURIComponent(selectedNews.url)}`}
+                    className="gd-btn gd-btn--primary w-full"
+                  >
+                    Read Full Article
+                  </Link>
+                ) : (
+                  <PublisherBrowserActions
+                    url={selectedNews.url}
+                    label={selectedNews.source ?? school?.shortName ?? "the publisher"}
+                    onOpenInApp={() => setShowNewsDialog(false)}
+                  />
+                ))}
             </div>
           )}
         </DialogContent>
