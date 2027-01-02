@@ -70,6 +70,6 @@ try audioSession.setActive(true)
 - `python3 plistlib` parse of all app, widget, privacy and entitlement plists: PASS.
 - Source inspection of Swift targets, widget embedding, SPM packages, entitlements, patched audio session and Codemagic signing checks: PASS.
 - `npx tsx scripts/verify-native-readiness.ts`: PASS (source/configuration checks, including the audio patch and privacy manifests).
-- Xcode simulator compile: NOT VERIFIED in this Linux environment (no Xcode). The GitHub Actions macOS job compiles it after push; simulator compile is not a device test.
+- Xcode simulator compile: PASS in GitHub Actions run 53238105677 on commit `962a209` (unsigned simulator build with embedded Live Activity widget and privacy manifests); not reproduced locally because this Linux environment has no Xcode. Simulator compile is not a device test.
 - Signed IPA / TestFlight upload: NOT VERIFIED (owner/Codemagic action).
 - Physical-device tests: NOT VERIFIED.

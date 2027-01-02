@@ -149,7 +149,11 @@ build.
 
 - No Java, Gradle or Android SDK is available in this workspace. Native
   compilation, the JUnit test, merged manifest output and a signed AAB were
-  not run here.
+  not run locally here.
+- After push, GitHub Actions run 53238105677 on commit `962a209` passed the
+  Android debug job: `testDebugUnitTest assembleDebug`, merged manifest backup
+  check and debug APK upload. This is an unsigned debug APK, not the signed
+  AAB; Codemagic `android-play-beta` and Play upload remain unverified.
 - No physical Android device, FCM credentials, Play Console account, upload
   keystore or Codemagic Android run was available.
 - The existing GitHub Actions debug APK build and the new Codemagic Android

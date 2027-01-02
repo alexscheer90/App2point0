@@ -42,8 +42,10 @@ items remain open and block public distribution:
 - Android repository `versionName` / `versionCode`: `2.2.0` / `5`; release
   workflow computes a higher code before each build.
 - Production API: `https://mobile-maction-api.onrender.com` (unchanged).
-- Code commit and report commit: recorded in the final delivery message and in
-  the Git history of `main`.
+- Native readiness code commit: `962a209e9cf0a7ab6a0dfd5c1e18cc6c2acd57ed`
+  (includes the earlier commit `749e022089c964cb1ab8338df6da4203099bc176`).
+- This report is updated in the docs-only commit after `962a209`; the final
+  delivery message gives that exact `main` HEAD.
 
 ## 3. Complete changelog (since `e53f04b`)
 
@@ -89,6 +91,8 @@ items remain open and block public distribution:
   ending behavior.
 - Added `android/app/src/test/java/com/mobilemaction/app/LiveActivityNotificationServiceTest.java`
   for deep-link allowlist and stable notification IDs.
+- Fixed `MainActivity.onResume` visibility to match the public
+  `BridgeActivity.onResume` method after the first CI compile caught it.
 - Added Codemagic `android-play-beta` signed App Bundle workflow (details in
   section 6). The existing GitHub Actions job remains the separate unsigned
   debug APK workflow and now runs `testDebugUnitTest assembleDebug` plus merged
@@ -109,6 +113,9 @@ items remain open and block public distribution:
   subscription consistency.
 - Extended `scripts/verify-notifications.ts`, `scripts/verify-live-activities.ts`
   and added `scripts/verify-native-readiness.ts` (161 assertions).
+- Added a bounded warm-up wait in `scripts/smoke-api.mjs` before the strict
+  full-news check. The route intentionally returns 503 with `Retry-After`
+  during the 4.5-second cold wait; the smoke check still requires a 200 array.
 
 ### 3.4 Build numbers and workflows
 
@@ -138,18 +145,18 @@ Full source report: `docs/ios-native-readiness.md`.
 
 | Area | Source / configuration | Automated checks | Simulator compile | Physical device |
 | --- | --- | --- | --- | --- |
-| APNs push notifications | PASS: alert entitlement/capability, `remote-notification` background mode, registration and token renewal code | PASS: push lifecycle tests; no microphone check | NOT VERIFIED here; CI macOS compile pending | NOT VERIFIED |
-| Live Activities | PASS: `NSSupportsLiveActivities`, frequent updates, ActivityKit bridge plugin, push-token registration/update | PASS: live-activity service and native checks | CI compile pending | NOT VERIFIED |
-| Dynamic Island and Lock Screen | PASS: widget extension views and bundled team logos present | PASS: widget bundle/project checks | CI compile pending | NOT VERIFIED |
-| Notification and widget deep links | PASS: `mobilemaction://` scheme, validated allowlist, pending-link handling | PASS: allowlist and deep-link tests | CI compile pending | NOT VERIFIED |
-| Background audio and native media controls | PASS: `audio` background mode; patched plugin uses `.playback`; media controls from native audio plugin | PASS: multimedia playback regression checks; audio patch check | CI compile pending | NOT VERIFIED |
-| Bluetooth and headphone interactions | PASS (source): native audio plugin route/interruption handlers and remote commands | Automated source checks only | CI compile pending | NOT VERIFIED |
-| Native full-screen video | PASS (source): YouTube player plugin full-screen presentation | PASS: multimedia checks | CI compile pending | NOT VERIFIED |
-| Safe areas and rotation | PASS (source): safe-area CSS, portrait/landscape orientations in `Info.plist` | Static checks | CI compile pending | NOT VERIFIED |
-| VoiceOver and Dynamic Type | PASS (source/automated web checks): semantic controls and scalable text | Existing UX/accessibility checks | CI compile pending | NOT VERIFIED |
-| Lifecycle (minimize, resume, restart) | PASS (source): Capacitor lifecycle plus persisted preferences/activity state | Persistence/stabilization checks | CI compile pending | NOT VERIFIED |
-| Live Activity widget embedded and signed | PASS (source): widget target embedded in `Embed Foundation Extensions`; release signing checks in `codemagic.yaml` | PASS: project and Codemagic checks | CI compile pending | Signed Codemagic IPA NOT VERIFIED |
-| Privacy manifests | PASS: app and widget manifests present and registered | PASS: native readiness checks and CI file checks | CI archive check pending | App Store privacy report NOT VERIFIED |
+| APNs push notifications | PASS: alert entitlement/capability, `remote-notification` background mode, registration and token renewal code | PASS: push lifecycle tests; no microphone check | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Live Activities | PASS: `NSSupportsLiveActivities`, frequent updates, ActivityKit bridge plugin, push-token registration/update | PASS: live-activity service and native checks | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Dynamic Island and Lock Screen | PASS: widget extension views and bundled team logos present | PASS: widget bundle/project checks | PASS: embedded widget verified in CI simulator app | NOT VERIFIED |
+| Notification and widget deep links | PASS: `mobilemaction://` scheme, validated allowlist, pending-link handling | PASS: allowlist and deep-link tests | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Background audio and native media controls | PASS: `audio` background mode; patched plugin uses `.playback`; media controls from native audio plugin | PASS: multimedia playback regression checks; audio patch check | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Bluetooth and headphone interactions | PASS (source): native audio plugin route/interruption handlers and remote commands | Automated source checks only | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Native full-screen video | PASS (source): YouTube player plugin full-screen presentation | PASS: multimedia checks | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Safe areas and rotation | PASS (source): safe-area CSS, portrait/landscape orientations in `Info.plist` | Static checks | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| VoiceOver and Dynamic Type | PASS (source/automated web checks): semantic controls and scalable text | Existing UX/accessibility checks | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Lifecycle (minimize, resume, restart) | PASS (source): Capacitor lifecycle plus persisted preferences/activity state | Persistence/stabilization checks | PASS: unsigned simulator compile in CI run 53238105677 | NOT VERIFIED |
+| Live Activity widget embedded and signed | PASS (source): widget target embedded in `Embed Foundation Extensions`; release signing checks in `codemagic.yaml` | PASS: project and Codemagic checks | PASS: embedded widget check in CI; signing NOT VERIFIED | Signed Codemagic IPA NOT VERIFIED |
+| Privacy manifests | PASS: app and widget manifests present and registered | PASS: native readiness checks and CI file checks | PASS: simulator bundle file check in CI; archive privacy report NOT VERIFIED | App Store privacy report NOT VERIFIED |
 
 Do not treat an unsigned simulator compile as physical-device verification.
 
@@ -159,17 +166,17 @@ Full source report: `docs/android-native-readiness.md`.
 
 | Area | Source / configuration | Automated checks | Native compile | Physical device |
 | --- | --- | --- | --- | --- |
-| Firebase Cloud Messaging | PASS (source): `firebase-messaging:25.0.1`, `LiveScoreMessagingService`, conditional Google Services plugin and manifest service | Native checks; FCM credentials still missing in Render | CI debug compile pending | NOT VERIFIED |
-| Notification permission | PASS: `POST_NOTIFICATIONS`, runtime request through plugin/Follow Live | Notification tests | CI pending | NOT VERIFIED |
-| Preference synchronization | PASS: install-scoped prefs, queued unsubscribe, permission refresh | PASS: notification tests | CI pending | NOT VERIFIED |
-| Live-score tracking and Android Live Updates | PASS (source): silent ongoing notification, Android 16 promotion extras/setter by reflection, older-version fallback, stale warning, final ending | PASS: unit test source and native checks | CI pending | NOT VERIFIED |
-| Notification deep links | PASS: validated allowlist, pending link handling, cold-start return | PASS: unit test and TS tests | CI pending | NOT VERIFIED |
-| Background audio, lock screen, Bluetooth | PASS (source): Media3 `MediaSessionService`, `mediaPlayback` foreground type, media button receiver, audio focus/noisy handling | PASS: multimedia regression checks | CI pending | NOT VERIFIED |
-| Native video | PASS (source): native YouTube player activity, portrait/landscape | PASS: multimedia checks | CI pending | NOT VERIFIED |
-| Hardware and gesture Back | PASS (source): `OnBackPressedDispatcher`, predictive-back opt-in, cold-link handling | Native readiness check | CI pending | NOT VERIFIED |
-| Edge-to-edge and safe areas | PASS (source): `EdgeToEdge.enable`, Capacitor SystemBars, viewport-fit/safe-area CSS | Existing UX checks | CI pending | NOT VERIFIED |
-| TalkBack and system text scaling | PASS (browser/automated for web UI); native behavior unverified | Existing accessibility/UX checks | CI pending | NOT VERIFIED |
-| Lifecycle and resumption | PASS (source): persistent pending links/live state, foreground audio service | Persistence checks | CI pending | NOT VERIFIED |
+| Firebase Cloud Messaging | PASS (source): `firebase-messaging:25.0.1`, `LiveScoreMessagingService`, conditional Google Services plugin and manifest service | Native checks; FCM credentials still missing in Render | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Notification permission | PASS: `POST_NOTIFICATIONS`, runtime request through plugin/Follow Live | Notification tests | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Preference synchronization | PASS: install-scoped prefs, queued unsubscribe, permission refresh | PASS: notification tests | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Live-score tracking and Android Live Updates | PASS (source): silent ongoing notification, Android 16 promotion extras/setter by reflection, older-version fallback, stale warning, final ending | PASS: unit test source and native checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Notification deep links | PASS: validated allowlist, pending link handling, cold-start return | PASS: unit test and TS tests | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Background audio, lock screen, Bluetooth | PASS (source): Media3 `MediaSessionService`, `mediaPlayback` foreground type, media button receiver, audio focus/noisy handling | PASS: multimedia regression checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Native video | PASS (source): native YouTube player activity, portrait/landscape | PASS: multimedia checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Hardware and gesture Back | PASS (source): `OnBackPressedDispatcher`, predictive-back opt-in, cold-link handling | Native readiness check | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Edge-to-edge and safe areas | PASS (source): `EdgeToEdge.enable`, Capacitor SystemBars, viewport-fit/safe-area CSS | Existing UX checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| TalkBack and system text scaling | PASS (browser/automated for web UI); native behavior unverified | Existing accessibility/UX checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
+| Lifecycle and resumption | PASS (source): persistent pending links/live state, foreground audio service | Persistence checks | PASS: debug APK + JUnit in CI run 53238105677 | NOT VERIFIED |
 | Target API and Play floor | PASS: compile/target SDK 37, min SDK 26; above API 36 floor | `verify-native-readiness` check | N/A | N/A |
 | Merged manifest / permissions / 16 KB | PASS (source checks): CI and Codemagic check merged manifest, backups off, sensitive permissions absent, and ELF alignment | Workflow checks present; not yet run on a signed AAB | NOT VERIFIED |
 | Signed AAB | Configuration present; requires owner keystore and `GOOGLE_SERVICES_JSON_BASE64` | Workflow syntax checked locally | OWNER ACTION REQUIRED / NOT VERIFIED | N/A |
@@ -312,14 +319,14 @@ checks run against `2.2.0` with the audio patch applied.
 | API smoke (`npm run smoke`) | PASS: 51 passed, 0 failed, 8 skipped (admin-import key not set) | N/A | N/A | N/A | N/A |
 | YAML and plist syntax | PASS: `codemagic.yaml`, GitHub workflows parsed; all iOS plists parsed; Codemagic shell scripts pass `bash -n` | N/A | N/A | N/A | N/A |
 | Production live endpoints | `/api/push/config` 200 with `android:false`; `/api/health` 200 with `2.2.0`, `startupMs:14006`; `/api/status` 200 | N/A | N/A | N/A | N/A |
-| iOS simulator compile and embedded widget | Source PASS; local compile NOT VERIFIED (no Xcode); GitHub Actions result pending | Not rerun | NOT VERIFIED | CI pending | NOT VERIFIED |
-| Android debug compile and JUnit test | Source PASS; local compile NOT VERIFIED (no Java/SDK); GitHub Actions result pending | Not rerun | NOT VERIFIED | CI pending | NOT VERIFIED |
+| iOS simulator compile and embedded widget | PASS: GitHub Actions run 53238105677 (unsigned simulator build, embedded widget and privacy manifests checked); local compile NOT VERIFIED (no Xcode) | Not rerun | NOT VERIFIED (no simulator runtime) | PASS (CI, unsigned simulator compile) | NOT VERIFIED |
+| Android debug compile and JUnit test | PASS: GitHub Actions run 53238105677 (`testDebugUnitTest assembleDebug`, merged manifest backup check, 16 KB check); local compile NOT VERIFIED (no Java/SDK) | Not rerun | NOT VERIFIED | PASS (CI, debug APK) | NOT VERIFIED |
 | Signed iOS IPA / TestFlight | Configuration PASS; upload NOT VERIFIED (owner/Codemagic) | N/A | N/A | NOT VERIFIED | NOT VERIFIED |
 | Signed Android AAB / Play upload | Configuration PASS; build and upload NOT VERIFIED (owner credentials/Codemagic) | N/A | N/A | NOT VERIFIED | NOT VERIFIED |
 | Physical iOS and Android behavior | Checklist in section 10 | N/A | N/A | N/A | NOT VERIFIED |
 | Browser preview UI run | Not run in this pass; notification card change is source/build checked only | NOT VERIFIED | N/A | N/A | N/A |
 
-CI results for the pushed commit are maintained in section 12 after the push.
+CI results for the pushed code commit are recorded in section 12.
 
 ## 10. Required owner actions in execution order
 
@@ -446,8 +453,31 @@ CI results for the pushed commit are maintained in section 12 after the push.
 
 ## 12. CI and final verification record
 
-Recorded after push to `main` (see the final delivery message for the exact
-commit and run links).
+Verified on code commit `962a209e9cf0a7ab6a0dfd5c1e18cc6c2acd57ed`
+(pushed to `main` on January 2, 2027):
+
+- **CI:** run [53238105709](https://github.com/alexscheer90/App2point0/actions/runs/53238105709)
+  — `success`. Steps passed: dependency security check, generated data
+  validation, TypeScript, all 32 service check scripts, production build and
+  API smoke test. The earlier run `53237814505` on `749e022` failed the smoke
+  test on a cold `/api/news` 503 at 4.5 seconds; the bounded warm-up wait added
+  in `962a209` resolved the timing without weakening the 200 array check.
+- **Native app builds:** run [53238105677](https://github.com/alexscheer90/App2point0/actions/runs/53238105677)
+  — `success` for both jobs:
+  - `android`: `testDebugUnitTest assembleDebug`, merged manifest backup check,
+    debug APK verification and upload; artifact `android-debug-apk`
+    (25,399,725 zipped bytes). Unit test passed. This is an unsigned debug APK,
+    not the Play App Bundle.
+  - `ios`: unsigned iPhone Simulator build, build-number and embedded web
+    marker checks, embedded Live Activity widget check, privacy-manifest check
+    and upload; artifact `ios-simulator-app` (20,756,528 zipped bytes). This is
+    an unsigned simulator build, not a signed IPA or physical-device test.
+- **Not verified by CI:** Codemagic signed IPA/TestFlight upload, Codemagic
+  `android-play-beta` signed AAB, Google Play upload, App Store archive privacy
+  report, simulator runtime behavior and all physical-device behavior.
+
+A docs-only report commit follows `962a209`; the final delivery message gives
+its exact hash and re-run status.
 
 ## 13. Remaining security, infrastructure and commercial limitations
 
